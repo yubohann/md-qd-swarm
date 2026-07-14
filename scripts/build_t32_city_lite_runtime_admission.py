@@ -369,6 +369,7 @@ def _command(
         "--reset-public-start-pose-after-sim-reset",
         "--disable-static-presentation-drone-collisions",
         "--enable-proposed-neutral-public-sweep-base",
+        "--enable-public-cell-route-planner",
         "--coverage-curriculum-alpha",
         "1.0",
         "--actor-command-residual-gain-m",
@@ -381,7 +382,11 @@ def _assert_command_safe(command: list[str]) -> None:
     lowered = "\n".join(command).replace("/", "\\").lower()
     if any(token in lowered for token in FORBIDDEN_TOKENS) or "--e8g-gate" in command or "--e8j-gate" in command:
         raise AdmissionError("generated City-Lite admission command contains a forbidden historical input")
-    if "--city-lite-runtime-admission-mode" not in command or "--actor-command-residual-gain-m" not in command:
+    if (
+        "--city-lite-runtime-admission-mode" not in command
+        or "--actor-command-residual-gain-m" not in command
+        or "--enable-public-cell-route-planner" not in command
+    ):
         raise AdmissionError("generated admission command is incomplete")
 
 
@@ -438,6 +443,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "agent_count": 8,
             "drone_starts": geometry["drone_starts"],
             "formal_scoring_volume_m": geometry["formal_scoring_volume_m"],
+            "flight_envelope_m": geometry["flight_envelope_m"],
             "target_count": 32,
             "target_ids": target_ids,
             "policy_may_load_this_file": True,
@@ -633,6 +639,7 @@ def validate(path: Path) -> dict[str, Any]:
         or "targets" in public
         or public.get("policy_may_load_this_file") is not True
         or public.get("target_coordinates_available_to_policy") is not False
+        or public.get("flight_envelope_m") != [9.0, 15.0]
         or hidden.get("policy_loadable") is not False
         or hidden.get("audit_only") is not True
         or len(list(hidden.get("targets") or [])) != 32
@@ -682,7 +689,7 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
     presentation = dict(gate.get("presentation_drone_collision_isolation") or {})
     sensor_mount = dict(gate.get("sensor_mount_report") or {})
     sensor_update = dict(gate.get("sensor_update_report") or {})
-    route = dict(gate.get("route_execution_evidence") or {})
+    fixed_default_route = dict(gate.get("fixed_default_route_execution") or {})
     preflight = _read_json(Path(str(dict(manifest["preflight"])["path"])))
     checks = {
         "scene_load": bool(dict(gate.get("scene_reference_report") or {}).get("city_scene_reference_added"))
@@ -699,9 +706,11 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
         and int(gate.get("hidden_target_count", -1)) == 32
         and gate.get("hidden_manifest_loaded_by_policy") is False
         and gate.get("planner_uses_hidden_target_coordinates") is False,
-        "route_execution": gate.get("route_execution_ok") is True
-        and route.get("physical_control_handoff_applied") is True
-        and route.get("physical_control_response_observed") is True,
+        "route_execution": fixed_default_route.get("schema")
+        == "md_qd_swarm_t32_city_lite_fixed_default_route_execution_v1"
+        and fixed_default_route.get("authority") == "fixed_public_default_bound_before_discovery"
+        and fixed_default_route.get("execution_complete") is True
+        and fixed_default_route.get("target_coordinates_used_before_detection") is False,
         "safety": bool(gate_checks.get("min_separation_ge_gate"))
         and bool(gate_checks.get("out_of_bounds_count_zero"))
         and bool(gate_checks.get("trajectory_guard_enabled")),

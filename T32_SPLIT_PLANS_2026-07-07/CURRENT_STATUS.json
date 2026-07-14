@@ -5,10 +5,10 @@
       "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
       "size_bytes": 1352156
     },
-    "claim_boundary": "Corrected City-Lite r2 static construction, 27-check source-family-lineage smoke, and one source-bound command-only runtime-admission preflight. Final-location OpenUSD composition has zero unresolved active references. Only the exact fresh G0T1 fixed-public-default U500 process bound below is authorized; paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
+    "claim_boundary": "The first City-Lite default admission (seed 352781178) completed but is quarantined: one trajectory collision and a fixed-default route-evidence contract error made it invalid. The fresh replacement below binds clearance-first 9-15 m routing and fixed-default route evidence. Only that exact fresh G0T1 default may run; paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
     "cpu_pipeline_smoke": {
-      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
-      "sha256": "562641e3bed291c10a164051008aaf5a66773449eb950efe935d60fe33823c62",
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_clearance_route_fix_20260715_071000.json",
+      "sha256": "bd05ba8cf47a685a46e3f54becf7c95b8eb217c7d5c8009157583be3cb90872b",
       "size_bytes": 6103
     },
     "final_city_lite_usd": {
@@ -18,16 +18,16 @@
     },
     "runtime_admission_preflight": {
       "manifest": {
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_20260715_063048\\runtime_admission_manifest.json",
-        "sha256": "44f068aa4d92ff05114e0c9d850e55d22662d8c2d0584d419f577309e434ba9d",
-        "size_bytes": 20750
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000\\runtime_admission_manifest.json",
+        "sha256": "b614aeb447d3d937e587d775cd048136e212f30971de7568c8ee0a0f59f44e3c",
+        "size_bytes": 20934
       },
       "stage_result": {
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_20260715_063048\\runtime_admission_preflight_stage_result.json",
-        "sha256": "35624751a7cf316b95cd87ffddb34904749428bc8544bfeed42a8ea56dc0c785",
-        "size_bytes": 18302
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000\\runtime_admission_preflight_stage_result.json",
+        "sha256": "a792893c9b8b2952037163682d1d98bbd32a59a54cff37bf41f4f04a4931c00b",
+        "size_bytes": 18342
       },
-      "seed": 352781178,
+      "seed": 365252940,
       "scenario_cell_id": "G0T1",
       "u500": 500,
       "retry": 0,
@@ -43,9 +43,20 @@
         "sealed_final": false
       }
     },
-    "id": "city_lite_v1_r2_static_lineage_and_runtime_preflight_pass",
+    "prior_runtime_admission_failure": {
+      "failure_class": "physical_route_clearance_and_default_route_evidence_contract",
+      "mechanism_revision": "clearance_first_9_15m_default_route_v1",
+      "result": {
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_20260715_063048\\runtime_admission_stage_result.json",
+        "sha256": "53bae9f6b1342acdbc1915e2a0a5a8ea238f1d9a85a1c99bb0058d4526f1aa65",
+        "size_bytes": 7035
+      },
+      "seed": 352781178,
+      "status": "completed_invalid_default_label_quarantined"
+    },
+    "id": "city_lite_v1_r2_clearance_route_fix_runtime_preflight_pass",
     "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_bound_manifest",
-    "record": "city_lite_v1_r2_static_construction",
+    "record": "city_lite_v1_r2_clearance_route_fix",
     "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
@@ -1112,7 +1123,7 @@
     "c3_r13_forced_only_continuation_allowed": false,
     "c3_r14_v14_first_block_allowed": false,
     "c3_r14_v14_forced_actions_resume_allowed": false,
-    "c3_reason": "Corrected City-Lite r2 passes final-location static composition, source-family lineage and the command-only admission preflight. Only the exact hash-bound fresh G0T1 fixed-public-default U500 manifest is released for one runtime-admission attempt; runtime collision/LiDAR/target/route/safety/stability evidence and paired opportunity headroom remain missing, and collection/training remain closed.",
+    "c3_reason": "The first City-Lite G0T1 default completed but is quarantined for one trajectory collision and an incorrect candidate-route admission check; it is not a label or headroom result. The clearance-first 9-15 m fixed-default revision has passed CPU and command-only preflight. Only its exact fresh G0T1 manifest is released once; opportunity, collection and training remain closed.",
     "c3_target_generation_allowed": false,
     "c3_u500_collection_block_preflight_allowed": false,
     "c4_allowed": false,
@@ -2905,7 +2916,7 @@
     },
     "city_lite_v1_r2": {
       "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_runtime_admission_manifest",
-      "reason": "Corrected derived layers use relative internal arcs; the final-location OpenUSD probe reports 20,316 active prims, 276 used layers, and zero unresolved references. The lineage smoke binds diffusion/descriptor family roles and rejects ambiguity or role drift. The current command-only runtime-admission preflight binds seed 352781178, 8 UAVs, 32 evaluator-only targets, U500, 9-15 m flight envelope, retry=0 and one worker. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested until that one default exits durably.",
+      "reason": "The first default admission completed but is quarantined: agent 2 repeated safety holds at south_collapsed_facade and one trajectory segment collided, while the admission check incorrectly demanded C3 candidate route evidence. The replacement source adds a public route planner, fixed-default route evidence, clearance-first escape and a hard 9-15 m command/observed-flight gate. Its command-only preflight binds fresh seed 365252940, 8 UAVs, 32 evaluator-only targets, U500, retry=0 and one worker. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested until that one default exits durably.",
       "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
     },
     "city_only_clean_episode_g0t1": {

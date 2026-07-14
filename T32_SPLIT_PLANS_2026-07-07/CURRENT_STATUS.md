@@ -24,14 +24,19 @@ replay role drift. CPU/unit checks do not create live opportunity rollouts; the
 paired opportunity gate is evaluated on predeclared live cohorts at stage
 admission or after a contract-affecting change.
 
-The source-bound command-only preflight at
-`debug/t32_city_lite_runtime_admission_20260715_063048` has passed. It binds a
-new seed, 8 UAVs, 32 evaluator-only targets, U500, 9--15 m flight envelope,
-one Isaac process, one worker, retry zero, fixed public default and no legacy
-actor/checkpoint. It releases exactly that G0T1 default replay as runtime
-admission. Opportunity actions, paired C3 rollout, collection, C3 training,
-C4, C5, and sealed-final evaluation remain unauthorized. The default must
-record explicit collision decisions for bins, electrical boxes, terrace
-furniture and speed bumps; a partial/failed result is quarantined. Only a
-complete default promotes admission and permits construction of a new paired
-opportunity cohort.
+The first bound admission at
+`debug/t32_city_lite_runtime_admission_20260715_063048` completed but is
+quarantined, not a valid default label: agent 2 was repeatedly held at
+`south_collapsed_facade`, one trajectory segment collided, and the admission
+envelope incorrectly required C3 candidate route evidence from a fixed default.
+The result remains immutable diagnostic evidence and its seed/output cannot be
+reused.
+
+The replacement command-only preflight at
+`debug/t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000`
+binds fresh seed `365252940`, 8 UAVs, 32 evaluator-only targets, U500, a
+hard 9--15 m commanded/observed flight envelope, public-cell route planning,
+clearance-first obstacle escape, one Isaac process, one worker, retry zero,
+and fixed-default-specific route evidence. It releases exactly that G0T1
+default replay. Opportunity actions, paired C3 rollout, collection, C3
+training, C4, C5, and sealed-final evaluation remain unauthorized.

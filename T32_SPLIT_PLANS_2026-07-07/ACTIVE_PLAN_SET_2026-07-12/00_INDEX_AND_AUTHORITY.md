@@ -34,6 +34,8 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
+The first City-Lite G0T1 default admission is immutable quarantine evidence, not a label: it hit `south_collapsed_facade` once and exposed that fixed-default admission was incorrectly asking for C3 candidate-route evidence. The replacement is a new command-only manifest with fresh seed `365252940`, 9--15 m clearance-first routing and fixed-default route evidence. Only that exact default is open; every opportunity, collection, C3 training, C4, C5, validation and sealed-final action remains closed.
+
 The source-family lineage bridge is CPU-tested: the fixed slate binds action 1
 to `diffusion_opportunity` and action 2 to `descriptor_opportunity`, including
 CandidateSet/public-state/source-signature bindings, and fails closed on

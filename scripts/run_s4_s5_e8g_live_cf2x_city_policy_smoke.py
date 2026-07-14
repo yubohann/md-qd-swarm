@@ -8897,6 +8897,7 @@ def _apply_local_step_safety(
     max_setpoint_step_m: float,
     max_z_step_m: float,
     enable_emergency_clearance_escape: bool = False,
+    prefer_vertical_climb_for_blocked_route: bool = False,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
     root_tuple = tuple(float(value) for value in root.detach().cpu().tolist()[:3])
     target_tuple = tuple(float(value) for value in target.detach().cpu().tolist()[:3])
@@ -8955,6 +8956,30 @@ def _apply_local_step_safety(
         if _line_is_clear(root_tuple, candidate_tuple, blocking_boxes, clearance_m=float(clearance_m)):
             scored.append((_distance3(candidate_tuple, desired_tuple), mode, candidate))
     if scored:
+        # City-Lite admission uses a fixed 9--15 m flight band.  When a
+        # direct post-detection segment is blocked, first reach the safe
+        # ceiling, then take a lateral detour; descending beside a tall
+        # obstacle can otherwise create an indefinitely repeated hold.
+        if bool(prefer_vertical_climb_for_blocked_route):
+            at_clearance_ceiling = float(root[2].detach().cpu()) >= float(zmax) - 1.0e-4
+            if not at_clearance_ceiling:
+                for _, mode, candidate in scored:
+                    if mode == "vertical_climb_hold_xy":
+                        return candidate, {
+                            "local_safety_adjusted": True,
+                            "local_safety_mode": "city_lite_clearance_climb_hold_xy",
+                        }
+            lateral = [
+                row
+                for row in scored
+                if float(torch.linalg.norm(row[2][:2] - root_xy).detach().cpu()) > 1.0e-4
+            ]
+            if lateral:
+                _, mode, candidate = min(lateral, key=lambda item: item[0])
+                return candidate, {
+                    "local_safety_adjusted": True,
+                    "local_safety_mode": f"city_lite_clearance_{mode}",
+                }
         _, mode, candidate = min(scored, key=lambda item: item[0])
         return candidate, {"local_safety_adjusted": True, "local_safety_mode": mode}
     if bool(enable_emergency_clearance_escape):
@@ -9736,12 +9761,23 @@ def _make_live_actor_targets(
     volume_safety_margin_z_max_m: float,
     actor_policy_disabled: bool = False,
     local_safety_emergency_clearance_escape_enabled: bool = False,
+    city_lite_flight_envelope_m: tuple[float, float] | None = None,
 ) -> tuple[torch.Tensor, list[dict[str, Any]]]:
     device = root_pos_w.device
     # City-Lite runtime admission deliberately executes the fixed public
     # default without loading a historical learned actor.  The descriptor actor
     # remains mandatory for all legacy modes that actually use it.
     cfg = model.config if model is not None else CityDescriptorActorConfig()
+    motion_volume = [float(value) for value in volume]
+    city_lite_clearance_routing = city_lite_flight_envelope_m is not None
+    if city_lite_clearance_routing:
+        flight_min_m, flight_max_m = city_lite_flight_envelope_m
+        if not 0.0 < float(flight_min_m) < float(flight_max_m):
+            raise ValueError("City-Lite flight envelope is invalid")
+        # _inner_volume_bounds adds +1.0/-0.5 on Z.  Preserve an exact
+        # commandable 9--15 m envelope without changing the scoring volume.
+        motion_volume[4] = float(flight_min_m) - 1.0
+        motion_volume[5] = float(flight_max_m) + 0.5
     target_rows: list[torch.Tensor] = []
     records: list[dict[str, Any]] = []
     step_fraction = float(update_index) / max(1.0, float(policy_updates - 1))
@@ -9824,7 +9860,7 @@ def _make_live_actor_targets(
             else:
                 desired = desired + public_standoff_offset
             inner_bounds = _inner_volume_bounds(
-                volume,
+                motion_volume,
                 margin_xy_m=float(volume_safety_margin_xy_m),
                 margin_z_min_m=float(volume_safety_margin_z_min_m),
                 margin_z_max_m=float(volume_safety_margin_z_max_m),
@@ -9907,11 +9943,14 @@ def _make_live_actor_targets(
                 target=target,
                 desired=desired,
                 blocking_boxes=blocking_boxes,
-                volume=volume,
+                volume=motion_volume,
                 clearance_m=float(local_safety_clearance_m),
                 max_setpoint_step_m=float(max_setpoint_step_m),
                 max_z_step_m=float(active_max_z_step_m),
-                enable_emergency_clearance_escape=bool(local_safety_emergency_clearance_escape_enabled),
+                enable_emergency_clearance_escape=bool(
+                    local_safety_emergency_clearance_escape_enabled or city_lite_clearance_routing
+                ),
+                prefer_vertical_climb_for_blocked_route=city_lite_clearance_routing,
             )
             post_local_safety_target = target.detach().clone()
             target_rows.append(target)
@@ -10079,7 +10118,7 @@ def _make_live_actor_targets(
         for agent_id in range(target_stack.shape[0]):
             root = root_pos_w[agent_id]
             xmin, xmax, ymin, ymax, zmin, zmax = _inner_volume_bounds(
-                volume,
+                motion_volume,
                 margin_xy_m=float(volume_safety_margin_xy_m),
                 margin_z_min_m=float(volume_safety_margin_z_min_m),
                 margin_z_max_m=float(volume_safety_margin_z_max_m),
@@ -10115,13 +10154,14 @@ def _make_live_actor_targets(
                     target=target_stack[agent_id],
                     desired=target_stack[agent_id],
                     blocking_boxes=blocking_boxes,
-                    volume=volume,
+                    volume=motion_volume,
                     clearance_m=float(local_safety_clearance_m),
                     max_setpoint_step_m=float(max_setpoint_step_m),
                     max_z_step_m=float(active_max_z_step_m),
                     enable_emergency_clearance_escape=bool(
-                        local_safety_emergency_clearance_escape_enabled
+                        local_safety_emergency_clearance_escape_enabled or city_lite_clearance_routing
                     ),
+                    prefer_vertical_climb_for_blocked_route=city_lite_clearance_routing,
                 )
                 target_stack[agent_id] = safe_target
                 records[agent_id].update(
@@ -11537,6 +11577,14 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     )
     manifest_target_count = int(public_manifest.get("target_count", len(targets)))
     volume = [float(value) for value in public_manifest.get("formal_scoring_volume_m") or []]
+    city_lite_flight_envelope_m: tuple[float, float] | None = None
+    if city_lite_runtime_admission_mode:
+        raw_envelope = list(public_manifest.get("flight_envelope_m") or [])
+        if len(raw_envelope) != 2:
+            raise ValueError("City-Lite public manifest must bind flight_envelope_m")
+        city_lite_flight_envelope_m = (float(raw_envelope[0]), float(raw_envelope[1]))
+        if city_lite_flight_envelope_m != (9.0, 15.0):
+            raise ValueError("City-Lite runtime admission requires the frozen 9-15 m flight envelope")
     usd_path = Path(str(public_manifest.get("usd_path") or "")).resolve()
     drone_usd = cf2x._resolve_path(str(args.drone_usd))
     trained_checkpoint = (
@@ -13947,6 +13995,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     local_safety_emergency_clearance_escape_enabled=bool(
                         frontier_baseline_route_contract_active
                     ),
+                    city_lite_flight_envelope_m=city_lite_flight_envelope_m,
                 )
             for row in policy_rows:
                 agent_id = int(row.get("agent_id", -1))
@@ -16752,12 +16801,72 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             )
             for event in target_found_broadcast_events
         )
+        default_route_sources = [str(row.get("route_source") or "") for row in policy_records]
+        initial_route_events = [
+            dict(event)
+            for event in route_planning_events
+            if str(event.get("event") or "") == "initial_public_route_plan"
+        ]
+        fixed_default_route_execution = {
+            "schema": "md_qd_swarm_t32_city_lite_fixed_default_route_execution_v1",
+            "authority": "fixed_public_default_bound_before_discovery",
+            "route_planner_enabled": bool(args.enable_public_cell_route_planner),
+            "initial_route_plan_count": len(initial_route_events),
+            "initial_route_found_count": sum(
+                1 for event in initial_route_events if bool(event.get("route_found"))
+            ),
+            "policy_record_count": len(policy_records),
+            "expected_policy_record_count": int(completed_policy_updates) * int(robot.num_instances),
+            "candidate_action_decision_count": int(len(candidate_action_decision_reports)),
+            "route_sources": sorted(set(default_route_sources)),
+            "all_policy_rows_have_public_route_source": bool(default_route_sources)
+            and all(default_route_sources)
+            and all("candidate" not in source for source in default_route_sources),
+            "target_coordinates_used_before_detection": False,
+        }
+        fixed_default_route_execution["execution_complete"] = (
+            bool(fixed_default_route_execution["route_planner_enabled"])
+            and int(fixed_default_route_execution["initial_route_plan_count"]) == int(robot.num_instances)
+            and int(fixed_default_route_execution["initial_route_found_count"]) == int(robot.num_instances)
+            and int(fixed_default_route_execution["policy_record_count"])
+            == int(fixed_default_route_execution["expected_policy_record_count"])
+            and int(fixed_default_route_execution["candidate_action_decision_count"]) == 0
+            and bool(fixed_default_route_execution["all_policy_rows_have_public_route_source"])
+        )
+        city_lite_flight_envelope_respected = True
+        if city_lite_flight_envelope_m is not None:
+            flight_min_m, flight_max_m = city_lite_flight_envelope_m
+            observed_z: list[float] = []
+            commanded_z: list[float] = []
+            for row in policy_records:
+                root_xyz = list(row.get("root_xyz") or [])
+                command_xyz = list(row.get("post_safety_command_xyz") or [])
+                if len(root_xyz) >= 3:
+                    observed_z.append(float(root_xyz[2]))
+                if len(command_xyz) >= 3:
+                    commanded_z.append(float(command_xyz[2]))
+            city_lite_flight_envelope_respected = (
+                len(observed_z) == len(policy_records)
+                and len(commanded_z) == len(policy_records)
+                and all(float(flight_min_m) - 1.0e-4 <= value <= float(flight_max_m) + 1.0e-4 for value in observed_z)
+                and all(float(flight_min_m) - 1.0e-4 <= value <= float(flight_max_m) + 1.0e-4 for value in commanded_z)
+            )
+            fixed_default_route_execution["flight_envelope_m"] = [float(flight_min_m), float(flight_max_m)]
+            fixed_default_route_execution["observed_z_range_m"] = _range(observed_z)
+            fixed_default_route_execution["commanded_z_range_m"] = _range(commanded_z)
+            fixed_default_route_execution["city_lite_flight_envelope_respected"] = bool(
+                city_lite_flight_envelope_respected
+            )
         gate_checks = {
             **(
                 {
                     "city_lite_scene_contract_valid": city_lite_scene_contract is not None,
                     "fixed_public_default_without_legacy_actor": model is None
                     and float(args.actor_command_residual_gain_m) == 0.0,
+                    "city_lite_fixed_default_route_execution": bool(
+                        fixed_default_route_execution["execution_complete"]
+                    ),
+                    "city_lite_flight_envelope_respected": bool(city_lite_flight_envelope_respected),
                 }
                 if city_lite_runtime_admission_mode
                 else {
@@ -18459,6 +18568,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "coverage_assignment_events": coverage_assignment_events,
                 "route_planning_event_count": len(route_planning_events),
                 "route_planning_events": route_planning_events,
+                "fixed_default_route_execution": fixed_default_route_execution,
                 "telemetry_path": str(telemetry_path),
                 "stage_prim_count_final": _stage_prim_count(),
                 "gate_checks": gate_checks,
