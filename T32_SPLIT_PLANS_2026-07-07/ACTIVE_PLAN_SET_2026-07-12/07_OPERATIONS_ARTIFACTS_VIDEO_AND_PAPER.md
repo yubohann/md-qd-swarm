@@ -4,186 +4,68 @@ Status: active
 
 ## Publication-First Supreme Execution Directive (2026-07-15)
 
-Publication-ready evidence is the primary objective, and schedule urgency is a
-binding design constraint. Every stage must take the shortest source-bound path
-to a defensible paper result. Audits and smoke runs are minimal discriminating
-gates, not open-ended documentation work. Speed never permits leakage, invented
-evidence, threshold lowering, wrong-version execution, or validation/blind
-tuning.
+Operations serve the complete QD+RL paper; `RIVERMARK_CITY_LITE_v1` is the
+current runtime benchmark. Generate the complete CLI/JobManifest from the
+current entrypoint parser, current source, current machine contracts, and
+explicit stage inputs. A historical version must never start by accident.
+Compare every opportunity action with the same-contract default for every smoke
+and live stage. Preserve failures, repair one verified cause, never lower a
+threshold, and never use validation/blind outcomes as development feedback.
 
-Only these eight active plans and current source-bound machine artifacts have
-execution authority. Every other plan, README, handoff, status narrative, old
-command, and historical manifest is inactive for execution: it cannot block or
-authorize work and cannot supply a parameter, path, default, or fallback. A
-prose-only blocker has no authority; only a current machine gate bound to the
-intended source and inputs may block execution.
-
-For every stage, including unit, CPU, command-only, and live smoke:
-
-1. Generate the complete CLI/JobManifest from the current entrypoint parser,
-   current source, current machine contracts, and explicit stage inputs. Never
-   copy strongly coupled arguments from prose or a historical command.
-2. Verify entrypoint/source hashes, parser compatibility, required fields,
-   isolated outputs, and the absence of historical paths or implicit fallbacks
-   before launch. A historical version must never start by accident.
-3. Compare every opportunity action with the same-contract default using fresh
-   train-side paired evidence before scale-up or downstream release. If an
-   opportunity loses to the default or stable headroom is absent, stop, classify
-   execution/lineage faults first, identify one falsifiable mechanism cause,
-   make the smallest justified correction, and rerun the minimum fresh paired
-   test. Repeat until the gate passes; no failing stage is released downstream.
-4. Do not manufacture a pass by lowering thresholds, deleting bad seeds,
-   changing multiple mechanisms, or inspecting validation/blind. If the
-   mechanism cannot be repaired, preserve the negative evidence and reduce the
-   paper claim instead of launching a knowingly invalid next stage.
-
-## Runtime Parameter Authority
-
-For every stage, executable parameters are generated from explicit CLI inputs
-and a versioned dispatch/JobManifest whose payload and source hashes are
-verified immediately before launch. Active plans, `CURRENT_STATUS` and the
-registry are audit indexes only: they must not supply runtime defaults, mutate
-an already frozen manifest, or block a source-bound execution because their
-narrative/status text changed. Historical documents and manifests are never
-used as implicit fallbacks.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
 
 ## Ownership
 
-This document owns long-job safety, compute use, artifact completeness, visual
-QA, reproducibility, paper evidence and handoff. It does not define scientific
-thresholds owned by machine contracts.
+This document owns source-generated launch safety, resource reporting, artifact
+integrity, Git hygiene, visual QA, reproducibility, and paper assembly. It does
+not define scientific thresholds or manufacture permission.
 
 ## Inputs
 
-- bound JobManifests and machine contracts;
-- source, asset, checkpoint and data hashes;
-- stage results/gates and the active registry;
-- renderer/replay, statistics and paper build tooling.
+Inputs are current source, explicit user-stage inputs, generated JobManifests,
+machine gates, immutable run results, and the active registry/status indexes.
+No historical command, PowerShell launcher, manifest, output directory, or
+status paragraph is an input to a new execution.
 
 ## Entry Conditions
 
-An operation starts only after its upstream gate permits it and the preflight
-artifact proves that the exact command, inputs and isolated outputs are bound.
+Before every CPU or live action, generate and inspect the command from the
+current parser; bind source/parser hashes, scene/target/split/seed/output,
+retry policy and permissions; reject old paths/version tokens; and run the
+smallest same-contract smoke. Before Isaac, report task, GPU, parallelism,
+estimated duration, output root, cancellation boundary, and the exact gate
+being tested. First live admission uses one process and `retry=0`.
 
-## Long-Budget Preflight
+## Artifact And Git Rules
 
-## City-Lite Artifact Boundary (2026-07-15)
+Every completed code or active-plan change is committed automatically to the
+private repository after its proportionate checks pass. Generated data, official
+assets, checkpoints, environments, videos, caches, runtime logs and third-party
+trees stay out of Git. A run records code/manifest hashes, split, seed, start/
+end, resources, stdout/stderr, result, gate and failure class. Partial actions
+are quarantined and never retried by output overwrite.
 
-Every new artifact lives under an isolated City-Lite root and binds
-`RIVERMARK_CITY_LITE_v1`, the official source USD/hash, derivation script/hash,
-ordered keep/remove/disable inventories, final USD/hash, zero-active-unresolved
-reference report, retained-structure/collision/LiDAR/visibility admission,
-target/adapter generator sources, public/hidden manifests, fresh seed, and
-output isolation.
+## Video And Paper Evidence
 
-Full-City, L0--L9, V6--V14, and R13/R14 artifacts are immutable historical
-provenance. They must never be overwritten, selected as a fallback, represented
-as a City-Lite execution, or used as gradient/development data or launch
-authorization. A new run must not be named `continue V14` or `resume R14`.
-
-Before training, rollout, replay, inference or multi-seed execution:
-
-1. report task, parallelism, GPU policy and wall-clock estimate to the user;
-2. generate the CLI/JobManifest from the current entrypoint parser/source and
-   explicit stage inputs, then read every field, including scene/version, split,
-   seed, G/T, retry,
-   budget and output path;
-3. inspect entry-point defaults, parameter bridge, source/manifest hashes,
-   output isolation, and explicit rejection of historical scene IDs, paths,
-   manifests and fallbacks;
-4. run same-contract command smoke and smoke-field audit;
-5. write preflight, field list, estimate and bindings as a machine artifact;
-6. start only if schema, hashes, smoke and isolation pass.
-
-No long job may rely on an implicit default for seeds, layout, scenario,
-checkpoint, output root or evaluation budget.
-
-For City-Lite, preflight also verifies the exact Isaac/Kit executable, required
-application/module launch order, current entrypoint/parser hashes, final
-City-Lite USD/hash, zero active unresolved references, fresh scene/target/
-dispatch versions, and scoped authorization hash. An environment discovery
-record must separate a missing runtime from a scene or algorithm failure. No
-fallback to an unbound Python environment, source City USD, historical runner,
-or historical asset root is permitted.
-
-## RTX 4090 Policy
-
-Measure one-task VRAM, utilization and wall time before choosing concurrency.
-Up to four nonrendering jobs may run only with stability evidence. Rendering
-concurrency is lower. Use AMP, batch size and workers from measurement, not
-assumption.
-
-Each seed has an independent JobManifest, log and output directory. One row may
-retry once for execution failure. OOM, PhysX crash, NaN, utilization collapse or
-artifact collision triggers recorded backoff.
-
-## Work During Long Jobs
-
-Do not idle while GPU/Isaac jobs run. Advance CPU work such as source and
-artifact audits, statistics, adapters, archive tests, plots, status, registry
-and paper evidence. Check long jobs at reasonable intervals for process health,
-GPU use, loss/metrics, artifact growth, traceback, OOM, NaN, native exit and
-output conflict.
-
-## Artifact Standard
-
-Every run records config, command, code hash, manifest hash, split, seed,
-layout, scenario/method cell, checkpoint lineage, start/end time, wall time,
-GPU-hours, VRAM peak, retry history, stdout/stderr, result, gate and failure
-class. Results are immutable; summaries bind their inputs by hash.
-
-Every smoke, including command-only and one-row smoke, is a release gate under
-the same version and opportunity/default contract. If an opportunity loses its
-paired default, stop after execution/lineage classification, repair one
-falsifiable cause, and rerun the minimum fresh paired test. A smoke failure can
-never be waived because a historical run passed.
-
-Use durable completion checkpoints before fragile Isaac shutdown/postprocessing.
-CPU finalizers may validate and assemble existing facts but may not infer or
-invent missing measurements.
-
-## Video And Visual QA
-
-Paper and review videos must use fresh-process replay bound to the executed
-trace. Require the machine-contracted nonblank frames and keyframes, correct
-camera, visible task context,
-finite trajectories, no target/building/drone penetration, and consistent
-contact/clearance telemetry. Static screenshots never substitute for flight.
-
-## Paper Evidence
-
-Every table/figure cell binds to a machine result and analysis version. The
-paper clearly separates feasibility, C3 supervised selection, C4 RL, C5 QD and
-formal QxR interaction. Negative results, exclusions, execution failures and
-external-fidelity limitations are disclosed.
-
-The final package includes configs, manifests, seeds, checkpoints permitted for
-release, code hashes, the City-Lite source/derivation/keep-remove/final-USD
-provenance chain, tables, plots, videos, statistical scripts, compute report,
-README and handoff. The paper explicitly says `RIVERMARK_CITY_LITE_v1` is a
-task-specific lightweight version of the official scene and limits every claim
-to that scene.
-
-## Handoff
-
-`CURRENT_STATUS.json` states what is true now. The registry resolves logical
-artifact names. This plan set explains what each stage must do. Handoff text may
-summarize but may not create new authority.
-
-## Operational Stop Rules
-
-Stop a job for stale binding, wrong split, wrong seed/layout, output collision,
-unexpected fallback, missing lineage, native crash without durable completion,
-or resource instability. Do not reinterpret an operational failure as an
-algorithm result.
+Video uses fresh-process replay bound to an executed trace and verifies camera,
+task context, nonblank frames, finite trajectory, collision/clearance and sensor
+evidence. The paper distinguishes C3 supervision, C4 RL, C5 online QD, and the
+final QxR interaction; it reports failures and limits all current claims to
+City-Lite.
 
 ## Outputs
 
-Export preflight and resource records, immutable artifact indices, visual QA,
-reproducibility package, paper evidence map and final handoff.
+Export preflights, manifests, resource records, immutable artifacts, Git commit
+hashes, visual QA, reproducibility index, paper evidence map, and final handoff.
 
 ## Exit Conditions
 
-The project is operationally complete only when every claim resolves through
-the registry to reproducible artifacts and the paper/handoff adds no new facts
-or permissions outside machine authority.
+The project is operationally complete only when every paper cell resolves to
+reproducible source-bound artifacts and the handoff adds no facts or permission.
+
+## Operational Stop Rules
+
+Stop for wrong version/split/seed, stale hash, output collision, implicit
+fallback, unsafe cancellation, missing durable completion, native crash,
+resource instability, unclassified low-prop collision, or an opportunity that
+does not beat its paired default.

@@ -1,9 +1,9 @@
 # MD-QD Swarm: QD + RL Research Code
 
 Private, publication-oriented research code for the complete MD-QD-Swarm
-quality-diversity and reinforcement-learning project. The repository name
-reflects the current paper mainline; its source boundary covers the full QD +
-RL stack, including algorithms, environments, baselines, learning components,
+quality-diversity and reinforcement-learning project. The current GitHub name
+is a legacy City-Lite working label; the repository scope is the full QD + RL
+stack, including algorithms, environments, baselines, learning components,
 experiment builders, evaluation tools, and the City-Lite execution contract.
 
 ## Current Paper Mainline

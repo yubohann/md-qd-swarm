@@ -1,32 +1,30 @@
-# T32 Current Status
+# MD-QD-Swarm Current Status
 
 Updated: 2026-07-15 Asia/Shanghai
 
-The active paper scope is `RIVERMARK_CITY_LITE_v1`, not the complete official
-Rivermark City. The first derived output directory
-`hi_fi_search_rescue_rivermark_city_lite_v1` is retired: its final and base
-layers retained absolute `.staging-*` arcs after the atomic directory move.
-The current validator rejects it.
+The active paper mainline is the complete MD-QD-Swarm QD+RL method:
+C3 return-supervised selector, C4 true actor-critic RL, C5 descriptor causality
+and online QD, then frozen QxR evaluation. `RIVERMARK_CITY_LITE_v1` is the
+current runtime benchmark and the scope of any result produced now; it is not
+the project boundary or a claim about the complete official Rivermark City.
 
-The corrected immutable build is
-`isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2`.
-Its derived internal arcs are relative, and a fresh final-location CPU/OpenUSD
-probe reports 20,316 active prims, 276 used layers, and zero unresolved active
-references. The final USD SHA-256 is
+City-Lite r2 is the only admitted static scene artifact. Its final USD uses
+relative internal arcs and passes the final-location CPU/OpenUSD composition
+gate: 20,316 active prims, 276 used layers, zero unresolved active references,
+and final USD SHA-256
 `c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567`.
-This is static construction evidence only.
+The first City-Lite output remains retired because it retained staging arcs.
 
-The current City-Lite dispatch/loader CPU smoke passes all 21 checks, including
-current parser ABI binding, one-job/one-process planning, retry zero, fixed
-default-diffusion-descriptor-F9 order, closed execution permissions, and hard
-rejection of old Full-City/R13/R14 paths, seeds, schemas, fixture admission,
-historical version names, split-overlapping seeds, and retry mutation. The
-current loader accepts only the City-Lite v1 schema.
+The current source-bound City-Lite dispatch/loader CPU smoke passes 21 checks:
+current parser ABI, one job/process, retry zero, fixed default-diffusion-
+descriptor-F9 order, closed permissions, and rejection of Full-City/R13/R14
+paths, seeds, schemas, fixture admission and split overlap.
 
-No Isaac runtime admission, target/route admission, paired C3 rollout,
-collection, training, C4, C5, validation, or blind run is authorized. The next
-action is one shortest single-process City-Lite runtime admission after its
-current-source command and explicit inputs are reported. Only after that may a
-fresh G0T1 paired block be constructed. If either opportunity does not strictly
-beat the same-contract default, stop before G1, scale-up, or training and repair
-one evidenced mechanism at a time.
+No runtime scene admission, paired C3 rollout, collection, C3 training, C4,
+C5, validation, or blind run is authorized. The immediate gate is one
+single-process City-Lite runtime admission generated from current source and
+explicit inputs. It must include an explicit collision decision for low props
+such as bins, electrical boxes, terrace furniture and speed bumps. Only then may
+one fresh G0T1 default/diffusion/descriptor/F9 paired block be generated. An
+opportunity loss stops before G1, collection, C4 or C5 and triggers a
+one-mechanism root-cause repair.
