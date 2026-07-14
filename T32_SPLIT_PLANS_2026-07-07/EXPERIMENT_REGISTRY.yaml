@@ -4212,11 +4212,11 @@
   },
   "rivermark_city_lite_v1": {
     "active_artifact_revision": "r2",
-    "claim_boundary": "The first City-Lite default admission is a quarantined physical-route failure, not a valid label. The current hash-bound preflight releases one fresh clearance-first fixed-default attempt only. Results cannot be extrapolated to complete official Rivermark City and do not establish runtime, opportunity headroom, or learning performance.",
+    "claim_boundary": "The first two City-Lite default admissions are quarantined diagnostic failures, not labels. The current hash-bound preflight releases one fresh physical-flight-guard-band fixed-default attempt only. Results cannot be extrapolated to complete official Rivermark City and do not establish runtime, opportunity headroom, or learning performance.",
     "cpu_pipeline_smoke": {
       "passed_check_count": 27,
-      "path": "debug/t32_city_lite_pipeline_cpu_smoke_clearance_route_fix_20260715_071000.json",
-      "sha256": "bd05ba8cf47a685a46e3f54becf7c95b8eb217c7d5c8009157583be3cb90872b",
+      "path": "debug/t32_city_lite_pipeline_cpu_smoke_physical_guard_band_20260715_073838.json",
+      "sha256": "2fd84b1cd60f9a2ad26b9188ea5d5ee16f55b1bce565a013eca20c16d19b8471",
       "size_bytes": 6103,
       "stage_result_envelope": true
     },
@@ -4226,11 +4226,11 @@
       "size_bytes": 155218
     },
     "runtime_admission_preflight": {
-      "manifest_path": "debug/t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000/runtime_admission_manifest.json",
-      "manifest_sha256": "b614aeb447d3d937e587d775cd048136e212f30971de7568c8ee0a0f59f44e3c",
-      "stage_result_path": "debug/t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000/runtime_admission_preflight_stage_result.json",
-      "stage_result_sha256": "a792893c9b8b2952037163682d1d98bbd32a59a54cff37bf41f4f04a4931c00b",
-      "seed": 365252940,
+      "manifest_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_manifest.json",
+      "manifest_sha256": "4162342e953d83c3770ec61ce44106300630c8e379bf6f401ccfce150aa862a1",
+      "stage_result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_preflight_stage_result.json",
+      "stage_result_sha256": "19d59169606b3107cb00dcddc5403af327597e3f93891adfc8ebe452142587cd",
+      "seed": 899169874,
       "scenario_cell_id": "G0T1",
       "uav_count": 8,
       "target_count": 32,
@@ -4244,6 +4244,13 @@
       "result_path": "debug/t32_city_lite_runtime_admission_20260715_063048/runtime_admission_stage_result.json",
       "result_sha256": "53bae9f6b1342acdbc1915e2a0a5a8ea238f1d9a85a1c99bb0058d4526f1aa65",
       "seed": 352781178,
+      "status": "completed_invalid_default_label_quarantined"
+    },
+    "second_runtime_admission_quarantine": {
+      "failure_class": "physical_flight_envelope_overshoot",
+      "result_path": "debug/t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000/runtime_admission_stage_result.json",
+      "result_sha256": "65b0b46b43c4c1ecaefa641be22e4b86c5b6dcac07009988304541aaba735a1c",
+      "seed": 365252940,
       "status": "completed_invalid_default_label_quarantined"
     },
     "next_gate": "execute_bound_fresh_g0t1_fixed_public_default_u500_once_then_quarantine_or_promote",
@@ -4273,7 +4280,7 @@
     "scene_id": "RIVERMARK_CITY_LITE_v1",
     "schema": "md_qd_swarm_t32_rivermark_city_lite_registry_v1",
     "source_bindings": {
-      "authority_consistency_auditor_sha256": "20cee48911785b648064cb98b4d471fda1b861d1cf1e1aaa240f433141967942",
+      "authority_consistency_auditor_sha256": "69aa7ff200f18e8bc20f836bf668971532815f95a1549578c9f8a199c450b728",
       "candidate_discovery_runner_sha256": "b145970882b738138a0dc629233bc38d72718eb31de6b21bf11734b30125618b",
       "cpu_smoke_runner_sha256": "86b9e8ae71384c28410bf777cd7fa990bf80e5dac58d3e8c557c2431ccd08753",
       "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
@@ -4281,8 +4288,8 @@
       "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
       "forced_return_runner_sha256": "2ad5fe0680fa5142a60c93bcc5a2b72a85be27955766ba513790f59c24e7c56e",
       "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
-      "runtime_admission_builder_sha256": "a50264011406b5af29e2767f2c998e3a5bd62dc1276c57922296cc01a18ca906",
-      "runtime_admission_runner_sha256": "247dc553af9c98720b77001c8bfac5d1aa0d7a46aae13c38e38dd40d58381b25"
+      "runtime_admission_builder_sha256": "9b375555ca6549c2ca8c812c224b0fad2410ed9c807a3a5eb17078db0b3167e2",
+      "runtime_admission_runner_sha256": "1fc0147a51c8c07f4719a792cc0e112c3c7ba8f6ad4ae1e769faea070db017b2"
     },
     "static_probe": {
       "active_prim_count": 20316,

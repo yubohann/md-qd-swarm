@@ -9762,6 +9762,7 @@ def _make_live_actor_targets(
     actor_policy_disabled: bool = False,
     local_safety_emergency_clearance_escape_enabled: bool = False,
     city_lite_flight_envelope_m: tuple[float, float] | None = None,
+    city_lite_command_envelope_m: tuple[float, float] | None = None,
 ) -> tuple[torch.Tensor, list[dict[str, Any]]]:
     device = root_pos_w.device
     # City-Lite runtime admission deliberately executes the fixed public
@@ -9774,10 +9775,17 @@ def _make_live_actor_targets(
         flight_min_m, flight_max_m = city_lite_flight_envelope_m
         if not 0.0 < float(flight_min_m) < float(flight_max_m):
             raise ValueError("City-Lite flight envelope is invalid")
+        if city_lite_command_envelope_m is None:
+            raise ValueError("City-Lite command guard band is missing")
+        command_min_m, command_max_m = city_lite_command_envelope_m
+        if not (
+            float(flight_min_m) <= float(command_min_m) < float(command_max_m) <= float(flight_max_m)
+        ):
+            raise ValueError("City-Lite command guard band leaves the physical flight envelope")
         # _inner_volume_bounds adds +1.0/-0.5 on Z.  Preserve an exact
-        # commandable 9--15 m envelope without changing the scoring volume.
-        motion_volume[4] = float(flight_min_m) - 1.0
-        motion_volume[5] = float(flight_max_m) + 0.5
+        # command guard band without changing the physical scoring volume.
+        motion_volume[4] = float(command_min_m) - 1.0
+        motion_volume[5] = float(command_max_m) + 0.5
     target_rows: list[torch.Tensor] = []
     records: list[dict[str, Any]] = []
     step_fraction = float(update_index) / max(1.0, float(policy_updates - 1))
@@ -11578,6 +11586,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     manifest_target_count = int(public_manifest.get("target_count", len(targets)))
     volume = [float(value) for value in public_manifest.get("formal_scoring_volume_m") or []]
     city_lite_flight_envelope_m: tuple[float, float] | None = None
+    city_lite_command_envelope_m: tuple[float, float] | None = None
     if city_lite_runtime_admission_mode:
         raw_envelope = list(public_manifest.get("flight_envelope_m") or [])
         if len(raw_envelope) != 2:
@@ -11585,6 +11594,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         city_lite_flight_envelope_m = (float(raw_envelope[0]), float(raw_envelope[1]))
         if city_lite_flight_envelope_m != (9.0, 15.0):
             raise ValueError("City-Lite runtime admission requires the frozen 9-15 m flight envelope")
+        raw_command_envelope = list(public_manifest.get("flight_command_envelope_m") or [])
+        if len(raw_command_envelope) != 2:
+            raise ValueError("City-Lite public manifest must bind flight_command_envelope_m")
+        city_lite_command_envelope_m = (
+            float(raw_command_envelope[0]),
+            float(raw_command_envelope[1]),
+        )
+        if city_lite_command_envelope_m != (9.25, 14.25):
+            raise ValueError("City-Lite runtime admission requires the fixed 9.25-14.25 m command guard band")
     usd_path = Path(str(public_manifest.get("usd_path") or "")).resolve()
     drone_usd = cf2x._resolve_path(str(args.drone_usd))
     trained_checkpoint = (
@@ -13996,6 +14014,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         frontier_baseline_route_contract_active
                     ),
                     city_lite_flight_envelope_m=city_lite_flight_envelope_m,
+                    city_lite_command_envelope_m=city_lite_command_envelope_m,
                 )
             for row in policy_rows:
                 agent_id = int(row.get("agent_id", -1))
@@ -16852,6 +16871,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 and all(float(flight_min_m) - 1.0e-4 <= value <= float(flight_max_m) + 1.0e-4 for value in commanded_z)
             )
             fixed_default_route_execution["flight_envelope_m"] = [float(flight_min_m), float(flight_max_m)]
+            fixed_default_route_execution["command_guard_band_m"] = [
+                float(city_lite_command_envelope_m[0]),
+                float(city_lite_command_envelope_m[1]),
+            ]
             fixed_default_route_execution["observed_z_range_m"] = _range(observed_z)
             fixed_default_route_execution["commanded_z_range_m"] = _range(commanded_z)
             fixed_default_route_execution["city_lite_flight_envelope_respected"] = bool(

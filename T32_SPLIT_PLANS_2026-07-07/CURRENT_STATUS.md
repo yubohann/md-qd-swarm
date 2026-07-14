@@ -32,11 +32,20 @@ envelope incorrectly required C3 candidate route evidence from a fixed default.
 The result remains immutable diagnostic evidence and its seed/output cannot be
 reused.
 
+The second default completed with collision=0, valid fixed-default route
+evidence, LiDAR, safety and stable process completion, but its physical roots
+measured `8.963--15.584 m` despite 9--15 m commands. It is also quarantined;
+that exact observed control response fixes the new command guard band.
+
 The replacement command-only preflight at
-`debug/t32_city_lite_runtime_admission_clearance_route_fix_20260715_071000`
-binds fresh seed `365252940`, 8 UAVs, 32 evaluator-only targets, U500, a
-hard 9--15 m commanded/observed flight envelope, public-cell route planning,
-clearance-first obstacle escape, one Isaac process, one worker, retry zero,
+`debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000`
+binds fresh seed `899169874`, 8 UAVs, 32 evaluator-only targets, U500, a
+physical 9--15 m envelope, 9.25--14.25 m command guard band, 9.25 m start
+poses, public-cell route planning, one Isaac process, one worker, retry zero,
 and fixed-default-specific route evidence. It releases exactly that G0T1
 default replay. Opportunity actions, paired C3 rollout, collection, C3
 training, C4, C5, and sealed-final evaluation remain unauthorized.
+
+A fresh 27-check CPU pipeline smoke has passed against the current source. It
+rejects historical seeds and paths, full City, retries, cross-split reuse, and
+ambiguous opportunity-family lineage; it is not runtime evidence.

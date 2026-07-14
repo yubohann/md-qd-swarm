@@ -34,7 +34,7 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-The first City-Lite G0T1 default admission is immutable quarantine evidence, not a label: it hit `south_collapsed_facade` once and exposed that fixed-default admission was incorrectly asking for C3 candidate-route evidence. The replacement is a new command-only manifest with fresh seed `365252940`, 9--15 m clearance-first routing and fixed-default route evidence. Only that exact default is open; every opportunity, collection, C3 training, C4, C5, validation and sealed-final action remains closed.
+The first two City-Lite G0T1 default admissions are immutable quarantine evidence, not labels. The first hit `south_collapsed_facade` and exposed an invalid fixed-default route-evidence check. The second repaired collision and route evidence but measured physical altitude outside the frozen 9--15 m band. A fresh 27-check CPU pipeline smoke passed and rejects historical/ambiguous execution bindings, but is not runtime evidence. The only live permission is the source-bound third preflight: fresh seed `899169874`, a 9--15 m physical envelope, a 9.25--14.25 m command guard band, U500, one Isaac process, one worker, and `retry=0`. Any failed or partial result is quarantined; paired opportunities, collection, C3 training, C4, C5, development, validation, and sealed-final remain closed.
 
 The source-family lineage bridge is CPU-tested: the fixed slate binds action 1
 to `diffusion_opportunity` and action 2 to `descriptor_opportunity`, including

@@ -1,6 +1,6 @@
 {
-  "active_branch": "RIVERMARK_CITY_LITE_v1_r2_static_runtime_pending",
-  "check_count": 12,
+  "active_branch": "RIVERMARK_CITY_LITE_v1_r2_exact_default_runtime_admission_open",
+  "check_count": 13,
   "checks": [
     {
       "evidence": {
@@ -12,7 +12,7 @@
     },
     {
       "evidence": {
-        "authority_sha256": "3d48fd2552c54621a4f717c788945deff64e049e0b03bbbb55b781918e6bd200",
+        "authority_sha256": "36f15f9edd0983694084374ef1e653fa89c09c57785ce8682a8eae5727e98a9f",
         "gate_status": "pass_active_plan_set_audit"
       },
       "id": "active_plan_set_audit",
@@ -36,7 +36,7 @@
       "evidence": {
         "revision": "r2",
         "scene_id": "RIVERMARK_CITY_LITE_v1",
-        "status": "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending"
+        "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
       },
       "id": "registry_city_lite_branch_current",
       "passed": true
@@ -45,8 +45,8 @@
       "evidence": {
         "cpu_pipeline_smoke": {
           "passed_check_count": 27,
-          "path": "debug/t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
-          "sha256": "562641e3bed291c10a164051008aaf5a66773449eb950efe935d60fe33823c62",
+          "path": "debug/t32_city_lite_pipeline_cpu_smoke_physical_guard_band_20260715_073838.json",
+          "sha256": "2fd84b1cd60f9a2ad26b9188ea5d5ee16f55b1bce565a013eca20c16d19b8471",
           "size_bytes": 6103,
           "stage_result_envelope": true
         },
@@ -124,14 +124,16 @@
     },
     {
       "evidence": {
-        "authority_consistency_auditor_sha256": "ffad522631c5c78f6a2e71e3364b2f55b71d5775b1d29eb333240f9b550f16f8",
+        "authority_consistency_auditor_sha256": "69aa7ff200f18e8bc20f836bf668971532815f95a1549578c9f8a199c450b728",
         "candidate_discovery_runner_sha256": "b145970882b738138a0dc629233bc38d72718eb31de6b21bf11734b30125618b",
         "cpu_smoke_runner_sha256": "86b9e8ae71384c28410bf777cd7fa990bf80e5dac58d3e8c557c2431ccd08753",
         "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
         "dispatch_builder_sha256": "838f008944929420226406e5793f5cb2e1249661cf4255adfa4ccdc3995b96d3",
         "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
         "forced_return_runner_sha256": "2ad5fe0680fa5142a60c93bcc5a2b72a85be27955766ba513790f59c24e7c56e",
-        "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134"
+        "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
+        "runtime_admission_builder_sha256": "9b375555ca6549c2ca8c812c224b0fad2410ed9c807a3a5eb17078db0b3167e2",
+        "runtime_admission_runner_sha256": "1fc0147a51c8c07f4719a792cc0e112c3c7ba8f6ad4ae1e769faea070db017b2"
       },
       "id": "city_lite_current_source_hashes",
       "passed": true
@@ -150,7 +152,18 @@
     },
     {
       "evidence": {
-        "active_status": "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending",
+        "error": "",
+        "manifest": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_manifest.json",
+        "runtime_output_exists": false,
+        "runtime_output_must_be_absent": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_default_u500",
+        "stage_result": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_preflight_stage_result.json"
+      },
+      "id": "city_lite_exact_runtime_admission_preflight",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "active_status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open",
         "permissions": {
           "blind128_allowed": false,
           "c3_collection_allowed": false,
@@ -159,12 +172,11 @@
           "c4_allowed": false,
           "c5_allowed": false,
           "city_lite_paired_g0t1_allowed": false,
-          "city_lite_runtime_rollout_allowed": false,
           "formal_training_allowed": false,
           "validation64_allowed": false
         }
       },
-      "id": "status_city_lite_current_and_execution_closed",
+      "id": "status_city_lite_current_and_exact_default_live_open",
       "passed": true
     },
     {
@@ -175,14 +187,14 @@
         "c5": false,
         "multi_seed_collection": false,
         "paired_g0t1": false,
-        "runtime_admission": false,
+        "runtime_admission": true,
         "validation64": false
       },
-      "id": "registry_runtime_and_downstream_permissions_closed",
+      "id": "registry_exact_default_runtime_and_downstream_permissions_closed",
       "passed": true
     }
   ],
-  "claim_boundary": "Current City-Lite authority and closed-permission bindings only; not runtime, C3, RL, QD, validation, or blind evidence.",
+  "claim_boundary": "Current City-Lite authority permits only the hash-bound default runtime-admission command; it is not opportunity, C3, RL, QD, validation, or blind evidence.",
   "error_count": 0,
   "failed_checks": [],
   "gate_status": "pass_active_authority_consistency",

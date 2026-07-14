@@ -389,6 +389,7 @@ def _audit_city_lite(
         and public_payload.get("agent_count") == 8
         and public_payload.get("target_count") == 32
         and public_payload.get("flight_envelope_m") == [9.0, 15.0]
+        and public_payload.get("flight_command_envelope_m") == [9.25, 14.25]
         and public_payload.get("target_coordinates_available_to_policy") is False
         and hidden_payload.get("policy_loadable") is False
         and target_legality == {

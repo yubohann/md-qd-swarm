@@ -247,11 +247,19 @@ def _mission_geometry(scene: dict[str, Any]) -> dict[str, Any]:
     west = edge_rows["west"]
     assert north is not None and south is not None and east is not None and west is not None
     flight_min_m, flight_max_m = 9.0, 15.0
+    # The first completed City-Lite admission measured a 0.085 m initial sag
+    # and up to 0.584 m vertical overshoot.  Keep physical motion within the
+    # frozen 9--15 m band by commanding an interior envelope.
+    command_floor_m, command_ceiling_m = 9.25, 14.25
     if any(not (flight_min_m <= point[2] <= flight_max_m) for point in route_points):
         raise AdmissionError("source reference route leaves the frozen 9-15 m flight envelope")
     return {
         "source_task_scene": _binding(source_task),
-        "drone_starts": [[float(value) for value in point] for _, point in starts],
+        "source_drone_starts": [[float(value) for value in point] for _, point in starts],
+        "drone_starts": [
+            [float(point[0]), float(point[1]), max(float(point[2]), command_floor_m)]
+            for _, point in starts
+        ],
         "reference_route_points": [[float(value) for value in point] for point in route_points],
         "reference_route_hash": _canonical(route_points),
         "formal_scoring_volume_m": [
@@ -263,6 +271,7 @@ def _mission_geometry(scene: dict[str, Any]) -> dict[str, Any]:
             float(flight_max_m + 4.0),
         ],
         "flight_envelope_m": [flight_min_m, flight_max_m],
+        "flight_command_envelope_m": [command_floor_m, command_ceiling_m],
     }
 
 
@@ -444,6 +453,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "drone_starts": geometry["drone_starts"],
             "formal_scoring_volume_m": geometry["formal_scoring_volume_m"],
             "flight_envelope_m": geometry["flight_envelope_m"],
+            "flight_command_envelope_m": geometry["flight_command_envelope_m"],
             "target_count": 32,
             "target_ids": target_ids,
             "policy_may_load_this_file": True,
@@ -640,6 +650,7 @@ def validate(path: Path) -> dict[str, Any]:
         or public.get("policy_may_load_this_file") is not True
         or public.get("target_coordinates_available_to_policy") is not False
         or public.get("flight_envelope_m") != [9.0, 15.0]
+        or public.get("flight_command_envelope_m") != [9.25, 14.25]
         or hidden.get("policy_loadable") is not False
         or hidden.get("audit_only") is not True
         or len(list(hidden.get("targets") or [])) != 32
