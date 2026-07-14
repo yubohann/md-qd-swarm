@@ -1,0 +1,32 @@
+{
+  "checks": {
+    "all_execution_permissions_closed": true,
+    "cross_split_seed_overlap_rejected": true,
+    "current_runner_parser_abi_bound": true,
+    "fixture_runtime_admission_rejected": true,
+    "forced_order_is_default_diffusion_descriptor_f9": true,
+    "full_city_layout_rejected": true,
+    "historical_r14_path_rejected": true,
+    "historical_seed_rejected": true,
+    "historical_target_version_rejected": true,
+    "missing_target_version_rejected": true,
+    "no_isaac_started": true,
+    "parallelism_is_one": true,
+    "positive_fresh_single_job_build": true,
+    "positive_loader_accepts_new_schema": true,
+    "real_city_lite_static_contract_valid": true,
+    "real_city_lite_zero_active_unresolved": true,
+    "retired_dispatch_schema_rejected_by_current_loader": true,
+    "retired_pre_move_scene_contract_rejected": true,
+    "retry_is_zero": true,
+    "retry_one_rejected_even_with_fresh_payload_hash": true,
+    "unresolved_runtime_admission_rejected": true
+  },
+  "claim_boundary": "CPU-only synthetic dispatch guard smoke plus read-only validation of the real static City-Lite contract. It is not runtime scene admission, C3 evidence, validation, or blind evidence.",
+  "created_utc": "2026-07-14T18:49:21.170422+00:00",
+  "gate_status": "pass_city_lite_pipeline_cpu_smoke",
+  "isaac_started": false,
+  "long_rollout_started": false,
+  "schema": "md_qd_swarm_t32_city_lite_pipeline_cpu_smoke_v1",
+  "simulation_app_started": false
+}
