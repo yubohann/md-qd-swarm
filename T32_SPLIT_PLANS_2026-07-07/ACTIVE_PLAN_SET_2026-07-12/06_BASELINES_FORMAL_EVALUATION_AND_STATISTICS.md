@@ -17,10 +17,10 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-CPU-verified source-family lineage does not promote C3. City-Lite runtime
-admission, paired family headroom, collection, training, and development are
-still pending. Formal baselines, QxR evaluation, validation, and sealed-final
-test remain closed.
+CPU-verified source-family lineage and command-only City-Lite fixed-default
+preflight do not promote C3. Runtime admission, paired family headroom,
+collection, training, and development are still pending. Formal baselines, QxR
+evaluation, validation, and sealed-final test remain closed.
 
 ## Ownership
 

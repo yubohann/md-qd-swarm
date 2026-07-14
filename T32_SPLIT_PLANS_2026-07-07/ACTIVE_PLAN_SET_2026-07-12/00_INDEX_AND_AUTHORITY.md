@@ -37,9 +37,10 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 The source-family lineage bridge is CPU-tested: the fixed slate binds action 1
 to `diffusion_opportunity` and action 2 to `descriptor_opportunity`, including
 CandidateSet/public-state/source-signature bindings, and fails closed on
-ambiguity or manifest-role drift. This is not runtime evidence. Only
-City-Lite runtime-admission preflight is open; live admission, paired actions,
-collection, C3 training, C4, C5, validation, and sealed-final remain closed.
+ambiguity or manifest-role drift. The source-bound City-Lite command-only
+runtime-admission preflight is also passed. It releases exactly one fresh G0T1
+U500 fixed-public-default process; opportunity actions, collection, C3
+training, C4, C5, validation, and sealed-final remain closed.
 
 ## Ownership
 

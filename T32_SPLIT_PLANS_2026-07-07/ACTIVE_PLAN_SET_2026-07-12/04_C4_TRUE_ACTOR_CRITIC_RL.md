@@ -17,9 +17,10 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-City-Lite family lineage is CPU-proven but has no runtime headroom evidence.
-C3 runtime admission, paired gates, collection, and selector development are
-still pending; C4 remains closed and no actor-critic process may start.
+City-Lite family lineage is CPU-proven and a single fixed-default runtime
+admission has a command-only preflight. It has no runtime headroom evidence:
+C3 paired gates, collection, and selector development are still pending; C4
+remains closed and no actor-critic process may start.
 
 ## Ownership
 

@@ -17,10 +17,12 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-The candidate-family lineage guard passed CPU checks, while City-Lite remains
-static-only. The only pending live gate is one fresh-process default runtime
-admission; it must be source-bound and complete before any opportunity action.
-Collection, training, C4, C5, validation, and sealed-final remain closed.
+The candidate-family lineage guard passed CPU checks. The current source-bound
+command-only preflight generated one fresh-process G0T1 default runtime
+admission with 8 UAVs, 32 opaque targets, U500 and a 9--15 m flight envelope.
+Only that exact default process is open; a complete source-bound result is
+required before any opportunity action. Collection, training, C4, C5,
+validation, and sealed-final remain closed.
 
 ## Ownership
 

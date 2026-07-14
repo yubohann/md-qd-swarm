@@ -24,12 +24,14 @@ replay role drift. CPU/unit checks do not create live opportunity rollouts; the
 paired opportunity gate is evaluated on predeclared live cohorts at stage
 admission or after a contract-affecting change.
 
-No runtime scene admission, paired C3 rollout, collection, C3 training, C4, C5,
-or sealed-final evaluation is authorized. The immediate gate is one
-single-process City-Lite G0T1 block generated from current source and explicit
-inputs. Its default replay is also the runtime admission and must include an
-explicit collision decision for low props such as bins, electrical boxes,
-terrace furniture and speed bumps. A complete default promotes the admission
-and then permits the paired opportunity cohort; a partial/failed default is
-quarantined. Individual opportunity losses are retained and diagnosed; only
-weak family-level cohort headroom blocks G1, collection, C4 or C5.
+The source-bound command-only preflight at
+`debug/t32_city_lite_runtime_admission_20260715_063048` has passed. It binds a
+new seed, 8 UAVs, 32 evaluator-only targets, U500, 9--15 m flight envelope,
+one Isaac process, one worker, retry zero, fixed public default and no legacy
+actor/checkpoint. It releases exactly that G0T1 default replay as runtime
+admission. Opportunity actions, paired C3 rollout, collection, C3 training,
+C4, C5, and sealed-final evaluation remain unauthorized. The default must
+record explicit collision decisions for bins, electrical boxes, terrace
+furniture and speed bumps; a partial/failed result is quarantined. Only a
+complete default promotes admission and permits construction of a new paired
+opportunity cohort.

@@ -17,11 +17,12 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-CPU tests now bind diffusion and descriptor opportunity families to their
-action index, CandidateSet, public state, source signature, and forced-replay
-role. This repairs lineage only, not realized-return headroom. Runtime
-admission and every downstream live, collection, training, validation, and
-sealed-final permission remain closed.
+CPU tests bind diffusion and descriptor opportunity families to their action
+index, CandidateSet, public state, source signature, and forced-replay role.
+The current source-bound command-only preflight releases one fresh G0T1 U500
+fixed-public-default runtime-admission process only. This repairs lineage and
+launch binding, not realized-return headroom; opportunity, collection,
+training, validation, and sealed-final permissions remain closed.
 
 ## Ownership
 

@@ -140,6 +140,7 @@ from scripts.s4_s5_city_rescue_sensor_mounts import (  # noqa: E402
     add_city_rescue_sensor_args,
     create_city_rescue_sensor_suite,
 )
+import derive_t32_rivermark_city_lite as city_lite  # noqa: E402
 
 
 CITY_DIR = ROOT / "isaaclab_high_fidelity_scenes" / "hi_fi_search_rescue_rivermark_city"
@@ -9704,7 +9705,7 @@ def _discover_from_live_poses(
 
 def _make_live_actor_targets(
     *,
-    model: CityDescriptorConditionedActorCritic,
+    model: CityDescriptorConditionedActorCritic | None,
     root_pos_w: torch.Tensor,
     desc: torch.Tensor,
     public_cells: list[Any],
@@ -9737,7 +9738,10 @@ def _make_live_actor_targets(
     local_safety_emergency_clearance_escape_enabled: bool = False,
 ) -> tuple[torch.Tensor, list[dict[str, Any]]]:
     device = root_pos_w.device
-    cfg = model.config
+    # City-Lite runtime admission deliberately executes the fixed public
+    # default without loading a historical learned actor.  The descriptor actor
+    # remains mandatory for all legacy modes that actually use it.
+    cfg = model.config if model is not None else CityDescriptorActorConfig()
     target_rows: list[torch.Tensor] = []
     records: list[dict[str, Any]] = []
     step_fraction = float(update_index) / max(1.0, float(policy_updates - 1))
@@ -9758,6 +9762,8 @@ def _make_live_actor_targets(
                 command = torch.zeros(3, dtype=torch.float32, device=device)
                 actor_center = public_target
             else:
+                if model is None:
+                    raise RuntimeError("learned actor is unavailable outside fixed-public-default mode")
                 obs = _make_obs(
                     xyz,
                     slot=slot_hint,
@@ -10148,6 +10154,20 @@ def build_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars="@")
     parser.add_argument("--public-manifest", default=str(DEFAULT_PUBLIC_MANIFEST))
     parser.add_argument("--hidden-manifest", default=str(DEFAULT_HIDDEN_MANIFEST))
+    parser.add_argument(
+        "--city-lite-runtime-admission-mode",
+        action="store_true",
+        help=(
+            "Run the fixed public default against a source-bound RIVERMARK_CITY_LITE_v1 "
+            "contract. This mode refuses full-City inputs and never loads the legacy E8G "
+            "gate or its checkpoint."
+        ),
+    )
+    parser.add_argument(
+        "--city-lite-scene-contract",
+        default="",
+        help="Required static City-Lite scene contract when --city-lite-runtime-admission-mode is set.",
+    )
     parser.add_argument("--e8g-gate", default=str(DEFAULT_E8G_GATE))
     parser.add_argument("--e8j-gate", default=str(DEFAULT_E8J_GATE))
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
@@ -11467,6 +11487,14 @@ def build_argparser() -> argparse.ArgumentParser:
 def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     run_started_at_utc = _utc_now_iso()
     run_started_perf = time.perf_counter()
+    city_lite_runtime_admission_mode = bool(args.city_lite_runtime_admission_mode)
+    city_lite_scene_contract_path: Path | None = None
+    city_lite_scene_contract: dict[str, Any] | None = None
+    if city_lite_runtime_admission_mode:
+        if not str(args.city_lite_scene_contract).strip():
+            raise ValueError("City-Lite runtime admission requires --city-lite-scene-contract")
+        city_lite_scene_contract_path = Path(str(args.city_lite_scene_contract)).resolve()
+        city_lite_scene_contract = city_lite.validate_contract(city_lite_scene_contract_path)
     random.seed(int(args.smoke_seed))
     torch.manual_seed(int(args.smoke_seed))
     if torch.cuda.is_available():
@@ -11494,12 +11522,12 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     public_manifest_path = Path(args.public_manifest).resolve()
     hidden_manifest_path = Path(args.hidden_manifest).resolve()
-    e8g_gate_path = Path(args.e8g_gate).resolve()
-    e8j_gate_path = Path(args.e8j_gate).resolve()
+    e8g_gate_path = Path(args.e8g_gate).resolve() if not city_lite_runtime_admission_mode else None
+    e8j_gate_path = Path(args.e8j_gate).resolve() if not city_lite_runtime_admission_mode else None
     public_manifest = _read_json(public_manifest_path)
     hidden_manifest = _read_json(hidden_manifest_path)
-    e8g_gate = _read_json(e8g_gate_path)
-    e8j_gate = _read_json(e8j_gate_path)
+    e8g_gate = _read_json(e8g_gate_path) if e8g_gate_path is not None else {}
+    e8j_gate = _read_json(e8j_gate_path) if e8j_gate_path is not None else {}
     starts = _point3_list(public_manifest.get("drone_starts"), name="public.drone_starts")
     targets = normalize_evaluator_hidden_targets(
         hidden_manifest,
@@ -11511,7 +11539,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     volume = [float(value) for value in public_manifest.get("formal_scoring_volume_m") or []]
     usd_path = Path(str(public_manifest.get("usd_path") or "")).resolve()
     drone_usd = cf2x._resolve_path(str(args.drone_usd))
-    trained_checkpoint = Path(str(e8g_gate.get("trained_checkpoint") or "")).resolve()
+    trained_checkpoint = (
+        Path(str(e8g_gate.get("trained_checkpoint") or "")).resolve()
+        if not city_lite_runtime_admission_mode
+        else None
+    )
 
     report: dict[str, Any] = {
         "schema": "md_qd_swarm_s4_s5_e8g_live_cf2x_city_policy_smoke_v1",
@@ -11555,9 +11587,16 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         "hidden_manifest_hash_sha256": _sha256(hidden_manifest_path),
         "hidden_manifest_loaded_by_evaluator_only": True,
         "hidden_manifest_loaded_by_policy": False,
-        "e8g_surrogate_gate": str(e8g_gate_path),
-        "e8j_full_city_raycast_gate": str(e8j_gate_path),
-        "trained_checkpoint": str(trained_checkpoint),
+        "city_lite_runtime_admission_mode": bool(city_lite_runtime_admission_mode),
+        "city_lite_scene_contract": (
+            "" if city_lite_scene_contract_path is None else str(city_lite_scene_contract_path)
+        ),
+        "city_lite_scene_contract_hash_sha256": (
+            "" if city_lite_scene_contract_path is None else _sha256(city_lite_scene_contract_path)
+        ),
+        "e8g_surrogate_gate": "" if e8g_gate_path is None else str(e8g_gate_path),
+        "e8j_full_city_raycast_gate": "" if e8j_gate_path is None else str(e8j_gate_path),
+        "trained_checkpoint": "" if trained_checkpoint is None else str(trained_checkpoint),
         "city_usd": str(usd_path),
         "drone_usd": str(drone_usd),
         "agent_count": len(starts),
@@ -11673,17 +11712,60 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             )
         if len(volume) < 6:
             raise ValueError("public manifest lacks formal_scoring_volume_m")
-        if e8g_gate.get("gate_status") != "pass":
-            raise ValueError("E8G-live requires E8G live-trained gate_status=pass")
-        if e8j_gate.get("gate_status") != "pass":
-            raise ValueError("E8G-live requires E8J full-city RayCaster gate_status=pass")
-        if not trained_checkpoint.is_file():
-            raise FileNotFoundError(f"Missing trained checkpoint: {trained_checkpoint}")
+        if city_lite_runtime_admission_mode:
+            if city_lite_scene_contract is None or city_lite_scene_contract_path is None:
+                raise ValueError("City-Lite scene contract was not loaded")
+            final_usd = Path(
+                str(
+                    dict(dict(city_lite_scene_contract.get("outputs") or {}).get("final_combined_usd") or {}).get("path")
+                    or ""
+                )
+            ).resolve()
+            if (
+                str(public_manifest.get("layout_id") or "") != city_lite.SCENE_ID
+                or usd_path != final_usd
+                or str(public_manifest.get("scene_contract_hash_sha256") or "")
+                != _sha256(city_lite_scene_contract_path)
+                or bool(public_manifest.get("target_coordinates_available_to_policy", True))
+            ):
+                raise ValueError("City-Lite public manifest does not bind the current scene contract")
+            if (
+                str(hidden_manifest.get("layout_id") or "") != city_lite.SCENE_ID
+                or str(hidden_manifest.get("layout_hash") or "") != _sha256(final_usd)
+                or int(hidden_manifest.get("base_seed", -1)) != int(public_manifest.get("base_seed", -2))
+                or bool(hidden_manifest.get("policy_loadable", True))
+            ):
+                raise ValueError("City-Lite evaluator-hidden manifest has stale scene or policy permissions")
+            if any(
+                bool(value)
+                for value in (
+                    args.enable_actor_frontier_route_starts,
+                    args.enable_t32_descriptor_cell_ranker_route_starts,
+                    args.enable_t32_descriptor_override_ranker_route_starts,
+                    args.enable_t32_candidate_action_actor_route_starts,
+                    args.enable_t32_candidate_action_actor_runtime_retask,
+                    args.enable_t32_candidate_action_actor_post_confirm,
+                )
+            ):
+                raise ValueError("City-Lite admission permits only the fixed public default, not candidate or learned authority")
+            if float(args.actor_command_residual_gain_m) != 0.0:
+                raise ValueError("City-Lite admission requires --actor-command-residual-gain-m 0")
+        else:
+            if e8g_gate.get("gate_status") != "pass":
+                raise ValueError("E8G-live requires E8G live-trained gate_status=pass")
+            if e8j_gate.get("gate_status") != "pass":
+                raise ValueError("E8G-live requires E8J full-city RayCaster gate_status=pass")
+            if trained_checkpoint is None or not trained_checkpoint.is_file():
+                raise FileNotFoundError(f"Missing trained checkpoint: {trained_checkpoint}")
         if not usd_path.is_file():
             raise FileNotFoundError(f"Missing city USD: {usd_path}")
         if not drone_usd.is_file():
             raise FileNotFoundError(f"Missing cf2x USD: {drone_usd}")
-        model = _load_actor(trained_checkpoint, device=str(args.device))
+        model: CityDescriptorConditionedActorCritic | None = (
+            None
+            if city_lite_runtime_admission_mode
+            else _load_actor(trained_checkpoint, device=str(args.device))
+        )
         t32_cell_ranker: T32DescriptorCellRanker | None = None
         t32_cell_ranker_checkpoint = Path(str(args.t32_descriptor_cell_ranker_checkpoint)).resolve()
         t32_override_ranker: T32DescriptorOverrideRanker | None = None
@@ -13777,7 +13859,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     update_index=int(update_index),
                     time_s=float(pre_policy_time_s),
                 )
-            actor_policy_disabled = bool(uses_frontier_baseline_selector or uses_coverage_baseline)
+            actor_policy_disabled = bool(
+                city_lite_runtime_admission_mode
+                or uses_frontier_baseline_selector
+                or uses_coverage_baseline
+            )
             if is_hover_no_search:
                 current_target, policy_rows = _make_hover_policy_targets(
                     initial_root,
@@ -16667,9 +16753,19 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             for event in target_found_broadcast_events
         )
         gate_checks = {
-            "e8g_surrogate_gate_pass": e8g_gate.get("gate_status") == "pass",
-            "e8j_full_city_raycast_gate_pass": e8j_gate.get("gate_status") == "pass",
-            "trained_checkpoint_loaded": trained_checkpoint.is_file(),
+            **(
+                {
+                    "city_lite_scene_contract_valid": city_lite_scene_contract is not None,
+                    "fixed_public_default_without_legacy_actor": model is None
+                    and float(args.actor_command_residual_gain_m) == 0.0,
+                }
+                if city_lite_runtime_admission_mode
+                else {
+                    "e8g_surrogate_gate_pass": e8g_gate.get("gate_status") == "pass",
+                    "e8j_full_city_raycast_gate_pass": e8j_gate.get("gate_status") == "pass",
+                    "trained_checkpoint_loaded": trained_checkpoint is not None and trained_checkpoint.is_file(),
+                }
+            ),
             "agent_count_is_8": int(robot.num_instances) == 8,
             "presentation_collision_isolation_matches_request": bool(
                 not args.disable_static_presentation_drone_collisions
@@ -16684,8 +16780,16 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             "hidden_manifest_loaded_by_evaluator_only": True,
             "hidden_manifest_loaded_by_policy_false": True,
             "public_manifest_has_no_targets": "targets" not in public_manifest,
-            "full_city_aggregate_includes_rivermark": int(aggregate_report.get("aggregate_rivermark_box_count", 0)) > 0,
-            "full_city_motion_boxes_available": int(report.get("full_city_motion_box_count") or 0) > 0,
+            (
+                "city_lite_raycast_aggregate_has_geometry"
+                if city_lite_runtime_admission_mode
+                else "full_city_aggregate_includes_rivermark"
+            ): int(aggregate_report.get("aggregate_rivermark_box_count", 0)) > 0,
+            (
+                "city_lite_motion_boxes_available"
+                if city_lite_runtime_admission_mode
+                else "full_city_motion_boxes_available"
+            ): int(report.get("full_city_motion_box_count") or 0) > 0,
             "sensor_lidar_mounted": bool(lidar_stats.get("mounted")),
             "sensor_contact_mounted": bool(contact_stats.get("mounted")),
             "lidar_has_finite_ranges": finite_lidar_hits > 0,

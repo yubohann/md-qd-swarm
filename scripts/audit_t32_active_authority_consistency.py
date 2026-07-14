@@ -23,6 +23,8 @@ REGISTRY = PLAN / "EXPERIMENT_REGISTRY.yaml"
 STATUS = PLAN / "CURRENT_STATUS.json"
 CONTRACT = PLAN / "T32_MACHINE_CONTRACT_2026-07-11.json"
 DEFAULT_OUTPUT = PLAN / "ACTIVE_AUTHORITY_CONSISTENCY_AUDIT.json"
+RUNTIME_ADMISSION_BUILDER = ROOT / "scripts" / "build_t32_city_lite_runtime_admission.py"
+RUNTIME_ADMISSION_RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
 U500_AUDIT_ROOT = ROOT / "debug" / "t32_u500_collection_20260714"
 U500_CONTRACT_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_contract_cityslate_20260714_r11_u500"
 U500_DISPATCH_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_dispatch_cityslate_20260714_r11_u500"
@@ -211,12 +213,13 @@ def _audit_city_lite(
     )
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
+    runtime_stage = "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
     check(
         "registry_city_lite_branch_current",
         registry.get("schema") == "md_qd_swarm_t32_experiment_registry_v1"
         and city.get("scene_id") == city_lite.SCENE_ID
         and city.get("active_artifact_revision") == "r2"
-        and city.get("status") == "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending",
+        and city.get("status") == runtime_stage,
         {"scene_id": city.get("scene_id"), "revision": city.get("active_artifact_revision"), "status": city.get("status")},
     )
 
@@ -286,6 +289,8 @@ def _audit_city_lite(
         "candidate_discovery_runner_sha256": ROOT / "scripts" / "run_t32_c3_candidate_discovery.py",
         "forced_return_runner_sha256": ROOT / "scripts" / "run_t32_c3_forced_return_label.py",
         "paired_cohort_auditor_sha256": ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py",
+        "runtime_admission_builder_sha256": RUNTIME_ADMISSION_BUILDER,
+        "runtime_admission_runner_sha256": RUNTIME_ADMISSION_RUNNER,
     }
     source_hashes_ok = all(str(sources.get(key) or "") == _sha(path) for key, path in source_paths.items())
     check("city_lite_current_source_hashes", source_hashes_ok, sources)
@@ -309,24 +314,155 @@ def _audit_city_lite(
         retired_rejected = True
     check("retired_pre_move_city_lite_contract_rejected", retired_rejected, str(retired_path))
 
+    admission = dict(city.get("runtime_admission_preflight") or {})
+    manifest_path = _resolve(str(admission.get("manifest_path") or ""))
+    stage_path = _resolve(str(admission.get("stage_result_path") or ""))
+    manifest: dict[str, Any] = {}
+    preflight_stage: dict[str, Any] = {}
+    admission_error = ""
+    try:
+        manifest = _read(manifest_path)
+        preflight_stage = _read(stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        admission_error = f"{type(exc).__name__}: {exc}"
+    manifest_runtime = dict(manifest.get("runtime") or {})
+    manifest_permissions = dict(manifest.get("permissions") or {})
+    public_manifest = dict(manifest.get("public_manifest") or {})
+    hidden_manifest = dict(manifest.get("hidden_manifest_evaluator_only") or {})
+    public_path = _resolve(str(public_manifest.get("path") or ""))
+    hidden_path = _resolve(str(hidden_manifest.get("path") or ""))
+    public_payload: dict[str, Any] = {}
+    hidden_payload: dict[str, Any] = {}
+    try:
+        public_payload = _read(public_path)
+        hidden_payload = _read(hidden_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        admission_error = admission_error or f"{type(exc).__name__}: {exc}"
+    preflight_permissions = dict(preflight_stage.get("permissions") or {})
+    preflight_gate = dict(preflight_stage.get("gate") or {})
+    preflight_result = dict(preflight_stage.get("result") or {})
+    stage_bindings = dict(preflight_stage.get("bindings") or {})
+    bound_manifest = dict(stage_bindings.get("manifest") or {})
+    expected_runtime_command = list(manifest_runtime.get("command") or [])
+    expected_runtime_output = Path(str(manifest_runtime.get("output_dir") or ""))
+    preflight_path = _resolve(str(dict(manifest.get("preflight") or {}).get("path") or ""))
+    preflight_payload: dict[str, Any] = {}
+    try:
+        preflight_payload = _read(preflight_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        admission_error = admission_error or f"{type(exc).__name__}: {exc}"
+    population = dict(preflight_payload.get("population_contract") or {})
+    resources = dict(preflight_payload.get("resource_contract") or {})
+    target_legality = dict(preflight_payload.get("target_legality") or {})
+    mission_geometry = dict(preflight_payload.get("mission_geometry") or {})
+    exact_admission_preflight = (
+        not admission_error
+        and manifest_path.is_file()
+        and stage_path.is_file()
+        and str(admission.get("manifest_sha256") or "") == _sha(manifest_path)
+        and str(admission.get("stage_result_sha256") or "") == _sha(stage_path)
+        and manifest.get("schema") == "md_qd_swarm_t32_city_lite_runtime_admission_manifest_v1"
+        and manifest.get("status") == "city_lite_runtime_admission_constructed_command_only"
+        and manifest.get("scene_id") == city_lite.SCENE_ID
+        and manifest.get("runtime_mode") == "fixed_public_default_without_historical_actor"
+        and manifest_permissions == {
+            "execute_exactly_one_default": True,
+            "opportunity": False,
+            "collection": False,
+            "c3_training": False,
+            "c4": False,
+            "c5": False,
+        }
+        and manifest_runtime.get("retry") == 0
+        and manifest_runtime.get("parallelism") == 1
+        and manifest_runtime.get("worker_count") == 1
+        and manifest_runtime.get("scenario_cell_id") == "G0T1"
+        and population == {"uav_count": 8, "target_count": 32, "u500": 500}
+        and resources == {
+            "isaac_processes": 1,
+            "workers": 1,
+            "parallelism": 1,
+            "retry": 0,
+            "cancellation_boundary": "terminate_current_default_only; do_not_start_any_opportunity_or_followup",
+        }
+        and mission_geometry.get("flight_envelope_m") == [9.0, 15.0]
+        and public_payload.get("agent_count") == 8
+        and public_payload.get("target_count") == 32
+        and public_payload.get("target_coordinates_available_to_policy") is False
+        and hidden_payload.get("policy_loadable") is False
+        and target_legality == {
+            "target_count_is_32": True,
+            "opaque_target_ids_unique": True,
+            "public_manifest_has_no_coordinates": True,
+            "hidden_manifest_policy_loadable": False,
+            "all_targets_in_flight_envelope": True,
+            "all_targets_in_scoring_volume": True,
+        }
+        and len(expected_runtime_command) > 0
+        and str(manifest_runtime.get("output_dir") or "")
+        and not expected_runtime_output.exists()
+        and preflight_stage.get("schema") == "md_qd_swarm_t32_city_lite_runtime_admission_preflight_stage_v1"
+        and preflight_result.get("status") == "pass"
+        and preflight_result.get("isaac_started") is False
+        and preflight_gate == {
+            "status": "pass",
+            "next_stage_released": True,
+            "next_stage": "execute_exactly_one_fresh_city_lite_g0t1_default_u500",
+        }
+        and bound_manifest == _binding(manifest_path)
+        and preflight_permissions == {
+            "runtime_default_u500": True,
+            "paired_opportunity": False,
+            "collection": False,
+            "c3_training": False,
+            "c4": False,
+            "c5": False,
+            "validation": False,
+            "sealed_final": False,
+        }
+    )
+    check(
+        "city_lite_exact_runtime_admission_preflight",
+        exact_admission_preflight,
+        {
+            "error": admission_error,
+            "manifest": str(manifest_path),
+            "stage_result": str(stage_path),
+            "runtime_output_must_be_absent": str(expected_runtime_output),
+            "runtime_output_exists": expected_runtime_output.exists() if str(expected_runtime_output) else None,
+        },
+    )
+
     active = dict(status.get("active_c3_execution") or {})
     permission = dict(status.get("current_permission") or {})
     closed_permission_keys = (
         "c3_collection_allowed", "c3_collection_scale_review_allowed", "c3_target_generation_allowed",
-        "city_lite_runtime_rollout_allowed", "city_lite_paired_g0t1_allowed", "formal_training_allowed",
+        "city_lite_paired_g0t1_allowed", "formal_training_allowed",
         "c4_allowed", "c5_allowed", "validation64_allowed", "blind128_allowed",
     )
     check(
-        "status_city_lite_current_and_execution_closed",
-        active.get("status") == "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending"
+        "status_city_lite_current_and_exact_default_live_open",
+        active.get("status") == runtime_stage
         and permission.get("city_lite_runtime_admission_preflight_allowed") is True
+        and permission.get("city_lite_runtime_rollout_allowed") is True
+        and dict(active.get("runtime_admission_preflight") or {}).get("manifest") == _binding(manifest_path)
+        and dict(active.get("runtime_admission_preflight") or {}).get("stage_result") == _binding(stage_path)
         and all(permission.get(key) is False for key in closed_permission_keys),
         {"active_status": active.get("status"), "permissions": {key: permission.get(key) for key in closed_permission_keys}},
     )
     registry_permissions = dict(city.get("permissions") or {})
     check(
-        "registry_runtime_and_downstream_permissions_closed",
-        bool(registry_permissions) and all(value is False for value in registry_permissions.values()),
+        "registry_exact_default_runtime_and_downstream_permissions_closed",
+        registry_permissions == {
+            "runtime_admission": True,
+            "paired_g0t1": False,
+            "multi_seed_collection": False,
+            "c3_training": False,
+            "c4": False,
+            "c5": False,
+            "validation64": False,
+            "blind128": False,
+        },
         registry_permissions,
     )
 
@@ -339,8 +475,8 @@ def _audit_city_lite(
         "check_count": len(checks),
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
-        "active_branch": "RIVERMARK_CITY_LITE_v1_r2_static_runtime_pending",
-        "claim_boundary": "Current City-Lite authority and closed-permission bindings only; not runtime, C3, RL, QD, validation, or blind evidence.",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_r2_exact_default_runtime_admission_open",
+        "claim_boundary": "Current City-Lite authority permits only the hash-bound default runtime-admission command; it is not opportunity, C3, RL, QD, validation, or blind evidence.",
     }
 
 

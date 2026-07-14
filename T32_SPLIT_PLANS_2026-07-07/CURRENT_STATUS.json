@@ -5,7 +5,7 @@
       "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
       "size_bytes": 1352156
     },
-    "claim_boundary": "Corrected City-Lite r2 static construction and 27-check CPU source-family-lineage smoke only. Final-location OpenUSD composition has zero unresolved active references. Runtime collision/LiDAR/target/route/safety/stability admission, paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
+    "claim_boundary": "Corrected City-Lite r2 static construction, 27-check source-family-lineage smoke, and one source-bound command-only runtime-admission preflight. Final-location OpenUSD composition has zero unresolved active references. Only the exact fresh G0T1 fixed-public-default U500 process bound below is authorized; paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
     "cpu_pipeline_smoke": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
       "sha256": "562641e3bed291c10a164051008aaf5a66773449eb950efe935d60fe33823c62",
@@ -16,10 +16,37 @@
       "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
       "size_bytes": 155218
     },
-    "id": "city_lite_v1_r2_static_and_lineage_cpu_smoke_pass_runtime_closed",
-    "next_gate": "report_then_run_exactly_one_shortest_single_process_city_lite_runtime_admission",
+    "runtime_admission_preflight": {
+      "manifest": {
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_20260715_063048\\runtime_admission_manifest.json",
+        "sha256": "44f068aa4d92ff05114e0c9d850e55d22662d8c2d0584d419f577309e434ba9d",
+        "size_bytes": 20750
+      },
+      "stage_result": {
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_20260715_063048\\runtime_admission_preflight_stage_result.json",
+        "sha256": "35624751a7cf316b95cd87ffddb34904749428bc8544bfeed42a8ea56dc0c785",
+        "size_bytes": 18302
+      },
+      "seed": 352781178,
+      "scenario_cell_id": "G0T1",
+      "u500": 500,
+      "retry": 0,
+      "parallelism": 1,
+      "permissions": {
+        "runtime_default_u500": true,
+        "paired_opportunity": false,
+        "collection": false,
+        "c3_training": false,
+        "c4": false,
+        "c5": false,
+        "validation": false,
+        "sealed_final": false
+      }
+    },
+    "id": "city_lite_v1_r2_static_lineage_and_runtime_preflight_pass",
+    "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_bound_manifest",
     "record": "city_lite_v1_r2_static_construction",
-    "status": "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending"
+    "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -1085,7 +1112,7 @@
     "c3_r13_forced_only_continuation_allowed": false,
     "c3_r14_v14_first_block_allowed": false,
     "c3_r14_v14_forced_actions_resume_allowed": false,
-    "c3_reason": "Corrected City-Lite r2 passes final-location static composition and CPU dispatch guards. Runtime collision/LiDAR/target/route/safety/stability admission and fresh paired opportunity headroom are still missing; no rollout, collection, or training is released.",
+    "c3_reason": "Corrected City-Lite r2 passes final-location static composition, source-family lineage and the command-only admission preflight. Only the exact hash-bound fresh G0T1 fixed-public-default U500 manifest is released for one runtime-admission attempt; runtime collision/LiDAR/target/route/safety/stability evidence and paired opportunity headroom remain missing, and collection/training remain closed.",
     "c3_target_generation_allowed": false,
     "c3_u500_collection_block_preflight_allowed": false,
     "c4_allowed": false,
@@ -1093,7 +1120,7 @@
     "city_lite_cpu_static_construction_complete": true,
     "city_lite_paired_g0t1_allowed": false,
     "city_lite_runtime_admission_preflight_allowed": true,
-    "city_lite_runtime_rollout_allowed": false,
+    "city_lite_runtime_rollout_allowed": true,
     "city_only_c3_r7_second_seed_allowed": false,
     "city_only_c3_r7_seed2026079701_g0t1_action00_default_forced_allowed_after_v2_preflight": false,
     "city_only_c3_r7_seed2026079701_g0t1_action01_forced_allowed_after_preflight": false,
@@ -2877,9 +2904,9 @@
       "status": "live_smoke_registered_execution_pending"
     },
     "city_lite_v1_r2": {
-      "next_gate": "single_process_city_lite_runtime_admission_after_explicit_prelaunch_report",
-      "reason": "Corrected derived layers use relative internal arcs; the final-location OpenUSD probe reports 20,316 active prims, 276 used layers, and zero unresolved references. The 27-check CPU stage envelope binds diffusion/descriptor family lineage to action index, CandidateSet/public-state/source signature and rejects ambiguity or forced-role drift. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested.",
-      "status": "pass_static_construction_cpu_pipeline_smoke_runtime_pending"
+      "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_runtime_admission_manifest",
+      "reason": "Corrected derived layers use relative internal arcs; the final-location OpenUSD probe reports 20,316 active prims, 276 used layers, and zero unresolved references. The lineage smoke binds diffusion/descriptor family roles and rejects ambiguity or role drift. The current command-only runtime-admission preflight binds seed 352781178, 8 UAVs, 32 evaluator-only targets, U500, 9-15 m flight envelope, retry=0 and one worker. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested until that one default exits durably.",
+      "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
     },
     "city_only_clean_episode_g0t1": {
       "reason": "R13 immutable execution is complete. V14 CPU candidate-contract checks pass, but no replay, replacement seed, collection, or training is authorized.",
@@ -2927,9 +2954,9 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "evidence": "City-Lite v1 r2 static construction and 27-check CPU source-family-lineage stage envelope pass. No runtime admission or fresh paired opportunity-versus-default result exists. R13/R14 remain immutable negative/diagnostic history and are excluded from formal gradients/development.",
-      "next_gate": "city_lite_runtime_admission_then_one_fresh_g0t1_paired_headroom_block",
-      "status": "city_lite_static_pass_runtime_and_paired_headroom_pending"
+      "evidence": "City-Lite v1 r2 static construction, 27-check CPU source-family-lineage smoke, and one command-only fixed-default runtime-admission preflight pass. No runtime admission or fresh paired opportunity-versus-default result exists. R13/R14 remain immutable negative/diagnostic history and are excluded from formal gradients/development.",
+      "next_gate": "execute_exactly_one_bound_city_lite_g0t1_default_u500_then_construct_new_paired_cohort_only_if_pass",
+      "status": "city_lite_static_lineage_and_preflight_pass_runtime_and_paired_headroom_pending"
     },
     "rivermark_city_recovery": {
       "reason": "G0T1 and G1T1 both passed strict discovery, runtime-opportunity and four-action forced-return lineage. The completed pilot is within-city train-side evidence; the next allowed action is CPU-only scale review.",
@@ -2952,5 +2979,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T05:55:00+00:00"
+  "updated_utc": "2026-07-15T06:35:00+00:00"
 }

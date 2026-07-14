@@ -4212,7 +4212,7 @@
   },
   "rivermark_city_lite_v1": {
     "active_artifact_revision": "r2",
-    "claim_boundary": "Task-specific City-Lite static construction and CPU source-family lineage guards only. Results cannot be extrapolated to complete official Rivermark City and do not establish runtime or learning performance.",
+    "claim_boundary": "Task-specific City-Lite static construction, CPU source-family lineage guards, and one hash-bound command-only fixed-default runtime-admission preflight. Only that one default attempt is released; results cannot be extrapolated to complete official Rivermark City and do not establish runtime, opportunity headroom, or learning performance.",
     "cpu_pipeline_smoke": {
       "passed_check_count": 27,
       "path": "debug/t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
@@ -4225,7 +4225,21 @@
       "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
       "size_bytes": 155218
     },
-    "next_gate": "one shortest single-process City-Lite runtime admission after explicit task/GPU/time/output/stop report",
+    "runtime_admission_preflight": {
+      "manifest_path": "debug/t32_city_lite_runtime_admission_20260715_063048/runtime_admission_manifest.json",
+      "manifest_sha256": "44f068aa4d92ff05114e0c9d850e55d22662d8c2d0584d419f577309e434ba9d",
+      "stage_result_path": "debug/t32_city_lite_runtime_admission_20260715_063048/runtime_admission_preflight_stage_result.json",
+      "stage_result_sha256": "35624751a7cf316b95cd87ffddb34904749428bc8544bfeed42a8ea56dc0c785",
+      "seed": 352781178,
+      "scenario_cell_id": "G0T1",
+      "uav_count": 8,
+      "target_count": 32,
+      "budget": "U500",
+      "retry": 0,
+      "parallelism": 1,
+      "runtime_mode": "fixed_public_default_without_historical_actor"
+    },
+    "next_gate": "execute_bound_fresh_g0t1_fixed_public_default_u500_once_then_quarantine_or_promote",
     "permissions": {
       "blind128": false,
       "c3_training": false,
@@ -4233,7 +4247,7 @@
       "c5": false,
       "multi_seed_collection": false,
       "paired_g0t1": false,
-      "runtime_admission": false,
+      "runtime_admission": true,
       "validation64": false
     },
     "retired_artifact_revisions": {
@@ -4252,14 +4266,16 @@
     "scene_id": "RIVERMARK_CITY_LITE_v1",
     "schema": "md_qd_swarm_t32_rivermark_city_lite_registry_v1",
     "source_bindings": {
-      "authority_consistency_auditor_sha256": "ffad522631c5c78f6a2e71e3364b2f55b71d5775b1d29eb333240f9b550f16f8",
+      "authority_consistency_auditor_sha256": "ef191e8ff926ae4d0a8acd92b0ffe47f6b8642f0241ea94e87785aafdef82617",
       "candidate_discovery_runner_sha256": "b145970882b738138a0dc629233bc38d72718eb31de6b21bf11734b30125618b",
       "cpu_smoke_runner_sha256": "86b9e8ae71384c28410bf777cd7fa990bf80e5dac58d3e8c557c2431ccd08753",
       "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
       "dispatch_builder_sha256": "838f008944929420226406e5793f5cb2e1249661cf4255adfa4ccdc3995b96d3",
       "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
       "forced_return_runner_sha256": "2ad5fe0680fa5142a60c93bcc5a2b72a85be27955766ba513790f59c24e7c56e",
-      "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134"
+      "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
+      "runtime_admission_builder_sha256": "1b79098cdc996e49e256f37080c51316ab601ed1e9c1134e72627aeba1f90d08",
+      "runtime_admission_runner_sha256": "2b19886dfc910d4f103e215b33493f2785c54350eb763eb09099146f695b73fe"
     },
     "static_probe": {
       "active_prim_count": 20316,
@@ -4270,7 +4286,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending"
+    "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
   },
   "rivermark_city_recovery": {
     "authorization": {

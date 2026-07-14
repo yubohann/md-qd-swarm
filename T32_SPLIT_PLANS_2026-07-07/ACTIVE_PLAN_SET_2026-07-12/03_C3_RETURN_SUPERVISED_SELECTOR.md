@@ -21,9 +21,10 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 The source-family lineage bridge has passed CPU checks: action 1 is immutably
 `diffusion_opportunity`, action 2 is immutably `descriptor_opportunity`, and
 both are bound to CandidateSet/public-state/source signatures and dispatch
-role order. Ambiguity or role drift fails closed. No runtime admission,
-paired-family headroom, collection, or selector training evidence exists;
-only runtime-admission preflight is open.
+role order. Ambiguity or role drift fails closed. A fresh City-Lite command-only
+preflight now releases exactly one G0T1 U500 fixed-default runtime-admission
+replay. No opportunity action, paired-family headroom, collection, or selector
+training evidence exists.
 
 ## Ownership
 

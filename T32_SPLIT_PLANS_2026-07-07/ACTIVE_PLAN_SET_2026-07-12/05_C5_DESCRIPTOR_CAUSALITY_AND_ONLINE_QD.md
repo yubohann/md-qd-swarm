@@ -17,10 +17,11 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-The fixed C3 slate now has CPU-tested diffusion/descriptor family lineage, but
-no City-Lite runtime admission or paired headroom result. C5 remains closed;
-no online archive, QxR performance experiment, validation, or sealed-final
-run may start.
+The fixed C3 slate has CPU-tested diffusion/descriptor family lineage and one
+source-bound fixed-default runtime-admission preflight, but no City-Lite
+runtime admission or paired headroom result. C5 remains closed; no online
+archive, QxR performance experiment, validation, or sealed-final run may
+start.
 
 ## Ownership
 

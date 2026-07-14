@@ -18,10 +18,11 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 ## Current C3 State (2026-07-15)
 
 The current CPU smoke verifies immutable diffusion/descriptor family lineage
-and rejects ambiguity or forced-replay role drift. It has not started Isaac.
-Only City-Lite runtime-admission preflight is open; all live C3 actions,
-collection, C4/C5, evaluation, video, validation, and sealed-final work remain
-closed until their source-bound gates pass.
+and rejects ambiguity or forced-replay role drift. A source-bound command-only
+admission preflight has not started Isaac and releases exactly one fresh G0T1
+U500 default process. All opportunity actions, collection, C4/C5, evaluation,
+video, validation, and sealed-final work remain closed until their source-bound
+gates pass.
 
 ## Ownership
 
