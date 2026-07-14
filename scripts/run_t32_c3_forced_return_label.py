@@ -1,0 +1,510 @@
+"""Run one C3 forced action and emit a strict realized-return label."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import t32_c3_dispatch_loader as dispatch_contract
+import build_t32_city_only_c3_forced_replay_binding as replay_binding_contract
+from method.t32_qd_rl.closed_loop_labels import (
+    C3_RETURN_WEIGHT_CONTRACT,
+    C3_RETURN_WEIGHTS,
+    ReturnWeights,
+    build_candidate_return_label,
+)
+from method.t32_qd_rl.contracts import CandidateSet
+from run_t32_c3_candidate_discovery import validate_discovery_result
+
+
+RESULT_SCHEMA = "md_qd_swarm_t32_c3_forced_return_result_v1"
+LABEL_SCHEMA = "md_qd_swarm_t32_c3_strict_closed_loop_label_v1"
+
+
+class ForcedReturnError(ValueError):
+    """Raised when forced execution cannot produce strict C3 evidence."""
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _read(path: Path) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(payload, dict):
+        raise ForcedReturnError(f"expected JSON object: {path}")
+    return payload
+
+
+def _write(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _write_new(path: Path, payload: dict[str, Any]) -> None:
+    """Publish a launch artifact once; preflight bindings must never be replaced."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    try:
+        with path.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(rendered)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except FileExistsError as exc:
+        raise ForcedReturnError(f"refusing to overwrite immutable forced artifact: {path}") from exc
+
+
+def _binding(path: Path) -> dict[str, Any]:
+    path = path.resolve()
+    return {
+        "path": str(path),
+        "sha256": _sha(path),
+        "size_bytes": path.stat().st_size,
+    }
+
+
+def _write_live_launch_record(
+    path: Path,
+    *,
+    command_plan_path: Path,
+    action_index: int,
+    output_dir: Path,
+    supplied_baseline_path: Path | None,
+    expected_baseline: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Record a live invocation before reading a non-default baseline payload.
+
+    This is deliberately a prelaunch record: it proves only that the runner
+    began validating the immutable plan and its invocation bridge.  It must
+    never be used as evidence that Isaac or the selected candidate executed.
+    """
+    payload = {
+        "schema": "md_qd_swarm_t32_c3_forced_return_launch_record_v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "entrypoint": _binding(Path(__file__)),
+        "command_plan": _binding(command_plan_path),
+        "action_index": int(action_index),
+        "output_dir": str(output_dir.resolve()),
+        "supplied_baseline_result_path": (
+            str(supplied_baseline_path.resolve()) if supplied_baseline_path is not None else None
+        ),
+        "expected_baseline_result": expected_baseline,
+        "status": "recorded_before_baseline_payload_validation",
+        "isaac_started": False,
+        "long_rollout_started": False,
+        "claim_boundary": (
+            "Invocation-bridge provenance only. This is not an Isaac start, "
+            "candidate execution, return label, C3, RL, QD, validation, blind, "
+            "or generalization result."
+        ),
+    }
+    _write_new(path, payload)
+    return payload
+
+
+def _replace_or_append(command: list[Any], flag: str, value: str) -> list[str]:
+    output = [str(item) for item in command]
+    positions = [index for index, item in enumerate(output[:-1]) if item == flag]
+    if positions:
+        output[positions[-1] + 1] = str(value)
+    else:
+        output.extend([flag, str(value)])
+    return output
+
+
+def _report_for(gate: dict[str, Any], *, context: str, update: int) -> dict[str, Any] | None:
+    for raw in gate.get("candidate_action_decision_reports") or []:
+        if not isinstance(raw, dict):
+            continue
+        row_context = str(raw.get("t32_candidate_action_decision_context", raw.get("decision_context", "")))
+        row_update = int(raw.get("t32_candidate_action_decision_policy_update_index", raw.get("decision_update_index", -999)))
+        if row_context == context and row_update == int(update):
+            return dict(raw)
+    return None
+
+
+def _quality_metrics(gate: dict[str, Any], *, route_executed: bool, safety_fail: bool) -> dict[str, Any]:
+    confirmed = dict(gate.get("confirmed_by_budget") or {})
+    return {
+        "confirmed@U120": float(confirmed.get("U120", 0.0)),
+        "confirmed@U220": float(confirmed.get("U220", 0.0)),
+        "confirmed@U440": float(confirmed.get("U440", 0.0)),
+        "confirmed@U500": float(confirmed.get("U500", 0.0)),
+        "AURC-confirmed": float(gate.get("aurc_confirmed", 0.0) or 0.0),
+        "QD-score": float(gate.get("corrected_qd_score", gate.get("qd_score", 0.0)) or 0.0),
+        "route_executed": bool(route_executed),
+        "safety_fail": bool(safety_fail),
+        "hidden_leakage": False,
+        "duplicate_coverage_delta": 0.0,
+        "missed_target_delta": 0.0,
+        "time_to_k_updates": dict(gate.get("time_to_k_updates") or {}),
+    }
+
+
+def validate_label_payload(payload: dict[str, Any], *, expected_return_contract: str | None = None) -> None:
+    if payload.get("schema") != LABEL_SCHEMA:
+        raise ForcedReturnError("wrong C3 label schema")
+    if payload.get("closed_loop_label_training_eligible") is not True:
+        raise ForcedReturnError("C3 label is not training eligible")
+    if not str(payload.get("closed_loop_label_join_contract_status") or "").startswith("strict"):
+        raise ForcedReturnError("C3 label is not a strict join")
+    if (
+        payload.get("route_executed") is not True
+        or not str(payload.get("route_hash") or "")
+        or not str(payload.get("executed_route_hash") or "")
+        or payload.get("hidden_leakage") is not False
+    ):
+        raise ForcedReturnError("C3 label lacks route/executed-route or leakage evidence")
+    if not str(payload.get("candidate_set_hash") or "") or not str(payload.get("candidate_action_id") or ""):
+        raise ForcedReturnError("C3 label lacks CandidateSet/action identity")
+    allowed_contracts = {C3_RETURN_WEIGHT_CONTRACT, "t32_c3_primary_long_horizon_u500_return_v1"}
+    if payload.get("return_weight_contract") not in allowed_contracts:
+        raise ForcedReturnError("C3 label has wrong return-weight contract")
+    if expected_return_contract is not None and payload.get("return_weight_contract") != expected_return_contract:
+        raise ForcedReturnError("C3 label does not match the dispatch return-weight contract")
+    weights = dict(payload.get("return_weights") or {})
+    if float(weights.get("qd_score", -1)) != 0.0 or float(weights.get("duplicate_coverage", -1)) != 0.0:
+        raise ForcedReturnError("C3 label gives QD/F6 nonzero return weight")
+    if payload.get("snapshot_clone") is not False or payload.get("formal_oracle_claim") is not False:
+        raise ForcedReturnError("C3 label overstates replay semantics")
+
+
+def _raw_result_metrics(result: dict[str, Any]) -> dict[str, Any]:
+    metrics = dict(result.get("rollout_metrics") or {})
+    if result.get("status") != "pass_c3_forced_return" or not metrics:
+        raise ForcedReturnError("baseline forced result is absent or failed")
+    return metrics
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the executable CLI contract for source-bound dispatch builders."""
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--job-manifest", required=True, type=Path)
+    parser.add_argument("--discovery-result", required=True, type=Path)
+    parser.add_argument("--action-index", required=True, type=int)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--baseline-result", type=Path, default=None)
+    parser.add_argument("--replay-binding", type=Path, default=None)
+    parser.add_argument("--command-only", action="store_true")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    manifest_path = args.job_manifest.resolve()
+    discovery_path = args.discovery_result.resolve()
+    recovery_output: tuple[Path, int] | None = None
+    if args.replay_binding is not None:
+        manifest = replay_binding_contract.validate(
+            args.replay_binding.resolve(), manifest_path=manifest_path, discovery_path=discovery_path
+        )
+        recovery_output = replay_binding_contract.permitted_recovery_output_dir(
+            args.replay_binding.resolve(), manifest_path=manifest_path, discovery_path=discovery_path
+        )
+    else:
+        manifest = dispatch_contract.validate(manifest_path)
+    discovery = _read(discovery_path)
+    validate_discovery_result(discovery)
+    if str(dict(discovery.get("dispatch_manifest") or {}).get("sha256") or "") != _sha(manifest_path):
+        raise SystemExit("discovery result is bound to a different dispatch")
+    selected = list(discovery.get("selected_actions") or [])
+    if not 0 <= int(args.action_index) < len(selected):
+        raise SystemExit("action index is outside the selected C3 slate")
+    selected_row = dict(selected[int(args.action_index)])
+    action = dict(selected_row.get("action") or {})
+    action_id = str(action.get("action_id") or "")
+    decision = dict(discovery["decision"])
+    candidate_set = CandidateSet.from_decision_row(dict(decision["candidate_set"]))
+    candidate_set.get_action(action_id)
+    output = args.output_dir.resolve()
+    discovery_root = discovery_path.parent.resolve()
+    expected_parent = (discovery_root / "forced_returns").resolve()
+    ordinary_output = output.parent == expected_parent and output.name == f"action_{int(args.action_index):02d}"
+    recovery_output_allowed = recovery_output is not None and int(args.action_index) == recovery_output[1] and output == recovery_output[0]
+    if not ordinary_output and not recovery_output_allowed:
+        raise SystemExit("forced output is not the isolated action shard under its discovery job")
+    command_plan_path = output / "c3_forced_return_command_plan.json"
+    launch_record_path = output / "c3_forced_return_launch_record.json"
+    output.mkdir(parents=True, exist_ok=True)
+    if not args.command_only:
+        if not command_plan_path.is_file():
+            raise SystemExit("actual forced execution requires the immutable command-only plan")
+        frozen_plan = _read(command_plan_path)
+        frozen_baseline: dict[str, Any] | None = None
+        supplied_baseline: Path | None = None
+        if int(args.action_index) != 0:
+            frozen_baseline = dict(frozen_plan.get("baseline_result") or {})
+            supplied_baseline = args.baseline_result.resolve() if args.baseline_result is not None else None
+        _write_live_launch_record(
+            launch_record_path,
+            command_plan_path=command_plan_path,
+            action_index=int(args.action_index),
+            output_dir=output,
+            supplied_baseline_path=supplied_baseline,
+            expected_baseline=frozen_baseline,
+        )
+        if int(args.action_index) != 0:
+            if supplied_baseline is None:
+                raise SystemExit("immutable command-only plan requires a baseline result")
+            if (
+                not frozen_baseline
+                or Path(str(frozen_baseline.get("path") or "")).resolve() != supplied_baseline
+            ):
+                raise SystemExit("immutable command-only plan baseline input does not match this execution")
+    baseline_path: Path | None = None
+    baseline_binding: dict[str, str] | None = None
+    if int(args.action_index) == 0:
+        if args.baseline_result is not None:
+            raise SystemExit("the heuristic default must not receive a baseline result")
+    else:
+        if args.baseline_result is None:
+            raise SystemExit("non-default action requires --baseline-result before command-only preflight")
+        baseline_path = args.baseline_result.resolve()
+        baseline_result_for_binding = _read(baseline_path)
+        if (
+            baseline_result_for_binding.get("status") != "pass_c3_forced_return"
+            or baseline_result_for_binding.get("candidate_set_hash")
+            != str(decision["candidate_set_hash"])
+            or baseline_result_for_binding.get("public_state_hash")
+            != str(decision["public_state_hash"])
+            or baseline_result_for_binding.get("action_role") != "heuristic_default"
+        ):
+            raise SystemExit("baseline result is not the same-state passing heuristic default")
+        baseline_binding = {"path": str(baseline_path), "sha256": _sha(baseline_path)}
+
+    source_plan_path = Path(str(dict(discovery["source_plan"])["path"])).resolve()
+    if not source_plan_path.is_file() or _sha(source_plan_path) != str(dict(discovery["source_plan"])["sha256"]):
+        raise SystemExit("candidate discovery plan binding is stale")
+    source_plan = _read(source_plan_path)
+    command = [str(value) for value in source_plan.get("e8g_command") or []]
+    if len(command) < 2:
+        raise SystemExit("candidate discovery plan has no executable E8g command")
+    command = _replace_or_append(command, "--output-dir", str(output))
+    command = _replace_or_append(command, "--policy-updates", str(manifest["budget"]["forced_return_policy_updates"]))
+    command = _replace_or_append(
+        command, "--t32-forced-oracle-evaluation-updates",
+        str(manifest["budget"]["forced_return_policy_updates"]),
+    )
+    for flag, value in (
+        ("--t32-candidate-action-selector", "forced"),
+        ("--t32-candidate-action-runtime-selector", "forced"),
+        ("--t32-candidate-action-post-confirm-selector", "forced"),
+        ("--t32-forced-candidate-action-id", action_id),
+        ("--t32-forced-candidate-set-hash", str(decision["candidate_set_hash"])),
+        ("--t32-forced-decision-update-index", str(decision["update_index"])),
+    ):
+        command = _replace_or_append(command, flag, value)
+    plan = {
+        "schema": "md_qd_swarm_t32_c3_forced_return_plan_v2",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "dispatch_manifest": {
+            "path": str(manifest_path),
+            "sha256": _sha(manifest_path),
+            "payload_sha256": str(manifest.get("payload_sha256") or ""),
+        },
+        "job_manifest_payload_sha256": str(manifest.get("payload_sha256") or ""),
+        "entrypoint": {"path": str(Path(__file__).resolve()), "sha256": _sha(Path(__file__).resolve())},
+        "replay_binding": (
+            {"path": str(args.replay_binding.resolve()), "sha256": _sha(args.replay_binding.resolve())}
+            if args.replay_binding is not None else None
+        ),
+        "discovery_result": {"path": str(discovery_path), "sha256": _sha(discovery_path)},
+        "baseline_result": baseline_binding,
+        "action_index": int(args.action_index),
+        "action_id": action_id,
+        "candidate_set_hash": str(decision["candidate_set_hash"]),
+        "public_state_hash": str(decision["public_state_hash"]),
+        "decision_context": str(decision["context"]),
+        "decision_update_index": int(decision["update_index"]),
+        "e8g_command": command,
+        "command_only": True,
+        "plan_role": "command_only_preflight",
+        "gate_status": "pass_c3_forced_return_command_only",
+        "isaac_started": False,
+        "snapshot_clone": False,
+        "replay_mode": "replay_from_episode_start",
+        "formal_oracle_claim": False,
+    }
+    if args.command_only:
+        _write_new(command_plan_path, plan)
+        print(json.dumps(plan, sort_keys=True))
+        return 0
+
+    command_plan = _read(command_plan_path)
+    if (
+        command_plan.get("schema") != plan["schema"]
+        or command_plan.get("command_only") is not True
+        or command_plan.get("plan_role") != "command_only_preflight"
+        or command_plan.get("e8g_command") != command
+        or command_plan.get("candidate_set_hash") != plan["candidate_set_hash"]
+        or command_plan.get("public_state_hash") != plan["public_state_hash"]
+        or int(command_plan.get("action_index", -1)) != int(args.action_index)
+        or command_plan.get("entrypoint") != plan["entrypoint"]
+        or command_plan.get("replay_binding") != plan["replay_binding"]
+        or command_plan.get("baseline_result") != plan["baseline_result"]
+    ):
+        raise SystemExit("immutable command-only plan does not match this forced execution")
+    runtime_log_path = output / "c3_forced_return_runtime_stdout_stderr.log"
+    execution_plan_path = output / "c3_forced_return_execution_plan.json"
+    execution_plan = {
+        **plan,
+        "command_only": False,
+        "plan_role": "execution_launch",
+        "gate_status": "constructed_c3_forced_return_execution_launch",
+        "command_plan": {"path": str(command_plan_path), "sha256": _sha(command_plan_path)},
+        "launch_record": _binding(launch_record_path),
+        "runtime_stdout_stderr_log": {"path": str(runtime_log_path)},
+        "isaac_started": True,
+    }
+    _write_new(execution_plan_path, execution_plan)
+    with runtime_log_path.open("x", encoding="utf-8", newline="\n") as runtime_log:
+        completed = subprocess.run(
+            command,
+            cwd=ROOT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdout=runtime_log,
+            stderr=subprocess.STDOUT,
+        )
+    gate_path = output / "gate_decision.json"
+    gate = _read(gate_path) if gate_path.is_file() else {}
+    row = _report_for(
+        gate,
+        context=str(decision["context"]),
+        update=int(decision["update_index"]),
+    )
+    checks: dict[str, bool] = {
+        "execution_returncode_zero": completed.returncode == 0,
+        "gate_exists": gate_path.is_file(),
+        "target_decision_exists": row is not None,
+    }
+    if row is not None:
+        checks.update({
+            "candidate_set_hash_match": str(row.get("candidate_set_hash") or "") == str(decision["candidate_set_hash"]),
+            "public_state_hash_match": str(row.get("public_state_hash") or "") == str(decision["public_state_hash"]),
+            "forced_selector_requested": bool(row.get("forced_candidate_selector_requested")),
+            "forced_selector_applied": bool(row.get("forced_candidate_selector_applied")),
+            "forced_hash_match": bool(row.get("forced_candidate_selector_hash_match")),
+            "forced_update_match": bool(row.get("forced_candidate_selector_update_match")),
+            "selected_action_match": str(row.get("actor_selected_action_id") or "") == action_id,
+            "route_execution_ok": bool(row.get("route_execution_ok")),
+            "route_hash_present": bool(row.get("route_hash")),
+            "executed_route_hash_present": bool(row.get("executed_route_hash")),
+            "executed_route_hash_source": str(row.get("executed_route_hash_source")) == "per_decision_control_response_v1",
+            "physical_control_handoff": bool(row.get("physical_control_handoff_applied"))
+            and bool(row.get("physical_control_route_head_matches_command")),
+            "physical_response_observed": bool(row.get("physical_control_response_observed"))
+            and not bool(row.get("physical_control_trajectory_guard_intervened")),
+            "no_direct_heuristic_override": int(row.get("heuristic_direct_override_count", 0) or 0) == 0,
+        })
+    route_executed = bool(checks) and all(checks.values())
+    safety_fail = bool(
+        gate.get("quality_safety_rejected", False)
+        or gate.get("safety_terminated", False)
+        or (row or {}).get("physical_control_trajectory_guard_intervened", False)
+    )
+    rollout_metrics = _quality_metrics(gate, route_executed=route_executed, safety_fail=safety_fail)
+    result = {
+        "schema": RESULT_SCHEMA,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "status": "pass_c3_forced_return" if route_executed and not safety_fail else "fail_c3_forced_return",
+        "execution_returncode": int(completed.returncode),
+        "activation_checks": checks,
+        "dispatch_manifest": {"path": str(manifest_path), "sha256": _sha(manifest_path)},
+        "discovery_result": {"path": str(discovery_path), "sha256": _sha(discovery_path)},
+        "command_plan": {"path": str(command_plan_path), "sha256": _sha(command_plan_path)},
+        "execution_plan": {"path": str(execution_plan_path), "sha256": _sha(execution_plan_path)},
+        "runtime_stdout_stderr_log": {"path": str(runtime_log_path), "sha256": _sha(runtime_log_path)},
+        "source_gate": {"path": str(gate_path), "sha256": _sha(gate_path)} if gate_path.is_file() else {},
+        "layout_id": discovery["layout_id"],
+        "base_seed": discovery["base_seed"],
+        "scenario_cell_id": discovery["scenario_cell_id"],
+        "candidate_set_hash": str(decision["candidate_set_hash"]),
+        "public_state_hash": str(decision["public_state_hash"]),
+        "candidate_action_id": action_id,
+        "action_index": int(args.action_index),
+        "action_role": selected_row.get("role"),
+        "decision_context": str(decision["context"]),
+        "decision_update_index": int(decision["update_index"]),
+        "route_hash": str((row or {}).get("route_hash") or ""),
+        "executed_route_hash": str((row or {}).get("executed_route_hash") or ""),
+        "rollout_metrics": rollout_metrics,
+        "f6_telemetry": {
+            "duplicate_coverage": gate.get("duplicate_coverage"),
+            "weight_in_return": 0.0,
+        },
+        "f9_stratum": {
+            "role": selected_row.get("role"),
+            "weight_in_actor_features": 0.0,
+        },
+        "hidden_leakage": False,
+        "snapshot_clone": False,
+        "replay_mode": "replay_from_episode_start",
+        "formal_oracle_claim": False,
+    }
+    result_path = output / "c3_forced_return_result.json"
+    _write(result_path, result)
+    if result["status"] != "pass_c3_forced_return":
+        return 1
+
+    baseline_result = result
+    if int(args.action_index) != 0:
+        assert baseline_path is not None
+        baseline_result = _read(baseline_path)
+        if (
+            baseline_result.get("candidate_set_hash") != result["candidate_set_hash"]
+            or baseline_result.get("public_state_hash") != result["public_state_hash"]
+            or baseline_result.get("action_role") != "heuristic_default"
+        ):
+            raise SystemExit("baseline result is not the same-state heuristic default")
+    return_contract = dict(manifest.get("return_contract") or {})
+    return_name = str(return_contract.get("name") or C3_RETURN_WEIGHT_CONTRACT)
+    return_weights = ReturnWeights(**dict(return_contract.get("weights") or {}))
+    label = build_candidate_return_label(
+        candidate_set=candidate_set,
+        candidate_action_id=action_id,
+        rollout_metrics=rollout_metrics,
+        baseline_metrics=_raw_result_metrics(baseline_result),
+        weights=return_weights,
+    ).to_dict()
+    label.update({
+        "schema": LABEL_SCHEMA,
+        "layout_id": discovery["layout_id"],
+        "base_seed": discovery["base_seed"],
+        "scenario_cell_id": discovery["scenario_cell_id"],
+        "public_state_hash": str(decision["public_state_hash"]),
+        "decision_context": str(decision["context"]),
+        "decision_update_index": int(decision["update_index"]),
+        "route_hash": result["route_hash"],
+        "executed_route_hash": result["executed_route_hash"],
+        "closed_loop_label_training_eligible": bool(route_executed and not safety_fail),
+        "closed_loop_label_join_contract_status": "strict_same_candidate_set_replay_from_episode_start_v1",
+        "return_weight_contract": return_name,
+        "return_weights": dict(return_contract["weights"]),
+        "hidden_leakage": False,
+        "snapshot_clone": False,
+        "formal_oracle_claim": False,
+        "source_forced_result": {"path": str(result_path), "sha256": _sha(result_path)},
+    })
+    validate_label_payload(label, expected_return_contract=return_name)
+    _write(output / "c3_closed_loop_label.json", label)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
