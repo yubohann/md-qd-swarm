@@ -2,7 +2,7 @@
 
 Artifact: MD-QD-Swarm research source snapshot
 Deploy target: private GitHub repository `yubohann/md-qd-swarm`
-Source commit: `f81fddc`
+Source commit: `59c2078`
 
 ## Verification
 
@@ -16,6 +16,7 @@ Source commit: `f81fddc`
 
 ## Publication
 
-The complete source snapshot is uploaded as one GitHub commit. Local commit
-history remains authoritative in the local repository; the snapshot commit
-records the source commit hash above.
+The complete source snapshot is uploaded to `main`. Local commit history remains
+authoritative in the local repository; the GitHub API normalizes commit dates to
+UTC, so later remote commit IDs may differ while trees and file blobs remain
+identical. The uploaded snapshot is rooted at source commit `59c2078`.
