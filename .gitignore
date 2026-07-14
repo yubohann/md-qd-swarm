@@ -1,5 +1,6 @@
-# Closed-by-default research repository. Only explicit, reviewable artifacts
-# below may enter Git; large local experiment state remains local.
+# Closed-by-default research repository. Track self-authored QD + RL source,
+# compact configs, and the active publication contract. Keep local experiment
+# state, generated artifacts, and third-party material outside Git.
 /*
 
 !/.gitignore
@@ -7,24 +8,43 @@
 !/README.md
 !/CHANGELOG.md
 
+# Project source packages. Only Python source is admitted from these trees.
+!/algorithms/
+!/algorithms/**/
+!/algorithms/**/*.py
+!/baselines/
+!/baselines/**/
+!/baselines/**/*.py
+!/envs/
+!/envs/**/
+!/envs/**/*.py
+!/mdqd/
+!/mdqd/**/
+!/mdqd/**/*.py
 !/method/
-/method/*
-!/method/t32_qd_rl/
-/method/t32_qd_rl/**
-!/method/t32_qd_rl/*.py
+!/method/**/
+!/method/**/*.py
+!/rl/
+!/rl/**/
+!/rl/**/*.py
+
+# Versioned experiment and mission configuration. Runtime outputs do not live
+# under this directory and remain ignored by default.
+!/configs/
+!/configs/**/
+!/configs/**/*.json
+!/configs/**/*.yaml
+!/configs/**/*.yml
 
 !/scripts/
-/scripts/**
-!/scripts/__init__.py
-!/scripts/derive_t32_rivermark_city_lite.py
-!/scripts/build_t32_city_lite_c3_dispatch.py
-!/scripts/smoke_t32_city_lite_pipeline.py
-!/scripts/t32_c3_dispatch_loader.py
-!/scripts/run_t32_c3_candidate_discovery.py
-!/scripts/run_t32_c3_forced_return_label.py
-!/scripts/build_t32_city_only_c3_forced_replay_binding.py
-!/scripts/audit_t32_active_plan_set.py
-!/scripts/audit_t32_active_authority_consistency.py
+!/scripts/**/
+!/scripts/**/*.py
+
+# Generated monoliths duplicate the canonical runtime source and must be
+# rebuilt locally. Historical PowerShell launchers and backups remain ignored.
+/scripts/generated/
+/scripts/**/*.bak
+/scripts/**/*.ps1
 
 !/isaaclab_high_fidelity_scenes/
 /isaaclab_high_fidelity_scenes/**
@@ -63,6 +83,14 @@
 **/*.pkl
 **/*.npy
 **/*.npz
+**/*.onnx
+**/*.usd
 **/*.usdc
+**/*.usda
 **/*.log
 **/*.mp4
+**/*.avi
+**/*.mov
+**/*.png
+**/*.jpg
+**/*.jpeg

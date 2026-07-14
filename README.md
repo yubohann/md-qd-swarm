@@ -1,10 +1,12 @@
-# CityLite Swarm QD
+# MD-QD Swarm: QD + RL Research Code
 
-Private, publication-oriented Isaac Lab research code for task-specific
-City-Lite multi-UAV search, diverse route-candidate generation, paired return
-supervision, and quality-diversity learning.
+Private, publication-oriented research code for the complete MD-QD-Swarm
+quality-diversity and reinforcement-learning project. The repository name
+reflects the current paper mainline; its source boundary covers the full QD +
+RL stack, including algorithms, environments, baselines, learning components,
+experiment builders, evaluation tools, and the City-Lite execution contract.
 
-## Scope
+## Current Paper Mainline
 
 The active environment is `RIVERMARK_CITY_LITE_v1`, a task-specific derivative
 of NVIDIA's Rivermark City scene for an eight-UAV, 32-target urban search task.
@@ -34,13 +36,22 @@ paired opportunity headroom, collection, and C3 training are not yet admitted.
 ## Repository Layout
 
 ```text
-method/t32_qd_rl/                 Core candidate, return, route, and QD contracts
-scripts/derive_t32_*.py           City-Lite derivation and final-location validation
-scripts/build_t32_city_lite_*.py  Fail-closed paired-dispatch construction
-scripts/run_t32_c3_*.py           Candidate discovery and forced-return labeling
-isaaclab_high_fidelity_scenes/    Versioned keep/remove inventory only
-T32_SPLIT_PLANS_2026-07-07/       Active publication and execution boundaries
+algorithms/                        MD-QD-Swarm search implementation
+baselines/                         QD and multi-objective comparison methods
+configs/                           Versioned algorithm and mission configs
+envs/                              Mission contracts and simulator adapters
+mdqd/                              Archive, descriptors, operators, and metrics
+method/                            QD-RL policies, safety, and T32 contracts
+rl/                                RL learner interfaces and implementations
+scripts/                           Builders, runners, training, and analysis tools
+isaaclab_high_fidelity_scenes/     Versioned City-Lite inventory only
+T32_SPLIT_PLANS_2026-07-07/        Active publication and execution boundaries
 ```
+
+The `scripts/` tree includes historical experiment code for reproducibility.
+Historical fixed paths, seed ranges, and dispatch builders are not current
+launch authority. New execution commands must be generated from the current
+parser and an explicit manifest; do not resume R13/R14 or a full-City dispatch.
 
 ## Local Requirements
 
@@ -83,7 +94,8 @@ path uses CPU/OpenUSD only and does not start `SimulationApp`.
 
 ## Data Policy
 
-This private repository tracks source code, compact contracts, active plans,
-and small audit receipts. It excludes official NVIDIA assets, model weights,
-large datasets, runtime logs, screenshots, videos, caches, environments,
-third-party checkouts, and historical experiment directories.
+This private repository tracks the complete self-authored QD + RL Python source,
+compact configs and contracts, active plans, and small audit receipts. It
+excludes official NVIDIA assets, model weights, generated USD files, large
+datasets, runtime logs, screenshots, videos, caches, environments, generated
+source bundles, third-party checkouts, and historical experiment directories.

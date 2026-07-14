@@ -1,0 +1,43 @@
+{
+  "schema": "md_qd_swarm_qdax_brax_q2_descriptor_actor_small_config_v1",
+  "created_at": "2026-06-27",
+  "env_name": "walker2d_uni",
+  "descriptor_definition": "QDax/Brax benchmark-provided 2D feet_contact descriptor in [0, 1]^2",
+  "episode_length": 8,
+  "seeds": [0, 1, 2],
+  "raw_reevaluation_repeats": 2,
+  "target_descriptors": [
+    [0.2, 0.2],
+    [0.8, 0.2],
+    [0.2, 0.8],
+    [0.8, 0.8]
+  ],
+  "methods": [
+    "descriptor_actor",
+    "no_desc_actor",
+    "shuffled_desc_actor",
+    "random_policy",
+    "zero_policy"
+  ],
+  "archive_bins_per_axis": 4,
+  "policy_architecture": {
+    "actor_file": "method/qdax_brax_descriptor_internal_actor.py",
+    "desc_token_dim": 16,
+    "hidden_dim": 32,
+    "behavior_mode_count": 4,
+    "action_limit": 1.0
+  },
+  "gate_pass_criteria": {
+    "minimum_seeds": 3,
+    "minimum_raw_reevaluation_repeats": 2,
+    "descriptor_actor_beats_all_weak_baselines_on_one_robust_qd_metric": true,
+    "descriptor_actor_no_collapse_vs_map_elites_reference": true,
+    "no_desc_and_shuffled_desc_worsen_descriptor_landing": true,
+    "raw_reevaluation_preserves_archive_advantage": true
+  },
+  "claim_boundary": [
+    "Q2 is a small support gate only.",
+    "This config is not QDax/Brax Q3/Q4 and not a paper table.",
+    "It cannot replace S4/S5 domain evidence."
+  ]
+}

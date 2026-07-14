@@ -1,0 +1,16 @@
+{
+  "extends": "md_qd_swarm.yaml",
+  "algorithm": {
+    "name": "md_qd_swarm",
+    "population_size": 16,
+    "official_alignment_mode": "croc",
+    "region_operator_credit": {
+      "enabled": true,
+      "bins": 6,
+      "exploration_rate": 0.24,
+      "region_weight": 0.65,
+      "global_weight": 0.35,
+      "min_region_uses": 2
+    }
+  }
+}

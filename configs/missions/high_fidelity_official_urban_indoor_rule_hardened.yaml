@@ -1,0 +1,36 @@
+{
+  "mission_id": "high_fidelity_official_urban_indoor_rule_hardened_scene_family",
+  "task_type": "high_fidelity_scene_family",
+  "agent_count": 6,
+  "map_size": [180.0, 150.0, 35.0],
+  "obstacle_density": 0.66,
+  "target_density": 0.58,
+  "time_limit": 340,
+  "scene_manifest_root": "C:/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/md_qd_swarm/isaaclab_high_fidelity_scenes",
+  "scene_keys": ["downtown", "citytower", "brownstone", "restaurant"],
+  "sensing_spec": {
+    "type": "scene_manifest_targets",
+    "range_m": 9.0,
+    "fov_deg": 78.0,
+    "indoor_occlusion": true,
+    "ignore_debug_target_markers": true
+  },
+  "communication_spec": {
+    "top_k": 4,
+    "dropout_rate": 0.14,
+    "indoor_multipath": true
+  },
+  "task_constraints": {
+    "requires_building_entry": true,
+    "overflight_forbidden": true,
+    "street_canyon_altitude_ceiling_m": 6.5,
+    "indoor_altitude_ceiling_m": 3.0,
+    "targets_inside_building": true,
+    "floor_band_tolerance_m": 0.42,
+    "formal_scoring_volume_enforced": true,
+    "target_credit_requires_entry_sequence": true,
+    "target_credit_requires_indoor_waypoint_coverage": true,
+    "debug_target_markers_do_not_score": true
+  },
+  "claim_boundary": "rule-hardened manifest-conditioned official urban-indoor scene rollout; not rotor-level learned quadrotor control"
+}

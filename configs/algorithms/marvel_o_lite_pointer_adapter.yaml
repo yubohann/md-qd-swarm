@@ -1,0 +1,47 @@
+schema: md_qd_swarm_marvel_o_lite_pointer_adapter_config_v1
+route_id: O
+stage: lite
+status:
+  experiments_running: false
+  official_scaleup_allowed: false
+  b80_b120_b160_allowed: false
+
+model:
+  embedding_dim: 128
+  desc_dim: 4
+  candidate_feature_dim: 9
+  hidden_dim: 128
+  alpha_q: 1.0
+  alpha_a: 1.0
+  initialize_adapter_as_zero_output: true
+  official_base_unchanged: true
+
+descriptor_contract:
+  schema_source: paper_notes/marvel_opq_20260626_descriptor_redesign_controllability_audit
+  descriptor_axes:
+    - revisit_overlap_ratio
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  accepted_descriptor_axes:
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  diagnostic_descriptor_axes:
+    - revisit_overlap_ratio
+  desc_dim_kept_at_4_for_adapter_compatibility: true
+
+hard_constraints:
+  zero_desc_reproduce_official_logits: true
+  invalid_action_mask_hard: true
+  no_graph_encoder_change: true
+  no_frontier_conv_change: true
+  no_ctde_critic_change: true
+  no_dico: true
+  no_epigraph: true
+  no_successor_descriptor_critic: true
+
+gate:
+  mask_violation_rate: 0
+  adapter_output_norm_under_zero_desc_max: 1.0e-8
+  require_nonzero_desc_ranking_capacity_probe: true

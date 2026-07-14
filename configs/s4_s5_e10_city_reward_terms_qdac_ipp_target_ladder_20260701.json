@@ -1,0 +1,201 @@
+{
+  "schema": "md_qd_swarm_s4_s5_e10_city_qdac_ipp_target_ladder_reward_terms_v1",
+  "change_id": "s4_s5_e10_target_ladder_reward_freeze_20260701",
+  "claim_boundary": "Frozen reward decomposition for E10 T4/T8/T16 target-density ladder training and smoke tests. It is not evidence of live policy success by itself.",
+  "agent_count": 8,
+  "target_counts": [
+    4,
+    8,
+    16
+  ],
+  "target_ladder_roles": {
+    "T4": "sanity_and_regression_only",
+    "T8": "main_table_candidate",
+    "T16": "stress_and_scalability_candidate"
+  },
+  "reward_weights_frozen_before_t8_t16_smoke": true,
+  "formal_rows_must_record_reward_config_sha256": true,
+  "do_not_change_after_heldout_eval_starts": true,
+  "train_eval_target_layout_split_required": true,
+  "hidden_target_coordinates_forbidden_before_legal_detection": true,
+  "reward_components_must_be_logged_per_step": true,
+  "reward_components_must_be_logged_per_episode": true,
+  "total_reward_without_component_log_is_invalid": true,
+  "single_descriptor_token_training_is_invalid": true,
+  "successor_descriptor_target": "realized_behavior_descriptor",
+  "positive_terms": {
+    "r_discovery_first_detection": {
+      "weight": 8.0,
+      "description": "First legal sensor-visibility discovery event for an evaluator-hidden target."
+    },
+    "r_first_detection_latency_improvement": {
+      "weight": 4.0,
+      "description": "Extra credit for earlier legal first detections, computed from public telemetry event time only."
+    },
+    "r_target_confirmed_arrival": {
+      "weight": 15.0,
+      "description": "Dwell-confirmed arrival near a legally discovered target."
+    },
+    "r_all_target_confirmation_latency_improvement": {
+      "weight": 3.0,
+      "description": "Extra credit for earlier post-detection target confirmations."
+    },
+    "r_weighted_entropy_reduction": {
+      "weight": 0.55,
+      "description": "IPP-MARL-style target-free reduction of public occupancy/frontier entropy."
+    },
+    "r_target_visibility_opportunity_gain": {
+      "weight": 0.45,
+      "description": "Target-free proxy for improving legal viewing opportunities from public frontier geometry."
+    },
+    "r_counterfactual_team_marginal_gain": {
+      "weight": 0.70,
+      "description": "Target-free leave-one-agent-out public-route unique-cell marginal gain. This is a smoke proxy inspired by COMA/IPP-MARL credit assignment, not a full COMA action-value counterfactual over hidden target reward."
+    },
+    "r_exploration_3d_new_free_or_occupied_voxels": {
+      "weight": 0.04,
+      "description": "New 3D occupancy cells integrated from runtime rays, not from USD manifest."
+    },
+    "r_frontier_progress": {
+      "weight": 0.25,
+      "description": "Reduction in distance to selected legal frontier candidate."
+    },
+    "r_unique_route_cell_progress": {
+      "weight": 0.30,
+      "description": "Reward non-confirming drones for selecting non-duplicate public frontier slots."
+    },
+    "r_post_broadcast_search_continuity": {
+      "weight": 0.40,
+      "description": "After a target_found broadcast, non-confirmers continue public frontier search."
+    },
+    "r_altitude_layer_coverage": {
+      "weight": 0.12,
+      "description": "Coverage of multiple flight-height bins in the city volume."
+    },
+    "r_3d_target_approach_after_detection": {
+      "weight": 0.35,
+      "description": "Approach reward only after a target has been legally detected."
+    },
+    "r_descriptor_landing": {
+      "weight": 0.20,
+      "description": "Reward for realized behavior descriptor landing near desc_prime/gene."
+    },
+    "r_successor_descriptor_realized_match": {
+      "weight": 0.65,
+      "description": "Critic successor descriptor head matches realized behavior descriptor, not merely the input descriptor token."
+    },
+    "r_archive_cell_novelty": {
+      "weight": 0.50,
+      "description": "Reward occupying a descriptor archive cell not already represented in the batch."
+    },
+    "r_role_diversity_when_safe": {
+      "weight": 0.10,
+      "description": "Encourage scout/confirm/relay role diversity only outside safety violations."
+    }
+  },
+  "penalty_terms": {
+    "p_contact_hard_fail": {
+      "weight": -50.0,
+      "terminal": true,
+      "description": "Any ContactSensor hit above calibrated fail threshold."
+    },
+    "p_obstacle_clearance_violation": {
+      "weight": -4.0,
+      "description": "Penalty below the minimum obstacle clearance envelope."
+    },
+    "p_inter_drone_separation_violation": {
+      "weight": -5.0,
+      "description": "Penalty below minimum inter-drone separation."
+    },
+    "p_out_of_bounds_hard_fail": {
+      "weight": -50.0,
+      "terminal": true,
+      "description": "Leaving the formal city scoring volume."
+    },
+    "p_city_altitude_envelope_violation": {
+      "weight": -10.0,
+      "description": "Leaving the active city flight altitude envelope."
+    },
+    "p_tracking_lag": {
+      "weight": -0.20,
+      "description": "Hover-PD/cf2x command tracking lag, logged separately from safety correction."
+    },
+    "p_energy_smoothness": {
+      "weight": -0.03,
+      "description": "Action jerk and excessive command magnitude penalty."
+    },
+    "p_revisit_overlap": {
+      "weight": -0.05,
+      "description": "Repeatedly scanning already explored 3D cells."
+    },
+    "p_duplicate_public_cell_assignment": {
+      "weight": -0.35,
+      "description": "Penalty when multiple drones choose the same public frontier slot in one update."
+    },
+    "p_duplicate_target_chasing_after_broadcast": {
+      "weight": -3.0,
+      "description": "Penalty when more than the allowed confirmer count chases one discovered target after broadcast."
+    },
+    "p_hover_stall": {
+      "weight": -0.10,
+      "description": "Low-progress hovering outside deliberate event-gated confirmation hover."
+    },
+    "p_hidden_target_coordinate_leak": {
+      "weight": -100.0,
+      "terminal": true,
+      "description": "Any actor/planner/training observation path containing evaluator-hidden target xyz."
+    },
+    "p_single_descriptor_token_training": {
+      "weight": -100.0,
+      "terminal": true,
+      "description": "Training batch contains fewer than the frozen minimum number of descriptor/archive tokens."
+    }
+  },
+  "logging_required_fields": [
+    "episode_id",
+    "step_index",
+    "agent_id",
+    "desc_prime_or_gene",
+    "realized_successor_descriptor",
+    "archive_cell_id",
+    "r_discovery_first_detection",
+    "r_first_detection_latency_improvement",
+    "r_target_confirmed_arrival",
+    "r_all_target_confirmation_latency_improvement",
+    "r_weighted_entropy_reduction",
+    "r_target_visibility_opportunity_gain",
+    "r_counterfactual_team_marginal_gain",
+    "r_exploration_3d_new_free_or_occupied_voxels",
+    "r_frontier_progress",
+    "r_unique_route_cell_progress",
+    "r_post_broadcast_search_continuity",
+    "r_altitude_layer_coverage",
+    "r_3d_target_approach_after_detection",
+    "r_descriptor_landing",
+    "r_successor_descriptor_realized_match",
+    "r_archive_cell_novelty",
+    "r_role_diversity_when_safe",
+    "p_contact_hard_fail",
+    "p_obstacle_clearance_violation",
+    "p_inter_drone_separation_violation",
+    "p_out_of_bounds_hard_fail",
+    "p_city_altitude_envelope_violation",
+    "p_tracking_lag",
+    "p_energy_smoothness",
+    "p_revisit_overlap",
+    "p_duplicate_public_cell_assignment",
+    "p_duplicate_target_chasing_after_broadcast",
+    "p_hover_stall",
+    "p_hidden_target_coordinate_leak",
+    "p_single_descriptor_token_training",
+    "total_reward"
+  ],
+  "forbidden_shortcuts": [
+    "target-coordinate distance reward before legal detection",
+    "single scalar reward without subterm log",
+    "reward shaping from source scene manifest route markers",
+    "using oracle target order as descriptor",
+    "training on exactly one desc_prime token and calling it QD",
+    "successor descriptor loss that only reconstructs input desc_prime"
+  ]
+}

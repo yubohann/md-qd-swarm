@@ -1,0 +1,11 @@
+extends: md_qd_swarm_sobol_init_scout_refine.yaml
+
+archive:
+  bins: 6
+  update_rule: feasibility_first
+
+algorithm:
+  name: md_qd_swarm_sobol_init_feasibility_first
+  population_size: 16
+  initial_design: sobol
+  official_alignment_mode: scout_refine_balanced

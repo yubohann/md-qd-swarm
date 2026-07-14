@@ -1,0 +1,53 @@
+schema: md_qd_swarm_marvel_q_lite_role_adapter_config_v1
+route_id: Q
+stage: lite
+status:
+  experiments_running: false
+  official_scaleup_allowed: false
+  b80_b120_b160_allowed: false
+
+model:
+  embedding_dim: 128
+  desc_dim: 4
+  num_roles: 8
+  allocator: prototype_attention
+  required_classes:
+    - DescEncoder
+    - GlobalGraphSummaryPool
+    - AgentStateEncoder
+    - RolePrototypeAllocator
+    - AgentRoleAttention
+    - RoleConditionedActionAdapter
+
+descriptor_contract:
+  schema_source: paper_notes/marvel_opq_20260626_descriptor_redesign_controllability_audit
+  descriptor_axes:
+    - revisit_overlap_ratio
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  accepted_descriptor_axes:
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  diagnostic_descriptor_axes:
+    - revisit_overlap_ratio
+  desc_dim_kept_at_4_for_adapter_compatibility: true
+
+hard_constraints:
+  no_direct_desc_to_agent_token_mlp_as_main_allocator: true
+  desc_only_changes_role_weights: true
+  global_graph_summary_affects_role_validity: true
+  agent_token_affects_assignment: true
+  role_prototypes_are_learnable_latent_slots: true
+  invalid_action_mask_hard: true
+  no_option_duration: true
+  no_option_token: true
+  no_large_role_library: true
+  no_snd_loss_until_role_effect_exists: true
+  no_full_role_option_sac: true
+
+gate:
+  mask_violation_rate: 0
+  neutral_role_delta_norm_max: 1.0e-8
+  non_neutral_role_assignment_entropy_min: 0.01

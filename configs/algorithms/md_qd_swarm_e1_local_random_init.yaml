@@ -1,0 +1,8 @@
+﻿extends: md_qd_swarm.yaml
+
+algorithm:
+  name: md_qd_swarm_e1_local
+  population_size: 16
+  initial_design: random
+  official_alignment_mode: scout_refine_e1_local
+

@@ -1,0 +1,43 @@
+schema: md_qd_swarm_marvel_p_lite_sequence_recovery_config_v1
+route_id: P
+stage: lite
+status:
+  experiments_running: false
+  official_scaleup_allowed: false
+  b80_b120_b160_allowed: false
+
+model:
+  embedding_dim: 128
+  desc_dim: 4
+  candidate_feature_dim: 9
+  hidden_dim: 128
+  horizon: 4
+  architecture: small_gru_sequence_head
+
+descriptor_contract:
+  schema_source: paper_notes/marvel_opq_20260626_descriptor_redesign_controllability_audit
+  descriptor_axes:
+    - revisit_overlap_ratio
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  accepted_descriptor_axes:
+    - agent_spread_on_graph
+    - travel_intensity
+    - communication_density
+  diagnostic_descriptor_axes:
+    - revisit_overlap_ratio
+  desc_dim_kept_at_4_for_adapter_compatibility: true
+
+hard_constraints:
+  desc_neutral_only_before_recovery_gate: true
+  official_imitation_first: true
+  invalid_action_mask_hard: true
+  no_diffusion_noise_schedule: true
+  no_free_generation: true
+  no_generated_segment_execution_before_recovery_gate: true
+
+gate:
+  mask_violation_rate: 0
+  action_diff_rate_vs_official_must_be_below_b1: true
+  b1_reference_action_diff_rate: 0.9336

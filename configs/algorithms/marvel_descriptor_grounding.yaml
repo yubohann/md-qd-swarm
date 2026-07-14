@@ -1,0 +1,58 @@
+schema: md_qd_swarm_marvel_descriptor_grounding_config_v1
+status:
+  experiments_running: false
+  official_scaleup_allowed: false
+  b80_b120_b160_allowed: false
+  purpose: descriptor_redesign_g0_smoke_passed_lite_diagnostics_only
+
+descriptor_axes:
+  - revisit_overlap_ratio
+  - agent_spread_on_graph
+  - travel_intensity
+  - communication_density
+
+accepted_descriptor_axes:
+  - agent_spread_on_graph
+  - travel_intensity
+  - communication_density
+
+diagnostic_descriptor_axes:
+  - revisit_overlap_ratio
+
+candidate_descriptor_features:
+  - predicted_compactness_delta
+  - predicted_dispersion_delta
+  - predicted_communication_margin_delta
+  - predicted_aggressiveness_delta
+  - frontier_cluster_id
+  - relative_agent_centroid_offset
+  - relative_neighbor_connectivity
+  - candidate_step_length
+  - candidate_heading_change
+
+gate:
+  min_accepted_dimensions: 3
+  min_std: 0.001
+  min_positive_correlation: 0.05
+  min_directional_hit_rate: 0.50
+  require_neutral_inside_feasible_envelope: true
+  fail_if_safety_dominated: true
+  repaired_g0_source: paper_notes/marvel_opq_20260626_descriptor_redesign_controllability_audit
+
+failure_action:
+  audit_file: MARVEL_DESCRIPTOR_REDESIGN_AUDIT.md
+  enter_descriptor_bank_sweep: true
+  select_at_most_replacement_dimensions: 4
+  rerun_only_g0: true
+
+descriptor_bank:
+  - frontier_cluster_entropy
+  - revisit_overlap_ratio
+  - communication_margin
+  - frontier_advance_rate
+  - heading_diversity
+  - travel_efficiency
+  - safety_correction_rate
+  - agent_spread_on_graph
+  - frontier_coverage_balance
+  - bottleneck_crossing_ratio

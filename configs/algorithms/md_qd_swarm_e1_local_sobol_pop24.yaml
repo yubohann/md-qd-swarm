@@ -1,0 +1,8 @@
+﻿extends: md_qd_swarm.yaml
+
+algorithm:
+  name: md_qd_swarm_e1_local
+  population_size: 24
+  initial_design: sobol
+  official_alignment_mode: scout_refine_e1_local
+

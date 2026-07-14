@@ -1,0 +1,19 @@
+{
+  "mission_id": "formation_passage_3d_lite",
+  "task_type": "formation_passage",
+  "agent_count": 6,
+  "map_size": [50.0, 18.0, 8.0],
+  "obstacle_density": 0.32,
+  "target_density": 0.05,
+  "time_limit": 256,
+  "formation_spec": {
+    "shape": "v",
+    "spacing_m": 2.0,
+    "gate_count": 4
+  },
+  "communication_spec": {
+    "top_k": 4,
+    "dropout_rate": 0.10
+  }
+}
+

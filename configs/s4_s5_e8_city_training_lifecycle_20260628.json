@@ -1,0 +1,55 @@
+{
+  "schema": "md_qd_swarm_s4_s5_e8_city_training_lifecycle_v1",
+  "change_id": "s4_s5_e8_city_online_mapping_descriptor_conditioned_qd_rl_20260628",
+  "claim_boundary": "This lifecycle contract prevents large-city USD reload churn during E8G smoke. It is not evidence of RL convergence.",
+  "agent_count": 8,
+  "scene_key": "city",
+  "persistent_scene_required": true,
+  "simulation_app_created_once_per_process": true,
+  "rivermark_usd_loaded_once_per_process": true,
+  "cf2x_articulations_spawned_once_per_process": true,
+  "sensors_mounted_once_after_scene_initialization": true,
+  "episode_reset_policy": {
+    "reset_robot_root_pose": true,
+    "reset_robot_root_velocity": true,
+    "reset_policy_hidden_state": true,
+    "reset_online_3d_map": true,
+    "reset_reward_buffers": true,
+    "reset_target_discovery_flags": true,
+    "reset_contact_accumulators": true,
+    "close_simulation_app": false,
+    "unload_rivermark_usd": false,
+    "delete_static_city_geometry": false,
+    "recreate_static_city_geometry": false
+  },
+  "parallelism": {
+    "parallel_isaacsim_processes_for_e8g_smoke": 1,
+    "parallelism_mode": "sequential_episodes_inside_one_persistent_isaacsim_process",
+    "multi_process_parallel_training_allowed": false,
+    "multi_process_unlock_requires": [
+      "gpu_memory_health_gate_pass",
+      "stage_prim_count_stability_gate_pass",
+      "sensor_handle_stability_gate_pass"
+    ]
+  },
+  "scene_health_checks_after_init_and_each_reset": [
+    "stage_prim_count_stable",
+    "city_root_prim_valid",
+    "cf2x_root_prims_valid_equals_8",
+    "raycaster_imu_contactsensor_handles_valid",
+    "root_state_finite",
+    "sensor_samples_finite",
+    "target_and_route_debug_marker_prims_invisible",
+    "actor_observation_contains_no_hidden_target_coordinates",
+    "reward_components_finite",
+    "actions_finite",
+    "online_map_tensor_finite"
+  ],
+  "stop_training_on_any_scene_health_failure": true,
+  "forbidden_workarounds": [
+    "increase seeds after scene lifecycle failure",
+    "continue training with invalid sensor handles",
+    "fall back to source manifest or hidden target coordinates",
+    "drop from 8 drones to 4 drones for formal rows"
+  ]
+}

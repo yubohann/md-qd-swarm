@@ -1,0 +1,24 @@
+{
+  "extends": "md_qd_swarm.yaml",
+  "algorithm": {
+    "name": "md_qd_swarm",
+    "population_size": 16,
+    "official_alignment_mode": "croc_staged",
+    "region_operator_credit": {
+      "enabled": true,
+      "bins": 6,
+      "exploration_rate": 0.20,
+      "region_weight": 0.62,
+      "global_weight": 0.38,
+      "min_region_uses": 2,
+      "staged": true,
+      "warmup_evaluations": 80,
+      "decay_end_evaluations": 128,
+      "min_region_gate": 0.16,
+      "stagnation_window": 32,
+      "stagnation_update_rate": 0.22,
+      "stagnation_gate": 0.58,
+      "exploration_boost": 0.16
+    }
+  }
+}

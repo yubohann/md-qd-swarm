@@ -1,0 +1,7 @@
+extends: md_qd_swarm_cf2x_formation.yaml
+
+algorithm:
+  name: md_qd_swarm_sobol_init
+  population_size: 16
+  initial_design: sobol
+  official_alignment_mode: scout_refine_balanced

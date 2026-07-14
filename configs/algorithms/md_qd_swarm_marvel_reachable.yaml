@@ -1,0 +1,13 @@
+{
+  "extends": "md_qd_swarm.yaml",
+  "algorithm": {
+    "name": "md_qd_swarm",
+    "population_size": 16,
+    "official_alignment_mode": "scout_refine_marvel_reachable"
+  },
+  "archive": {
+    "bins": 6,
+    "update_rule": "quality"
+  }
+}
+
