@@ -1,0 +1,793 @@
+{
+  "authority_path": "T32_SPLIT_PLANS_2026-07-07/T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
+  "authority_sha256": "089187e041ec2a7a6d48ff1b160ca66bcce2249346afcd14dc0ab8ea82197030",
+  "check_count": 119,
+  "checks": [
+    {
+      "check": "active_plan_inventory",
+      "detail": {
+        "actual": [
+          "00_INDEX_AND_AUTHORITY.md",
+          "01_RESEARCH_AND_FACTOR_CONTRACTS.md",
+          "02_SCENE_TARGET_AND_DATA_PIPELINE.md",
+          "03_C3_RETURN_SUPERVISED_SELECTOR.md",
+          "04_C4_TRUE_ACTOR_CRITIC_RL.md",
+          "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md",
+          "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md",
+          "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md"
+        ],
+        "expected": [
+          "00_INDEX_AND_AUTHORITY.md",
+          "01_RESEARCH_AND_FACTOR_CONTRACTS.md",
+          "02_SCENE_TARGET_AND_DATA_PIPELINE.md",
+          "03_C3_RETURN_SUPERVISED_SELECTOR.md",
+          "04_C4_TRUE_ACTOR_CRITIC_RL.md",
+          "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md",
+          "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md",
+          "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/00_INDEX_AND_AUTHORITY.md",
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:authority_hash",
+      "detail": {
+        "actual": "eb813c0fee3e3c9b524c6d533d764e2e8aa2243cd4e080f1aa4fddc01be8def4",
+        "expected": "eb813c0fee3e3c9b524c6d533d764e2e8aa2243cd4e080f1aa4fddc01be8def4"
+      },
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "00_INDEX_AND_AUTHORITY.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/01_RESEARCH_AND_FACTOR_CONTRACTS.md",
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:authority_hash",
+      "detail": {
+        "actual": "756589b05c09d78e848e8651bd66e07cc76ea9e9e4fed99eacc351831fd8385f",
+        "expected": "756589b05c09d78e848e8651bd66e07cc76ea9e9e4fed99eacc351831fd8385f"
+      },
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/02_SCENE_TARGET_AND_DATA_PIPELINE.md",
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:authority_hash",
+      "detail": {
+        "actual": "5c97c104846826a2b7682b74f4da95cb9c9bc180676bcb2de14c8483c7254c7b",
+        "expected": "5c97c104846826a2b7682b74f4da95cb9c9bc180676bcb2de14c8483c7254c7b"
+      },
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md",
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:authority_hash",
+      "detail": {
+        "actual": "cc2d000e7c91b51097f02b65ba9a54c2352c2811048c85a59fac8a01f2164519",
+        "expected": "cc2d000e7c91b51097f02b65ba9a54c2352c2811048c85a59fac8a01f2164519"
+      },
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/04_C4_TRUE_ACTOR_CRITIC_RL.md",
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:authority_hash",
+      "detail": {
+        "actual": "2e279c8436466b4d5fdc3e7921a7e9073b4ba942d29bbbe1f9b88d0208f71f57",
+        "expected": "2e279c8436466b4d5fdc3e7921a7e9073b4ba942d29bbbe1f9b88d0208f71f57"
+      },
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md",
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:authority_hash",
+      "detail": {
+        "actual": "9e8a6b8ef89aec5b7e672af02090c0c5c221119de71a1052aa0b00e2af88be62",
+        "expected": "9e8a6b8ef89aec5b7e672af02090c0c5c221119de71a1052aa0b00e2af88be62"
+      },
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md",
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:authority_hash",
+      "detail": {
+        "actual": "497df6dcb99ad3fcb0f640c17835db56593485c2772281029196a07da128c875",
+        "expected": "497df6dcb99ad3fcb0f640c17835db56593485c2772281029196a07da128c875"
+      },
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:exists",
+      "detail": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md",
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:authority_hash",
+      "detail": {
+        "actual": "508e8ea0cc3d86b6d538d80f062df9777534ef51f5e364d29f34103fa0f84ad2",
+        "expected": "508e8ea0cc3d86b6d538d80f062df9777534ef51f5e364d29f34103fa0f84ad2"
+      },
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:active_marker",
+      "detail": "Status: active",
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:required_sections",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:publication_first_city_lite_directive",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_inactive_plan_reference",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_historical_c2_stage_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_historical_matched_replay_term",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_embedded_sha256",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_absolute_windows_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:no_paper_notes_artifact_path",
+      "detail": [],
+      "passed": true
+    },
+    {
+      "check": "inactive_inventory_count",
+      "detail": {
+        "actual": 22,
+        "expected": 22
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:00_ACTIVE_EXECUTION_AUTHORITY_2026-07-12.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:00_INDEX_AND_GLOBAL_RULES_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:01_CAPABILITY_AUDIT_AND_FREEZE_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:02_TARGET_MANIFEST_AND_AUDIT_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:03_RL_RECOVERY_AND_AUTHORITY_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:03_RL_RECOVERY_AND_AUTHORITY_PLAN_2026-07-07.pre_authority_rewrite_20260708.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:04_SAME_MANIFEST_BASELINE_SMOKE_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:05_MULTI_SEED_BENCHMARK_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:06_EXTERNAL_BASELINES_AND_FAMILY_BREAKDOWN_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:07_VIDEO_QA_AND_PAPER_EVIDENCE_PLAN_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:08_PITFALLS_STOP_RULES_AND_DEBUG_PROTOCOL_2026-07-07.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:09_QD_RL_CLOSURE_AND_CAUSALITY_PLAN_2026-07-09.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:10_CURRENT_CORRECTION_AND_NEXT_ACTIONS_2026-07-10.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:11_TOPCONF_LABELS_RL_EFFECT_AND_EXECUTION_FLOW_2026-07-10.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:12_LOCAL_REFERENCE_AND_SWARM_EXECUTION_FLOW_2026-07-10.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:13_JUNE_THEORY_INNOVATION_REUSE_PLAN_2026-07-10.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:14_FULL_PLAN_AUDIT_AND_MINIMAL_RERUN_PROTOCOL_2026-07-10.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:15_QDRL_FAMILY_COMBINATION_REALISM_AND_INNOVATION_2026-07-11.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:16_RESEARCH_DIRECTION_AND_DECISION_TREE_2026-07-11.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:17_C2C_FAILURE_AND_C2D_RACING_ORACLE_DECISION_2026-07-11.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:18_RIVERMARK_LAYOUT_FAMILY_AND_C3_DEVELOPMENT_2026-07-12.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "inactive:19_MIN_COST_FAST_QDRL_AND_SCENE_VALIDATION_PLAN_2026-07-12.md",
+      "detail": {
+        "archive_exists": true,
+        "hash_binding_ok": true,
+        "marker_ok": true,
+        "source_exists": true
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:T32_MACHINE_CONTRACT_2026-07-11.json",
+      "detail": {
+        "city_lite_execution_role": "immutable_base_facts_only_not_city_lite_cli_authority",
+        "path": "T32_SPLIT_PLANS_2026-07-07/T32_MACHINE_CONTRACT_2026-07-11.json",
+        "sha256": "628a6bd8d3cbbf4732d2f01cb1168cb63cb6f7860517a56a767f2c559376bf22",
+        "size_bytes": 36969
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
+      "detail": {
+        "city_lite_execution_role": "immutable_factor_semantics_only",
+        "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
+        "sha256": "e28fbbbc3b6d14ede845b40b06a486cc8ee435b0557d06b14dc1a4d121d4d526",
+        "size_bytes": 27548
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:T32_LAYOUT_SPLIT_AND_BUDGET_CONTRACT_2026-07-12.json",
+      "detail": {
+        "city_lite_execution_role": "historical_l0_l9_only_not_city_lite_runtime",
+        "path": "T32_SPLIT_PLANS_2026-07-07/T32_LAYOUT_SPLIT_AND_BUDGET_CONTRACT_2026-07-12.json",
+        "sha256": "4035db6a827ebec0f55674a8d81bfe1d6d649ffe4ff725ccd38074fc905a9759",
+        "size_bytes": 31757
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:T32_C3_DEVELOPMENT_AUTHORIZATION_2026-07-12.json",
+      "detail": {
+        "city_lite_execution_role": "historical_pre_city_lite_only_not_runtime",
+        "path": "T32_SPLIT_PLANS_2026-07-07/T32_C3_DEVELOPMENT_AUTHORIZATION_2026-07-12.json",
+        "sha256": "5e143c164337958636c075e7ff9f0524fa374755eb344db7ba5b61f0b5eb81da",
+        "size_bytes": 1247
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:METHOD_CONTRACT.md",
+      "detail": {
+        "city_lite_execution_role": "scientific_method_boundary_only",
+        "path": "T32_SPLIT_PLANS_2026-07-07/METHOD_CONTRACT.md",
+        "sha256": "f5417135edcd896f12b15ec9fda2121eb8121c0ff271aa870bb3ccef7a939886",
+        "size_bytes": 9120
+      },
+      "passed": true
+    },
+    {
+      "check": "machine_authority:EXPERIMENT_PROTOCOL.md",
+      "detail": {
+        "city_lite_execution_role": "scientific_protocol_boundary_only",
+        "path": "T32_SPLIT_PLANS_2026-07-07/EXPERIMENT_PROTOCOL.md",
+        "sha256": "be17f455da896d0ade952493a69114ff79e8efec8c02f1aa1a6f65ed97a56851",
+        "size_bytes": 8598
+      },
+      "passed": true
+    },
+    {
+      "check": "authority_payload_matches_current_files",
+      "detail": "exact_match",
+      "passed": true
+    }
+  ],
+  "failed_checks": [],
+  "gate_status": "pass_active_plan_set_audit",
+  "schema": "md_qd_swarm_t32_active_plan_set_audit_v1"
+}
