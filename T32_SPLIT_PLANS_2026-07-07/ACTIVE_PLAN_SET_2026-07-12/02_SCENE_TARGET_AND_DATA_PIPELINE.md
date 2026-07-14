@@ -15,6 +15,13 @@ sealed-final outcomes as a shortcut.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+The candidate-family lineage guard passed CPU checks, while City-Lite remains
+static-only. The only pending live gate is one fresh-process default runtime
+admission; it must be source-bound and complete before any opportunity action.
+Collection, training, C4, C5, validation, and sealed-final remain closed.
+
 ## Ownership
 
 This document owns scene, target, sensor, route, collision, and data-lineage

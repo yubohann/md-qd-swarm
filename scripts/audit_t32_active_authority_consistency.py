@@ -254,14 +254,28 @@ def _audit_city_lite(
     smoke_path = _resolve(str(artifact_rows["cpu_pipeline_smoke"].get("path") or ""))
     smoke = _read(smoke_path) if smoke_path.is_file() else {}
     smoke_checks = dict(smoke.get("checks") or {})
+    lineage_smoke_checks = (
+        "explicit_family_roles",
+        "family_lineage_candidate_set_bound",
+        "discovery_validator_accepts_explicit_family_roles",
+        "forced_runner_accepts_bound_family_roles",
+        "forced_runner_rejects_manifest_role_mismatch",
+        "ambiguous_source_family_rejected",
+    )
     check(
         "city_lite_cpu_pipeline_smoke",
         smoke.get("gate_status") == "pass_city_lite_pipeline_cpu_smoke"
-        and len(smoke_checks) == 21
+        and len(smoke_checks) == 27
         and all(value is True for value in smoke_checks.values())
+        and all(smoke_checks.get(key) is True for key in lineage_smoke_checks)
         and smoke.get("isaac_started") is False
         and smoke.get("simulation_app_started") is False,
-        {"gate_status": smoke.get("gate_status"), "check_count": len(smoke_checks), "failed": [key for key, value in smoke_checks.items() if value is not True]},
+        {
+            "gate_status": smoke.get("gate_status"),
+            "check_count": len(smoke_checks),
+            "lineage_checks": {key: smoke_checks.get(key) for key in lineage_smoke_checks},
+            "failed": [key for key, value in smoke_checks.items() if value is not True],
+        },
     )
 
     sources = dict(city.get("source_bindings") or {})
@@ -271,6 +285,7 @@ def _audit_city_lite(
         "dispatch_loader_sha256": ROOT / "scripts" / "t32_c3_dispatch_loader.py",
         "candidate_discovery_runner_sha256": ROOT / "scripts" / "run_t32_c3_candidate_discovery.py",
         "forced_return_runner_sha256": ROOT / "scripts" / "run_t32_c3_forced_return_label.py",
+        "paired_cohort_auditor_sha256": ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py",
     }
     source_hashes_ok = all(str(sources.get(key) or "") == _sha(path) for key, path in source_paths.items())
     check("city_lite_current_source_hashes", source_hashes_ok, sources)

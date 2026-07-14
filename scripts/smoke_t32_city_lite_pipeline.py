@@ -19,7 +19,10 @@ if str(SCRIPTS) not in sys.path:
 
 import build_t32_city_lite_c3_dispatch as builder
 import derive_t32_rivermark_city_lite as city_lite
+import run_t32_c3_candidate_discovery as discovery
+import run_t32_c3_forced_return_label as forced_return
 import t32_c3_dispatch_loader as loader
+from method.t32_qd_rl.contracts import CandidateAction, CandidateSet
 
 
 SCENE_CONTRACT = (
@@ -41,7 +44,8 @@ def _write(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise ValueError(f"refusing to overwrite smoke fixture: {path}")
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
 
 def _bind(path: Path) -> dict[str, Any]:
@@ -177,21 +181,178 @@ def _build(root: Path, fixtures: dict[str, Path], *, seed: int) -> dict[str, Any
     )
 
 
+def _family_lineage_smoke() -> dict[str, bool]:
+    features = [0.0] * 106
+    features[86] = 0.2
+    features[88] = 0.2
+
+    def action(
+        action_id: str,
+        cell: int,
+        sources: tuple[str, ...],
+        *,
+        score: float,
+        opportunity: bool = False,
+        hard_negative: bool = False,
+    ) -> CandidateAction:
+        return CandidateAction(
+            action_id=action_id,
+            action_type="search",
+            agent_id=0,
+            public_cell_index=cell,
+            public_cell_xyz=(float(cell * 20), 0.0, 9.0),
+            altitude_m=9.0,
+            candidate_sources=sources,
+            heuristic_score=score,
+            heuristic_default_score=score - 0.2,
+            heuristic_default_score_gap=0.2,
+            rl_opportunity_candidate=opportunity,
+            hard_negative_candidate=hard_negative,
+            features=tuple(features),
+        )
+
+    def report(candidates: tuple[CandidateAction, ...]) -> dict[str, Any]:
+        candidate_set = CandidateSet(
+            desc_prime=(0.0,) * 8,
+            public_state_hash="city_lite_lineage_smoke_public_state",
+            decision_context="runtime_retask",
+            candidates=candidates,
+            heuristic_default_action_id="default",
+        )
+        payload = candidate_set.to_dict()
+        payload.update(
+            {
+                "candidate_set_hash": candidate_set.candidate_set_hash,
+                "t32_candidate_action_decision_context": "runtime_retask",
+                "t32_candidate_action_decision_policy_update_index": 1,
+            }
+        )
+        return payload
+
+    ordinary = report(
+        (
+            action("default", 0, ("route_continuity",), score=0.9),
+            action("diffusion", 1, ("diffusion_route_proposal",), score=0.8, opportunity=True),
+            action("descriptor", 2, ("descriptor_cell_ranker_candidate",), score=0.7, opportunity=True),
+            action("f9", 3, ("myopic_confusable_candidate",), score=0.6, hard_negative=True),
+        )
+    )
+    _, candidate_set, selected = discovery.select_candidate_decision([ordinary], builder.candidate_policy())
+    roles = [str(row.get("role") or "") for row in selected]
+    lineages = [dict(row.get("opportunity_family_lineage") or {}) for row in selected[1:3]]
+    valid_result = {
+        "schema": discovery.SCHEMA,
+        "status": "pass_c3_candidate_discovery",
+        "hidden_leakage": False,
+        "route_lineage_required": True,
+        "decision": {
+            "public_state_hash": candidate_set.public_state_hash,
+            "candidate_set_hash": candidate_set.candidate_set_hash,
+            "candidate_set": candidate_set.to_dict(),
+        },
+        "selected_actions": selected,
+        "opportunity_family_contract": {
+            "schema": discovery.FAMILY_LINEAGE_SCHEMA,
+            "required": True,
+            "roles": ["diffusion_opportunity", "descriptor_opportunity"],
+        },
+    }
+    validator_accepts = True
+    try:
+        discovery.validate_discovery_result(valid_result)
+    except discovery.DiscoveryError:
+        validator_accepts = False
+
+    forced_manifest = {
+        "command_plan": {
+            "forced_action_order": [
+                {"action_index": 0, "expected_role": "heuristic_default", "opportunity_family": None},
+                {"action_index": 1, "expected_role": "diffusion_opportunity", "opportunity_family": "diffusion_opportunity"},
+                {"action_index": 2, "expected_role": "descriptor_opportunity", "opportunity_family": "descriptor_opportunity"},
+                {"action_index": 3, "expected_role": "f9_hard_negative", "opportunity_family": None},
+            ]
+        }
+    }
+    decision = dict(valid_result["decision"])
+    forced_bindings_accept = True
+    for index, row in enumerate(selected):
+        try:
+            forced_return._validate_selected_action_role(
+                manifest=forced_manifest,
+                selected_row=dict(row),
+                action=dict(row["action"]),
+                action_index=index,
+                decision=decision,
+            )
+        except forced_return.ForcedReturnError:
+            forced_bindings_accept = False
+    forced_mismatch_rejected = False
+    bad_manifest = json.loads(json.dumps(forced_manifest))
+    bad_manifest["command_plan"]["forced_action_order"][1]["expected_role"] = "descriptor_opportunity"
+    try:
+        forced_return._validate_selected_action_role(
+            manifest=bad_manifest,
+            selected_row=dict(selected[1]),
+            action=dict(selected[1]["action"]),
+            action_index=1,
+            decision=decision,
+        )
+    except forced_return.ForcedReturnError:
+        forced_mismatch_rejected = True
+
+    ambiguous = report(
+        (
+            action("default", 0, ("route_continuity",), score=0.9),
+            action(
+                "ambiguous",
+                1,
+                ("diffusion_route_proposal", "descriptor_cell_ranker_candidate"),
+                score=0.85,
+                opportunity=True,
+            ),
+            action("descriptor", 2, ("descriptor_cell_ranker_candidate",), score=0.8, opportunity=True),
+            action("f9", 3, ("myopic_confusable_candidate",), score=0.6, hard_negative=True),
+        )
+    )
+    ambiguous_rejected = False
+    try:
+        discovery.select_candidate_decision([ambiguous], builder.candidate_policy())
+    except discovery.DiscoveryError:
+        ambiguous_rejected = True
+
+    return {
+        "explicit_family_roles": roles
+        == ["heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative"],
+        "family_lineage_candidate_set_bound": all(
+            lineage.get("candidate_set_hash") == candidate_set.candidate_set_hash
+            and lineage.get("public_state_hash") == candidate_set.public_state_hash
+            and lineage.get("role") == role
+            for lineage, role in zip(lineages, roles[1:3])
+        ),
+        "discovery_validator_accepts_explicit_family_roles": validator_accepts,
+        "forced_runner_accepts_bound_family_roles": forced_bindings_accept,
+        "forced_runner_rejects_manifest_role_mismatch": forced_mismatch_rejected,
+        "ambiguous_source_family_rejected": ambiguous_rejected,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    started_utc = datetime.now(timezone.utc).isoformat()
     output = args.output.resolve()
     if output.exists() or not output.is_relative_to(ROOT.resolve()) or output.drive.upper() == "F:":
         parser.error("output must be a new project-local artifact outside F:")
     scene = city_lite.validate_contract(SCENE_CONTRACT)
-    seed = 2026080001
+    seed = max(builder.KNOWN_HISTORICAL_SEEDS) + 1000
     debug = ROOT / "debug"
     debug.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="city-lite-pipeline-smoke-", dir=debug) as temporary:
         work = Path(temporary)
         fixtures = _fixtures(work, seed=seed)
         manifest = _build(work, fixtures, seed=seed)
+        lineage_checks = _family_lineage_smoke()
         dispatch = work / "dispatch" / "city_lite_c3_paired_dispatch_manifest.json"
         loader_valid = loader.validate(dispatch)
 
@@ -256,6 +417,7 @@ def main() -> int:
             "forced_order_is_default_diffusion_descriptor_f9": [
                 row["expected_role"] for row in dict(manifest["command_plan"])["forced_action_order"]
             ] == ["heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative"],
+            **lineage_checks,
             "historical_seed_rejected": _expect_rejected(lambda: builder._validate_seed_allocation(fixtures["seeds"], 2026079725)),
             "historical_r14_path_rejected": _expect_rejected(
                 lambda: builder._reject_path(ROOT / "paper_notes" / "t32_city_only_c3_collection_dispatch_cityslate_20260714_r14_v14_u500_r3", "negative")
@@ -305,8 +467,61 @@ def main() -> int:
     payload = {
         "schema": "md_qd_swarm_t32_city_lite_pipeline_cpu_smoke_v1",
         "created_utc": datetime.now(timezone.utc).isoformat(),
+        "runtime_start_utc": started_utc,
+        "runtime_end_utc": datetime.now(timezone.utc).isoformat(),
         "checks": checks,
         "gate_status": "pass_city_lite_pipeline_cpu_smoke" if all(checks.values()) else "fail_city_lite_pipeline_cpu_smoke",
+        "result": {
+            "status": "pass" if all(checks.values()) else "fail",
+            "check_count": len(checks),
+            "isaac_started": False,
+            "simulation_app_started": False,
+        },
+        "gate": {
+            "status": "pass" if all(checks.values()) else "fail",
+            "next_stage_released": False,
+            "reason": "CPU-only lineage and dispatch validation cannot release a live rollout.",
+        },
+        "bindings": {
+            "scene_contract": _bind(SCENE_CONTRACT),
+            "source_files": {
+                name: _bind(ROOT / "scripts" / name)
+                for name in (
+                    "build_t32_city_lite_c3_dispatch.py",
+                    "run_t32_c3_candidate_discovery.py",
+                    "run_t32_c3_forced_return_label.py",
+                    "t32_c3_dispatch_loader.py",
+                    "audit_t32_city_lite_c3_paired_cohort.py",
+                    "smoke_t32_city_lite_pipeline.py",
+                )
+            },
+            "runner_parser_abi": builder._runner_cli_contract(),
+        },
+        "status_patch": {
+            "c3_source_family_lineage": "pass_cpu_only",
+            "city_lite_runtime_admission": "pending",
+            "city_lite_live_permissions_released": False,
+        },
+        "failure_class": None if all(checks.values()) else "source_or_contract_validation_failure",
+        "permissions": {
+            "runtime_admission_preflight": True,
+            "runtime_admission_live": False,
+            "paired_opportunity_live": False,
+            "collection": False,
+            "c3_training": False,
+            "c4": False,
+            "c5": False,
+            "validation": False,
+            "sealed_final": False,
+        },
+        "resource_usage": {
+            "isaac_processes": 0,
+            "workers": 0,
+            "retry": 0,
+        },
+        "stdout": "emitted by this smoke entrypoint",
+        "stderr": "",
+        "cancellation_status": "not_applicable_cpu_only",
         "isaac_started": False,
         "simulation_app_started": False,
         "long_rollout_started": False,

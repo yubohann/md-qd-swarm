@@ -202,6 +202,44 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _validate_selected_action_role(
+    *,
+    manifest: dict[str, Any],
+    selected_row: dict[str, Any],
+    action: dict[str, Any],
+    action_index: int,
+    decision: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Bind a forced replay to the dispatch's immutable source-family role."""
+
+    forced_order = list(dict(manifest.get("command_plan") or {}).get("forced_action_order") or [])
+    if not 0 <= int(action_index) < len(forced_order):
+        raise ForcedReturnError("dispatch lacks an expected role for the selected forced action")
+    expected = dict(forced_order[int(action_index)])
+    role = str(selected_row.get("role") or "")
+    if int(expected.get("action_index", -1)) != int(action_index) or str(expected.get("expected_role") or "") != role:
+        raise ForcedReturnError("selected discovery action does not match the dispatch action-role order")
+    family = expected.get("opportunity_family")
+    lineage = selected_row.get("opportunity_family_lineage")
+    if family is None:
+        if lineage not in (None, {}):
+            raise ForcedReturnError("non-opportunity forced action unexpectedly carries family lineage")
+        return None
+    if not isinstance(lineage, dict):
+        raise ForcedReturnError("City-Lite opportunity forced action is missing family lineage")
+    if (
+        lineage.get("role") != family
+        or int(lineage.get("action_index", -1)) != int(action_index)
+        or lineage.get("candidate_action_id") != action.get("action_id")
+        or lineage.get("candidate_set_hash") != decision.get("candidate_set_hash")
+        or lineage.get("public_state_hash") != decision.get("public_state_hash")
+        or list(lineage.get("candidate_source_signature") or [])
+        != sorted(str(source) for source in action.get("candidate_sources") or [])
+    ):
+        raise ForcedReturnError("City-Lite opportunity family lineage is stale or ambiguous")
+    return dict(lineage)
+
+
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
@@ -230,6 +268,13 @@ def main() -> int:
     decision = dict(discovery["decision"])
     candidate_set = CandidateSet.from_decision_row(dict(decision["candidate_set"]))
     candidate_set.get_action(action_id)
+    opportunity_family_lineage = _validate_selected_action_role(
+        manifest=manifest,
+        selected_row=selected_row,
+        action=action,
+        action_index=int(args.action_index),
+        decision=decision,
+    )
     output = args.output_dir.resolve()
     discovery_root = discovery_path.parent.resolve()
     expected_parent = (discovery_root / "forced_returns").resolve()
@@ -326,6 +371,8 @@ def main() -> int:
         "baseline_result": baseline_binding,
         "action_index": int(args.action_index),
         "action_id": action_id,
+        "action_role": str(selected_row.get("role") or ""),
+        "opportunity_family_lineage": opportunity_family_lineage,
         "candidate_set_hash": str(decision["candidate_set_hash"]),
         "public_state_hash": str(decision["public_state_hash"]),
         "decision_context": str(decision["context"]),
@@ -353,6 +400,8 @@ def main() -> int:
         or command_plan.get("candidate_set_hash") != plan["candidate_set_hash"]
         or command_plan.get("public_state_hash") != plan["public_state_hash"]
         or int(command_plan.get("action_index", -1)) != int(args.action_index)
+        or command_plan.get("action_role") != plan["action_role"]
+        or command_plan.get("opportunity_family_lineage") != plan["opportunity_family_lineage"]
         or command_plan.get("entrypoint") != plan["entrypoint"]
         or command_plan.get("replay_binding") != plan["replay_binding"]
         or command_plan.get("baseline_result") != plan["baseline_result"]
@@ -439,6 +488,7 @@ def main() -> int:
         "candidate_action_id": action_id,
         "action_index": int(args.action_index),
         "action_role": selected_row.get("role"),
+        "opportunity_family_lineage": opportunity_family_lineage,
         "decision_context": str(decision["context"]),
         "decision_update_index": int(decision["update_index"]),
         "route_hash": str((row or {}).get("route_hash") or ""),

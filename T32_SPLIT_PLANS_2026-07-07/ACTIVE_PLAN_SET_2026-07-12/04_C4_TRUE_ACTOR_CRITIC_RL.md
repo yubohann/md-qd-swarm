@@ -15,6 +15,12 @@ change one mechanism, and never lower thresholds or use sealed-final feedback.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+City-Lite family lineage is CPU-proven but has no runtime headroom evidence.
+C3 runtime admission, paired gates, collection, and selector development are
+still pending; C4 remains closed and no actor-critic process may start.
+
 ## Ownership
 
 C4 owns live transition collection, actor/critic targets, optimizer updates,

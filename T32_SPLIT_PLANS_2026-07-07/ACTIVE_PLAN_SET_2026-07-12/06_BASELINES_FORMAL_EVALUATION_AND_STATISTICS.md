@@ -15,6 +15,13 @@ failures, or use sealed-final outcomes to redesign a method.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+CPU-verified source-family lineage does not promote C3. City-Lite runtime
+admission, paired family headroom, collection, training, and development are
+still pending. Formal baselines, QxR evaluation, validation, and sealed-final
+test remain closed.
+
 ## Ownership
 
 This document owns baseline qualification, frozen QxR evaluation, statistics,

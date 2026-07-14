@@ -152,6 +152,11 @@ def candidate_policy() -> dict[str, Any]:
         "require_role_exclusive_candidates": True,
         "opportunity_source_groups": [["diffusion_route_proposal"], ["descriptor_cell_ranker_candidate"]],
         "require_opportunity_source_group_coverage": True,
+        "require_opportunity_family_lineage": True,
+        "opportunity_family_roles": [
+            {"role": "diffusion_opportunity", "required_sources": ["diffusion_route_proposal"]},
+            {"role": "descriptor_opportunity", "required_sources": ["descriptor_cell_ranker_candidate"]},
+        ],
         "opportunity_excluded_sources": ["myopic_confusable_candidate"],
         "opportunity_candidate_start_cost_weight": 0.45,
         "opportunity_base_to_candidate_cost_weight": 0.75,

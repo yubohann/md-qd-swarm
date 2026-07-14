@@ -15,13 +15,14 @@ and final USD SHA-256
 `c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567`.
 The first City-Lite output remains retired because it retained staging arcs.
 
-The current source-bound City-Lite dispatch/loader CPU smoke passes 21 checks:
+The current source-bound City-Lite CPU stage-result envelope passes 27 checks:
 current parser ABI, one job/process, retry zero, fixed default-diffusion-
-descriptor-F9 order, closed permissions, and rejection of Full-City/R13/R14
-paths, seeds, schemas, fixture admission and split overlap. CPU/unit checks do
-not create live opportunity rollouts; the paired opportunity gate is evaluated
-on predeclared live cohorts at stage admission or after a contract-affecting
-change.
+descriptor-F9 order, immutable action-index/CandidateSet/public-state/source-
+signature family lineage, closed permissions, and rejection of Full-City/R13/R14
+paths, seeds, schemas, fixture admission, split overlap, ambiguity and forced-
+replay role drift. CPU/unit checks do not create live opportunity rollouts; the
+paired opportunity gate is evaluated on predeclared live cohorts at stage
+admission or after a contract-affecting change.
 
 No runtime scene admission, paired C3 rollout, collection, C3 training, C4, C5,
 or sealed-final evaluation is authorized. The immediate gate is one

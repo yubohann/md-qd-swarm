@@ -12,7 +12,7 @@
     },
     {
       "evidence": {
-        "authority_sha256": "e4db846e28b00df34be8d568eed04e2483fb8120e07415a81b19a9f409fff40f",
+        "authority_sha256": "3d48fd2552c54621a4f717c788945deff64e049e0b03bbbb55b781918e6bd200",
         "gate_status": "pass_active_plan_set_audit"
       },
       "id": "active_plan_set_audit",
@@ -44,10 +44,11 @@
     {
       "evidence": {
         "cpu_pipeline_smoke": {
-          "passed_check_count": 21,
-          "path": "debug/t32_city_lite_pipeline_cpu_smoke_20260715_r6.json",
-          "sha256": "ff4bb36d8904bd50d4d36309a86f03d73f8a390f23de2b4958c574fe95700883",
-          "size_bytes": 1496
+          "passed_check_count": 27,
+          "path": "debug/t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
+          "sha256": "562641e3bed291c10a164051008aaf5a66773449eb950efe935d60fe33823c62",
+          "size_bytes": 6103,
+          "stage_result_envelope": true
         },
         "final_usd": {
           "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/hi_fi_search_rescue_rivermark_city_lite_v1.usda",
@@ -106,20 +107,30 @@
     },
     {
       "evidence": {
-        "check_count": 21,
+        "check_count": 27,
         "failed": [],
-        "gate_status": "pass_city_lite_pipeline_cpu_smoke"
+        "gate_status": "pass_city_lite_pipeline_cpu_smoke",
+        "lineage_checks": {
+          "ambiguous_source_family_rejected": true,
+          "discovery_validator_accepts_explicit_family_roles": true,
+          "explicit_family_roles": true,
+          "family_lineage_candidate_set_bound": true,
+          "forced_runner_accepts_bound_family_roles": true,
+          "forced_runner_rejects_manifest_role_mismatch": true
+        }
       },
       "id": "city_lite_cpu_pipeline_smoke",
       "passed": true
     },
     {
       "evidence": {
-        "candidate_discovery_runner_sha256": "c1df850e89b3490cbdcdd69933d2c62ef9f237753160db2ea6553073c94f9bc1",
+        "authority_consistency_auditor_sha256": "ffad522631c5c78f6a2e71e3364b2f55b71d5775b1d29eb333240f9b550f16f8",
+        "candidate_discovery_runner_sha256": "b145970882b738138a0dc629233bc38d72718eb31de6b21bf11734b30125618b",
+        "cpu_smoke_runner_sha256": "86b9e8ae71384c28410bf777cd7fa990bf80e5dac58d3e8c557c2431ccd08753",
         "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
-        "dispatch_builder_sha256": "e01cf273b2460493ef81eb769508359a37e2b1516a49b01604c191c09baa3c70",
+        "dispatch_builder_sha256": "838f008944929420226406e5793f5cb2e1249661cf4255adfa4ccdc3995b96d3",
         "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
-        "forced_return_runner_sha256": "a69761e80cbc32a3527896d8d3077c7889fb635ac267ba1a9524a2508f759f62",
+        "forced_return_runner_sha256": "2ad5fe0680fa5142a60c93bcc5a2b72a85be27955766ba513790f59c24e7c56e",
         "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134"
       },
       "id": "city_lite_current_source_hashes",

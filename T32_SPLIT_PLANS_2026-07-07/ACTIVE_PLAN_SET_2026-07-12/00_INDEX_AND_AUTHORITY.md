@@ -32,6 +32,15 @@ paired-cohort rule applies to live stage-admission canaries and to any
 contract-affecting change. A historical version must never start by accident.
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+The source-family lineage bridge is CPU-tested: the fixed slate binds action 1
+to `diffusion_opportunity` and action 2 to `descriptor_opportunity`, including
+CandidateSet/public-state/source-signature bindings, and fails closed on
+ambiguity or manifest-role drift. This is not runtime evidence. Only
+City-Lite runtime-admission preflight is open; live admission, paired actions,
+collection, C3 training, C4, C5, validation, and sealed-final remain closed.
+
 ## Ownership
 
 This file owns active-document authority and the single publication path. It

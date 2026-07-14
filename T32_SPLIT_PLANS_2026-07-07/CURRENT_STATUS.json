@@ -5,18 +5,18 @@
       "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
       "size_bytes": 1352156
     },
+    "claim_boundary": "Corrected City-Lite r2 static construction and 27-check CPU source-family-lineage smoke only. Final-location OpenUSD composition has zero unresolved active references. Runtime collision/LiDAR/target/route/safety/stability admission, paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
     "cpu_pipeline_smoke": {
-      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_20260715_r6.json",
-      "sha256": "ff4bb36d8904bd50d4d36309a86f03d73f8a390f23de2b4958c574fe95700883",
-      "size_bytes": 1496
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_lineage_stage_20260715_055426.json",
+      "sha256": "562641e3bed291c10a164051008aaf5a66773449eb950efe935d60fe33823c62",
+      "size_bytes": 6103
     },
     "final_city_lite_usd": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\isaaclab_high_fidelity_scenes\\hi_fi_search_rescue_rivermark_city_lite_v1_r2\\hi_fi_search_rescue_rivermark_city_lite_v1.usda",
       "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
       "size_bytes": 155218
     },
-    "claim_boundary": "Corrected City-Lite r2 static construction and CPU dispatch guard smoke only. Final-location OpenUSD composition has zero unresolved active references. Runtime collision/LiDAR/target/route/safety/stability admission, paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
-    "id": "city_lite_v1_r2_static_and_cpu_smoke_pass_runtime_closed",
+    "id": "city_lite_v1_r2_static_and_lineage_cpu_smoke_pass_runtime_closed",
     "next_gate": "report_then_run_exactly_one_shortest_single_process_city_lite_runtime_admission",
     "record": "city_lite_v1_r2_static_construction",
     "status": "pass_static_construction_cpu_pipeline_smoke_runtime_admission_pending"
@@ -1047,7 +1047,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "db8188c47e612d456af4c1fa592cb341f903e1e9a3ca41812ed6f7e0df216b6f",
+    "registry_sha256": "e805d0118f766e117148df8efe633c3115da105edcaeed87f9c496f3ee533d5c",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -1090,6 +1090,10 @@
     "c3_u500_collection_block_preflight_allowed": false,
     "c4_allowed": false,
     "c5_allowed": false,
+    "city_lite_cpu_static_construction_complete": true,
+    "city_lite_paired_g0t1_allowed": false,
+    "city_lite_runtime_admission_preflight_allowed": true,
+    "city_lite_runtime_rollout_allowed": false,
     "city_only_c3_r7_second_seed_allowed": false,
     "city_only_c3_r7_seed2026079701_g0t1_action00_default_forced_allowed_after_v2_preflight": false,
     "city_only_c3_r7_seed2026079701_g0t1_action01_forced_allowed_after_preflight": false,
@@ -1117,10 +1121,6 @@
     "city_only_collection_followup_forced_allowed_after_preflight": false,
     "city_only_first_fresh_g0t1_discovery_allowed_after_preflight": false,
     "city_recovery_single_lane_discovery_allowed_after_long_budget_preflight": false,
-    "city_lite_cpu_static_construction_complete": true,
-    "city_lite_runtime_admission_preflight_allowed": true,
-    "city_lite_runtime_rollout_allowed": false,
-    "city_lite_paired_g0t1_allowed": false,
     "formal_training_allowed": false,
     "validation64_allowed": false
   },
@@ -1253,13 +1253,13 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "089187e041ec2a7a6d48ff1b160ca66bcce2249346afcd14dc0ab8ea82197030",
-      "size_bytes": 17101
+      "sha256": "3d48fd2552c54621a4f717c788945deff64e049e0b03bbbb55b781918e6bd200",
+      "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "eb813c0fee3e3c9b524c6d533d764e2e8aa2243cd4e080f1aa4fddc01be8def4",
-      "size_bytes": 16502
+      "sha256": "662ad3e097e877217da09a887148a6c27c075b4a026bb46b5131885837b8ed49",
+      "size_bytes": 5227
     },
     "behavior_pressure_contract": {
       "exists": true,
@@ -2618,8 +2618,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "db8188c47e612d456af4c1fa592cb341f903e1e9a3ca41812ed6f7e0df216b6f",
-      "size_bytes": 262794
+      "sha256": "e805d0118f766e117148df8efe633c3115da105edcaeed87f9c496f3ee533d5c",
+      "size_bytes": 266052
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -2876,6 +2876,11 @@
       "reason": "C1b diverse fixed-slate dataset=pass_c1b_diverse_fixed_slate_proxy_dataset; balanced Actor training=pass; offline fixed-slate sensitivity=pass_c1b_fixed_slate_actor_sensitivity_live_smoke_construction_only; live smoke=live_smoke_registered_execution_pending. This branch is construction-only and cannot unlock formal descriptor causality, C3/C4, or C5.",
       "status": "live_smoke_registered_execution_pending"
     },
+    "city_lite_v1_r2": {
+      "next_gate": "single_process_city_lite_runtime_admission_after_explicit_prelaunch_report",
+      "reason": "Corrected derived layers use relative internal arcs; the final-location OpenUSD probe reports 20,316 active prims, 276 used layers, and zero unresolved references. The 27-check CPU stage envelope binds diffusion/descriptor family lineage to action index, CandidateSet/public-state/source signature and rejects ambiguity or forced-role drift. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested.",
+      "status": "pass_static_construction_cpu_pipeline_smoke_runtime_pending"
+    },
     "city_only_clean_episode_g0t1": {
       "reason": "R13 immutable execution is complete. V14 CPU candidate-contract checks pass, but no replay, replacement seed, collection, or training is authorized.",
       "status": "r13_transfer_completed_cpu_candidate_contract_revision_only"
@@ -2892,11 +2897,6 @@
       "job_id": "city_u500_r14_v14_transfer_seed2026079725_g0t1",
       "next_gate": "retired_historical_evidence_only_no_resume",
       "status": "retired_city_usd_asset_resolution_after_action00"
-    },
-    "city_lite_v1_r2": {
-      "reason": "Corrected derived layers use relative internal arcs; the final-location OpenUSD probe reports 20,316 active prims, 276 used layers, and zero unresolved references. CPU dispatch guard smoke passes 21/21. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested.",
-      "next_gate": "single_process_city_lite_runtime_admission_after_explicit_prelaunch_report",
-      "status": "pass_static_construction_cpu_pipeline_smoke_runtime_pending"
     },
     "descriptor_causality_smoke": {
       "reason": "Fresh static binding must pass before descriptor smoke construction.",
@@ -2927,7 +2927,7 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "evidence": "City-Lite v1 r2 static construction and CPU dispatch guards pass. No runtime admission or fresh paired opportunity-versus-default result exists. R13/R14 remain immutable negative/diagnostic history and are excluded from formal gradients/development.",
+      "evidence": "City-Lite v1 r2 static construction and 27-check CPU source-family-lineage stage envelope pass. No runtime admission or fresh paired opportunity-versus-default result exists. R13/R14 remain immutable negative/diagnostic history and are excluded from formal gradients/development.",
       "next_gate": "city_lite_runtime_admission_then_one_fresh_g0t1_paired_headroom_block",
       "status": "city_lite_static_pass_runtime_and_paired_headroom_pending"
     },
@@ -2952,5 +2952,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-14T18:52:23.372844+00:00"
+  "updated_utc": "2026-07-15T05:55:00+00:00"
 }

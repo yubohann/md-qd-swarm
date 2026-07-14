@@ -15,6 +15,14 @@ lower a threshold or use sealed-final data to make a pass.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+CPU tests now bind diffusion and descriptor opportunity families to their
+action index, CandidateSet, public state, source signature, and forced-replay
+role. This repairs lineage only, not realized-return headroom. Runtime
+admission and every downstream live, collection, training, validation, and
+sealed-final permission remain closed.
+
 ## Ownership
 
 This document owns method semantics, factor meanings, split roles, and claim

@@ -16,6 +16,15 @@ or inspect sealed-final data.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+The source-family lineage bridge has passed CPU checks: action 1 is immutably
+`diffusion_opportunity`, action 2 is immutably `descriptor_opportunity`, and
+both are bound to CandidateSet/public-state/source signatures and dispatch
+role order. Ambiguity or role drift fails closed. No runtime admission,
+paired-family headroom, collection, or selector training evidence exists;
+only runtime-admission preflight is open.
+
 ## Ownership
 
 C3 owns paired realized-return admission, strict label collection, and

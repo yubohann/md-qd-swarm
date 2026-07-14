@@ -15,6 +15,14 @@ threshold, and never use sealed-final outcomes as development feedback.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+The current CPU smoke verifies immutable diffusion/descriptor family lineage
+and rejects ambiguity or forced-replay role drift. It has not started Isaac.
+Only City-Lite runtime-admission preflight is open; all live C3 actions,
+collection, C4/C5, evaluation, video, validation, and sealed-final work remain
+closed until their source-bound gates pass.
+
 ## Ownership
 
 This document owns source-generated launch safety, resource reporting, artifact

@@ -27,6 +27,11 @@ from method.t32_qd_rl.contracts import CandidateSet
 
 
 SCHEMA = "md_qd_swarm_t32_c3_candidate_discovery_result_v1"
+FAMILY_LINEAGE_SCHEMA = "md_qd_swarm_t32_c3_opportunity_family_lineage_v1"
+DEFAULT_ROLE = "heuristic_default"
+F9_ROLE = "f9_hard_negative"
+OPPORTUNITY_FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
+GENERIC_OPPORTUNITY_ROLE = "runtime_opportunity"
 
 
 class DiscoveryError(ValueError):
@@ -156,17 +161,78 @@ def _update(row: dict[str, Any]) -> int:
     return int(row.get("t32_candidate_action_decision_policy_update_index", row.get("decision_update_index", -999)))
 
 
+def _is_opportunity_role(role: str) -> bool:
+    return role in (*OPPORTUNITY_FAMILIES, GENERIC_OPPORTUNITY_ROLE)
+
+
+def _family_contract(sampling: dict[str, Any]) -> tuple[tuple[str, frozenset[str]], ...]:
+    """Return the fail-closed public source-to-family mapping for City-Lite."""
+
+    if not bool(sampling.get("require_opportunity_family_lineage", False)):
+        return ()
+    raw = list(sampling.get("opportunity_family_roles") or [])
+    contract: list[tuple[str, frozenset[str]]] = []
+    for row in raw:
+        if not isinstance(row, dict):
+            raise DiscoveryError("opportunity family lineage row must be an object")
+        role = str(row.get("role") or "")
+        sources = frozenset(str(source) for source in row.get("required_sources") or [])
+        if role not in OPPORTUNITY_FAMILIES or not sources:
+            raise DiscoveryError("opportunity family lineage row is incomplete or unknown")
+        contract.append((role, sources))
+    if tuple(role for role, _ in contract) != OPPORTUNITY_FAMILIES:
+        raise DiscoveryError("City-Lite opportunity family roles must be diffusion then descriptor")
+    source_groups = tuple(
+        frozenset(str(source) for source in group)
+        for group in list(sampling.get("opportunity_source_groups") or [])
+        if isinstance(group, list)
+    )
+    if tuple(sources for _, sources in contract) != source_groups:
+        raise DiscoveryError("opportunity family lineage does not match the source-group selection contract")
+    return tuple(contract)
+
+
+def _family_lineage(
+    *,
+    action: Any,
+    action_index: int,
+    candidate_set: CandidateSet,
+    contract: tuple[tuple[str, frozenset[str]], ...],
+) -> dict[str, Any]:
+    sources = frozenset(str(source) for source in action.candidate_sources)
+    matches = [(role, required) for role, required in contract if sources.intersection(required)]
+    if len(matches) != 1:
+        raise DiscoveryError(
+            f"action {action.action_id!r} has ambiguous or absent City-Lite opportunity family lineage"
+        )
+    role, required = matches[0]
+    return {
+        "schema": FAMILY_LINEAGE_SCHEMA,
+        "role": role,
+        "action_index": int(action_index),
+        "candidate_action_id": str(action.action_id),
+        "candidate_set_hash": candidate_set.candidate_set_hash,
+        "public_state_hash": candidate_set.public_state_hash,
+        "required_sources": sorted(required),
+        "matched_sources": sorted(sources.intersection(required)),
+        "candidate_source_signature": sorted(sources),
+        "public_cell_index": int(action.public_cell_index),
+        "public_cell_xyz": [float(value) for value in action.public_cell_xyz],
+    }
+
+
 def _opportunity_diversity_audit(
     selected: list[dict[str, Any]],
     sampling: dict[str, Any],
 ) -> dict[str, Any]:
     """Expose the pre-outcome public diversity decision in the result artifact."""
 
-    opportunities = [
-        dict(row.get("action") or {})
+    opportunity_rows = [
+        dict(row)
         for row in selected
-        if str(row.get("role") or "") == "runtime_opportunity"
+        if _is_opportunity_role(str(row.get("role") or ""))
     ]
+    opportunities = [dict(row.get("action") or {}) for row in opportunity_rows]
     cells = [int(action.get("public_cell_index", -1)) for action in opportunities]
     signatures = [tuple(sorted(str(value) for value in action.get("candidate_sources") or [])) for action in opportunities]
     xyz = [tuple(float(value) for value in list(action.get("public_cell_xyz") or [])[:3]) for action in opportunities]
@@ -185,6 +251,7 @@ def _opportunity_diversity_audit(
         if isinstance(group, list)
     ]
     require_source_groups = bool(sampling.get("require_opportunity_source_group_coverage", False))
+    family_contract = _family_contract(sampling)
     excluded_sources = {str(source) for source in list(sampling.get("opportunity_excluded_sources") or [])}
     start_limit = float(sampling.get("maximum_opportunity_candidate_start_distance_norm", 1.0))
     base_limit = float(sampling.get("maximum_opportunity_base_to_candidate_xy_norm", 1.0))
@@ -228,11 +295,21 @@ def _opportunity_diversity_audit(
             and float(row["heuristic_default_score_gap"]) >= minimum_gap
             for row in cost_rows
         ),
+        "family_roles_complete": not family_contract
+        or [str(row.get("role") or "") for row in opportunity_rows]
+        == [role for role, _ in family_contract],
+        "family_lineage_bound": not family_contract
+        or all(
+            dict(row.get("opportunity_family_lineage") or {}).get("role") == str(row.get("role") or "")
+            for row in opportunity_rows
+        ),
     }
     return {
         "selection_policy": str(sampling.get("selection_policy") or "legacy_proxy_ranked_v1"),
         "opportunity_public_cell_indices": cells,
         "opportunity_source_signatures": [list(value) for value in signatures],
+        "opportunity_family_roles": [str(row.get("role") or "") for row in opportunity_rows],
+        "opportunity_family_lineage": [dict(row.get("opportunity_family_lineage") or {}) for row in opportunity_rows],
         "opportunity_endpoint_distances_m": distances,
         "required_distinct_public_cells": required_cells,
         "required_distinct_source_signatures": required_signatures,
@@ -253,6 +330,7 @@ def select_candidate_decision(
     reports: list[dict[str, Any]],
     sampling: dict[str, Any],
 ) -> tuple[dict[str, Any], CandidateSet, list[dict[str, Any]]]:
+    family_contract = _family_contract(sampling)
     errors: list[str] = []
     ordered = sorted(
         [dict(row) for row in reports if isinstance(row, dict)],
@@ -311,24 +389,32 @@ def select_candidate_decision(
         chosen_ids = [item.action_id for item in chosen]
         def selection_role(item: Any) -> str:
             if item.action_id == candidate_set.heuristic_default_action_id:
-                return "heuristic_default"
+                return DEFAULT_ROLE
             opportunity = is_opportunity_candidate(item)
             hard_negative = is_hard_negative_candidate(item)
             if hard_negative:
-                return "f9_hard_negative"
+                return F9_ROLE
             if opportunity:
-                return "runtime_opportunity"
+                if family_contract:
+                    return str(_family_lineage(
+                        action=item,
+                        action_index=-1,
+                        candidate_set=candidate_set,
+                        contract=family_contract,
+                    )["role"])
+                return GENERIC_OPPORTUNITY_ROLE
             return "other"
 
         chosen_roles = [selection_role(item) for item in chosen]
-        opportunity_count = sum(role == "runtime_opportunity" for role in chosen_roles)
-        hard_negative_count = sum(role == "f9_hard_negative" for role in chosen_roles)
+        opportunity_count = sum(_is_opportunity_role(role) for role in chosen_roles)
+        hard_negative_count = sum(role == F9_ROLE for role in chosen_roles)
         if (
             len(chosen) != int(sampling["k"])
             or not chosen_ids
             or chosen_ids[0] != candidate_set.heuristic_default_action_id
             or opportunity_count < int(sampling["minimum_runtime_opportunity_candidates"])
             or hard_negative_count < int(sampling["minimum_hard_negative_candidates"])
+            or (family_contract and tuple(chosen_roles) != (DEFAULT_ROLE, *[role for role, _ in family_contract], F9_ROLE))
             or (
                 not bool(sampling["teacher_score_sampling_allowed"])
                 and any(item.teacher_score is not None for item in chosen)
@@ -338,12 +424,28 @@ def select_candidate_decision(
             continue
         selected = []
         for ordinal, item in enumerate(chosen):
-            selected.append({
+            role = chosen_roles[ordinal]
+            row = {
                 "action_index": ordinal,
-                "role": chosen_roles[ordinal],
-                "role_basis": "public_candidate_sources_and_explicit_role_flags_v1",
+                "role": role,
+                "role_basis": (
+                    "city_lite_public_source_family_lineage_v1"
+                    if role in OPPORTUNITY_FAMILIES
+                    else "public_candidate_sources_and_explicit_role_flags_v1"
+                ),
                 "action": item.to_dict(),
-            })
+            }
+            if role in OPPORTUNITY_FAMILIES:
+                lineage = _family_lineage(
+                    action=item,
+                    action_index=ordinal,
+                    candidate_set=candidate_set,
+                    contract=family_contract,
+                )
+                if lineage["role"] != role:
+                    raise DiscoveryError("selected City-Lite opportunity family lineage drifted")
+                row["opportunity_family_lineage"] = lineage
+            selected.append(row)
         diversity = _opportunity_diversity_audit(selected, sampling)
         if not all(bool(value) for value in dict(diversity["checks"]).values()):
             errors.append(f"{context}@{_update(report)}: required public opportunity diversity absent")
@@ -414,9 +516,29 @@ def validate_discovery_result(payload: dict[str, Any]) -> None:
         raise DiscoveryError("discovery candidate-set hash is stale")
     selected = list(payload.get("selected_actions") or [])
     roles = [str(row.get("role")) for row in selected]
-    if len(selected) != 4 or roles.count("heuristic_default") != 1:
+    if len(selected) != 4 or roles.count(DEFAULT_ROLE) != 1:
         raise DiscoveryError("discovery result lacks exactly four actions and one default")
-    if roles.count("runtime_opportunity") < 2 or roles.count("f9_hard_negative") < 1:
+    family_contract = dict(payload.get("opportunity_family_contract") or {})
+    if family_contract.get("required") is True:
+        expected_roles = [str(value) for value in family_contract.get("roles") or []]
+        if expected_roles != list(OPPORTUNITY_FAMILIES) or roles != [DEFAULT_ROLE, *expected_roles, F9_ROLE]:
+            raise DiscoveryError("City-Lite discovery result lacks the exact default/family/F9 role order")
+        for ordinal, row in enumerate(selected[1:3], start=1):
+            action = dict(row.get("action") or {})
+            lineage = dict(row.get("opportunity_family_lineage") or {})
+            if (
+                lineage.get("schema") != FAMILY_LINEAGE_SCHEMA
+                or lineage.get("role") != roles[ordinal]
+                or int(lineage.get("action_index", -1)) != ordinal
+                or lineage.get("candidate_action_id") != action.get("action_id")
+                or lineage.get("candidate_set_hash") != candidate_set.candidate_set_hash
+                or lineage.get("public_state_hash") != candidate_set.public_state_hash
+                or lineage.get("public_cell_index") != action.get("public_cell_index")
+                or list(lineage.get("candidate_source_signature") or [])
+                != sorted(str(source) for source in action.get("candidate_sources") or [])
+            ):
+                raise DiscoveryError("City-Lite opportunity family lineage is missing or stale")
+    elif roles.count(GENERIC_OPPORTUNITY_ROLE) < 2 or roles.count(F9_ROLE) < 1:
         raise DiscoveryError("discovery result lacks opportunity/hard-negative coverage")
 
 
@@ -529,6 +651,11 @@ def main() -> int:
                 "candidate_set": candidate_set.to_dict(),
             },
             "selected_actions": selected,
+            "opportunity_family_contract": {
+                "schema": FAMILY_LINEAGE_SCHEMA,
+                "required": bool(_family_contract(dict(manifest["candidate_sampling"]))),
+                "roles": [role for role, _ in _family_contract(dict(manifest["candidate_sampling"]))],
+            },
             "opportunity_selection_audit": _opportunity_diversity_audit(selected, dict(manifest["candidate_sampling"])),
             "hidden_leakage": False,
             "route_lineage_required": True,

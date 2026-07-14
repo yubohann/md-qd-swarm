@@ -15,6 +15,13 @@ threshold or use sealed-final outcomes.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Current C3 State (2026-07-15)
+
+The fixed C3 slate now has CPU-tested diffusion/descriptor family lineage, but
+no City-Lite runtime admission or paired headroom result. C5 remains closed;
+no online archive, QxR performance experiment, validation, or sealed-final
+run may start.
+
 ## Ownership
 
 C5 owns descriptor causality, primary archive-axis admission, persistent online
