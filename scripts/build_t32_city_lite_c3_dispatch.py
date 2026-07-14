@@ -384,6 +384,7 @@ def _command_plan(
             "families": list(OPPORTUNITY_FAMILIES),
             "primary_delta": "delta_confirmed_u500_vs_same_seed_default",
             "positive_fraction_gate": "strictly_greater_than_half_per_family",
+            "per_seed_support_gate": "each_seed_has_at_least_one_positive_opportunity_family",
             "f9_excluded": True,
             "individual_loss_policy": "retain_and_diagnose",
             "seed_selection_allowed": False,

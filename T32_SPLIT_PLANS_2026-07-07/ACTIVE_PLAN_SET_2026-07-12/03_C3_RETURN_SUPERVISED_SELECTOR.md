@@ -54,9 +54,11 @@ loses, retain that label and test one candidate mechanism: public state
 insufficiency, source/endpoint complementarity, detour cost, physical
 reachability, event support, or return decomposition. Promote a family only when
 its cohort-level paired headroom is positive under the frozen gate; a single
-stochastic loss does not trigger seed deletion. A mechanism revision consumes
-the next unopened train-side diagnosis cohort and never searches for a favorable
-seed. Do not change scene, controller, reward, and candidate logic together.
+stochastic loss does not trigger seed deletion. Preserve the historical support
+condition that every paired seed has at least one positive opportunity family,
+while never requiring every family row to win. A mechanism revision consumes the
+next unopened train-side diagnosis cohort and never searches for a favorable seed.
+Do not change scene, controller, reward, and candidate logic together.
 
 ## Collection And Training
 

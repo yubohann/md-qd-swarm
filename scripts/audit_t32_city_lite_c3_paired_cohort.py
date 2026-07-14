@@ -184,9 +184,20 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
             }
         )
 
+    per_seed_support = {
+        str(seed): any(
+            any(
+                int(row.get("base_seed", -1)) == seed and float(row.get("delta_u500", 0.0)) > 0.0
+                for row in family_results.get(family, {}).get("rows", [])
+            )
+            for family in FAMILIES
+        )
+        for seed in expected
+    }
+    each_seed_has_positive_family = bool(per_seed_support) and all(per_seed_support.values())
     complete = not errors and all(
         family_results.get(family, {}).get("family_headroom_pass") is True for family in FAMILIES
-    )
+    ) and each_seed_has_positive_family
     payload: dict[str, Any] = {
         "schema": AUDIT_SCHEMA,
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -200,6 +211,8 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "f9_diagnostic_rows": f9_rows,
         "individual_losses": individual_losses,
         "family_results": family_results,
+        "per_seed_support": per_seed_support,
+        "each_seed_has_positive_family": each_seed_has_positive_family,
         "errors": errors,
         "gate_status": "pass_city_lite_paired_family_headroom" if complete else "fail_city_lite_paired_family_headroom",
         "promotion_allowed": complete,

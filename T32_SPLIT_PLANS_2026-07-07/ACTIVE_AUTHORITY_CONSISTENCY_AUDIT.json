@@ -12,7 +12,7 @@
     },
     {
       "evidence": {
-        "authority_sha256": "870f6aa8804b2828b54d92155059775f1625cb8214d4defba736ed3577d9b8db",
+        "authority_sha256": "e4db846e28b00df34be8d568eed04e2483fb8120e07415a81b19a9f409fff40f",
         "gate_status": "pass_active_plan_set_audit"
       },
       "id": "active_plan_set_audit",
@@ -117,10 +117,10 @@
       "evidence": {
         "candidate_discovery_runner_sha256": "c1df850e89b3490cbdcdd69933d2c62ef9f237753160db2ea6553073c94f9bc1",
         "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
-        "dispatch_builder_sha256": "98a4e2ccc7255c3af089960fc677b89fd38745f8e050291f104c1c557232d7b8",
+        "dispatch_builder_sha256": "e01cf273b2460493ef81eb769508359a37e2b1516a49b01604c191c09baa3c70",
         "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
         "forced_return_runner_sha256": "a69761e80cbc32a3527896d8d3077c7889fb635ac267ba1a9524a2508f759f62",
-        "paired_cohort_auditor_sha256": "070df9939f59e8fbad964028eaf754edfd351b14361fc2c2ca23c2e04b85ed7b"
+        "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134"
       },
       "id": "city_lite_current_source_hashes",
       "passed": true
