@@ -4,6 +4,12 @@
 
 ### Added
 
+- Complete self-authored MD-QD-Swarm QD + RL Python source across algorithms,
+  baselines, environments, archives, methods, learners, builders, runners,
+  training, smoke checks, analyses, and audits.
+- Versioned algorithm and mission configurations required by the full source
+  tree; generated artifacts, datasets, checkpoints, and third-party code remain
+  outside Git.
 - Parameterized `RIVERMARK_CITY_LITE_v1` derivation with explicit source and short-alias bindings.
 - Final-location OpenUSD validation with zero-unresolved-reference and stale-staging-arc guards.
 - Fail-closed City-Lite paired-dispatch builder and City-Lite-only dispatch loader.
