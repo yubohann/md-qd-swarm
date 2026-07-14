@@ -2,12 +2,12 @@
   "active_c3_execution": {
     "city_lite_scene_contract": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\isaaclab_high_fidelity_scenes\\hi_fi_search_rescue_rivermark_city_lite_v1_r2\\rivermark_city_lite_scene_contract_v1.json",
-      "sha256": "6ae9d9a80fc56cd5a2ae8d2051ec377e2895fa47a56f7aa4425f77267b7b154d",
+      "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
       "size_bytes": 1352156
     },
     "cpu_pipeline_smoke": {
-      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_20260715_r4.json",
-      "sha256": "a611404cb3329095ba122de04241c2301f144a31ec421d0d9e16a41c4c8a9d46",
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_20260715_r6.json",
+      "sha256": "ff4bb36d8904bd50d4d36309a86f03d73f8a390f23de2b4958c574fe95700883",
       "size_bytes": 1496
     },
     "final_city_lite_usd": {
@@ -15,7 +15,7 @@
       "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
       "size_bytes": 155218
     },
-    "claim_boundary": "Corrected City-Lite r2 static construction and CPU dispatch guard smoke only. Final-location OpenUSD composition has zero unresolved active references. Runtime collision/LiDAR/target/route/safety/stability admission, paired opportunity headroom, collection, C3 training, C4/C5, validation, and blind remain untested and unauthorized.",
+    "claim_boundary": "Corrected City-Lite r2 static construction and CPU dispatch guard smoke only. Final-location OpenUSD composition has zero unresolved active references. Runtime collision/LiDAR/target/route/safety/stability admission, paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
     "id": "city_lite_v1_r2_static_and_cpu_smoke_pass_runtime_closed",
     "next_gate": "report_then_run_exactly_one_shortest_single_process_city_lite_runtime_admission",
     "record": "city_lite_v1_r2_static_construction",

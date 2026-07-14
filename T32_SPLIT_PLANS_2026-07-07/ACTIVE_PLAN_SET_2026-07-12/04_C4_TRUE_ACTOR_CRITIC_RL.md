@@ -8,11 +8,12 @@ C4 is the true-RL stage of the complete QD+RL paper, not a name for C3
 supervision. `RIVERMARK_CITY_LITE_v1` is the current runtime benchmark. Generate
 the complete CLI/JobManifest from the current entrypoint parser, current source,
 current machine contracts, and explicit stage inputs. A historical version must
-never start by accident. Compare every opportunity action with the
-same-contract default before scale-up. Preserve failed C3/C4 evidence, change
-one mechanism, and never lower thresholds or use validation/blind feedback.
+never start by accident. At C4 live admission and after a contract-affecting
+change, compare each opportunity family with the same-contract default on a
+predeclared paired cohort before scale-up. Preserve failed C3/C4 evidence,
+change one mechanism, and never lower thresholds or use sealed-final feedback.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -24,7 +25,9 @@ descriptor-axis admission, archive closure, or final statistics.
 
 Inputs are a passed C3 checkpoint and contract, frozen public observation and
 CandidateSet ABI, frozen safety/route/return contracts, and a current generated
-City-Lite C4 JobManifest. Historical actor-critic reports, offline rankers, and
+City-Lite C4 JobManifest. The actor is initialized from the frozen C3 selector
+logits/weights; the critic and optimizer state are newly initialized and
+source-bound. Historical actor-critic reports, offline rankers, and
 inference-only E8g identifiers are excluded.
 
 ## Entry Conditions
@@ -44,13 +47,17 @@ updated checkpoint.
 3. After C3, run one fresh City-Lite live update with before/after hashes and
    paired actor-off safety/route evidence.
 4. Use disjoint development seeds for checkpoint selection, then expand only
-   after stable policy, critic, entropy, action-authority and safety gates.
+   after stable policy, critic, entropy, action-authority and safety gates. The
+   actor-off comparison is run at C4 admission and at the final development
+   comparison only; checkpoint diagnostics do not trigger repeated actor-off
+   rollouts.
 
 ## Outputs
 
 Export source-bound transition shards, returns/advantages, actor and critic
 checkpoints, update hashes, learning curves, executed-action lineage, paired
-actor-on/off metrics, resource records, and a C4 gate.
+actor-on/off admission and final-development metrics, resource records, and a
+C4 gate.
 
 ## Exit Conditions
 

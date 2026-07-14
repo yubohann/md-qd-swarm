@@ -7,12 +7,13 @@ Status: active
 `RIVERMARK_CITY_LITE_v1` is the current executable benchmark for the complete QD+RL
 mainline. Generate the complete CLI/JobManifest from the current
 entrypoint parser, current source, current machine contracts, and explicit
-stage inputs. A historical version must never start by accident. Compare every
-opportunity action with the same-contract default before collection or training;
-repair one evidenced mechanism at a time and never use historical paths,
-threshold changes, or validation/blind outcomes as a shortcut.
+stage inputs. A historical version must never start by accident. At live stage
+admission, compare each opportunity family with the same-contract default on a
+predeclared paired cohort before collection or training; repair one evidenced
+mechanism at a time and never use historical paths, threshold changes, or
+sealed-final outcomes as a shortcut.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -47,22 +48,25 @@ safety. Category-level deletion is forbidden.
 
 Admission is ordered: final USD has zero active dangling arcs; retained and
 low-prop collision inventory passes; LiDAR/visibility and target legality pass;
-routes remain feasible at 9--15 m; then one fresh-process single-worker runtime
-admission records loading, physics, collisions, clearance, sensor observations,
-route execution, safety, and durable completion. Static success is not runtime
-admission.
+routes remain feasible at 9--15 m; then one fresh-process single-worker G0T1
+default replay records loading, physics, collisions, clearance, sensor
+observations, route execution, safety, and durable completion. This first G0
+default is the runtime admission: only a complete pass is promoted to a valid
+default label, while any partial or failed result is quarantined. Static
+success is not runtime admission, and no separate duplicate U500 admission is
+required.
 
 ## Outputs
 
 Export source/derivation/final-USD hashes, keep/remove/collision inventories,
-zero-reference report, target manifests, route/sensor checks, runtime trace,
-and a scene-admission gate.
+zero-reference report, target manifests, route/sensor checks, the promoted or
+quarantined runtime trace, and a scene-admission gate.
 
 ## Exit Conditions
 
 Only a current, source-bound City-Lite runtime admission releases construction
 of one fresh C3 G0T1 paired block. It does not release collection scale, C4,
-C5, validation, or blind evaluation.
+C5, or sealed-final evaluation.
 
 ## Stop Rules
 

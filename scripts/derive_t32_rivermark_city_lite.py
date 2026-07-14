@@ -34,6 +34,36 @@ class CityLiteError(ValueError):
     """Raised when City-Lite construction cannot prove its static boundary."""
 
 
+def _resolve_isaac_python() -> Path:
+    """Resolve one current IsaacSim Python without trusting the shell alias."""
+
+    candidates: list[Path] = []
+    override = os.environ.get("ISAACLAB_PYTHON", "").strip()
+    if override:
+        candidates.append(Path(override).expanduser())
+    candidates.append(Path(sys.executable))
+    conda_root = Path.home() / "anaconda3" / "envs"
+    if conda_root.is_dir():
+        candidates.extend(sorted(conda_root.glob("*/python.exe")))
+
+    valid: list[Path] = []
+    seen: set[Path] = set()
+    for candidate in candidates:
+        candidate = candidate.resolve()
+        if candidate in seen or not candidate.is_file():
+            continue
+        seen.add(candidate)
+        extcache = candidate.parent / "Lib" / "site-packages" / "isaacsim" / "extscache"
+        if len(list(extcache.glob("omni.usd.libs-*.wx64.r.cp*"))) == 1:
+            valid.append(candidate)
+    if len(valid) != 1:
+        raise CityLiteError(
+            "cannot resolve exactly one IsaacSim Python for the no-app USD probe: "
+            + ", ".join(str(path) for path in valid)
+        )
+    return valid[0]
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -103,7 +133,7 @@ def _bootstrap_pxr() -> tuple[Any, Any, Any, dict[str, Any]]:
     except ModuleNotFoundError:
         pass
 
-    site = Path(sys.executable).resolve().parent / "Lib" / "site-packages" / "isaacsim" / "extscache"
+    site = _resolve_isaac_python().parent / "Lib" / "site-packages" / "isaacsim" / "extscache"
     matches = sorted(site.glob("omni.usd.libs-*.wx64.r.cp*"))
     if len(matches) != 1:
         raise CityLiteError(f"cannot resolve one no-app omni.usd.libs under {site}")
@@ -312,7 +342,7 @@ def _author_final_layer(*, source_task: Path, base: Path, destination: Path, Sdf
 
 
 def _probe_command(stage: Path, required: list[str], forbidden: list[str]) -> list[str]:
-    command = [sys.executable, str(Path(__file__).resolve()), "probe-stage", "--usd", str(stage)]
+    command = [str(_resolve_isaac_python()), str(Path(__file__).resolve()), "probe-stage", "--usd", str(stage)]
     for value in required:
         command.extend(["--required-prim", value])
     for value in forbidden:

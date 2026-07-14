@@ -200,7 +200,7 @@ def _audit_city_lite(
     directive_tokens = (
         "## Publication-First Supreme Execution Directive (2026-07-15)",
         "Generate the complete CLI/JobManifest from the current entrypoint parser",
-        "Compare every opportunity action with the same-contract default",
+        "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
         "A historical version must never start by accident",
         "RIVERMARK_CITY_LITE_v1",
     )
@@ -374,7 +374,7 @@ def audit() -> dict[str, Any]:
             all(token in text for token in (
                 "## Publication-First Supreme Execution Directive (2026-07-15)",
                 "Generate the complete CLI/JobManifest from the current entrypoint parser",
-                "Compare every opportunity action with the same-contract default",
+                "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
                 "A historical version must never start by accident",
             ))
             for text in active_plan_text.values()

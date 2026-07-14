@@ -133,6 +133,7 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
         {
             "schema": builder.SEED_SCHEMA,
             "allocation_version": "city_lite_smoke_v1",
+            "paired_cohort_id": "city_lite_smoke_paired_cohort_v1",
             "paired_gate_seeds": [seed],
             "train_seeds": [],
             "development_seeds": [],

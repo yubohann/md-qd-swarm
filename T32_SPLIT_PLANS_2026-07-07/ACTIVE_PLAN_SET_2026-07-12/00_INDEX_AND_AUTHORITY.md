@@ -9,7 +9,8 @@ selection, C4 true actor-critic learning, C5 online quality-diversity, and C6
 formal evaluation. `RIVERMARK_CITY_LITE_v1` is the current runtime benchmark and
 claim boundary, not the project or method boundary.
 
-For every stage, including unit, CPU, command-only, and live smoke:
+For every executable stage, with separate rules for source-only checks and live
+runtime admission:
 
 1. Generate the complete CLI/JobManifest from the current entrypoint parser,
    current source, current machine contracts, and explicit stage inputs. A
@@ -17,14 +18,19 @@ For every stage, including unit, CPU, command-only, and live smoke:
 2. Bind source, parser, scene, target, split, seed, output, retry and resource
    settings before launch. Historical prose, commands, manifests and defaults
    are never fallbacks.
-3. Compare every opportunity action with the same-contract default using fresh
-   paired train-side evidence before scale-up. On a loss, classify execution and
-   lineage first, change one falsifiable mechanism, and rerun the minimum fresh
-   pair.
-4. Do not lower thresholds, delete failures, tune on validation/blind data, or
+3. At every live stage admission and after any contract-affecting change, compare
+   each opportunity family with the same-contract default on a predeclared paired
+   train-side cohort. A single stochastic loss is retained as a valid label and
+   diagnosed; family-level cohort headroom is the promotion gate. On an
+   execution/lineage failure, stop immediately, repair one falsifiable mechanism,
+   and consume the affected cohort without seed selection.
+4. Do not lower thresholds, delete failures, tune on sealed-final data, or
    call a C3/C4/C5 construction artifact a method result.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Source-only unit and CPU checks do not invent live opportunity rollouts. The
+paired-cohort rule applies to live stage-admission canaries and to any
+contract-affecting change. A historical version must never start by accident.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -51,12 +57,12 @@ parameterize, resume, or substitute a new run.
 ## Global Execution Order
 
 ```text
-C0 current runtime admission
+C0 City-Lite runtime admission (promotable G0 default)
   -> C3 fresh paired candidate headroom
   -> C3 strict collection and selector evaluation
   -> C4 true actor-critic update and actor-on/off evidence
   -> C5 descriptor causality and online ask-rollout-tell closure
-  -> C6 frozen QxR methods, qualified baselines, validation and blind evaluation
+  -> C6 frozen QxR methods, qualified baseline, and sealed-final evaluation
 ```
 
 CPU implementation work for C4/C5 and baseline adapters may proceed in
@@ -64,20 +70,24 @@ parallel. No live downstream evidence is released before its upstream gate.
 
 ## Promotion Interface
 
-Each stage produces four machine-readable outputs: `result`, `gate`,
-`bindings`, and `status_patch`. Downstream code binds those outputs by hash; it
-does not infer permission from a directory name, a status narrative, or a
-historical pass.
+Each stage produces one machine-readable stage-result envelope containing the
+`result`, `gate`, `bindings`, and `status_patch` fields. A compact current-status
+index may be updated atomically, but it is not an independent permission source.
+Downstream code binds the envelope by hash; it does not infer permission from a
+directory name, a status narrative, or a historical pass.
 
 ## Completion Definition
 
-A stage is complete only when its current source, generated manifest, smoke,
-result, gate, bindings, and minimal status update agree. A document or a
-checkpoint file alone is not completion.
+A stage is complete only when its current source, generated manifest, required
+source/live smoke, and one stage-result envelope (including result, gate,
+bindings, and the minimal status update) agree. A document or a checkpoint file
+alone is not completion.
 
 ## Stop Rules
 
 Stop scale-up for stale source, wrong scene/split/seed, unresolved active
 assets, invalid labels, leakage, route substitution, safety regression,
-opportunity loss, unstable optimization, or missing online transition lineage.
-Preserve the negative result and repair the evidenced mechanism only.
+execution/lineage failure, weak paired-cohort family headroom, unstable
+optimization, or missing online transition lineage. Preserve every individual
+negative result and repair the evidenced mechanism only; do not discard a valid
+loss or choose a seed because it passes.

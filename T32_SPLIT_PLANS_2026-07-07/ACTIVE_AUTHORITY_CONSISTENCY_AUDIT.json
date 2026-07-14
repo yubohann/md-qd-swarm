@@ -12,7 +12,7 @@
     },
     {
       "evidence": {
-        "authority_sha256": "57fce1de5677258c6bbf0707c98e7704e8c862df51398a4b2cddc044d8af2b87",
+        "authority_sha256": "870f6aa8804b2828b54d92155059775f1625cb8214d4defba736ed3577d9b8db",
         "gate_status": "pass_active_plan_set_audit"
       },
       "id": "active_plan_set_audit",
@@ -24,7 +24,7 @@
         "required_tokens": [
           "## Publication-First Supreme Execution Directive (2026-07-15)",
           "Generate the complete CLI/JobManifest from the current entrypoint parser",
-          "Compare every opportunity action with the same-contract default",
+          "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
           "A historical version must never start by accident",
           "RIVERMARK_CITY_LITE_v1"
         ]
@@ -45,8 +45,8 @@
       "evidence": {
         "cpu_pipeline_smoke": {
           "passed_check_count": 21,
-          "path": "debug/t32_city_lite_pipeline_cpu_smoke_20260715_r4.json",
-          "sha256": "a611404cb3329095ba122de04241c2301f144a31ec421d0d9e16a41c4c8a9d46",
+          "path": "debug/t32_city_lite_pipeline_cpu_smoke_20260715_r6.json",
+          "sha256": "ff4bb36d8904bd50d4d36309a86f03d73f8a390f23de2b4958c574fe95700883",
           "size_bytes": 1496
         },
         "final_usd": {
@@ -56,8 +56,8 @@
         },
         "scene_contract": {
           "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/rivermark_city_lite_scene_contract_v1.json",
-          "payload_sha256": "df6dec0fc63c34bb853a4018e91ca56fb8162778308c95dd7b039ea67b2fc9e9",
-          "sha256": "6ae9d9a80fc56cd5a2ae8d2051ec377e2895fa47a56f7aa4425f77267b7b154d",
+          "payload_sha256": "1d5838d90c9920a849fd68d4051c81ad519ce0b79fb3cb3ffa2bcb643ac8544d",
+          "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
           "size_bytes": 1352156
         }
       },
@@ -116,10 +116,11 @@
     {
       "evidence": {
         "candidate_discovery_runner_sha256": "c1df850e89b3490cbdcdd69933d2c62ef9f237753160db2ea6553073c94f9bc1",
-        "derivation_script_sha256": "86659208baa47103c2d97f633bf32ce3a51f8380e37a7c6707ac66a64738168f",
-        "dispatch_builder_sha256": "625116cacd1c4ec8f4cf27af9b6a3ec14165be275dfa6f78fcf54f0a68b376b3",
+        "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
+        "dispatch_builder_sha256": "98a4e2ccc7255c3af089960fc677b89fd38745f8e050291f104c1c557232d7b8",
         "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
-        "forced_return_runner_sha256": "a69761e80cbc32a3527896d8d3077c7889fb635ac267ba1a9524a2508f759f62"
+        "forced_return_runner_sha256": "a69761e80cbc32a3527896d8d3077c7889fb635ac267ba1a9524a2508f759f62",
+        "paired_cohort_auditor_sha256": "070df9939f59e8fbad964028eaf754edfd351b14361fc2c2ca23c2e04b85ed7b"
       },
       "id": "city_lite_current_source_hashes",
       "passed": true

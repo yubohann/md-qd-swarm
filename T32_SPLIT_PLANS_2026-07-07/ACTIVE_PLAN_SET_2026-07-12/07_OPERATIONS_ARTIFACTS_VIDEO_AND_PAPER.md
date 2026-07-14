@@ -7,12 +7,13 @@ Status: active
 Operations serve the complete QD+RL paper; `RIVERMARK_CITY_LITE_v1` is the
 current runtime benchmark. Generate the complete CLI/JobManifest from the
 current entrypoint parser, current source, current machine contracts, and
-explicit stage inputs. A historical version must never start by accident.
-Compare every opportunity action with the same-contract default for every smoke
-and live stage. Preserve failures, repair one verified cause, never lower a
-threshold, and never use validation/blind outcomes as development feedback.
+explicit stage inputs. A historical version must never start by accident. At
+each live stage-admission smoke and after a contract-affecting change, compare
+each opportunity family with the same-contract default on a predeclared paired
+cohort. Preserve individual failures, repair one verified cause, never lower a
+threshold, and never use sealed-final outcomes as development feedback.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -29,12 +30,13 @@ status paragraph is an input to a new execution.
 
 ## Entry Conditions
 
-Before every CPU or live action, generate and inspect the command from the
-current parser; bind source/parser hashes, scene/target/split/seed/output,
-retry policy and permissions; reject old paths/version tokens; and run the
-smallest same-contract smoke. Before Isaac, report task, GPU, parallelism,
-estimated duration, output root, cancellation boundary, and the exact gate
-being tested. First live admission uses one process and `retry=0`.
+Before every executable CPU or live action, generate and inspect the command
+from the current parser; bind source/parser hashes, scene/target/split/seed/
+output, retry policy and permissions; reject old paths/version tokens; and run
+the smallest source/contract smoke. CPU/unit work does not invent a live
+opportunity replay. Before Isaac, report task, GPU, parallelism, estimated
+duration, output root, cancellation boundary, and the exact gate being tested.
+First live admission uses the G0 default replay, one process, and `retry=0`.
 
 ## Artifact And Git Rules
 
@@ -42,16 +44,17 @@ Every completed code or active-plan change is committed automatically to the
 private repository after its proportionate checks pass. Generated data, official
 assets, checkpoints, environments, videos, caches, runtime logs and third-party
 trees stay out of Git. A run records code/manifest hashes, split, seed, start/
-end, resources, stdout/stderr, result, gate and failure class. Partial actions
-are quarantined and never retried by output overwrite.
+end, resources, stdout/stderr, and one stage-result envelope containing result,
+gate, bindings, status update, and failure class. Partial actions are
+quarantined and never retried by output overwrite.
 
 ## Video And Paper Evidence
 
-Video uses fresh-process replay bound to an executed trace and verifies camera,
-task context, nonblank frames, finite trajectory, collision/clearance and sensor
-evidence. The paper distinguishes C3 supervision, C4 RL, C5 online QD, and the
-final QxR interaction; it reports failures and limits all current claims to
-City-Lite.
+After the method is frozen, one representative video uses a fresh-process replay
+bound to an executed trace and verifies camera, task context, nonblank frames,
+finite trajectory, collision/clearance and sensor evidence. The paper
+distinguishes C3 supervision, C4 RL, C5 online QD, and the final QxR interaction;
+it reports failures and limits all current claims to City-Lite.
 
 ## Outputs
 
@@ -67,5 +70,5 @@ reproducible source-bound artifacts and the handoff adds no facts or permission.
 
 Stop for wrong version/split/seed, stale hash, output collision, implicit
 fallback, unsafe cancellation, missing durable completion, native crash,
-resource instability, unclassified low-prop collision, or an opportunity that
-does not beat its paired default.
+resource instability, unclassified low-prop collision, execution/lineage
+failure, or weak opportunity-family headroom against the paired default.

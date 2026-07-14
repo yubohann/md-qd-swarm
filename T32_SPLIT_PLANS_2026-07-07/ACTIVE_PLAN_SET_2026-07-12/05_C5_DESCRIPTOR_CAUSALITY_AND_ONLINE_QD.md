@@ -7,12 +7,13 @@ Status: active
 C5 closes the QD half of the complete QD+RL paper. `RIVERMARK_CITY_LITE_v1` is
 the current runtime benchmark. Generate the complete CLI/JobManifest from the
 current entrypoint parser, current source, current machine contracts, and
-explicit stage inputs. A historical version must never start by accident.
-Compare every opportunity action with the same-contract default before scale-up;
-preserve failures, repair one causal mechanism, and never lower a threshold or
-use validation/blind outcomes.
+explicit stage inputs. A historical version must never start by accident. At C5
+live admission and after a contract-affecting change, compare each opportunity
+family with the same-contract default on a predeclared paired cohort before
+scale-up; preserve failures, repair one causal mechanism, and never lower a
+threshold or use sealed-final outcomes.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -44,15 +45,18 @@ tell. State persistence alone, a preview, or binning old rows is not C5.
 
 ## QxR Interaction
 
-Evaluate Q0R0, Q1R0, Q0R1, and Q1R1 under equal City-Lite scene, CandidateSet,
-safety, sensor, budget, and source-generated seed blocks. Q toggles descriptor/
-archive behavior only; R toggles learned decision updates only. The interaction
-contrast, not Q1R1 alone, is the synergy claim.
+Run only a four-variant QxR executable/budget/lineage smoke under equal City-Lite
+scene, public observation ABI, action-slot capacity, safety, sensor, and budget
+contracts. Q toggles descriptor/archive behavior only; R toggles learned
+decision updates only, using the frozen semantics in plan 01. C5 does not produce
+a performance table or a second QxR evaluation; the interaction contrast is
+owned exclusively by C6.
 
 ## Outputs
 
 Export axis-causality tests, request/tell ledger, persistent archive snapshots,
-quality and repeat-evaluation records, QxR manifests, and a C5 gate.
+quality and repeat-evaluation records, a QxR executable-smoke manifest, and a C5
+gate.
 
 ## Exit Conditions
 

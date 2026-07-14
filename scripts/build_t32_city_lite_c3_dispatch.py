@@ -33,8 +33,11 @@ TARGET_SCHEMA = "md_qd_swarm_t32_city_lite_target_adapter_contract_v1"
 SEED_SCHEMA = "md_qd_swarm_t32_city_lite_seed_allocation_v1"
 ADMISSION_SCHEMA = "md_qd_swarm_t32_city_lite_runtime_admission_v1"
 SCENE_ID = city_lite.SCENE_ID
+COHORT_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
+OPPORTUNITY_FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
 DISCOVERY = ROOT / "scripts" / "run_t32_c3_candidate_discovery.py"
 FORCED = ROOT / "scripts" / "run_t32_c3_forced_return_label.py"
+COHORT_AUDITOR = ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py"
 LOADER = ROOT / "scripts" / "t32_c3_dispatch_loader.py"
 E8G_DEFAULT = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
 
@@ -136,7 +139,7 @@ def _reject_path(path: Path | str, label: str, *, project_local: bool = False) -
 
 def candidate_policy() -> dict[str, Any]:
     return {
-        "selection_policy": "city_lite_u500_public_cost_diverse_v14_semantics_v1",
+        "selection_policy": "city_lite_u500_public_cost_diverse_source_complement_v1",
         "k": 4,
         "include_heuristic_default": True,
         "minimum_runtime_opportunity_candidates": 2,
@@ -155,6 +158,9 @@ def candidate_policy() -> dict[str, Any]:
         "maximum_opportunity_candidate_start_distance_norm": 0.80,
         "maximum_opportunity_base_to_candidate_xy_norm": 0.50,
         "minimum_opportunity_heuristic_default_score_gap": 0.05,
+        "opportunity_gate_unit": "opportunity_family_on_predeclared_paired_cohort",
+        "opportunity_individual_loss_policy": "retain_and_diagnose",
+        "opportunity_seed_selection_allowed": False,
     }
 
 
@@ -248,9 +254,15 @@ def _validate_seed_allocation(path: Path, seed: int) -> dict[str, Any]:
     development = [int(value) for value in payload.get("development_seeds") or []]
     consumed = {int(value) for value in payload.get("consumed_or_historical_seeds") or []}
     allocated = paired + train + development
+    cohort_id = str(payload.get("paired_cohort_id") or "").strip()
+    if cohort_id:
+        _require_city_lite_version(cohort_id, "paired cohort id")
     if (
         payload.get("schema") != SEED_SCHEMA
         or not _require_city_lite_version(payload.get("allocation_version"), "seed allocation version")
+        or not cohort_id
+        or not paired
+        or len(paired) != len(set(paired))
         or seed not in paired
         or seed in consumed
         or seed in KNOWN_HISTORICAL_SEEDS
@@ -322,16 +334,19 @@ def _validate_runtime_control(path: Path) -> dict[str, Any]:
 
 
 def _command_plan(
-    *, manifest_path: Path, job_id: str, output: Path, isaac_python: Path
+    *, manifest_path: Path, job_id: str, output: Path, isaac_python: Path,
+    paired_cohort_id: str, paired_cohort_seeds: list[int]
 ) -> dict[str, Any]:
     discovery_result = output / "c3_candidate_discovery_result.json"
     baseline_result = output / "forced_returns" / "action_00" / "c3_forced_return_result.json"
+    cohort_input = output / "paired_cohort_result_envelope.json"
+    cohort_output = output / "paired_cohort_gate_audit.json"
     discovery = [
         str(isaac_python), str(DISCOVERY), "--job-manifest", str(manifest_path), "--job-id", job_id,
         "--output-dir", str(output), "--command-only",
     ]
     actions: list[dict[str, Any]] = []
-    roles = ("heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative")
+    roles = ("heuristic_default", *OPPORTUNITY_FAMILIES, "f9_hard_negative")
     for index, role in enumerate(roles):
         action_output = output / "forced_returns" / f"action_{index:02d}"
         command = [
@@ -342,16 +357,39 @@ def _command_plan(
         if index:
             command.extend(["--baseline-result", str(baseline_result)])
         command.append("--command-only")
-        actions.append({"action_index": index, "expected_role": role, "command_only": command})
+        actions.append({
+            "action_index": index,
+            "expected_role": role,
+            "opportunity_family": role if role in OPPORTUNITY_FAMILIES else None,
+            "command_only": command,
+        })
     return {
         "discovery_command_only": discovery,
         "forced_action_order": actions,
+        "paired_cohort_gate_command": [
+            str(isaac_python), str(COHORT_AUDITOR), "--input", str(cohort_input),
+            "--output", str(cohort_output),
+        ],
         "execution_order": [0, 1, 2, 3],
         "fresh_episode_start_for_every_action": True,
         "retry_count": 0,
         "automatic_next_job": False,
         "stop_after_any_partial_or_failed_action": True,
-        "stop_after_opportunity_not_strictly_better_than_default": True,
+        "opportunity_gate": {
+            "schema": COHORT_SCHEMA,
+            "unit": "opportunity_family_on_predeclared_paired_cohort",
+            "cohort_id": paired_cohort_id,
+            "expected_seed_count": len(paired_cohort_seeds),
+            "expected_seeds": list(paired_cohort_seeds),
+            "families": list(OPPORTUNITY_FAMILIES),
+            "primary_delta": "delta_confirmed_u500_vs_same_seed_default",
+            "positive_fraction_gate": "strictly_greater_than_half_per_family",
+            "f9_excluded": True,
+            "individual_loss_policy": "retain_and_diagnose",
+            "seed_selection_allowed": False,
+        },
+        "stop_after_opportunity_family_headroom_failure": True,
+        "stop_after_individual_opportunity_loss": False,
     }
 
 
@@ -383,7 +421,9 @@ def build(
     scene_contract_path = _reject_path(scene_contract_path, "scene contract", project_local=True)
     city_lite.validate_contract(scene_contract_path)
     _validate_admission(admission_path, scene_contract_path)
-    _validate_seed_allocation(seed_allocation_path, seed)
+    seed_allocation = _validate_seed_allocation(seed_allocation_path, seed)
+    paired_cohort_id = str(seed_allocation["paired_cohort_id"])
+    paired_cohort_seeds = [int(value) for value in seed_allocation["paired_gate_seeds"]]
     _, target_pair = _validate_target_contract(
         target_contract_path,
         scene_contract_path=scene_contract_path,
@@ -419,6 +459,8 @@ def build(
             job_id=job_id,
             output=job_output,
             isaac_python=explicit_files["isaac_python"],
+            paired_cohort_id=paired_cohort_id,
+            paired_cohort_seeds=paired_cohort_seeds,
         )
         manifest = {
             "schema": SCHEMA,
@@ -430,12 +472,19 @@ def build(
             "runtime_admission": _binding(admission_path),
             "target_adapter_contract": _binding(target_contract_path),
             "seed_allocation": _binding(seed_allocation_path),
+            "paired_cohort": {
+                "schema": COHORT_SCHEMA,
+                "cohort_id": paired_cohort_id,
+                "expected_seeds": paired_cohort_seeds,
+                "unit": "opportunity_family_on_predeclared_paired_cohort",
+            },
             "runtime_control_source": _binding(runtime_control_path),
             "runtime": {
                 "isaac_python": _binding(explicit_files["isaac_python"]),
                 "e8g_runner": _binding(explicit_files["e8g_runner"]),
                 "candidate_discovery_runner": _binding(DISCOVERY),
                 "forced_return_runner": _binding(FORCED),
+                "paired_cohort_auditor": _binding(COHORT_AUDITOR),
                 "dispatch_loader": _binding(LOADER),
                 "dispatch_builder": _binding(Path(__file__).resolve()),
                 "runner_cli_contract": runner_cli,
@@ -487,6 +536,7 @@ def build(
                     "within_city_lite_only": True,
                     "map_disjoint": False,
                     "base_seed": seed,
+                    "paired_cohort_id": paired_cohort_id,
                     "scenario_cell_id": scenario_cell,
                     "geometry_owner": scenario_cell[:2],
                     "runtime_overlay": "T1_F4_F5",
@@ -519,7 +569,7 @@ def build(
                 "validation64": False,
                 "blind128": False,
             },
-            "claim_boundary": "One fresh City-Lite GxT1 paired-headroom dispatch only. Construction grants no rollout, collection, C3 training, C4/C5, validation, blind, full-City, map-disjoint, or generalization claim.",
+            "claim_boundary": "One fresh City-Lite GxT1 dispatch shard bound to a predeclared paired cohort. Construction grants no rollout, collection, C3 training, C4/C5, development selection, sealed-final-test, full-City, map-disjoint, or generalization claim.",
         }
         manifest["payload_sha256"] = _payload_sha256(manifest)
         _atomic_json(staging / manifest_name, manifest)
@@ -562,6 +612,7 @@ def validate(path: Path) -> dict[str, Any]:
         ("E8g runner", runtime.get("e8g_runner"), True),
         ("candidate discovery runner", runtime.get("candidate_discovery_runner"), True),
         ("forced return runner", runtime.get("forced_return_runner"), True),
+        ("paired cohort auditor", runtime.get("paired_cohort_auditor"), True),
         ("dispatch loader", runtime.get("dispatch_loader"), True),
         ("dispatch builder", runtime.get("dispatch_builder"), True),
         *[
@@ -590,7 +641,7 @@ def validate(path: Path) -> dict[str, Any]:
     job = jobs[0]
     seed = int(job.get("base_seed", -1))
     scenario = str(job.get("scenario_cell_id") or "")
-    _validate_seed_allocation(seed_path, seed)
+    seed_allocation = _validate_seed_allocation(seed_path, seed)
     _validate_target_contract(
         target_path,
         scene_contract_path=scene_path,
@@ -621,7 +672,15 @@ def validate(path: Path) -> dict[str, Any]:
         job_id=job_id,
         output=job_output,
         isaac_python=Path(str(dict(runtime["isaac_python"])["path"])),
+        paired_cohort_id=str(seed_allocation["paired_cohort_id"]),
+        paired_cohort_seeds=[int(value) for value in seed_allocation["paired_gate_seeds"]],
     )
+    expected_cohort = {
+        "schema": COHORT_SCHEMA,
+        "cohort_id": str(seed_allocation["paired_cohort_id"]),
+        "expected_seeds": [int(value) for value in seed_allocation["paired_gate_seeds"]],
+        "unit": "opportunity_family_on_predeclared_paired_cohort",
+    }
     if (
         job.get("layout_id") != SCENE_ID
         or job.get("within_city_lite_only") is not True
@@ -635,6 +694,8 @@ def validate(path: Path) -> dict[str, Any]:
         or int(budget.get("maximum_retries_per_row", -1)) != 0
         or float(weights.get("qd_score", -1)) != 0.0
         or float(weights.get("duplicate_coverage", -1)) != 0.0
+        or dict(manifest.get("paired_cohort") or {}) != expected_cohort
+        or str(job.get("paired_cohort_id") or "") != expected_cohort["cohort_id"]
         or permissions != expected_permissions
         or command != expected_command
     ):

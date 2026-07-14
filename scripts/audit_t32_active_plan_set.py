@@ -259,7 +259,7 @@ def audit(authority: dict[str, Any]) -> dict[str, Any]:
         directive_tokens = (
             PUBLICATION_FIRST_SECTION,
             "Generate the complete CLI/JobManifest from the current entrypoint parser",
-            "Compare every opportunity action with the same-contract default",
+            "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
             "A historical version must never start by accident",
             "`RIVERMARK_CITY_LITE_v1`",
         )

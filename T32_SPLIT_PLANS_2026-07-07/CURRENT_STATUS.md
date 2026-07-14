@@ -18,13 +18,17 @@ The first City-Lite output remains retired because it retained staging arcs.
 The current source-bound City-Lite dispatch/loader CPU smoke passes 21 checks:
 current parser ABI, one job/process, retry zero, fixed default-diffusion-
 descriptor-F9 order, closed permissions, and rejection of Full-City/R13/R14
-paths, seeds, schemas, fixture admission and split overlap.
+paths, seeds, schemas, fixture admission and split overlap. CPU/unit checks do
+not create live opportunity rollouts; the paired opportunity gate is evaluated
+on predeclared live cohorts at stage admission or after a contract-affecting
+change.
 
-No runtime scene admission, paired C3 rollout, collection, C3 training, C4,
-C5, validation, or blind run is authorized. The immediate gate is one
-single-process City-Lite runtime admission generated from current source and
-explicit inputs. It must include an explicit collision decision for low props
-such as bins, electrical boxes, terrace furniture and speed bumps. Only then may
-one fresh G0T1 default/diffusion/descriptor/F9 paired block be generated. An
-opportunity loss stops before G1, collection, C4 or C5 and triggers a
-one-mechanism root-cause repair.
+No runtime scene admission, paired C3 rollout, collection, C3 training, C4, C5,
+or sealed-final evaluation is authorized. The immediate gate is one
+single-process City-Lite G0T1 block generated from current source and explicit
+inputs. Its default replay is also the runtime admission and must include an
+explicit collision decision for low props such as bins, electrical boxes,
+terrace furniture and speed bumps. A complete default promotes the admission
+and then permits the paired opportunity cohort; a partial/failed default is
+quarantined. Individual opportunity losses are retained and diagnosed; only
+weak family-level cohort headroom blocks G1, collection, C4 or C5.

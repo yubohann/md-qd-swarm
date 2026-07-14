@@ -8,12 +8,13 @@ C3 is one gate in the complete QD+RL mainline, not its endpoint.
 `RIVERMARK_CITY_LITE_v1` is the current runtime benchmark. Generate the
 complete CLI/JobManifest from the current entrypoint parser, current source,
 current machine contracts, and explicit stage inputs. A historical version must
-never start by accident. Compare every opportunity action with the
-same-contract default before collection or selector training. On a loss, retain
-the negative evidence, repair one falsifiable mechanism, and do not lower a
-threshold or inspect validation/blind data.
+never start by accident. At live admission and after a contract-affecting
+change, compare each opportunity family with the same-contract default on a
+predeclared paired cohort before collection or selector training. Retain every
+individual loss, repair one falsifiable mechanism, and do not lower a threshold
+or inspect sealed-final data.
 
-Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity action with the same-contract default.
+Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
 ## Ownership
 
@@ -30,13 +31,14 @@ history, never training or development inputs.
 
 ## Entry Conditions
 
-First run exactly one current-source, one-process City-Lite runtime admission.
-It must verify full loading, retained collision inventory, LiDAR/visibility,
-target legality, route execution, safety, durable completion, and explicit
-cancellation handling. Then generate one fresh G0T1 paired JobManifest with
+Generate exactly one current-source, one-process City-Lite G0T1 JobManifest with
 `retry=0`: default, diffusion-origin opportunity, descriptor-origin opportunity,
-and F9. All roles must be endpoint- and source-family-distinct where required;
-the default is fixed before discovery results are inspected.
+and F9. The default replay is the runtime-admission replay and must verify full
+loading, retained collision inventory, LiDAR/visibility, target legality, route
+execution, safety, durable completion, and explicit cancellation handling before
+its result is promoted. A failed or partial default is quarantined and releases
+no opportunity label. All roles must be endpoint- and source-family-distinct
+where required; the default is fixed before discovery results are inspected.
 
 R13 proves only the previous candidate contract failed: 16 strict labels were
 healthy but 2 of 8 opportunity rows were positive, with duplicated positive
@@ -46,38 +48,43 @@ label nor headroom evidence. Neither branch releases the next run.
 
 ## C3 Repair Loop
 
-For each fresh block, first classify parser/hash/scene/target/route/safety or
-cancellation failure. If execution is valid and an opportunity loses, test one
-candidate mechanism: public state insufficiency, source/endpoint complementarity,
-detour cost, physical reachability, event support, or return decomposition.
-Change only that mechanism, regenerate a fresh pair, and repeat until both
-opportunity roles have defensible headroom. Do not change scene, controller,
-reward, and candidate logic together.
+For each predeclared paired cohort, first classify parser/hash/scene/target/
+route/safety or cancellation failure. If execution is valid and an opportunity
+loses, retain that label and test one candidate mechanism: public state
+insufficiency, source/endpoint complementarity, detour cost, physical
+reachability, event support, or return decomposition. Promote a family only when
+its cohort-level paired headroom is positive under the frozen gate; a single
+stochastic loss does not trigger seed deletion. A mechanism revision consumes
+the next unopened train-side diagnosis cohort and never searches for a favorable
+seed. Do not change scene, controller, reward, and candidate logic together.
 
 ## Collection And Training
 
-Only after G0T1 and G1T1 pass does collection expand. Each block keeps its four
-episode-start replays isolated; partial actions are quarantined. Formal training
-uses fresh train labels only, loads the exact C1b ABI/hash, trains the ranking
-head before any controlled unfreeze, and selects checkpoints on disjoint
-within-City-Lite development seeds. Frozen actor-on/off evaluation must preserve
-CandidateSet, route, sensor, safety, and budget contracts.
+Only after G0T1 and G1T1 family-level paired headroom passes does collection
+expand. Each block keeps its episode-start replays isolated; partial actions are
+quarantined. F9 is retained in the two admission canaries and then sampled at a
+fixed sparse train-side quota rather than in every collection block. Formal
+training uses fresh train labels only, loads the exact C1b ABI/hash, trains the
+ranking head before any controlled unfreeze, and selects checkpoints on disjoint
+within-City-Lite development seeds. C3 comparison is named
+`learned-selector-vs-fixed-default`; actor-on/off is reserved for C4.
 
 ## Outputs
 
-Export runtime admission, paired labels, failure classification, collection and
-split health, C1b-bound checkpoints, actor-on/off paired results, and a C3 gate.
+Export the promoted runtime admission, paired-cohort labels, failure
+classification, collection and split health, C1b-bound checkpoints,
+learned-selector-vs-fixed-default paired results, and a C3 gate.
 
 ## Exit Conditions
 
-C3 passes only when source-bound paired headroom is stable across G0T1/G1T1,
-formal labels are healthy, a reloadable selector improves on disjoint development
-seeds without route substitution or safety regression, and all results are
-within-City-Lite.
+C3 passes only when source-bound family-level paired headroom is stable across
+G0T1/G1T1, individual labels and failures are retained, a reloadable selector
+improves on disjoint development seeds without route substitution or safety
+regression, and all results are within-City-Lite.
 
 ## Stop Rules
 
 Stop for a partial action, stale source, wrong scene/split/seed, hidden leakage,
 missing default, candidate duplication, route mismatch, safety regression,
-selector collapse, or weak headroom. C4, C5, validation, and blind remain
-closed until a passing C3 gate exists.
+selector collapse, execution/lineage failure, or weak family-level headroom.
+C4, C5, and sealed-final evaluation remain closed until a passing C3 gate exists.
