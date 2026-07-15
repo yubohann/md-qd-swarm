@@ -225,6 +225,12 @@ discovery carried the required lineage. The repair is restricted to that plan
 field; its fresh canary must again complete discovery then default before any
 diffusion action can be considered.
 
+The lineage-fixed fresh canary has passed its CPU-only dispatch smoke: action 1
+now carries `opportunity_family=diffusion_opportunity`, and action indices 2/3
+remain rejected. The sole current live permission is its detached discovery;
+the staged default and bound diffusion action require separate predecessor
+results and one-time authorizations.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

@@ -106,3 +106,10 @@ as immutable execution evidence; the only open step is to construct a fresh
 isolated canary, run CPU contract smoke, and then repeat the staged
 discovery/default/diffusion sequence. No target, scene, controller, reward,
 metric, ABI, split, descriptor, or F9 logic changed.
+
+The lineage-fixed replacement canary is now CPU-verified on fresh seed
+`840020112`. Its immutable plan contains the required
+`opportunity_family=diffusion_opportunity` for action 1; the smoke passes with
+descriptor/F9 still fail-closed and zero Isaac launches. Exactly one detached
+discovery authorization is now the only open action. Default and diffusion
+remain closed until their direct predecessors have durable valid results.

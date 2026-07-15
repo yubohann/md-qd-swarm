@@ -16,35 +16,34 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/dispatch/runs/seed417608416/g0t1/c3_candidate_discovery_result.json",
       "sha256": "57e4d822c034a3131067789f2e4ae73fbe8e6d817f0ccb7f75a6b8ac5fccab79"
     },
-    "claim_boundary": "The recovery canary discovery/default results remain immutable, but action 1 failed command-only source-contract validation before authorization or Isaac launch. Its seed is retired because a corrected source-bound dispatch is required. Only a fresh isolated canary builder is open; this is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "claim_boundary": "A fresh City-Lite isolated forced-diffusion canary is CPU-verified under the repaired source-family command contract. It releases exactly one detached discovery action; default and diffusion remain closed until their predecessors complete. It is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
     "forced_diffusion_canary_cpu_smoke": {
-      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/forced_diffusion_canary_cpu_smoke.json",
-      "sha256": "69a0130b19e98f480603ddc2c61a13d64a942c978ebe48c21d72e643be134d12"
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
+      "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
     },
     "forced_diffusion_canary_dispatch": {
-      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/dispatch/city_lite_c3_forced_diffusion_canary_dispatch.json",
-      "sha256": "99cb8b5acaccf97f67e376b60149872872ff1c751a559cff1fa54d12ffa1205a"
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/city_lite_c3_forced_diffusion_canary_dispatch.json",
+      "sha256": "34cc79b50dd4dfd1737818ce0d01ac56cc336d3b3f475188dba67bc0b35a76c3"
     },
     "forced_diffusion_canary_input_bundle": {
-      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/forced_diffusion_canary_input_bundle.json",
-      "sha256": "666c2089cce03474802343d4f3fcdc17570e179619437eb59aa49ba33f7c7e87"
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
+      "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_route_regret_recovery_diffusion_preflight_contract_failure_builder_open",
-    "next_gate": "fresh_isolated_canary_builder_after_command_only_contract_fix",
+    "id": "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_discovery_open",
+    "next_gate": "one_authorized_lineagefix_canary_discovery_action_detached",
     "permissions": {
       "blind": false,
       "c3_training": false,
       "c4": false,
       "c5": false,
       "collection": false,
-      "fresh_canary_builder": true,
       "g0_live": false,
       "g1_live": false,
       "sealed_final": false,
-      "targeted_forced_diffusion_canary": false,
+      "targeted_forced_diffusion_canary": true,
       "validation": false
     },
-    "record": "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
+    "record": "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -69,7 +68,7 @@
       "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "recovery_diffusion_preflight_contract_failure_fresh_canary_builder_open"
+    "status": "route_regret_forced_diffusion_canary_lineagefix_cpu_verified_one_discovery_action_open"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -453,7 +452,7 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "19511b420b1c1d07384e07fff3d752730073227b9e3b745ba934d82ab12fdd82",
+      "sha256": "07ea895932b3168a9eac20f63a40e768063d7a2422c9a0478aeda2a333b6ea96",
       "size_bytes": 17099
     },
     "active_execution_authority": {
@@ -906,6 +905,56 @@
       "proposal_route_hash_must_equal_executed_route_hash": true
     },
     "status": "pass_cpu_contract_one_discovery_action_authorized"
+  },
+  "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716": {
+    "canary_id": "city_lite_forced_diffusion_canary_1ec70034ee95b270",
+    "claim_boundary": "Fresh isolated City-Lite CPU semantic-contract evidence only. It authorizes exactly one detached discovery action; default and diffusion remain closed until their predecessors pass. It is not paired headroom, selector data, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "cpu_smoke": {
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
+      "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
+    },
+    "dispatch": {
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/city_lite_c3_forced_diffusion_canary_dispatch.json",
+      "sha256": "34cc79b50dd4dfd1737818ce0d01ac56cc336d3b3f475188dba67bc0b35a76c3"
+    },
+    "input_bundle": {
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
+      "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
+    },
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "default_action": false,
+      "descriptor": false,
+      "diffusion_action": false,
+      "f9": false,
+      "g0_live": false,
+      "g1_live": false,
+      "one_discovery_action": true,
+      "sealed_final": false,
+      "validation": false
+    },
+    "scenario_cell_id": "G0T1",
+    "seed": 840020112,
+    "semantic_contract": {
+      "allowed_action_order": [
+        "candidate_discovery",
+        "heuristic_default",
+        "diffusion_opportunity"
+      ],
+      "candidate_set_k": 4,
+      "diffusion_opportunity_family_bound": true,
+      "endpoint_only_substitution": false,
+      "forbidden_action_indices": [
+        2,
+        3
+      ],
+      "proposal_route_hash_must_equal_executed_route_hash": true
+    },
+    "status": "pass_cpu_contract_one_detached_discovery_action_authorized"
   },
   "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716": {
     "canary_id": "city_lite_forced_diffusion_canary_db17f4e761b5e830",
