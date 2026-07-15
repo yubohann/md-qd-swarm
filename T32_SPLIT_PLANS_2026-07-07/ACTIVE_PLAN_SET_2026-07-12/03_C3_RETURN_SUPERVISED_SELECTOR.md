@@ -204,6 +204,18 @@ opportunities. R14 proves only that a repaired four-role set could be generated
 and default replayed; its first opportunity stopped at U24, so it is neither a
 label nor headroom evidence. Neither branch releases the next run.
 
+### Active recovery canary
+
+The retired cohort `city_lite_paired_cohort_688b303f0d39df21` remains immutable
+negative evidence. The only live authority is the fresh isolated City-Lite
+semantic canary on seed `417608416`: its discovery and same-seed fixed default
+completed with source-bound durable results. The bound diffusion action has
+public route hash `161525f5b740dbf2` and is the sole permitted next live
+action. It must be independently authorized, detached, and compared to that
+default; descriptor and F9 remain closed. This canary tests route semantics and
+execution integrity only, never paired-family headroom or any downstream C3
+stage.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

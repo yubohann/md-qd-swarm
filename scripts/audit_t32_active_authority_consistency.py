@@ -206,6 +206,9 @@ def _audit_route_regret_staged_family_revision(
         "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716": (
             "route_regret_forced_diffusion_canary_recovery_discovery_pass_one_default_action_open"
         ),
+        "c3_route_regret_forced_diffusion_canary_recovery_default_pass_20260716": (
+            "route_regret_forced_diffusion_canary_recovery_default_pass_one_diffusion_action_open"
+        ),
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     discovery_record = "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716"
@@ -401,6 +404,37 @@ def _audit_route_regret_staged_family_revision(
         discovery_ok if active.get("record") == discovery_record else True,
         {"active": active.get("record") == discovery_record, "error": discovery_error, "path": str(discovery_path)},
     )
+    default_record = "c3_route_regret_forced_diffusion_canary_recovery_default_pass_20260716"
+    default_binding = dict(active.get("canary_default_result") or {})
+    default_path = _resolve(str(default_binding.get("path") or ""))
+    default_error = ""
+    try:
+        default_payload = _read(default_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        default_error = f"{type(exc).__name__}: {exc}"
+        default_payload = {}
+    default_metrics = dict(default_payload.get("rollout_metrics") or {})
+    default_activation = dict(default_payload.get("activation_checks") or {})
+    default_ok = (
+        active.get("record") == default_record
+        and not default_error
+        and str(default_binding.get("sha256") or "") == _sha(default_path)
+        and default_payload.get("schema") == "md_qd_swarm_t32_c3_forced_return_result_v1"
+        and default_payload.get("status") == "pass_c3_forced_return"
+        and int(default_payload.get("action_index", -1)) == 0
+        and default_payload.get("hidden_leakage") is False
+        and default_payload.get("execution_returncode") == 0
+        and default_metrics.get("route_executed") is True
+        and default_metrics.get("safety_fail") is False
+        and default_metrics.get("duplicate_coverage_delta") is None
+        and bool(default_activation)
+        and all(default_activation.values())
+    )
+    check(
+        "recovery_canary_default_current_or_not_required",
+        default_ok if active.get("record") == default_record else True,
+        {"active": active.get("record") == default_record, "error": default_error, "path": str(default_path)},
+    )
     timeout_revision = dict(status.get(timeout_record) or {})
     timeout_binding = dict(active.get("canary_discovery_quarantine") or {})
     timeout_path = _resolve(str(timeout_binding.get("path") or ""))
@@ -556,6 +590,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716",
         "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716",
         "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716",
+        "c3_route_regret_forced_diffusion_canary_recovery_default_pass_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
     }:
         return _audit_route_regret_staged_family_revision(

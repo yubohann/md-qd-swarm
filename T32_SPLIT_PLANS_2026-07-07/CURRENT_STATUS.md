@@ -84,7 +84,13 @@ default and diffusion remain closed until their predecessors complete durably.
 That discovery is now complete and valid at U500 with no stderr, no hidden
 leakage and one Isaac process. The immutable K=4 slate binds diffusion action
 `RIVERMARK_CITY_LITE_v1|d0|a1|p290|diffusion_route_proposal` to public route
-hash `161525f5b740dbf2` over eight graph cells; it is not endpoint-only. The
-only next action is its same-seed fixed default, independently authorized and
-detached. Diffusion remains closed until that default has a durable valid
-result.
+hash `161525f5b740dbf2` over eight graph cells; it is not endpoint-only.
+
+The same-seed fixed default has now also completed validly at U500: its
+`AUC-confirmed@U220=2539`, `confirmed@U500=31`, route execution, safety,
+hidden-leakage, durable-completion, and activation checks all pass; duplicate
+coverage remains `null`/unknown. This releases exactly one independently
+authorized detached diffusion action against that immutable default and bound
+CandidateSet. Descriptor and F9 remain closed, and this isolated canary is not
+paired-family headroom, collection, training, C4/C5, validation, sealed-final,
+or full-City evidence.
