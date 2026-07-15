@@ -3,43 +3,43 @@
   "active_plans": [
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/00_INDEX_AND_AUTHORITY.md",
-      "sha256": "da9a63c328f1bae2fbec8a8df2e2757a03f68eb26bec7989b3e5ec478d961d38",
-      "size_bytes": 6044
+      "sha256": "7ffbe3b0b103300ac13d246be30dc9869499b1608724001cce8265cc1aa086f8",
+      "size_bytes": 5736
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/01_RESEARCH_AND_FACTOR_CONTRACTS.md",
-      "sha256": "45a7e5f4c11db13ecbf8b531de246a3c266ec11f10c2c901889f353c1f81b8c1",
-      "size_bytes": 7377
+      "sha256": "56f8d0b1af18620f678255f975de420af037e2a06ebb4149d20182228a7b0f7e",
+      "size_bytes": 7140
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/02_SCENE_TARGET_AND_DATA_PIPELINE.md",
-      "sha256": "90f1e56ee62d1c3d8e7f37b359397757323214aa315c695824ce66d6501754b4",
-      "size_bytes": 4836
+      "sha256": "b77d7d66c6064bddd2110a5ffc0a8126cd934e875dc5e77880d6f49dfb064480",
+      "size_bytes": 4627
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md",
-      "sha256": "96be76700474961377e05de804da04d0b5f8faf76135d67855567ad7debf34e1",
-      "size_bytes": 6194
+      "sha256": "dcc9baf5f03eec9624507f45d332ade198027c0c382ae07fb9a4d45f61bb5c4b",
+      "size_bytes": 5910
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/04_C4_TRUE_ACTOR_CRITIC_RL.md",
-      "sha256": "7a2ad97fae62ae3a678374c4d0de4403c5b5b521b783ebc3cf4ee0aedb17e219",
-      "size_bytes": 4546
+      "sha256": "36a341e6ba9b3a9562d4a97af99afb2065acf99274c35256e05fd7e086dbe49f",
+      "size_bytes": 4474
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md",
-      "sha256": "be69e2a9685d940e33b5318866dc69e8fbb88d8cc668a5b8ae8fff1561c6de91",
-      "size_bytes": 4326
+      "sha256": "dd2ddb87ab378b08c62ac341e326c480c173b0d36c5e4e64fd2fda816d6d193a",
+      "size_bytes": 4230
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md",
-      "sha256": "4b44b9139212fcf3c9da7e94608b7d179313b6b88b9d3a5c2b4583c75892d34b",
-      "size_bytes": 4534
+      "sha256": "91567b3cc471317f27fbeb041561037cc7d1f253506b9ef0135137304c0460e3",
+      "size_bytes": 4455
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md",
-      "sha256": "b0c048a137cfc3325114ba9525da3491f71097e6dcbf9f87da6b539feb9c2b4a",
-      "size_bytes": 4879
+      "sha256": "cda487442020fa563e8a93d2af14e86d1a86e67c95a5fbbadae4b7f14105d9e2",
+      "size_bytes": 4684
     }
   ],
   "dynamic_machine_authorities": [

@@ -500,6 +500,7 @@ def main() -> int:
                 352781178,
                 365252940,
                 899169874,
+                763441267,
             }.issubset(runtime_admission.FORBIDDEN_RUNTIME_SEEDS),
             "no_isaac_started": True,
         }
@@ -539,7 +540,7 @@ def main() -> int:
         },
         "status_patch": {
             "c3_source_family_lineage": "pass_cpu_only",
-            "city_lite_runtime_admission": "pending",
+            "city_lite_runtime_admission": "not_assessed_cpu_only",
             "city_lite_live_permissions_released": False,
         },
         "failure_class": None if all(checks.values()) else "source_or_contract_validation_failure",

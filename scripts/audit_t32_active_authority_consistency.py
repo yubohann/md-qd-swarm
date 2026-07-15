@@ -25,6 +25,7 @@ CONTRACT = PLAN / "T32_MACHINE_CONTRACT_2026-07-11.json"
 DEFAULT_OUTPUT = PLAN / "ACTIVE_AUTHORITY_CONSISTENCY_AUDIT.json"
 RUNTIME_ADMISSION_BUILDER = ROOT / "scripts" / "build_t32_city_lite_runtime_admission.py"
 RUNTIME_ADMISSION_RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
+CITY_LITE_ADMISSION_RECONCILER = ROOT / "scripts" / "reconcile_t32_city_lite_runtime_admission.py"
 U500_AUDIT_ROOT = ROOT / "debug" / "t32_u500_collection_20260714"
 U500_CONTRACT_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_contract_cityslate_20260714_r11_u500"
 U500_DISPATCH_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_dispatch_cityslate_20260714_r11_u500"
@@ -213,7 +214,7 @@ def _audit_city_lite(
     )
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
-    runtime_stage = "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
+    runtime_stage = "pass_city_lite_runtime_admission_paired_input_construction_open"
     check(
         "registry_city_lite_branch_current",
         registry.get("schema") == "md_qd_swarm_t32_experiment_registry_v1"
@@ -299,6 +300,7 @@ def _audit_city_lite(
         "cpu_smoke_runner_sha256": ROOT / "scripts" / "smoke_t32_city_lite_pipeline.py",
         "runtime_admission_builder_sha256": RUNTIME_ADMISSION_BUILDER,
         "runtime_admission_runner_sha256": RUNTIME_ADMISSION_RUNNER,
+        "runtime_admission_reconciler_sha256": CITY_LITE_ADMISSION_RECONCILER,
     }
     source_hashes_ok = all(str(sources.get(key) or "") == _sha(path) for key, path in source_paths.items())
     check("city_lite_current_source_hashes", source_hashes_ok, sources)
@@ -321,6 +323,98 @@ def _audit_city_lite(
     except (OSError, RuntimeError, ValueError):
         retired_rejected = True
     check("retired_pre_move_city_lite_contract_rejected", retired_rejected, str(retired_path))
+
+    # Once an admission has passed, the old preflight must no longer be treated
+    # as an executable permission. Only construction of fresh paired inputs is
+    # open; a paired live action still requires its own source-bound dispatch.
+    passed_admission = dict(city.get("runtime_admission") or {})
+    passed_stage_path = _resolve(str(passed_admission.get("stage_result_path") or ""))
+    passed_manifest_path = _resolve(str(passed_admission.get("manifest_path") or ""))
+    passed_stage: dict[str, Any] = {}
+    passed_error = ""
+    try:
+        passed_stage = _read(passed_stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        passed_error = f"{type(exc).__name__}: {exc}"
+    passed_bindings = dict(passed_stage.get("bindings") or {})
+    passed_checks = dict(passed_stage.get("checks") or {})
+    expected_admission_checks = {
+        "scene_load", "zero_unresolved_references", "collision", "lidar_visibility",
+        "target_legality", "route_execution", "safety", "runtime_stability", "single_isaac_process",
+    }
+    exact_passed_admission = (
+        not passed_error
+        and passed_stage_path.is_file()
+        and passed_manifest_path.is_file()
+        and str(passed_admission.get("stage_result_sha256") or "") == _sha(passed_stage_path)
+        and str(passed_admission.get("manifest_sha256") or "") == _sha(passed_manifest_path)
+        and passed_stage.get("schema") == "md_qd_swarm_t32_city_lite_runtime_admission_v1"
+        and passed_stage.get("scene_id") == city_lite.SCENE_ID
+        and passed_stage.get("gate_status") == "pass_city_lite_runtime_admission"
+        and dict(passed_stage.get("gate") or {}) == {"status": "pass", "next_stage_released": True}
+        and set(passed_checks) == expected_admission_checks
+        and all(value is True for value in passed_checks.values())
+        and passed_stage.get("hidden_leakage") is False
+        and dict(passed_stage.get("resource_usage") or {}) == {
+            "isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0,
+        }
+        and dict(passed_bindings.get("manifest") or {}) == _binding(passed_manifest_path)
+        and passed_stage.get("cancellation_status") == "not_cancelled"
+        and dict(passed_stage.get("runtime_completion_evidence") or {}).get("completed") is True
+    )
+    check(
+        "city_lite_runtime_admission_completed_and_consumed",
+        exact_passed_admission,
+        {"error": passed_error, "stage_result": str(passed_stage_path), "manifest": str(passed_manifest_path)},
+    )
+    active = dict(status.get("active_c3_execution") or {})
+    permission = dict(status.get("current_permission") or {})
+    expected_permissions = {
+        "city_lite_runtime_admission_preflight_allowed": False,
+        "city_lite_runtime_rollout_allowed": False,
+        "city_lite_paired_input_construction_allowed": True,
+        "city_lite_paired_g0t1_allowed": False,
+        "c3_collection_allowed": False,
+        "formal_training_allowed": False,
+        "c4_allowed": False,
+        "c5_allowed": False,
+        "validation64_allowed": False,
+        "blind128_allowed": False,
+    }
+    check(
+        "status_admission_passed_only_paired_input_construction_open",
+        active.get("status") == runtime_stage and permission == expected_permissions,
+        {"active_status": active.get("status"), "permissions": permission},
+    )
+    registry_permissions = dict(city.get("permissions") or {})
+    expected_registry_permissions = {
+        "runtime_admission": False,
+        "paired_input_construction": True,
+        "paired_g0t1": False,
+        "multi_seed_collection": False,
+        "c3_training": False,
+        "c4": False,
+        "c5": False,
+        "validation64": False,
+        "blind128": False,
+    }
+    check(
+        "registry_admission_passed_downstream_permissions_closed",
+        registry_permissions == expected_registry_permissions,
+        registry_permissions,
+    )
+    failed = [row["id"] for row in checks if not row["passed"]]
+    return {
+        "schema": "md_qd_swarm_t32_active_authority_consistency_audit_v2",
+        "passed": not failed,
+        "error_count": len(failed),
+        "failed_checks": failed,
+        "check_count": len(checks),
+        "checks": checks,
+        "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_runtime_admission_passed_paired_input_construction_open",
+        "claim_boundary": "City-Lite runtime admission is complete and consumed. Only fresh paired-input construction is open; paired actions, C3, RL, QD, validation, and blind remain closed.",
+    }
 
     admission = dict(city.get("runtime_admission_preflight") or {})
     manifest_path = _resolve(str(admission.get("manifest_path") or ""))

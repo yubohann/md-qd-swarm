@@ -17,12 +17,20 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Current C3 State (2026-07-15)
 
-The first three City-Lite G0T1 default admissions are immutable quarantine evidence, not labels. The first hit `south_collapsed_facade`; the second repaired collision but measured altitude outside the frozen 9--15 m band; the third passed U500 physical checks but lacked durable runner post-close telemetry. CPU lineage and completion-evidence checks passed, but are not runtime evidence. The only live permission is the source-bound replacement preflight: fresh seed `763441267`, a 9--15 m physical envelope, a 9.25--14.25 m command guard band, U500, one Isaac process, one worker, and `retry=0`. Any failed or partial result is quarantined; paired opportunities, collection, C3 training, C4, C5, development, validation, and sealed-final remain closed.
+City-Lite runtime admission has passed and seed `763441267` is consumed permanently.
+The passed G0T1 fixed-public-default U500 replay recorded all nine admission
+checks, no hidden leakage, one Isaac process, retry zero, and a parent-witnessed
+clean exit after final payload. It is runtime admission only, not an
+opportunity label, paired headroom result, collection, selector result, RL, QD,
+development, validation, sealed-final, or full-Rivermark result.
 
-CPU-verified source-family lineage and command-only City-Lite fixed-default
-preflight do not promote C3. Runtime admission, paired family headroom,
-collection, training, and development are still pending. Formal baselines, QxR
-evaluation, validation, and sealed-final test remain closed.
+The sole allowed next action is source-bound construction and CPU validation of
+a fresh City-Lite paired-input bundle: a locked cohort, public/evaluator-hidden
+target manifests, explicit G0/G1 geometry contracts, current checkpoint
+bindings, and command-only dispatch shards. No paired live action is open until
+that bundle has passed its own machine contract. Historical R13/R14/V14 seeds,
+paths, outputs, manifests, labels, checkpoints, and partial runs remain
+immutable diagnostics and cannot be reused.
 
 ## Ownership
 
