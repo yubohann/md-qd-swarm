@@ -64,6 +64,22 @@ one discovery action. A valid discovery releases a separate default action;
 only a valid default releases a separate diffusion action. No canary outcome
 is a cohort label or headroom evidence.
 
+## Canary execution quarantine (2026-07-16)
+
+The first isolated discovery on seed 552641472 was cancelled by the foreground
+orchestration timeout while the child was still running at U223/500. It emitted
+no durable CandidateSet result, so it is quarantined and permanently retired,
+not interpreted as a scientific outcome. The only permitted process change is
+detached durable supervision of one explicitly authorized action; it does not
+alter the task, route-regret mechanism, target, controller, reward, ABI,
+metric, split or gate. The replacement canary must use a fresh seed and begins
+again with discovery only.
+
+The detached launcher CPU preflight derives only the immutable discovery command
+and rejects action 2 before authorization consumption; it launches no Isaac
+process. The replacement action will be monitored from its durable launch
+record and result rather than a foreground tool timeout.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

@@ -60,3 +60,14 @@ contains no target coordinates. Exactly one independently authorized discovery
 action is now open. Default remains closed until discovery has a valid durable
 result; diffusion remains closed until the matched default does. This is not a
 paired headroom result or selector label.
+
+The first canary discovery (seed 552641472) is quarantined, not scored. The
+foreground orchestration shell timed out at 720 seconds while its authorized
+child was still at U223/500 and no durable discovery result existed. Both
+verified orphan processes were terminated; the one-time authorization is
+consumed and the seed is permanently retired. This is an execution-integrity
+failure, not a diffusion result. The only follow-up is a fresh isolated canary
+using detached, durable one-action supervision; retry, continuation, default,
+diffusion, descriptor and F9 on this seed are prohibited.
+The detached launcher has passed its CPU-only discovery preflight and rejects
+action 2 before it can consume an authorization or start Isaac.

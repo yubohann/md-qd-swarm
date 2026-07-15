@@ -196,8 +196,10 @@ def _audit_route_regret_staged_family_revision(
     registry_active = dict(registry.get("active_c3_execution") or {})
     physical_record = "c3_route_regret_same_contract_physical_smoke_20260716"
     canary_record = "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716"
+    timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     physical_stage_active = active.get("record") == physical_record
     canary_stage_active = active.get("record") == canary_record
+    timeout_stage_active = active.get("record") == timeout_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -260,12 +262,15 @@ def _audit_route_regret_staged_family_revision(
 
     expected_record = (
         canary_record if canary_stage_active else
+        timeout_record if timeout_stage_active else
         physical_record if physical_stage_active else
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
         "route_regret_forced_diffusion_canary_cpu_verified_one_discovery_action_open"
         if canary_stage_active else
+        "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
+        if timeout_stage_active else
         "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
         if physical_stage_active else
         "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
@@ -293,7 +298,7 @@ def _audit_route_regret_staged_family_revision(
         "safety", "hidden_leakage_false", "durable_completion", "cancellation_behavior",
     }
     physical_ok = (
-        (physical_stage_active or canary_stage_active)
+        (physical_stage_active or canary_stage_active or timeout_stage_active)
         and not physical_error
         and physical_binding.get("sha256") == _sha(physical_path)
         and physical_stage.get("schema") == "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
@@ -312,10 +317,11 @@ def _audit_route_regret_staged_family_revision(
     )
     check(
         "same_contract_physical_smoke_current_or_not_required",
-        physical_ok if (physical_stage_active or canary_stage_active) else True,
+        physical_ok if (physical_stage_active or canary_stage_active or timeout_stage_active) else True,
         {
             "active": physical_stage_active,
             "required_by_canary": canary_stage_active,
+            "required_by_timeout_recovery": timeout_stage_active,
             "error": physical_error,
             "path": str(physical_path),
         },
@@ -357,6 +363,43 @@ def _audit_route_regret_staged_family_revision(
         "isolated_forced_diffusion_canary_cpu_contract_current_or_not_required",
         canary_ok if canary_stage_active else True,
         {"active": canary_stage_active, "error": canary_error, "bundle": str(canary_bundle_path)},
+    )
+    timeout_revision = dict(status.get(timeout_record) or {})
+    timeout_binding = dict(active.get("canary_discovery_quarantine") or {})
+    timeout_path = _resolve(str(timeout_binding.get("path") or ""))
+    timeout_error = ""
+    try:
+        timeout_payload = _read(timeout_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        timeout_error = f"{type(exc).__name__}: {exc}"
+        timeout_payload = {}
+    timeout_ok = (
+        timeout_stage_active
+        and not timeout_error
+        and str(timeout_binding.get("sha256") or "") == _sha(timeout_path)
+        and timeout_payload.get("status") == "quarantined_incomplete_orchestrator_timeout"
+        and timeout_payload.get("failure_class") == "cancellation_or_partial_no_durable_discovery_completion"
+        and timeout_payload.get("seed_reuse_allowed") is False
+        and timeout_revision.get("seed_reuse_allowed") is False
+        and int(timeout_revision.get("seed", -1)) == int(timeout_payload.get("seed", -2))
+        and not dict(active.get("forced_diffusion_canary_input_bundle") or {})
+    )
+    detached_preflight = dict(timeout_revision.get("detached_supervision_cpu_preflight") or {})
+    detached_source = dict(detached_preflight.get("source") or {})
+    detached_source_path = _resolve(str(detached_source.get("path") or ""))
+    timeout_ok = (
+        timeout_ok
+        and detached_source_path.is_file()
+        and str(detached_source.get("sha256") or "") == _sha(detached_source_path)
+        and set(detached_preflight.get("checks") or {}) == {
+            "command_only_discovery_preflight_passes", "action2_rejected_fail_closed",
+            "no_isaac_started", "no_authorization_consumed",
+        }
+    )
+    check(
+        "canary_timeout_quarantine_current_or_not_required",
+        timeout_ok if timeout_stage_active else True,
+        {"active": timeout_stage_active, "error": timeout_error, "path": str(timeout_path)},
     )
     check(
         "city_lite_scene_and_runtime_admission_retained",
@@ -408,10 +451,20 @@ def _audit_route_regret_staged_family_revision(
             "targeted_forced_diffusion_canary"
         ) is False
     )
+    timeout_permissions = dict(timeout_revision.get("permissions") or {})
+    timeout_builder_permissions = (
+        active_permissions_closed
+        and timeout_permissions.get("fresh_canary_builder") is True
+        and all(timeout_permissions.get(key) is False for key in (
+            "targeted_forced_diffusion_canary", "g0_live", "g1_live", "collection", "c3_training",
+            "c4", "c5", "validation", "sealed_final", "blind",
+        ))
+    )
     check(
         "fresh_builder_only_live_permissions_closed",
         (
             canary_permissions if canary_stage_active else
+            timeout_builder_permissions if timeout_stage_active else
             active_permissions_closed and (
                 physical_builder_permissions if physical_stage_active else source_builder_permissions
             )
@@ -421,6 +474,7 @@ def _audit_route_regret_staged_family_revision(
             "revision_permissions": revision_permissions,
             "physical_permissions": physical_permissions,
             "canary_active": canary_stage_active,
+            "timeout_active": timeout_stage_active,
         },
     )
 
@@ -436,6 +490,8 @@ def _audit_route_regret_staged_family_revision(
         "active_branch": (
             "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_cpu_verified"
             if canary_stage_active else
+            "RIVERMARK_CITY_LITE_route_regret_canary_timeout_quarantined_fresh_builder_only"
+            if timeout_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_same_contract_physical_smoke_canary_builder_only"
             if physical_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
@@ -443,6 +499,8 @@ def _audit_route_regret_staged_family_revision(
         "claim_boundary": (
             "City-Lite isolated forced-diffusion canary is CPU-verified and authorizes only one separate discovery action with a one-time authorization. The default and diffusion actions remain closed until their predecessors complete validly; no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
             if canary_stage_active else
+            "City-Lite canary discovery timed out without durable completion and is quarantined. Only a fresh isolated canary builder is open; no retry, continuation, default, diffusion, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
+            if timeout_stage_active else
             "City-Lite generic physical safety/control prerequisite plus source revision. It preserves the retired scientific losses and permits only isolated forced-diffusion canary construction and CPU validation; no semantic-canary rollout, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
             if physical_stage_active else
             "City-Lite source-only revision. It preserves the retired scientific losses and permits only fresh paired-input construction; no physical canary, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
@@ -459,6 +517,7 @@ def _audit_city_lite(
         "c3_staged_family_execution_source_revision_20260716",
         "c3_route_regret_same_contract_physical_smoke_20260716",
         "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716",
+        "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
     }:
         return _audit_route_regret_staged_family_revision(
             authority=authority, plan_audit=plan_audit, registry=registry, status=status

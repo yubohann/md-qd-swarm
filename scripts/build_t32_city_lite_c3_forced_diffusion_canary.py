@@ -33,6 +33,8 @@ SCHEMA = "md_qd_swarm_t32_city_lite_forced_diffusion_canary_input_bundle_v1"
 SCENE_ID = city_lite.SCENE_ID
 ACTIVE_RECORD = "c3_route_regret_same_contract_physical_smoke_20260716"
 ACTIVE_STATUS = "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
+TIMEOUT_RECORD = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
+TIMEOUT_STATUS = "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
 FORBIDDEN_PATH_TOKENS = frozenset({
     *canary_dispatch.paired.FORBIDDEN_PATH_TOKENS,
     *canary_dispatch.paired.FORBIDDEN_VERSION_TOKENS,
@@ -110,16 +112,36 @@ def _validate_current_authority(*, physical_stage: Path) -> tuple[dict[str, Any]
     permissions = dict(active.get("permissions") or {})
     revision = dict(status.get(ACTIVE_RECORD) or {})
     revision_permissions = dict(revision.get("permissions") or {})
+    timeout_revision = dict(status.get(TIMEOUT_RECORD) or {})
+    timeout_permissions = dict(timeout_revision.get("permissions") or {})
     bound_stage = _resolve_project(str(physical.get("path") or ""), "current physical-smoke stage")
     if (
-        active.get("record") != ACTIVE_RECORD
-        or active.get("status") != ACTIVE_STATUS
+        (active.get("record"), active.get("status")) not in {
+            (ACTIVE_RECORD, ACTIVE_STATUS),
+            (TIMEOUT_RECORD, TIMEOUT_STATUS),
+        }
         or physical_stage.resolve() != bound_stage
         or str(physical.get("sha256") or "") != _sha(physical_stage)
         or int(physical.get("seed", -1)) != 467248984
-        or revision.get("status") != "pass_generic_same_contract_physical_smoke_isolated_forced_diffusion_canary_builder_pending"
-        or revision_permissions.get("isolated_forced_diffusion_canary_builder") is not True
-        or revision_permissions.get("targeted_forced_diffusion_canary") is not False
+        or (
+            (
+                active.get("record") == ACTIVE_RECORD
+                and (
+                    revision.get("status") != "pass_generic_same_contract_physical_smoke_isolated_forced_diffusion_canary_builder_pending"
+                    or revision_permissions.get("isolated_forced_diffusion_canary_builder") is not True
+                    or revision_permissions.get("targeted_forced_diffusion_canary") is not False
+                )
+            )
+            or (
+                active.get("record") == TIMEOUT_RECORD
+                and (
+                    timeout_revision.get("status") != "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
+                    or timeout_permissions.get("fresh_canary_builder") is not True
+                    or timeout_permissions.get("targeted_forced_diffusion_canary") is not False
+                    or timeout_revision.get("seed_reuse_allowed") is not False
+                )
+            )
+        )
         or any(permissions.get(key) is not False for key in (
             "g0_live", "g1_live", "collection", "c3_training", "c4", "c5",
             "validation", "sealed_final", "blind",
