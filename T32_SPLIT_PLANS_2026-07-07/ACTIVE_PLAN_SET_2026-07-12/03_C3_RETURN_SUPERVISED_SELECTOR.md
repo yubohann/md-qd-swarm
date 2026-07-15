@@ -79,10 +79,12 @@ a checker-ownership false negative. The active fresh paired bundle is
 `city_lite_paired_cohort_2cc43936aa1f6f83`, with G0 seeds `401171534`,
 `770488135`, and `518702322`. All three actor-off discoveries passed with a
 four-role slate, hash-bound source-family lineage, and no hidden leakage. Their
-neutral public sweeps confirmed `30`, `30`, and `28` targets by U500; these are
-diagnostics only, not forced-default labels. The only next action is to create
-forced-default command-only plans and authorizations, then run the three
-episode-start heuristic-default replays concurrently. Historical R13/R14/V14
+neutral public sweeps confirmed `30`, `30`, and `28` targets by U500. The strict
+episode-start heuristic-default labels now match those totals: `30/32`,
+`30/32`, and `28/32`, leaving endpoint headroom of `2`, `2`, and `4` targets.
+No opportunity claim follows from a default label. The only next action is
+command-only preflight and authorization for independent non-default shards,
+then a four-process-bounded G0 opportunity/F9 wave. Historical R13/R14/V14
 seeds, paths, outputs, manifests, labels, checkpoints, and partial runs remain
 immutable diagnostics and cannot be reused.
 

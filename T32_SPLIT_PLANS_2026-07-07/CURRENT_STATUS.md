@@ -42,8 +42,11 @@ shards may use the four-process limit. The active physical-smoke envelope is
 `same_contract_physical_smoke_stage_result.json` with SHA-256
 `e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650`.
 
-The three discovery authorizations are consumed. The only next action is to
-produce command-only forced-default plans, issue three current-status-bound
-forced-default authorizations, and run the three G0 heuristic-default replays
-concurrently. Collection, C3 training, C4, C5, validation, and sealed-final
-remain closed.
+The three default replays are also complete and strict: confirmed@U500 is
+`30/32`, `30/32`, and `28/32`, with AURC-confirmed `10920`, `11103`, and
+`10562`. Each label is same-CandidateSet, episode-start, route-executed,
+safety-clean, and leakage-free. Endpoint headroom is therefore `+2`, `+2`, and
+`+4`; this does not yet establish opportunity benefit. The next action is
+command-only preflight plus current-status-bound authorization for non-default
+actions, then at most four independent G0 opportunity/F9 replays at a time.
+Collection, C3 training, C4, C5, validation, and sealed-final remain closed.

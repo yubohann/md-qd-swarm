@@ -29,6 +29,37 @@
       ],
       "status": "pass_three_parallel_fresh_discoveries_candidate_set_and_source_family_lineage_complete_not_forced_labels"
     },
+    "g0_forced_default": {
+      "headroom_observation": "Endpoint headroom versus the target count of 32 is 2, 2, and 4 targets; this is not an opportunity result.",
+      "results": [
+        {
+          "aurc_confirmed": 10920.0,
+          "confirmed_u500": 30,
+          "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/dispatches/seed401171534/g0t1/runs/seed401171534/g0t1/forced_returns/action_00/c3_forced_return_result.json",
+          "seed": 401171534
+        },
+        {
+          "aurc_confirmed": 11103.0,
+          "confirmed_u500": 30,
+          "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/dispatches/seed770488135/g0t1/runs/seed770488135/g0t1/forced_returns/action_00/c3_forced_return_result.json",
+          "seed": 770488135
+        },
+        {
+          "aurc_confirmed": 10562.0,
+          "confirmed_u500": 28,
+          "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/dispatches/seed518702322/g0t1/runs/seed518702322/g0t1/forced_returns/action_00/c3_forced_return_result.json",
+          "seed": 518702322
+        }
+      ],
+      "status": "pass_three_parallel_strict_heuristic_default_labels",
+      "strict_label_invariants": [
+        "same_candidate_set",
+        "replay_from_episode_start",
+        "route_executed",
+        "safety_fail_false",
+        "hidden_leakage_false"
+      ]
+    },
     "historical_runtime_failure_ledger": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_root_cause_20260715\\findings.md",
       "status": "confirmed_route_clearance_z_guard_band_parent_exit_witness_and_cancellation_checker_owner_repairs"
@@ -77,7 +108,7 @@
         "workers": 4
       }
     },
-    "next_gate": "generate_default_forced_return_command_only_plans_and_single_use_authorizations_then_run_three_g0_heuristic_default_replays_concurrently",
+    "next_gate": "generate_nondefault_forced_return_command_only_plans_and_single_use_authorizations_then_run_first_four_independent_g0_opportunity_or_f9_replays",
     "one_action_authorization": {
       "checks": [
         "dispatch_physical_smoke_and_status_bound",
@@ -85,7 +116,7 @@
         "consumption_prevents_reuse"
       ],
       "gate_status": "pass_cpu_only",
-      "status": "three_candidate_discovery_authorizations_consumed_successfully_no_forced_return_authorization_exists"
+      "status": "three_candidate_discovery_and_three_forced_default_authorizations_consumed_successfully_no_nondefault_authorization_exists"
     },
     "paired_input_bundle": {
       "paired_cohort_id": "city_lite_paired_cohort_2cc43936aa1f6f83",
@@ -97,7 +128,7 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_c3_paired_inputs_20260715_124500\\paired_input_bundle.json",
       "seed_allocation_sha256": "4419f1173af2352a42c492b0c8fc148832bbad68f3e81b2cf40747563bbb748d",
       "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
-      "status": "fresh_predeclared_g0_discovery_passed_with_verifiable_family_lineage_forced_default_labels_pending"
+      "status": "fresh_predeclared_g0_discovery_and_strict_default_labels_passed_nondefault_forced_labels_pending"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
     "retired_prelaunch_manifest": {
@@ -147,7 +178,7 @@
       "seed": 866498260,
       "status": "completed_clean_exit_checker_false_negative_quarantined_never_retry"
     },
-    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_lineage_forced_default_labels_pending"
+    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_strict_default_labels_nondefault_forced_labels_pending"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -1175,7 +1206,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "3f37f86e5265dac301be4f7bd1acb76685d4d7c290468b1ff478d3f6c5926524",
+    "registry_sha256": "0e84df5548f7d8e1bd8190af252081a5df07ea5bba6537c51c592086cbac6712",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -1350,13 +1381,13 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "580463a8bd1fde1250e8afeab6cd499c548c497d39ba655461cd5785b58f48cd",
+      "sha256": "62d65aedfee9157b37cad8a297ba09e580c77d005b10e7d033dc5b3be0533a95",
       "size_bytes": 17099
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "de2d16b291ceb543d350d66356520b2798d829a190b150ee73b0c520b1a3f69f",
-      "size_bytes": 9177
+      "sha256": "86fdb53c8c92ed02b88803cc81cccab8fbe6c879bcac0c9559e626a3b18ae93c",
+      "size_bytes": 9326
     },
     "behavior_pressure_contract": {
       "exists": true,
@@ -2715,8 +2746,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "3f37f86e5265dac301be4f7bd1acb76685d4d7c290468b1ff478d3f6c5926524",
-      "size_bytes": 274227
+      "sha256": "0e84df5548f7d8e1bd8190af252081a5df07ea5bba6537c51c592086cbac6712",
+      "size_bytes": 275130
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -3033,8 +3064,8 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "reason": "The four-process City-Lite physical smoke passed on consumed seed 684383137. Fresh cohort city_lite_paired_cohort_2cc43936aa1f6f83 completed all three G0 actor-off candidate discoveries with strict source-family lineage and hidden_leakage=false. Neutral public sweeps were 30/30, 30/30, and 30/28 confirmed by U500; they remain diagnostic, not default labels. The next action is exactly three current-status-bound forced heuristic-default command-only plans and authorizations, then their three episode-start default replays concurrently. No opportunity label, headroom, collection, training, C4, C5, validation, or sealed-final result exists.",
-      "status": "four_process_physical_smoke_and_fresh_g0_discovery_passed_forced_default_authorization_pending"
+      "reason": "The four-process City-Lite physical smoke passed on consumed seed 684383137. Fresh cohort city_lite_paired_cohort_2cc43936aa1f6f83 completed three valid actor-off discoveries and three strict forced heuristic-default labels. Defaults confirmed 30, 30, and 28 targets by U500, leaving endpoint headroom of 2, 2, and 4 targets. No opportunity or F9 label has started. The next action is nondefault forced-return command-only preflight and authorization, followed by at most four independent opportunity/F9 replays at once. Collection, training, C4, C5, validation, and sealed-final remain closed.",
+      "status": "four_process_physical_smoke_fresh_g0_discovery_and_default_labels_passed_nondefault_forced_authorization_pending"
     },
     "rivermark_city_recovery": {
       "reason": "G0T1 and G1T1 both passed strict discovery, runtime-opportunity and four-action forced-return lineage. The completed pilot is within-city train-side evidence; the next allowed action is CPU-only scale review.",
@@ -3057,5 +3088,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T04:43:58.8804925+00:00"
+  "updated_utc": "2026-07-15T05:13:00.9361166+00:00"
 }

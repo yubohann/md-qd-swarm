@@ -10,8 +10,22 @@
       },
       "status": "pass_three_parallel_fresh_discoveries_candidate_set_and_source_family_lineage_complete_not_forced_labels"
     },
+    "g0_forced_default": {
+      "aurc_confirmed": {
+        "401171534": 10920.0,
+        "518702322": 10562.0,
+        "770488135": 11103.0
+      },
+      "claim_boundary": "Default labels only; no opportunity-family or selector conclusion.",
+      "confirmed_u500": {
+        "401171534": 30,
+        "518702322": 28,
+        "770488135": 30
+      },
+      "status": "pass_three_parallel_strict_heuristic_default_labels"
+    },
     "id": "city_lite_v1_four_process_physical_smoke_passed_fresh_paired_bundle_ready",
-    "next_gate": "generate_default_forced_return_command_only_plans_and_single_use_authorizations_then_run_three_g0_heuristic_default_replays_concurrently",
+    "next_gate": "generate_nondefault_forced_return_command_only_plans_and_single_use_authorizations_then_run_first_four_independent_g0_opportunity_or_f9_replays",
     "one_action_authorization": {
       "cpu_smoke_passed": true,
       "status": "dispatch_status_runner_and_physical_smoke_bound_single_use"
@@ -26,7 +40,7 @@
       "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/paired_input_bundle.json",
       "seed_allocation_sha256": "4419f1173af2352a42c492b0c8fc148832bbad68f3e81b2cf40747563bbb748d",
       "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
-      "status": "fresh_predeclared_g0_discovery_passed_with_verifiable_family_lineage_forced_default_labels_pending"
+      "status": "fresh_predeclared_g0_discovery_and_strict_default_labels_passed_nondefault_forced_labels_pending"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
     "runtime_admission": {
@@ -59,7 +73,7 @@
       },
       "physical_smoke_status": "pass_seed_684383137_four_process_fresh_paired_bundle_and_action_authorization_required"
     },
-    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_lineage_forced_default_labels_pending"
+    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_strict_default_labels_nondefault_forced_labels_pending"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -443,13 +457,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "580463a8bd1fde1250e8afeab6cd499c548c497d39ba655461cd5785b58f48cd",
+      "sha256": "62d65aedfee9157b37cad8a297ba09e580c77d005b10e7d033dc5b3be0533a95",
       "size_bytes": 17099
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "de2d16b291ceb543d350d66356520b2798d829a190b150ee73b0c520b1a3f69f",
-      "size_bytes": 9177
+      "sha256": "86fdb53c8c92ed02b88803cc81cccab8fbe6c879bcac0c9559e626a3b18ae93c",
+      "size_bytes": 9326
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -4256,6 +4270,20 @@
       },
       "status": "pass_three_parallel_fresh_discoveries_candidate_set_and_source_family_lineage_complete_not_forced_labels"
     },
+    "g0_forced_default": {
+      "aurc_confirmed": {
+        "401171534": 10920.0,
+        "518702322": 10562.0,
+        "770488135": 11103.0
+      },
+      "claim_boundary": "Default labels only; no opportunity-family or selector conclusion.",
+      "confirmed_u500": {
+        "401171534": 30,
+        "518702322": 28,
+        "770488135": 30
+      },
+      "status": "pass_three_parallel_strict_heuristic_default_labels"
+    },
     "mandatory_same_contract_smoke": {
       "cpu_smoke_precedes_physical_smoke": true,
       "pass_authorizes_exactly_one_long_process": true,
@@ -4281,7 +4309,7 @@
       "physical_smoke_uses_distinct_non_cohort_seed": true,
       "status": "pass_seed_684383137_four_process_authorizes_matching_parallel_g0_discovery_block_after_action_authorizations"
     },
-    "next_gate": "issue_three_current-status-bound_g0t1_forced_default_authorizations_then_run_three_default_replays_concurrently",
+    "next_gate": "issue_current-status-bound_nondefault_g0t1_authorizations_then_run_first_four_independent_opportunity_or_f9_replays",
     "one_action_authorization": {
       "cpu_smoke_checks": [
         "one_action_authorization_binds_dispatch_physical_smoke_and_status",
@@ -4301,7 +4329,7 @@
       "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/paired_input_bundle.json",
       "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
       "size_bytes": 18195,
-      "status": "fresh_predeclared_g0_discovery_passed_with_verifiable_family_lineage_forced_default_labels_pending"
+      "status": "fresh_predeclared_g0_discovery_and_strict_default_labels_passed_nondefault_forced_labels_pending"
     },
     "permissions": {
       "blind128": false,
@@ -4453,7 +4481,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_lineage_forced_default_labels_pending",
+    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_strict_default_labels_nondefault_forced_labels_pending",
     "third_runtime_admission_quarantine": {
       "failure_class": "durable_completion_evidence_contract",
       "result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_stage_result.json",
