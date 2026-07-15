@@ -41,7 +41,12 @@ the final four-action paired audit. The pipeline smoke now supplies a bound
 multi-cell diffusion route fixture, so this coverage exercises the current
 fail-closed contract rather than an obsolete endpoint-only fixture.
 
-No Isaac process, training, or experiment was run. The next allowed live work,
-after a fresh cohort is constructed and explicitly authorized, is a targeted
-forced-diffusion physical canary for this changed route contract—not reuse of the
-retired cohort.
+The new same-contract four-process physical smoke passed on consumed seed
+`467248984`: 4 Isaac processes/workers on `cuda:0`, `retry=0`, 24 updates,
+and all nine checks (scene, spawn, LiDAR, route, collision, safety, no hidden
+leakage, durable completion, cancellation) passed with clean exits. This is a
+generic safety/control prerequisite only: it had no CandidateSet and did not
+execute a bound diffusion proposal route. It is therefore not the forced-
+diffusion semantic canary and releases only construction plus CPU validation
+of an isolated canary; G0, G1, collection, training, C4/C5, validation,
+sealed-final and blind remain closed.

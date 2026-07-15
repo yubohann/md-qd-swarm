@@ -39,6 +39,19 @@ dedicated CPU smoke covers both stop branches and the only valid release order.
 This changes C3 control flow only; it does not alter candidate scoring, target,
 scene, controller, reward, ABI, split, or any gate threshold.
 
+## Current physical prerequisite (2026-07-16)
+
+The current-source City-Lite same-contract physical smoke passed on permanently
+consumed seed `467248984` with four Isaac processes/workers, `cuda:0`,
+`retry=0`, 24 updates and all nine runtime checks. It is a generic scene,
+safety and control prerequisite only: the block had no CandidateSet and did
+not execute a bound diffusion route. It must never be reported as a
+forced-diffusion route-semantic canary. The single allowed follow-up is an
+isolated canary builder plus CPU contract smoke which creates one fresh seed
+for discovery → matched default → bound-route diffusion only; descriptor,
+F9, G1, collection and training remain closed until its independent semantic
+result is complete and valid.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

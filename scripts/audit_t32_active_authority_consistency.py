@@ -190,8 +190,11 @@ def _audit_route_regret_staged_family_revision(
 
     active = dict(status.get("active_c3_execution") or {})
     revision = dict(status.get("c3_staged_family_execution_source_revision_20260716") or {})
+    physical_revision = dict(status.get("c3_route_regret_same_contract_physical_smoke_20260716") or {})
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     registry_active = dict(registry.get("active_c3_execution") or {})
+    physical_record = "c3_route_regret_same_contract_physical_smoke_20260716"
+    physical_stage_active = active.get("record") == physical_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -252,8 +255,14 @@ def _audit_route_regret_staged_family_revision(
         {"error": stage_error, "path": str(stage_path), "sources_current": stage_sources_current},
     )
 
-    expected_record = "c3_staged_family_execution_source_revision_20260716"
-    expected_status = "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
+    expected_record = (
+        physical_record if physical_stage_active else "c3_staged_family_execution_source_revision_20260716"
+    )
+    expected_status = (
+        "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
+        if physical_stage_active
+        else "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
+    )
     check(
         "status_and_registry_name_same_current_stage",
         active.get("record") == expected_record
@@ -262,6 +271,42 @@ def _audit_route_regret_staged_family_revision(
         and registry_active.get("status") == expected_status
         and registry_active.get("next_gate") == active.get("next_gate"),
         {"status_record": active.get("record"), "registry_record": registry_active.get("record")},
+    )
+    physical_binding = dict(active.get("same_contract_physical_smoke") or {})
+    physical_path = _resolve(str(physical_binding.get("path") or ""))
+    physical_stage: dict[str, Any] = {}
+    physical_error = ""
+    try:
+        physical_stage = _read(physical_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        physical_error = f"{type(exc).__name__}: {exc}"
+    runner_path = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
+    physical_checks = {
+        "scene_load", "spawn", "lidar_visibility", "route_execution", "collision_clearance",
+        "safety", "hidden_leakage_false", "durable_completion", "cancellation_behavior",
+    }
+    physical_ok = (
+        physical_stage_active
+        and not physical_error
+        and physical_binding.get("sha256") == _sha(physical_path)
+        and physical_stage.get("schema") == "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
+        and physical_stage.get("gate_status") == "pass_city_lite_same_contract_physical_smoke"
+        and set(dict(physical_stage.get("checks") or {})) == physical_checks
+        and all(dict(physical_stage.get("checks") or {}).values())
+        and physical_stage.get("hidden_leakage") is False
+        and dict(physical_stage.get("resource_usage") or {}) == {
+            "isaac_processes": 4, "parallelism": 4, "retry": 0, "workers": 4,
+        }
+        and dict(dict(physical_stage.get("same_contract") or {}).get("e8g_runner") or {})
+        == _binding(runner_path)
+        and int(physical_revision.get("consumed_seed", -1)) == 467248984
+        and int(physical_binding.get("seed", -1)) == 467248984
+        and dict(physical_revision.get("semantic_canary") or {}).get("proposal_route_executed") is False
+    )
+    check(
+        "same_contract_physical_smoke_current_or_not_required",
+        physical_ok if physical_stage_active else True,
+        {"active": physical_stage_active, "error": physical_error, "path": str(physical_path)},
     )
     check(
         "city_lite_scene_and_runtime_admission_retained",
@@ -283,9 +328,7 @@ def _audit_route_regret_staged_family_revision(
 
     active_permissions = dict(active.get("permissions") or {})
     revision_permissions = dict(revision.get("permissions") or {})
-    check(
-        "fresh_builder_only_live_permissions_closed",
-        active_permissions == {
+    active_permissions_closed = active_permissions == {
             "g0_live": False,
             "g1_live": False,
             "collection": False,
@@ -296,12 +339,31 @@ def _audit_route_regret_staged_family_revision(
             "sealed_final": False,
             "blind": False,
         }
-        and revision_permissions.get("fresh_cohort_build") is True
+    source_builder_permissions = (
+        revision_permissions.get("fresh_cohort_build") is True
         and all(revision_permissions.get(key) is False for key in (
             "targeted_physical_canary", "g0_live", "g1_live", "collection", "c3_training",
             "c4", "c5", "validation", "sealed_final", "blind",
-        )),
-        {"active_permissions": active_permissions, "revision_permissions": revision_permissions},
+        ))
+    )
+    physical_permissions = dict(physical_revision.get("permissions") or {})
+    physical_builder_permissions = (
+        physical_permissions.get("isolated_forced_diffusion_canary_builder") is True
+        and all(physical_permissions.get(key) is False for key in (
+            "targeted_forced_diffusion_canary", "g0_live", "g1_live", "collection", "c3_training",
+            "c4", "c5", "validation", "sealed_final", "blind",
+        ))
+    )
+    check(
+        "fresh_builder_only_live_permissions_closed",
+        active_permissions_closed and (
+            physical_builder_permissions if physical_stage_active else source_builder_permissions
+        ),
+        {
+            "active_permissions": active_permissions,
+            "revision_permissions": revision_permissions,
+            "physical_permissions": physical_permissions,
+        },
     )
 
     failed = [row["id"] for row in checks if not row["passed"]]
@@ -313,8 +375,16 @@ def _audit_route_regret_staged_family_revision(
         "check_count": len(checks),
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
-        "active_branch": "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only",
-        "claim_boundary": "City-Lite source-only revision. It preserves the retired scientific losses and permits only fresh paired-input construction; no physical canary, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open.",
+        "active_branch": (
+            "RIVERMARK_CITY_LITE_v1_route_regret_same_contract_physical_smoke_canary_builder_only"
+            if physical_stage_active else
+            "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
+        ),
+        "claim_boundary": (
+            "City-Lite generic physical safety/control prerequisite plus source revision. It preserves the retired scientific losses and permits only isolated forced-diffusion canary construction and CPU validation; no semantic-canary rollout, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
+            if physical_stage_active else
+            "City-Lite source-only revision. It preserves the retired scientific losses and permits only fresh paired-input construction; no physical canary, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
+        ),
     }
 
 
@@ -323,7 +393,10 @@ def _audit_city_lite(
 ) -> dict[str, Any]:
     """Audit the current City-Lite branch without reactivating historical dispatch authority."""
 
-    if dict(status.get("active_c3_execution") or {}).get("record") == "c3_staged_family_execution_source_revision_20260716":
+    if dict(status.get("active_c3_execution") or {}).get("record") in {
+        "c3_staged_family_execution_source_revision_20260716",
+        "c3_route_regret_same_contract_physical_smoke_20260716",
+    }:
         return _audit_route_regret_staged_family_revision(
             authority=authority, plan_audit=plan_audit, registry=registry, status=status
         )

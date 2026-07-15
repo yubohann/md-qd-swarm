@@ -1,9 +1,20 @@
 {
   "active_c3_execution": {
     "claim_boundary": "Four execution-valid City-Lite G0 diffusion losses identify a public route-selection semantic failure. They do not establish repaired opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "c3_diffusion_public_team_route_regret_staged_family_gate_source_revision_only",
-    "next_gate": "fresh_cohort_builder_and_targeted_forced_diffusion_physical_canary_after_cpu_verified_route_contract_revision",
-    "record": "c3_staged_family_execution_source_revision_20260716",
+    "id": "c3_route_regret_same_contract_physical_smoke_passed_canary_builder_pending",
+    "next_gate": "build_and_cpu_validate_isolated_forced_diffusion_semantic_canary",
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "g0_live": false,
+      "g1_live": false,
+      "sealed_final": false,
+      "validation": false
+    },
+    "record": "c3_route_regret_same_contract_physical_smoke_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -18,103 +29,17 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified",
+    "same_contract_physical_smoke": {
+      "claim_boundary": "Generic four-process City-Lite safety/control prerequisite only; it did not build a CandidateSet or execute a bound diffusion proposal route, so the forced-diffusion semantic canary remains pending.",
+      "path": "debug/t32_c3_route_regret_physical_smoke_20260716_210000/same_contract_physical_smoke_stage_result.json",
+      "seed": 467248984,
+      "sha256": "df34749f0303006b111998677708ce27c8e7623d37960615e8bab8d331e39d63"
+    },
     "staged_family_execution_stage_result": {
       "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "permissions": {
-      "g0_live": false,
-      "g1_live": false,
-      "collection": false,
-      "c3_training": false,
-      "c4": false,
-      "c5": false,
-      "validation": false,
-      "sealed_final": false,
-      "blind": false
-    }
-  },
-  "c3_diffusion_route_regret_revision_20260716": {
-    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
-    "failure_class": "scientific_candidate_route_semantics_and_team_coverage_regret",
-    "single_allowed_mechanism": "public_counterfactual_team_route_regret_v1",
-    "retired_cohort_id": "city_lite_paired_cohort_688b303f0d39df21",
-    "retired_cohort_seeds": [587199437, 789394741, 428946363, 670231824, 527593461, 406435418, 314716440, 728630683],
-    "evidence": [
-      {"seed": 428946363, "default_route_m": 31.64, "diffusion_route_m": 99.23, "delta_auc_u220": 59, "delta_u500": -3},
-      {"seed": 587199437, "default_route_m": 10.69, "diffusion_route_m": 102.23, "delta_auc_u220": -101, "delta_u500": 0},
-      {"seed": 670231824, "default_route_m": 10.52, "diffusion_route_m": 87.8, "delta_auc_u220": -168, "delta_u500": 2},
-      {"seed": 789394741, "default_route_m": 12.04, "diffusion_route_m": 100.0, "delta_auc_u220": 77, "delta_u500": -3}
-    ],
-    "implementation": {
-      "candidate_set_hash_binds_public_route_chain": true,
-      "candidate_set_hash_binds_semantic_route_report": true,
-      "forced_replay_reuses_bound_route_chain": true,
-      "ranking": "lexicographic_public_team_coverage_and_route_regret",
-      "duplicate_coverage_unknown_is_null": true,
-      "feature_abi_106_unchanged": true
-    },
-    "unchanged": ["target_geometry", "scene", "controller", "reward", "u220_primary", "u500_non_regression", "seed_gate"],
-    "permissions": {
-      "minimum_cpu_smoke": true,
-      "live": false,
-      "descriptor_f9_g1_collection_training_c4_c5_validation_sealed_final_blind": false
-    },
-    "research_basis": [
-      "TARE_RSS_2021_and_Science_Robotics_2023",
-      "FUEL_RA-L_ICRA_2021",
-      "RACER_TRO_2023",
-      "Next_Best_View_ICRA_2016",
-      "Active_Neural_SLAM_ICLR_2020",
-      "Agarwal_NeurIPS_2021"
-    ],
-    "cpu_contract_verification": {
-      "early_efficiency_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/early_efficiency_contract_smoke_r3.json",
-      "entrypoint_parsers_loaded": true,
-      "isaac_started": false,
-      "public_route_regret_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/public_route_regret_contract_smoke_r10.json",
-      "retired_bundle_guard": "RUN_C3_UNTIL_TERMINAL.py --audit-only exited 21 before any action authorization or Isaac launch",
-      "source_route_quota_smoke": "paper_notes/t32_plan19_c3_development_collection_20260712/candidate_source_route_quota_smoke_v1.json"
-    },
-    "tests_not_run_by_user_instruction": false,
-    "plan_path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md"
-  },
-  "c3_staged_family_execution_source_revision_20260716": {
-    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
-    "failure_class": null,
-    "scope": "C3 executor release order only: diffusion screen before descriptor; descriptor screen before F9.",
-    "stage_result": {
-      "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
-      "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
-    },
-    "cpu_contract_verification": {
-      "authority_consistency_audit": {
-        "path": "debug/c3_family_screen_sequence_fix_20260716/authority_consistency_audit_r2.json",
-        "sha256": "32e919c666ac9898deba74cc9482771b444dfb561173e6ab08f5a4afaf949d26",
-        "source_sha256": "c09ea173b94a72519c083bd7276d9b689b81456a9c6a7067abc0599e2d1f192e"
-      },
-      "public_route_regret_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/public_route_regret_contract_smoke.json",
-      "source_route_quota_smoke": "debug/c3_family_screen_sequence_fix_20260716/candidate_source_route_quota_smoke.json",
-      "early_efficiency_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/early_efficiency_contract_smoke_r2.json",
-      "staged_family_execution_smoke": "debug/c3_family_screen_sequence_fix_20260716/staged_family_execution_smoke_r2.json",
-      "pipeline_smoke": "debug/c3_family_screen_sequence_fix_20260716/city_lite_pipeline_smoke_r3.json",
-      "isaac_started": false
-    },
-    "permissions": {
-      "fresh_cohort_build": true,
-      "targeted_physical_canary": false,
-      "g0_live": false,
-      "g1_live": false,
-      "collection": false,
-      "c3_training": false,
-      "c4": false,
-      "c5": false,
-      "validation": false,
-      "sealed_final": false,
-      "blind": false
-    },
-    "claim_boundary": "CPU-only City-Lite source-contract evidence; it does not establish live headroom or release a fresh cohort."
+    "status": "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -498,13 +423,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "62d65aedfee9157b37cad8a297ba09e580c77d005b10e7d033dc5b3be0533a95",
+      "sha256": "5f2e0a51dcbdfc1e554b1dd50f6938b67d0ae5a4cea54b2a7729c4c54dfb358c",
       "size_bytes": 17099
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "86fdb53c8c92ed02b88803cc81cccab8fbe6c879bcac0c9559e626a3b18ae93c",
-      "size_bytes": 9326
+      "sha256": "cb21c613219df3b266a7e72a51ae6412aef0153c65ee717fef52111bbd2589b5",
+      "size_bytes": 9445
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -766,6 +691,92 @@
     "target_generation_group_count": 20,
     "validation64_allowed": false
   },
+  "c3_diffusion_route_regret_revision_20260716": {
+    "cpu_contract_verification": {
+      "early_efficiency_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/early_efficiency_contract_smoke_r3.json",
+      "entrypoint_parsers_loaded": true,
+      "isaac_started": false,
+      "public_route_regret_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/public_route_regret_contract_smoke_r10.json",
+      "retired_bundle_guard": "RUN_C3_UNTIL_TERMINAL.py --audit-only exited 21 before any action authorization or Isaac launch",
+      "source_route_quota_smoke": "paper_notes/t32_plan19_c3_development_collection_20260712/candidate_source_route_quota_smoke_v1.json"
+    },
+    "evidence": [
+      {
+        "default_route_m": 31.64,
+        "delta_auc_u220": 59,
+        "delta_u500": -3,
+        "diffusion_route_m": 99.23,
+        "seed": 428946363
+      },
+      {
+        "default_route_m": 10.69,
+        "delta_auc_u220": -101,
+        "delta_u500": 0,
+        "diffusion_route_m": 102.23,
+        "seed": 587199437
+      },
+      {
+        "default_route_m": 10.52,
+        "delta_auc_u220": -168,
+        "delta_u500": 2,
+        "diffusion_route_m": 87.8,
+        "seed": 670231824
+      },
+      {
+        "default_route_m": 12.04,
+        "delta_auc_u220": 77,
+        "delta_u500": -3,
+        "diffusion_route_m": 100.0,
+        "seed": 789394741
+      }
+    ],
+    "failure_class": "scientific_candidate_route_semantics_and_team_coverage_regret",
+    "implementation": {
+      "candidate_set_hash_binds_public_route_chain": true,
+      "candidate_set_hash_binds_semantic_route_report": true,
+      "duplicate_coverage_unknown_is_null": true,
+      "feature_abi_106_unchanged": true,
+      "forced_replay_reuses_bound_route_chain": true,
+      "ranking": "lexicographic_public_team_coverage_and_route_regret"
+    },
+    "permissions": {
+      "descriptor_f9_g1_collection_training_c4_c5_validation_sealed_final_blind": false,
+      "live": false,
+      "minimum_cpu_smoke": true
+    },
+    "plan_path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md",
+    "research_basis": [
+      "TARE_RSS_2021_and_Science_Robotics_2023",
+      "FUEL_RA-L_ICRA_2021",
+      "RACER_TRO_2023",
+      "Next_Best_View_ICRA_2016",
+      "Active_Neural_SLAM_ICLR_2020",
+      "Agarwal_NeurIPS_2021"
+    ],
+    "retired_cohort_id": "city_lite_paired_cohort_688b303f0d39df21",
+    "retired_cohort_seeds": [
+      587199437,
+      789394741,
+      428946363,
+      670231824,
+      527593461,
+      406435418,
+      314716440,
+      728630683
+    ],
+    "single_allowed_mechanism": "public_counterfactual_team_route_regret_v1",
+    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
+    "tests_not_run_by_user_instruction": false,
+    "unchanged": [
+      "target_geometry",
+      "scene",
+      "controller",
+      "reward",
+      "u220_primary",
+      "u500_non_regression",
+      "seed_gate"
+    ]
+  },
   "c3_early_efficiency_protocol_20260715": {
     "bundle": "debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000/paired_input_bundle.json",
     "fresh_cohort": "city_lite_paired_cohort_fbbab2698e0530b0",
@@ -776,6 +787,53 @@
     "runtime_claim": "none",
     "status": "active_fresh_eight_seed_cohort_dispatches_constructed_no_live_action_started",
     "terminal_guard": "per_opportunity_confirmed_u500_non_regression"
+  },
+  "c3_route_regret_same_contract_physical_smoke_20260716": {
+    "checks": [
+      "scene_load",
+      "spawn",
+      "lidar_visibility",
+      "route_execution",
+      "collision_clearance",
+      "safety",
+      "hidden_leakage_false",
+      "durable_completion",
+      "cancellation_behavior"
+    ],
+    "claim_boundary": "This physical-smoke pass is safety/control evidence only. It is not a forced-diffusion route-semantic canary, opportunity result, paired family result, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "consumed_seed": 467248984,
+    "failure_class": null,
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "g0_live": false,
+      "g1_live": false,
+      "isolated_forced_diffusion_canary_builder": true,
+      "sealed_final": false,
+      "targeted_forced_diffusion_canary": false,
+      "validation": false
+    },
+    "resource_contract": {
+      "device": "cuda:0",
+      "isaac_processes": 4,
+      "parallelism": 4,
+      "retry": 0,
+      "workers": 4
+    },
+    "scope": "City-Lite four-process scene, spawn, LiDAR, route, collision, safety, no-hidden-leakage, durable-completion and cancellation prerequisite for the route-regret source revision.",
+    "semantic_canary": {
+      "candidate_set_present": false,
+      "proposal_route_executed": false,
+      "status": "pending_isolated_builder_and_cpu_contract"
+    },
+    "stage_result": {
+      "path": "debug/t32_c3_route_regret_physical_smoke_20260716_210000/same_contract_physical_smoke_stage_result.json",
+      "sha256": "df34749f0303006b111998677708ce27c8e7623d37960615e8bab8d331e39d63"
+    },
+    "status": "pass_generic_same_contract_physical_smoke_isolated_forced_diffusion_canary_builder_pending"
   },
   "c3_source_binding": {
     "city_only_action02_continuation_eligibility_audit": {
@@ -1729,6 +1787,42 @@
       "size_bytes": 36425
     },
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
+  },
+  "c3_staged_family_execution_source_revision_20260716": {
+    "claim_boundary": "CPU-only City-Lite source-contract evidence; it does not establish live headroom or release a fresh cohort.",
+    "cpu_contract_verification": {
+      "authority_consistency_audit": {
+        "path": "debug/c3_family_screen_sequence_fix_20260716/authority_consistency_audit_r2.json",
+        "sha256": "32e919c666ac9898deba74cc9482771b444dfb561173e6ab08f5a4afaf949d26",
+        "source_sha256": "c09ea173b94a72519c083bd7276d9b689b81456a9c6a7067abc0599e2d1f192e"
+      },
+      "early_efficiency_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/early_efficiency_contract_smoke_r2.json",
+      "isaac_started": false,
+      "pipeline_smoke": "debug/c3_family_screen_sequence_fix_20260716/city_lite_pipeline_smoke_r3.json",
+      "public_route_regret_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/public_route_regret_contract_smoke.json",
+      "source_route_quota_smoke": "debug/c3_family_screen_sequence_fix_20260716/candidate_source_route_quota_smoke.json",
+      "staged_family_execution_smoke": "debug/c3_family_screen_sequence_fix_20260716/staged_family_execution_smoke_r2.json"
+    },
+    "failure_class": null,
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "fresh_cohort_build": true,
+      "g0_live": false,
+      "g1_live": false,
+      "sealed_final": false,
+      "targeted_physical_canary": false,
+      "validation": false
+    },
+    "scope": "C3 executor release order only: diffusion screen before descriptor; descriptor screen before F9.",
+    "stage_result": {
+      "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
+      "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
+    },
+    "status": "source_and_contract_revision_cpu_verified_no_live_rollout"
   },
   "city_only_c3_collection_first_block_g0t1": {
     "action00_default_forced": {
