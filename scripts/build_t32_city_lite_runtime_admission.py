@@ -40,6 +40,8 @@ HIDDEN_SCHEMA = "md_qd_swarm_t32_rivermark_layout_hidden_target_manifest_v1"
 SCENE_ID = city_lite.SCENE_ID
 RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
 KNOWN_HISTORICAL_SEEDS = frozenset({2026079601, *range(2026079700, 2026079727)})
+CONSUMED_ADMISSION_SEEDS = frozenset({352781178, 365252940, 899169874})
+FORBIDDEN_RUNTIME_SEEDS = KNOWN_HISTORICAL_SEEDS | CONSUMED_ADMISSION_SEEDS
 FORBIDDEN_TOKENS = (
     "r13",
     "r14",
@@ -278,7 +280,7 @@ def _mission_geometry(scene: dict[str, Any]) -> dict[str, Any]:
 def _fresh_seed() -> int:
     while True:
         candidate = 300000000 + secrets.randbelow(600000000)
-        if candidate not in KNOWN_HISTORICAL_SEEDS:
+        if candidate not in FORBIDDEN_RUNTIME_SEEDS:
             return candidate
 
 
@@ -490,6 +492,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "final_city_lite_usd": _binding(final_usd),
             "mission_geometry": geometry,
             "population_contract": {"uav_count": 8, "target_count": 32, "u500": 500},
+            "consumed_or_historical_seeds": sorted(FORBIDDEN_RUNTIME_SEEDS),
             "target_legality": {
                 "target_count_is_32": len(targets) == 32,
                 "opaque_target_ids_unique": len(target_ids) == len(set(target_ids)),
@@ -655,7 +658,7 @@ def validate(path: Path) -> dict[str, Any]:
         or hidden.get("audit_only") is not True
         or len(list(hidden.get("targets") or [])) != 32
         or int(public.get("target_count", -1)) != 32
-        or int(runtime.get("seed", -1)) in KNOWN_HISTORICAL_SEEDS
+        or int(runtime.get("seed", -1)) in FORBIDDEN_RUNTIME_SEEDS
         or int(runtime.get("retry", -1)) != 0
         or int(runtime.get("parallelism", -1)) != 1
         or int(runtime.get("worker_count", -1)) != 1
@@ -663,6 +666,8 @@ def validate(path: Path) -> dict[str, Any]:
         raise AdmissionError("runtime admission target, seed, resource, or leakage contract failed")
     if not _target_legality_passes(dict(preflight.get("target_legality") or {})):
         raise AdmissionError("runtime admission target legality preflight failed")
+    if list(preflight.get("consumed_or_historical_seeds") or []) != sorted(FORBIDDEN_RUNTIME_SEEDS):
+        raise AdmissionError("runtime admission consumed-seed ledger drifted")
     decisions = list(preflight.get("low_prop_collision_decisions") or [])
     if len(decisions) != 5 or any(row.get("decision") != "explicit_non_collision" for row in decisions):
         raise AdmissionError("low-prop inventory has no explicit City-Lite collision decision")
@@ -684,6 +689,46 @@ def validate(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _runtime_completion_evidence(
+    *,
+    gate: dict[str, Any],
+    status: dict[str, Any],
+    completed: subprocess.CompletedProcess[str],
+) -> dict[str, Any]:
+    """Bind completion to either runner post-close telemetry or parent-observed clean exit."""
+    runner_post_close = (
+        completed.returncode == 0
+        and gate.get("live_run_state") == "process_exit_ready"
+        and status.get("live_run_state") == "process_exit_ready"
+        and bool(status.get("simulation_app_close_completed_at_utc"))
+    )
+    parent_witnessed_clean_exit = (
+        completed.returncode == 0
+        and gate.get("live_run_state") == "payload_written_close_pending"
+        and status.get("live_run_state") == "payload_written_close_pending"
+        and gate.get("gate_status") == "matrix_row_complete"
+        and bool(gate.get("run_completed_at_utc"))
+        and int(gate.get("policy_update_count", -1)) == 500
+    )
+    if runner_post_close:
+        return {
+            "completed": True,
+            "source": "runner_post_close_telemetry",
+            "runtime_end_utc": status.get("simulation_app_close_completed_at_utc"),
+        }
+    if parent_witnessed_clean_exit:
+        return {
+            "completed": True,
+            "source": "parent_subprocess_clean_exit_after_final_runner_payload",
+            "runtime_end_utc": gate.get("run_completed_at_utc"),
+        }
+    return {
+        "completed": False,
+        "source": "no_durable_completion_evidence",
+        "runtime_end_utc": None,
+    }
+
+
 def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     runtime = dict(manifest["runtime"])
     output_dir = Path(str(runtime["output_dir"])).resolve()
@@ -702,6 +747,7 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
     sensor_update = dict(gate.get("sensor_update_report") or {})
     fixed_default_route = dict(gate.get("fixed_default_route_execution") or {})
     preflight = _read_json(Path(str(dict(manifest["preflight"])["path"])))
+    completion = _runtime_completion_evidence(gate=gate, status=status, completed=completed)
     checks = {
         "scene_load": bool(dict(gate.get("scene_reference_report") or {}).get("city_scene_reference_added"))
         and int(gate.get("stage_prim_count_final", 0) or 0) > 0,
@@ -727,7 +773,7 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
         and bool(gate_checks.get("trajectory_guard_enabled")),
         "runtime_stability": completed.returncode == 0
         and gate.get("gate_status") == "matrix_row_complete"
-        and status.get("live_run_state") == "process_exit_ready"
+        and completion["completed"] is True
         and int(gate.get("policy_update_count", -1)) == 500,
         "single_isaac_process": completed.returncode == 0
         and int(runtime.get("parallelism", -1)) == 1
@@ -764,7 +810,8 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
         "fixture_only": False,
         "long_rollout_started": False,
         "runtime_start_utc": gate.get("run_started_at_utc"),
-        "runtime_end_utc": status.get("simulation_app_close_completed_at_utc"),
+        "runtime_end_utc": completion["runtime_end_utc"],
+        "runtime_completion_evidence": completion,
         "resource_usage": {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0},
         "stdout": _binding(stdout_path),
         "stderr": _binding(stderr_path),

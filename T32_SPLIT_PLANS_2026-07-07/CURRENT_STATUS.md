@@ -15,7 +15,7 @@ and final USD SHA-256
 `c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567`.
 The first City-Lite output remains retired because it retained staging arcs.
 
-The current source-bound City-Lite CPU stage-result envelope passes 27 checks:
+The current source-bound City-Lite CPU stage-result envelope passes 30 checks:
 current parser ABI, one job/process, retry zero, fixed default-diffusion-
 descriptor-F9 order, immutable action-index/CandidateSet/public-state/source-
 signature family lineage, closed permissions, and rejection of Full-City/R13/R14
@@ -37,15 +37,22 @@ evidence, LiDAR, safety and stable process completion, but its physical roots
 measured `8.963--15.584 m` despite 9--15 m commands. It is also quarantined;
 that exact observed control response fixes the new command guard band.
 
+The third default completed U500 with collision, LiDAR, target, route, safety,
+flight-envelope and leakage checks passing, but is quarantined because Isaac
+shutdown did not persist the runner's post-close telemetry. The parent builder
+did observe return code zero; that source-bound completion evidence is repaired
+only for a new seed, never retroactively for this output.
+
 The replacement command-only preflight at
-`debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000`
-binds fresh seed `899169874`, 8 UAVs, 32 evaluator-only targets, U500, a
+`debug/t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125`
+binds fresh seed `763441267`, 8 UAVs, 32 evaluator-only targets, U500, a
 physical 9--15 m envelope, 9.25--14.25 m command guard band, 9.25 m start
 poses, public-cell route planning, one Isaac process, one worker, retry zero,
 and fixed-default-specific route evidence. It releases exactly that G0T1
 default replay. Opportunity actions, paired C3 rollout, collection, C3
 training, C4, C5, and sealed-final evaluation remain unauthorized.
 
-A fresh 27-check CPU pipeline smoke has passed against the current source. It
-rejects historical seeds and paths, full City, retries, cross-split reuse, and
-ambiguous opportunity-family lineage; it is not runtime evidence.
+A fresh 30-check CPU pipeline smoke and a completion-evidence unit check have
+passed against the current source. They reject historical seeds and paths, full
+City, retries, cross-split reuse, ambiguous opportunity-family lineage, and
+partial completion evidence; they are not runtime evidence.

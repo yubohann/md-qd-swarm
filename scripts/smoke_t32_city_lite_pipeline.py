@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from typing import Any, Callable
@@ -18,6 +19,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import build_t32_city_lite_c3_dispatch as builder
+import build_t32_city_lite_runtime_admission as runtime_admission
 import derive_t32_rivermark_city_lite as city_lite
 import run_t32_c3_candidate_discovery as discovery
 import run_t32_c3_forced_return_label as forced_return
@@ -400,6 +402,28 @@ def main() -> int:
         retired_dispatch = work / "retired_dispatch.json"
         _write(retired_dispatch, {"schema": "md_qd_swarm_t32_city_u500_r14_v14_transfer_dispatch_v1"})
 
+        clean_exit = subprocess.CompletedProcess([], 0, "", "")
+        parent_completion = runtime_admission._runtime_completion_evidence(
+            gate={
+                "live_run_state": "payload_written_close_pending",
+                "gate_status": "matrix_row_complete",
+                "run_completed_at_utc": "2026-07-15T00:00:00+00:00",
+                "policy_update_count": 500,
+            },
+            status={"live_run_state": "payload_written_close_pending"},
+            completed=clean_exit,
+        )
+        partial_completion = runtime_admission._runtime_completion_evidence(
+            gate={
+                "live_run_state": "payload_written_close_pending",
+                "gate_status": "matrix_row_complete",
+                "run_completed_at_utc": "2026-07-15T00:00:00+00:00",
+                "policy_update_count": 499,
+            },
+            status={"live_run_state": "payload_written_close_pending"},
+            completed=clean_exit,
+        )
+
         checks = {
             "real_city_lite_static_contract_valid": scene.get("gate_status") == "pass_city_lite_static_construction",
             "real_city_lite_zero_active_unresolved": int(dict(scene.get("stage_probe") or {}).get("unresolved_diagnostic_count", -1)) == 0,
@@ -462,6 +486,21 @@ def main() -> int:
                 lambda: builder._validate_seed_allocation(overlapping_seed_allocation, seed)
             ),
             "retry_one_rejected_even_with_fresh_payload_hash": _expect_rejected(lambda: builder.validate(mutated_retry)),
+            "runtime_parent_clean_exit_completion_accepted": parent_completion == {
+                "completed": True,
+                "source": "parent_subprocess_clean_exit_after_final_runner_payload",
+                "runtime_end_utc": "2026-07-15T00:00:00+00:00",
+            },
+            "runtime_partial_completion_rejected": partial_completion == {
+                "completed": False,
+                "source": "no_durable_completion_evidence",
+                "runtime_end_utc": None,
+            },
+            "consumed_admission_seeds_rejected": {
+                352781178,
+                365252940,
+                899169874,
+            }.issubset(runtime_admission.FORBIDDEN_RUNTIME_SEEDS),
             "no_isaac_started": True,
         }
     payload = {
@@ -488,6 +527,7 @@ def main() -> int:
                 name: _bind(ROOT / "scripts" / name)
                 for name in (
                     "build_t32_city_lite_c3_dispatch.py",
+                    "build_t32_city_lite_runtime_admission.py",
                     "run_t32_c3_candidate_discovery.py",
                     "run_t32_c3_forced_return_label.py",
                     "t32_c3_dispatch_loader.py",

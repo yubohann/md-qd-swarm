@@ -12,7 +12,7 @@
     },
     {
       "evidence": {
-        "authority_sha256": "36f15f9edd0983694084374ef1e653fa89c09c57785ce8682a8eae5727e98a9f",
+        "authority_sha256": "6d308cc573746f204dd540f8fdf03eaa84b7d9f40f1c91c4425d89358976d57b",
         "gate_status": "pass_active_plan_set_audit"
       },
       "id": "active_plan_set_audit",
@@ -44,10 +44,10 @@
     {
       "evidence": {
         "cpu_pipeline_smoke": {
-          "passed_check_count": 27,
-          "path": "debug/t32_city_lite_pipeline_cpu_smoke_physical_guard_band_20260715_073838.json",
-          "sha256": "2fd84b1cd60f9a2ad26b9188ea5d5ee16f55b1bce565a013eca20c16d19b8471",
-          "size_bytes": 6103,
+          "passed_check_count": 30,
+          "path": "debug/t32_city_lite_pipeline_cpu_smoke_parent_exit_witness_20260715_080746.json",
+          "sha256": "b51b5051186814945332d5d9d340e56665e8972be914126026396b4bf0d6e85c",
+          "size_bytes": 6583,
           "stage_result_envelope": true
         },
         "final_usd": {
@@ -107,7 +107,12 @@
     },
     {
       "evidence": {
-        "check_count": 27,
+        "check_count": 30,
+        "completion_checks": {
+          "consumed_admission_seeds_rejected": true,
+          "runtime_parent_clean_exit_completion_accepted": true,
+          "runtime_partial_completion_rejected": true
+        },
         "failed": [],
         "gate_status": "pass_city_lite_pipeline_cpu_smoke",
         "lineage_checks": {
@@ -124,15 +129,15 @@
     },
     {
       "evidence": {
-        "authority_consistency_auditor_sha256": "69aa7ff200f18e8bc20f836bf668971532815f95a1549578c9f8a199c450b728",
+        "authority_consistency_auditor_sha256": "7c6f7fc7080fa6dff3edf6683f81d0dcc8c641a37040de20089bf470a3a27c25",
         "candidate_discovery_runner_sha256": "b145970882b738138a0dc629233bc38d72718eb31de6b21bf11734b30125618b",
-        "cpu_smoke_runner_sha256": "86b9e8ae71384c28410bf777cd7fa990bf80e5dac58d3e8c557c2431ccd08753",
+        "cpu_smoke_runner_sha256": "f55c773184fd28552fbfdc7133e22c1fbece229ed65091511ad123639552fcef",
         "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
         "dispatch_builder_sha256": "838f008944929420226406e5793f5cb2e1249661cf4255adfa4ccdc3995b96d3",
         "dispatch_loader_sha256": "73fb9c7219c6dd53f0e5e1eacbd6954de3ec9c5555495a7ac83cfd422f0928c6",
         "forced_return_runner_sha256": "2ad5fe0680fa5142a60c93bcc5a2b72a85be27955766ba513790f59c24e7c56e",
         "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
-        "runtime_admission_builder_sha256": "9b375555ca6549c2ca8c812c224b0fad2410ed9c807a3a5eb17078db0b3167e2",
+        "runtime_admission_builder_sha256": "df271dbe1172d7ffd88b779827a39539d414139f0630f961e432598d018d2112",
         "runtime_admission_runner_sha256": "1fc0147a51c8c07f4719a792cc0e112c3c7ba8f6ad4ae1e769faea070db017b2"
       },
       "id": "city_lite_current_source_hashes",
@@ -153,10 +158,10 @@
     {
       "evidence": {
         "error": "",
-        "manifest": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_manifest.json",
+        "manifest": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_manifest.json",
         "runtime_output_exists": false,
-        "runtime_output_must_be_absent": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_default_u500",
-        "stage_result": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_preflight_stage_result.json"
+        "runtime_output_must_be_absent": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_default_u500",
+        "stage_result": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_preflight_stage_result.json"
       },
       "id": "city_lite_exact_runtime_admission_preflight",
       "passed": true

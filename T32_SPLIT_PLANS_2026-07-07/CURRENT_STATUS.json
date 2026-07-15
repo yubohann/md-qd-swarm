@@ -5,11 +5,11 @@
       "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
       "size_bytes": 1352156
     },
-    "claim_boundary": "The first two City-Lite default admissions are immutable quarantine evidence: the first found a collision/route-evidence error and the second repaired those but measured physical flight-envelope overshoot. The fresh replacement below binds the fixed 9-15 m physical and 9.25-14.25 m command guard bands. Only that exact fresh G0T1 default may run; paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
+    "claim_boundary": "The first three City-Lite default admissions are immutable quarantine evidence: the first found a collision/route-evidence error, the second measured physical flight-envelope overshoot, and the third completed U500 with all physical checks passing but lacked durable runner post-close telemetry. The replacement binds a parent-witnessed clean-exit completion contract, the fixed 9-15 m physical and 9.25-14.25 m command guard bands, and a new seed. Only that exact fresh G0T1 default may run; paired opportunity headroom, collection, C3 training, C4/C5, development selection, and sealed-final-test remain untested and unauthorized.",
     "cpu_pipeline_smoke": {
-      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_physical_guard_band_20260715_073838.json",
-      "sha256": "2fd84b1cd60f9a2ad26b9188ea5d5ee16f55b1bce565a013eca20c16d19b8471",
-      "size_bytes": 6103
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_parent_exit_witness_20260715_080746.json",
+      "sha256": "b51b5051186814945332d5d9d340e56665e8972be914126026396b4bf0d6e85c",
+      "size_bytes": 6583
     },
     "final_city_lite_usd": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\isaaclab_high_fidelity_scenes\\hi_fi_search_rescue_rivermark_city_lite_v1_r2\\hi_fi_search_rescue_rivermark_city_lite_v1.usda",
@@ -18,16 +18,16 @@
     },
     "runtime_admission_preflight": {
       "manifest": {
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_manifest.json",
-        "sha256": "4162342e953d83c3770ec61ce44106300630c8e379bf6f401ccfce150aa862a1",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_manifest.json",
+        "sha256": "c8ac716cd21a51b350732d3e7fd0a0cc60741b5617706a104ab6443d758f26be",
         "size_bytes": 20934
       },
       "stage_result": {
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_preflight_stage_result.json",
-        "sha256": "19d59169606b3107cb00dcddc5403af327597e3f93891adfc8ebe452142587cd",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_preflight_stage_result.json",
+        "sha256": "5e517221d79e83707a6dcc44768dded93096b90c03eabd15819573b58b08534f",
         "size_bytes": 18342
       },
-      "seed": 899169874,
+      "seed": 763441267,
       "scenario_cell_id": "G0T1",
       "u500": 500,
       "retry": 0,
@@ -65,9 +65,20 @@
       "seed": 365252940,
       "status": "completed_invalid_default_label_quarantined"
     },
-    "id": "city_lite_v1_r2_physical_guard_band_runtime_preflight_pass",
+    "third_runtime_admission_failure": {
+      "failure_class": "durable_completion_evidence_contract",
+      "mechanism_revision": "parent_clean_exit_completion_evidence_v1",
+      "result": {
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_physical_guard_band_20260715_073000\\runtime_admission_stage_result.json",
+        "sha256": "a82aab2640cde89b165d7bc3b2c8a099556fa5acda0a67805a3d2009c1089198",
+        "size_bytes": 7174
+      },
+      "seed": 899169874,
+      "status": "completed_invalid_default_label_quarantined"
+    },
+    "id": "city_lite_v1_r2_parent_exit_witness_runtime_preflight_pass",
     "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_bound_manifest",
-    "record": "city_lite_v1_r2_physical_guard_band",
+    "record": "city_lite_v1_r2_parent_exit_witness",
     "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
@@ -1134,7 +1145,7 @@
     "c3_r13_forced_only_continuation_allowed": false,
     "c3_r14_v14_first_block_allowed": false,
     "c3_r14_v14_forced_actions_resume_allowed": false,
-    "c3_reason": "The first two City-Lite G0T1 defaults completed but are quarantined: first for collision/incorrect candidate-route admission evidence, then for measured physical 8.963-15.584 m flight-envelope overshoot despite collision-free routing. The physical 9-15 m / command 9.25-14.25 m guard-band revision has passed CPU and command-only preflight. Only its exact fresh G0T1 manifest is released once; opportunity, collection and training remain closed.",
+    "c3_reason": "The first three City-Lite G0T1 defaults are quarantined: collision/incorrect candidate-route admission evidence, physical 8.963-15.584 m flight-envelope overshoot, then a clean U500 whose runner post-close telemetry was not durable despite return code zero and passing physical checks. The parent-witnessed clean-exit completion revision, consumed-seed ledger, and physical 9-15 m / command 9.25-14.25 m guard band have passed CPU/unit and command-only preflight. Only its exact fresh G0T1 manifest is released once; opportunity, collection and training remain closed.",
     "c3_target_generation_allowed": false,
     "c3_u500_collection_block_preflight_allowed": false,
     "c4_allowed": false,
@@ -2927,7 +2938,7 @@
     },
     "city_lite_v1_r2": {
       "next_gate": "execute_exactly_one_fresh_g0t1_fixed_public_default_u500_from_runtime_admission_manifest",
-      "reason": "First default: collision and incorrect C3-candidate route evidence; second default: collision=0, fixed-default route evidence=pass, but observed roots left the 9-15 m band (8.963-15.584 m) because physical response overshot commands. The replacement source keeps the physical 9-15 m contract, uses a telemetry-derived 9.25-14.25 m command guard band and 9.25 m start poses. Its command-only preflight binds fresh seed 899169874, 8 UAVs, 32 evaluator-only targets, U500, retry=0 and one worker. Runtime physics, collision, LiDAR/visibility, targets, routes, safety, and stability remain untested until that one default exits durably.",
+      "reason": "First default: collision and incorrect C3-candidate route evidence; second default: observed roots escaped 9-15 m; third default: collision, LiDAR, route, target, safety and leakage checks passed through U500 but the runner could not persist its post-close telemetry after Isaac shutdown. The replacement keeps the same task behavior and recognizes only a parent-observed return-code-zero exit after a complete final runner payload. Its command-only preflight binds fresh seed 763441267, 8 UAVs, 32 evaluator-only targets, U500, retry=0 and one worker. Runtime evidence remains untested until that one default exits durably.",
       "status": "pass_static_construction_lineage_and_command_only_runtime_preflight_default_live_open"
     },
     "city_only_clean_episode_g0t1": {

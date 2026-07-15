@@ -265,18 +265,25 @@ def _audit_city_lite(
         "forced_runner_rejects_manifest_role_mismatch",
         "ambiguous_source_family_rejected",
     )
+    completion_smoke_checks = (
+        "runtime_parent_clean_exit_completion_accepted",
+        "runtime_partial_completion_rejected",
+        "consumed_admission_seeds_rejected",
+    )
     check(
         "city_lite_cpu_pipeline_smoke",
         smoke.get("gate_status") == "pass_city_lite_pipeline_cpu_smoke"
-        and len(smoke_checks) == 27
+        and len(smoke_checks) == 30
         and all(value is True for value in smoke_checks.values())
         and all(smoke_checks.get(key) is True for key in lineage_smoke_checks)
+        and all(smoke_checks.get(key) is True for key in completion_smoke_checks)
         and smoke.get("isaac_started") is False
         and smoke.get("simulation_app_started") is False,
         {
             "gate_status": smoke.get("gate_status"),
             "check_count": len(smoke_checks),
             "lineage_checks": {key: smoke_checks.get(key) for key in lineage_smoke_checks},
+            "completion_checks": {key: smoke_checks.get(key) for key in completion_smoke_checks},
             "failed": [key for key, value in smoke_checks.items() if value is not True],
         },
     )
@@ -289,6 +296,7 @@ def _audit_city_lite(
         "candidate_discovery_runner_sha256": ROOT / "scripts" / "run_t32_c3_candidate_discovery.py",
         "forced_return_runner_sha256": ROOT / "scripts" / "run_t32_c3_forced_return_label.py",
         "paired_cohort_auditor_sha256": ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py",
+        "cpu_smoke_runner_sha256": ROOT / "scripts" / "smoke_t32_city_lite_pipeline.py",
         "runtime_admission_builder_sha256": RUNTIME_ADMISSION_BUILDER,
         "runtime_admission_runner_sha256": RUNTIME_ADMISSION_RUNNER,
     }
