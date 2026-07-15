@@ -217,8 +217,8 @@ def _audit_city_lite(
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     runtime_stage = (
-        "pass_runtime_admission_one_action_authorization_cpu_pass_"
-        "new_physical_smoke_and_paired_inputs_block_live_actions"
+        "pass_runtime_admission_cpu_bridge_pass_new_physical_smoke_"
+        "block_live_actions"
     )
     check(
         "registry_city_lite_branch_current",
@@ -233,6 +233,7 @@ def _audit_city_lite(
         "scene_contract": dict(city.get("scene_contract") or {}),
         "final_usd": dict(city.get("final_usd") or {}),
         "cpu_pipeline_smoke": dict(city.get("cpu_pipeline_smoke") or {}),
+        "physical_builder_cpu_smoke": dict(city.get("physical_builder_cpu_smoke") or {}),
     }
     artifact_bindings_ok = True
     for row in artifact_rows.values():
@@ -284,7 +285,7 @@ def _audit_city_lite(
     check(
         "city_lite_cpu_pipeline_smoke",
         smoke.get("gate_status") == "pass_city_lite_pipeline_cpu_smoke"
-        and len(smoke_checks) == 33
+        and len(smoke_checks) == 35
         and all(value is True for value in smoke_checks.values())
         and all(smoke_checks.get(key) is True for key in lineage_smoke_checks)
         and all(smoke_checks.get(key) is True for key in completion_smoke_checks)
@@ -301,6 +302,23 @@ def _audit_city_lite(
         },
     )
 
+    physical_builder_smoke_path = _resolve(str(artifact_rows["physical_builder_cpu_smoke"].get("path") or ""))
+    physical_builder_smoke = _read(physical_builder_smoke_path) if physical_builder_smoke_path.is_file() else {}
+    physical_builder_checks = dict(physical_builder_smoke.get("checks") or {})
+    check(
+        "city_lite_physical_builder_and_paired_control_bridge_cpu_smoke",
+        physical_builder_smoke.get("gate_status") == "pass_city_lite_same_contract_physical_smoke_cpu"
+        and len(physical_builder_checks) == 10
+        and all(value is True for value in physical_builder_checks.values())
+        and physical_builder_checks.get("paired_bundle_reuses_physical_smoke_runtime_control_source") is True
+        and dict(physical_builder_smoke.get("result") or {}).get("isaac_started") is False,
+        {
+            "gate_status": physical_builder_smoke.get("gate_status"),
+            "check_count": len(physical_builder_checks),
+            "bridge": physical_builder_checks.get("paired_bundle_reuses_physical_smoke_runtime_control_source"),
+        },
+    )
+
     sources = dict(city.get("source_bindings") or {})
     source_paths = {
         "derivation_script_sha256": ROOT / "scripts" / "derive_t32_rivermark_city_lite.py",
@@ -314,6 +332,8 @@ def _audit_city_lite(
         "runtime_admission_runner_sha256": RUNTIME_ADMISSION_RUNNER,
         "runtime_admission_reconciler_sha256": CITY_LITE_ADMISSION_RECONCILER,
         "paired_input_builder_sha256": CITY_LITE_PAIRED_INPUT_BUILDER,
+        "physical_smoke_builder_sha256": ROOT / "scripts" / "build_t32_city_lite_same_contract_physical_smoke.py",
+        "physical_smoke_cpu_runner_sha256": ROOT / "scripts" / "smoke_t32_city_lite_same_contract_physical_smoke.py",
     }
     source_hashes_ok = all(str(sources.get(key) or "") == _sha(path) for key, path in source_paths.items())
     check("city_lite_current_source_hashes", source_hashes_ok, sources)
@@ -414,7 +434,7 @@ def _audit_city_lite(
     physical_smoke_gate_ok = (
         dict(smoke_gate.get("cpu_smoke") or {}).get("started_isaac") is False
         and physical_smoke.get("required_before_each_long_isaac_or_kit_process") is True
-        and physical_smoke.get("status") == "not_generated_no_long_process_authorized"
+        and physical_smoke.get("status") == "cpu_validated_not_generated_no_long_process_authorized"
         and len(list(physical_smoke.get("required_checks") or [])) == 9
     )
     check(
@@ -435,6 +455,21 @@ def _audit_city_lite(
             "status": "current_runners_require_authorization_and_no_authorization_exists",
         },
         one_action_authorization,
+    )
+    expected_invalidation = {
+        "requires_new_physical_smoke": [
+            "runner_or_parser", "scene", "target_or_geometry", "controller",
+            "route_or_safety", "resources_retry_or_cancellation_boundary",
+        ],
+        "does_not_retire_smoke_or_cohort": [
+            "documentation", "registry", "audit", "other_non_runtime_metadata",
+        ],
+        "paired_runtime_control_policy": "reference_physical_smoke_source_directly_never_copy",
+    }
+    check(
+        "status_runtime_contract_invalidation_is_behavioral_not_documentary",
+        dict(active.get("runtime_contract_invalidation") or {}) == expected_invalidation,
+        active.get("runtime_contract_invalidation"),
     )
     check(
         "status_paired_inputs_built_action_authorization_and_physical_smoke_required",
@@ -468,8 +503,8 @@ def _audit_city_lite(
         "check_count": len(checks),
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
-        "active_branch": "RIVERMARK_CITY_LITE_v1_one_action_authorization_passed_new_physical_smoke_and_paired_inputs_required",
-        "claim_boundary": "City-Lite runtime admission is complete and consumed. One-action authorization is CPU-validated, but no physical smoke or current paired bundle exists. Paired actions, C3, RL, QD, validation, and blind remain closed.",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_cpu_bridge_passed_new_physical_smoke_required",
+        "claim_boundary": "City-Lite runtime admission is complete and consumed. CPU guards validate the paired-control bridge, but no physical smoke or current paired bundle exists. Paired actions, C3, RL, QD, validation, and blind remain closed.",
     }
 
     admission = dict(city.get("runtime_admission_preflight") or {})

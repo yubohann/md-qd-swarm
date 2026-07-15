@@ -12,22 +12,26 @@ or a claim about full official Rivermark City.
 The prior paired-input bundle at
 `debug/t32_city_lite_c3_paired_inputs_20260715_093000` is unexecuted but
 retired after a runner parser ABI change. Its reserved seeds `639983569`,
-`689051400`, and `724921301` must never be run or reused. The current CPU smoke
-passed 33 checks and started no Isaac process. CPU smoke is not
-physical/runtime evidence.
+`689051400`, and `724921301` must never be run or reused. Current-source CPU
+evidence is `35/35` command/lineage checks and `10/10` physical-builder plus
+paired-control bridge checks; neither started Isaac.
 
-Every long Isaac/Kit process now requires a preceding fresh-process physical
-smoke with the same current source/parser, scene, target/geometry, controller,
-route/safety, runner, GPU/worker, retry=0, and cancellation boundary. The smoke
-uses a distinct non-cohort seed and must record scene load, spawn,
-LiDAR/visibility, route execution, collision/clearance, safety, no hidden
-leakage, durable completion, and cancellation behavior. Its hash-bound pass
-authorizes one long process only. A failure, partial result, or contract change
-closes permission.
+The paired-input builder now references the physical smoke's original
+`runtime_control_contract.json` directly and cannot copy equivalent content to
+a different path. A new physical smoke is needed only when runtime behavior
+changes: runner/parser, scene, target/geometry, controller, route/safety,
+resources, retry, or cancellation boundary. Documentation, registry, audit, and
+other non-runtime metadata edits do not retire a valid smoke or cohort.
 
-No paired live action is open. Discovery and forced-return runners now require
-one immutable authorization bound to the dispatch, output shard, current status,
-runner hash, and physical-smoke envelope; its consumption prevents retry and
-automatic follow-up. The next code stage is a new non-cohort physical-smoke
-contract plus a new fresh paired-input bundle. Collection, C3 training, C4, C5,
-validation, and sealed-final remain closed.
+Every long Isaac/Kit process requires a preceding fresh-process physical smoke
+on a distinct non-cohort seed, with the exact runtime contract. It records scene
+load, spawn, LiDAR/visibility, route execution, collision/clearance, safety, no
+hidden leakage, durable completion, and cancellation behavior. Its hash-bound
+pass authorizes one long process only. A failure, partial result, or runtime
+contract change closes permission.
+
+No paired live action is open. The next allowed action is to build, validate,
+then execute exactly one new non-cohort physical smoke from current source.
+Only a pass may create the fresh paired-input bundle, directly bound to that
+smoke's runtime-control source. Collection, C3 training, C4, C5, validation,
+and sealed-final remain closed.

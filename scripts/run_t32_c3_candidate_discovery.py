@@ -104,16 +104,18 @@ def _command(manifest: dict[str, Any], job: dict[str, Any], output: Path) -> lis
     inputs = dict(job["inputs"])
     python = str(dict(runtime["isaac_python"])["path"])
     runner = str(dict(runtime["e8g_runner"])["path"])
+    scene_contract = str(dict(manifest["scene_contract"])["path"])
     public = str(dict(inputs["public_manifest"])["path"])
     hidden = str(dict(inputs["hidden_manifest_evaluator_only"])["path"])
-    return [
+    command = [
         python,
         runner,
+        "--city-lite-c3-candidate-mode",
+        "--city-lite-scene-contract", scene_contract,
         "--matrix-row-mode",
         "--live-method", "proposed_descriptor_conditioned_qd_rl",
         "--public-manifest", public,
         "--hidden-manifest", hidden,
-        "--e8g-gate", str(dict(checkpoints["e8g_gate"])["path"]),
         "--output-dir", str(output),
         "--smoke-seed", str(job["base_seed"]),
         "--policy-updates", str(budget["candidate_discovery_policy_updates"]),
@@ -121,6 +123,7 @@ def _command(manifest: dict[str, Any], job: dict[str, Any], output: Path) -> lis
         "--settle-steps", "80",
         "--telemetry-stride-updates", "1",
         "--low-level-controller", str(control["low_level_controller"]),
+        "--actor-command-residual-gain-m", "0.0",
         "--phase0-base-thrust-per-rotor-n", str(phase0["base_thrust_per_rotor_n"]),
         "--phase0-horizontal-max-speed-m-s", str(phase0["horizontal_max_speed_m_s"]),
         "--phase0-horizontal-position-to-velocity-gain",
@@ -130,6 +133,7 @@ def _command(manifest: dict[str, Any], job: dict[str, Any], output: Path) -> lis
         "--reset-public-start-pose-after-sim-reset",
         "--disable-static-presentation-drone-collisions",
         "--enable-proposed-neutral-public-sweep-base",
+        "--enable-public-cell-route-planner",
         "--enable-t32-candidate-action-actor-route-starts",
         "--t32-candidate-action-selector", "actor_off",
         "--t32-candidate-action-runtime-selector", "actor_off",
@@ -151,6 +155,30 @@ def _command(manifest: dict[str, Any], job: dict[str, Any], output: Path) -> lis
         "--t32-candidate-action-max-candidates", "128",
         "--t32-candidate-action-ranker-top-k-per-agent", "16",
     ]
+    _assert_city_lite_c3_command(command, scene_contract=scene_contract)
+    return command
+
+
+def _assert_city_lite_c3_command(command: list[str], *, scene_contract: str) -> None:
+    """Reject implicit full-City and legacy-gate execution before Isaac starts."""
+
+    required = {
+        "--city-lite-c3-candidate-mode",
+        "--city-lite-scene-contract",
+        "--actor-command-residual-gain-m",
+        "--low-level-controller",
+        "--reset-public-start-pose-after-sim-reset",
+        "--disable-static-presentation-drone-collisions",
+        "--enable-public-cell-route-planner",
+    }
+    if not required.issubset(command):
+        raise DiscoveryError("City-Lite C3 command is missing an explicit runtime contract flag")
+    if "--e8g-gate" in command or "--e8j-gate" in command:
+        raise DiscoveryError("City-Lite C3 command may not load legacy E8G/E8J gates")
+    if command[command.index("--city-lite-scene-contract") + 1] != scene_contract:
+        raise DiscoveryError("City-Lite C3 command scene-contract binding drifted")
+    if command[command.index("--actor-command-residual-gain-m") + 1] != "0.0":
+        raise DiscoveryError("City-Lite C3 command must use zero actor residual")
 
 
 def _context(row: dict[str, Any]) -> str:

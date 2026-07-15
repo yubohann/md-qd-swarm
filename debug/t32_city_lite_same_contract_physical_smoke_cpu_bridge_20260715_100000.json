@@ -1,0 +1,52 @@
+{
+  "cancellation_status": "not_applicable_cpu_only",
+  "checks": {
+    "fixture_seed_is_synthetic_not_historical": true,
+    "no_isaac_started": true,
+    "paired_bundle_reuses_physical_smoke_runtime_control_source": true,
+    "physical_command_is_explicit_city_lite": true,
+    "physical_command_preserves_clearance_and_guard_band": true,
+    "physical_command_rejects_legacy_gates": true,
+    "real_city_lite_static_contract_valid": true,
+    "resource_contract_is_single_process_no_retry": true,
+    "runner_budget_is_current_source_constant": true,
+    "same_contract_has_only_stable_cross_seed_bindings": true
+  },
+  "claim_boundary": "CPU-only builder validation. It is not a physical smoke, runtime admission, opportunity label, C3 result, or full-City evidence.",
+  "created_utc": "2026-07-15T01:48:28.486973+00:00",
+  "failure_class": null,
+  "gate": {
+    "next_stage_released": false,
+    "reason": "CPU-only builder validation cannot release a physical or long runtime process.",
+    "status": "pass"
+  },
+  "gate_status": "pass_city_lite_same_contract_physical_smoke_cpu",
+  "permissions": {
+    "c3_action": false,
+    "c3_training": false,
+    "c4": false,
+    "c5": false,
+    "collection": false,
+    "physical_smoke_live": false
+  },
+  "resource_usage": {
+    "isaac_processes": 0,
+    "parallelism": 0,
+    "retry": 0,
+    "workers": 0
+  },
+  "result": {
+    "isaac_started": false,
+    "simulation_app_started": false,
+    "status": "pass"
+  },
+  "runtime_end_utc": "2026-07-15T01:48:28.486973+00:00",
+  "runtime_start_utc": "2026-07-15T01:48:23.667574+00:00",
+  "schema": "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_cpu_v1",
+  "status_patch": {
+    "c3_live_action": false,
+    "same_contract_physical_smoke": "not_assessed_cpu_only"
+  },
+  "stderr": "",
+  "stdout": "emitted by CPU-only physical-smoke builder validation"
+}

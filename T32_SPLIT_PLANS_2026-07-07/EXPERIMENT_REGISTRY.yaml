@@ -426,13 +426,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "a7a3b443842c561f599d5e27199686fc29ed50939db94a0ba364b02a9240f007",
+      "sha256": "e76b999f7f2122f2ecf759af55b299e63bce4b946ad1229c4c0239bfc24a2f9f",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "e68c0f29f8503b097d4b593eecdd7fae1fe67ef660423ba23843312e49147214",
-      "size_bytes": 7405
+      "sha256": "1927f95b3b83520754ba3519ef4ad49752f548a9dca45085868367c1f6d61d5b",
+      "size_bytes": 8489
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -4218,10 +4218,10 @@
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
     "cpu_pipeline_smoke": {
       "claim_boundary": "CPU source/parser/manifest guard only; not a physical or runtime smoke.",
-      "passed_check_count": 33,
-      "path": "debug/t32_city_lite_pipeline_cpu_smoke_one_action_auth_20260715_020000.json",
-      "sha256": "60d5b9467021f6e0911f3961af10c8bdd1204be7cc438c080e38611c36bc6a20",
-      "size_bytes": 6860,
+      "passed_check_count": 35,
+      "path": "debug/t32_city_lite_pipeline_cpu_smoke_bridge_20260715_100100.json",
+      "sha256": "3d40c800c89e3ea4e86679fb71bb61e1849971760fa750be6912d2b9bfbd7324",
+      "size_bytes": 7684,
       "stage_result_envelope": true,
       "started_isaac": false
     },
@@ -4253,9 +4253,9 @@
         "cancellation_behavior"
       ],
       "physical_smoke_uses_distinct_non_cohort_seed": true,
-      "status": "required_not_generated"
+      "status": "cpu_validated_not_generated"
     },
-    "next_gate": "generate_and_cpu_validate_new_noncohort_physical_smoke_contract_then_new_fresh_paired_inputs",
+    "next_gate": "build_validate_then_execute_exactly_one_new_noncohort_physical_smoke_from_current_source",
     "one_action_authorization": {
       "cpu_smoke_checks": [
         "one_action_authorization_binds_dispatch_physical_smoke_and_status",
@@ -4288,6 +4288,14 @@
       "runtime_admission": false,
       "same_contract_physical_smoke": false,
       "validation64": false
+    },
+    "physical_builder_cpu_smoke": {
+      "claim_boundary": "CPU-only physical-smoke builder and paired runtime-control bridge guard; not physical/runtime evidence.",
+      "passed_check_count": 10,
+      "path": "debug/t32_city_lite_same_contract_physical_smoke_cpu_bridge_20260715_100000.json",
+      "sha256": "d7f6ee1214154d85ccc97cd6757da51c254a55c0aeef325bbbb883c4fce83faf",
+      "size_bytes": 1911,
+      "started_isaac": false
     },
     "retired_artifact_revisions": {
       "r1": {
@@ -4324,6 +4332,23 @@
       "seed": 352781178,
       "status": "completed_invalid_default_label_quarantined"
     },
+    "runtime_contract_invalidation": {
+      "does_not_retire_smoke_or_cohort": [
+        "documentation",
+        "registry",
+        "audit",
+        "other_non_runtime_metadata"
+      ],
+      "new_physical_smoke_required_for": [
+        "runner_or_parser",
+        "scene",
+        "target_or_geometry",
+        "controller",
+        "route_or_safety",
+        "resources_retry_or_cancellation_boundary"
+      ],
+      "paired_runtime_control_policy": "reference_physical_smoke_source_directly_never_copy"
+    },
     "scene_contract": {
       "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/rivermark_city_lite_scene_contract_v1.json",
       "payload_sha256": "1d5838d90c9920a849fd68d4051c81ad519ce0b79fb3cb3ffa2bcb643ac8544d",
@@ -4340,17 +4365,19 @@
       "status": "completed_invalid_default_label_quarantined"
     },
     "source_bindings": {
-      "candidate_discovery_runner_sha256": "f107ebbab125123b45fa020a946d3987b8e5cfcd74890113c647fda15b630343",
-      "cpu_smoke_runner_sha256": "366fde03eeb7eaf87acbe45b775b1f174134897b9199872d883059eea8cf0209",
+      "candidate_discovery_runner_sha256": "3de2ee310e1cec876a70a7a7b7a0dc710563f1ac10383b83fc63d4196d7a344f",
+      "cpu_smoke_runner_sha256": "2c314d4b9027af70acf67ac3cc6c3311d206dd8edf1e311df391eab1303f34a2",
       "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
-      "dispatch_builder_sha256": "2dcf20fe7908121393c2651f92438e904b6b61843fe7f2784abc7e68e8c859f5",
+      "dispatch_builder_sha256": "620b06267d6df1694f0fdcb286183f83e17ba241bb08f9c573d98e0eb199c324",
       "dispatch_loader_sha256": "a09e02def67b6cb79edb6c9102d328b895dd448fcaf3745ae8fb0b1ffb6e3907",
       "forced_return_runner_sha256": "866c4d6d0e65eea34f37282854f5cc0232d48a8ff486b709959519e078b040dc",
       "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
-      "paired_input_builder_sha256": "bb8db20d3b9c6b17bafc74efcc17cceb2566f123eccf455dbdd7641d1d91d522",
+      "paired_input_builder_sha256": "8aa65c496b695ec60205a3d4406f0032016473985378b0913c34e252e20d2e59",
+      "physical_smoke_builder_sha256": "a40e47948edb527ac66e50b8355f90ef09cc90a9a97026e967942ab2c0859389",
+      "physical_smoke_cpu_runner_sha256": "7a05f9d2311c21e993d432b37f0e1a82f6b295ea6903a1ec985088c8bb6d6fd2",
       "runtime_admission_builder_sha256": "715308c9cfc1baf378729e88b0c224e33071fa15036fad2031e1b08fe540b431",
       "runtime_admission_reconciler_sha256": "e9ce823b3810b4dd2e1692f247ed52f86209968a4943f4d5a28a5b1ff4e4bf7b",
-      "runtime_admission_runner_sha256": "1fc0147a51c8c07f4719a792cc0e112c3c7ba8f6ad4ae1e769faea070db017b2"
+      "runtime_admission_runner_sha256": "0e76ec1148fee46bd236337834d2d620d98994bf783947ddd20de011adeb9eaf"
     },
     "static_probe": {
       "active_prim_count": 20316,
@@ -4361,7 +4388,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_runtime_admission_one_action_authorization_cpu_pass_new_physical_smoke_and_paired_inputs_block_live_actions",
+    "status": "pass_runtime_admission_cpu_bridge_pass_new_physical_smoke_block_live_actions",
     "third_runtime_admission_quarantine": {
       "failure_class": "durable_completion_evidence_contract",
       "result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_stage_result.json",

@@ -48,12 +48,27 @@ development, validation, sealed-final, or full-Rivermark result.
 The 09:30 paired-input bundle and its reserved seeds `639983569`, `689051400`,
 and `724921301` are unexecuted but retired: the runner parser ABI changed, so
 that bundle, its dispatches, and its seeds cannot be run or reused. The current
-CPU smoke passed 33 checks with `no_isaac_started=true`. Runners now require an
+City-Lite command/lineage CPU smoke passed 35 checks and the same-contract
+physical-smoke builder plus paired-control bridge CPU smoke passed 10 checks,
+both with
+`no_isaac_started=true`. C3 now explicitly selects City-Lite candidate mode and
+scene contract, rejects legacy E8G/E8J gates, and keeps zero actor residual;
+C1b is bound only for later selector training. Runners now require an
 immutable one-action authorization bound to dispatch, output shard, current
 status, runner hash, and a matching physical-smoke envelope; it is consumed
-before launch and cannot be retried. No physical smoke is yet generated, so all
-paired live actions remain closed. The only next action is to generate a new
-non-cohort physical-smoke contract and a new fresh paired-input bundle from the
+before launch and cannot be retried. The paired-input builder must reference the
+passed physical-smoke `runtime_control_contract.json` directly; it may never
+copy equivalent JSON to a new path. A new physical smoke is required only when
+a runtime binding changes (runner/parser, scene, target/geometry, controller,
+route/safety, resources, retry, or cancellation boundary). Documentation,
+registry, audit, and other non-runtime metadata edits do not retire an otherwise
+valid smoke or paired cohort. No physical smoke is yet generated, so all
+paired live actions remain closed. Before a runtime/safety repair, consult the
+historical admission ledger: route clearance, physical Z overshoot, and durable
+completion have distinct prior fixes. Batch contract repairs, then generate one
+new physical-smoke manifest, execute it once, then generate a fresh paired-input
+bundle directly bound to that smoke's runtime-control source. The only next action is to generate a new
+non-cohort physical-smoke contract from the
 current parser/source. Historical R13/R14/V14 seeds, paths, outputs, manifests,
 labels, checkpoints, and partial runs remain immutable diagnostics and cannot
 be reused.

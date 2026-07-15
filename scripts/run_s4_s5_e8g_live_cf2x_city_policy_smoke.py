@@ -150,6 +150,11 @@ DEFAULT_E8G_GATE = ROOT / "paper_notes" / "s4_s5_e8g_live_cf2x_city_mappo_smoke_
 DEFAULT_E8J_GATE = ROOT / "paper_notes" / "s4_s5_e8_city_full_raycast_aggregation_20260629" / "gate_decision.json"
 DEFAULT_OUTPUT_DIR = ROOT / "paper_notes" / "s4_s5_e8g_live_cf2x_city_policy_smoke_20260629"
 
+# The City-Lite physical smoke must exercise the real Isaac path without
+# redefining the U500 experiment horizon.  Builders read this source symbol
+# instead of carrying an independent, stale CLI value.
+CITY_LITE_SAME_CONTRACT_PHYSICAL_SMOKE_POLICY_UPDATES = 24
+
 ORACLE_LIVE_METHOD = "oracle_target_coordinate_upper_bound"
 RACER_FUEL_STYLE_METHOD = "racer_fuel_style"
 LEGACY_RACER_FUEL_STYLE_ALIAS = "racer_fuel_coverage_baseline"
@@ -10212,6 +10217,23 @@ def build_argparser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--city-lite-c3-candidate-mode",
+        action="store_true",
+        help=(
+            "Run City-Lite C3 candidate discovery or forced replay against an explicit "
+            "City-Lite scene contract. This mode rejects the legacy E8G/E8J gates and "
+            "never loads their full-City checkpoint path."
+        ),
+    )
+    parser.add_argument(
+        "--city-lite-same-contract-physical-smoke-mode",
+        action="store_true",
+        help=(
+            "Run the short City-Lite physical smoke against an explicit scene contract. "
+            "It validates runtime health only and never releases a C3 action by itself."
+        ),
+    )
+    parser.add_argument(
         "--city-lite-scene-contract",
         default="",
         help="Required static City-Lite scene contract when --city-lite-runtime-admission-mode is set.",
@@ -11535,12 +11557,24 @@ def build_argparser() -> argparse.ArgumentParser:
 def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     run_started_at_utc = _utc_now_iso()
     run_started_perf = time.perf_counter()
-    city_lite_runtime_admission_mode = bool(args.city_lite_runtime_admission_mode)
+    city_lite_modes = {
+        "runtime_admission": bool(args.city_lite_runtime_admission_mode),
+        "c3_candidate": bool(args.city_lite_c3_candidate_mode),
+        "same_contract_physical_smoke": bool(args.city_lite_same_contract_physical_smoke_mode),
+    }
+    selected_city_lite_modes = [name for name, enabled in city_lite_modes.items() if enabled]
+    if len(selected_city_lite_modes) > 1:
+        raise ValueError("City-Lite runtime modes are mutually exclusive")
+    city_lite_execution_mode = selected_city_lite_modes[0] if selected_city_lite_modes else "none"
+    # Retain this local name for the shared physical execution path below.  The
+    # emitted report records the precise mode, so C3 cannot be mislabeled as
+    # admission evidence.
+    city_lite_runtime_admission_mode = city_lite_execution_mode != "none"
     city_lite_scene_contract_path: Path | None = None
     city_lite_scene_contract: dict[str, Any] | None = None
     if city_lite_runtime_admission_mode:
         if not str(args.city_lite_scene_contract).strip():
-            raise ValueError("City-Lite runtime admission requires --city-lite-scene-contract")
+            raise ValueError("City-Lite runtime mode requires --city-lite-scene-contract")
         city_lite_scene_contract_path = Path(str(args.city_lite_scene_contract)).resolve()
         city_lite_scene_contract = city_lite.validate_contract(city_lite_scene_contract_path)
     random.seed(int(args.smoke_seed))
@@ -11653,7 +11687,8 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         "hidden_manifest_hash_sha256": _sha256(hidden_manifest_path),
         "hidden_manifest_loaded_by_evaluator_only": True,
         "hidden_manifest_loaded_by_policy": False,
-        "city_lite_runtime_admission_mode": bool(city_lite_runtime_admission_mode),
+        "city_lite_runtime_admission_mode": city_lite_execution_mode == "runtime_admission",
+        "city_lite_execution_mode": city_lite_execution_mode,
         "city_lite_scene_contract": (
             "" if city_lite_scene_contract_path is None else str(city_lite_scene_contract_path)
         ),
@@ -11669,9 +11704,17 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         "hidden_target_count": len(targets),
         "public_manifest_target_count": int(manifest_target_count),
         "claim_boundary": (
-            "Live cf2x actor bridge and sensor smoke. A pass requires all evaluator-hidden targets; "
-            "otherwise a healthy live bridge is recorded as diagnostic_pass_partial_search. "
-            "This is not formal E9 paper-table evidence."
+            "City-Lite C3 candidate execution; no full-City, RL, QD, selector-training, or "
+            "formal evaluation claim."
+            if city_lite_execution_mode == "c3_candidate"
+            else (
+                "City-Lite same-contract physical smoke; runtime health only, not admission, "
+                "opportunity headroom, or C3 evidence."
+                if city_lite_execution_mode == "same_contract_physical_smoke"
+                else "Live cf2x actor bridge and sensor smoke. A pass requires all evaluator-hidden targets; "
+                "otherwise a healthy live bridge is recorded as diagnostic_pass_partial_search. "
+                "This is not formal E9 paper-table evidence."
+            )
         ),
         "route_planner_contract": "RoutePlanner",
         "route_planner_contract_backend": "legacy_shortest_public_cell_route_wrapper",
@@ -11802,7 +11845,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 or bool(hidden_manifest.get("policy_loadable", True))
             ):
                 raise ValueError("City-Lite evaluator-hidden manifest has stale scene or policy permissions")
-            if any(
+            if city_lite_execution_mode in {"runtime_admission", "same_contract_physical_smoke"} and any(
                 bool(value)
                 for value in (
                     args.enable_actor_frontier_route_starts,
@@ -11815,7 +11858,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             ):
                 raise ValueError("City-Lite admission permits only the fixed public default, not candidate or learned authority")
             if float(args.actor_command_residual_gain_m) != 0.0:
-                raise ValueError("City-Lite admission requires --actor-command-residual-gain-m 0")
+                raise ValueError("City-Lite runtime requires --actor-command-residual-gain-m 0")
         else:
             if e8g_gate.get("gate_status") != "pass":
                 raise ValueError("E8G-live requires E8G live-trained gate_status=pass")
@@ -16884,11 +16927,17 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             **(
                 {
                     "city_lite_scene_contract_valid": city_lite_scene_contract is not None,
-                    "fixed_public_default_without_legacy_actor": model is None
+                    "city_lite_execution_mode_valid": city_lite_execution_mode
+                    in {"runtime_admission", "c3_candidate", "same_contract_physical_smoke"},
+                    "city_lite_without_legacy_e8g_e8j_or_actor": model is None
+                    and e8g_gate_path is None
+                    and e8j_gate_path is None
                     and float(args.actor_command_residual_gain_m) == 0.0,
                     "city_lite_fixed_default_route_execution": bool(
                         fixed_default_route_execution["execution_complete"]
-                    ),
+                    )
+                    if city_lite_execution_mode in {"runtime_admission", "same_contract_physical_smoke"}
+                    else int(len(candidate_action_decision_reports)) > 0,
                     "city_lite_flight_envelope_respected": bool(city_lite_flight_envelope_respected),
                 }
                 if city_lite_runtime_admission_mode

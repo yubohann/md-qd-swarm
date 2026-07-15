@@ -9,6 +9,7 @@ IDs are rejected rather than adapted.
 from __future__ import annotations
 
 import argparse
+import ast
 from datetime import datetime, timezone
 import hashlib
 import importlib
@@ -42,6 +43,21 @@ FORCED = ROOT / "scripts" / "run_t32_c3_forced_return_label.py"
 COHORT_AUDITOR = ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py"
 LOADER = ROOT / "scripts" / "t32_c3_dispatch_loader.py"
 E8G_DEFAULT = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
+
+CITY_LITE_C3_RUNNER_FLAGS = frozenset(
+    {
+        "--city-lite-c3-candidate-mode",
+        "--city-lite-scene-contract",
+        "--public-manifest",
+        "--hidden-manifest",
+        "--output-dir",
+        "--smoke-seed",
+        "--policy-updates",
+        "--low-level-controller",
+        "--actor-command-residual-gain-m",
+        "--enable-public-cell-route-planner",
+    }
+)
 
 KNOWN_HISTORICAL_SEEDS = frozenset({2026079601, *range(2026079700, 2026079727)})
 FORBIDDEN_PATH_TOKENS = (
@@ -445,6 +461,28 @@ def _runner_cli_contract() -> dict[str, Any]:
     }
 
 
+def _city_lite_c3_runner_contract(path: Path) -> dict[str, Any]:
+    """Bind the live Isaac parser rather than accepting an inherited command line."""
+
+    path = _reject_path(path, "City-Lite C3 Isaac runner", project_local=True)
+    source = path.read_text(encoding="utf-8-sig")
+    tree = ast.parse(source, filename=str(path))
+    options: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not isinstance(node.func, ast.Attribute) or node.func.attr != "add_argument":
+            continue
+        for argument in node.args:
+            if isinstance(argument, ast.Constant) and isinstance(argument.value, str) and argument.value.startswith("-"):
+                options.add(argument.value)
+    missing = sorted(CITY_LITE_C3_RUNNER_FLAGS.difference(options))
+    if missing or "city_lite_c3_candidate_mode" not in source:
+        detail = ", ".join(missing or ["city_lite_c3_candidate_mode implementation"])
+        raise DispatchError(f"current Isaac runner lacks the explicit City-Lite C3 runtime contract: {detail}")
+    return {"runner": _binding(path), "required_options": sorted(CITY_LITE_C3_RUNNER_FLAGS)}
+
+
 def _validate_admission(path: Path, scene_contract_path: Path) -> dict[str, Any]:
     path = _reject_path(path, "runtime admission", project_local=True)
     payload = _read(path)
@@ -636,10 +674,7 @@ def build(
     scenario_cell: str,
     isaac_python: Path,
     e8g_runner: Path,
-    c1b_checkpoint: Path,
     descriptor_ranker: Path,
-    base_policy: Path,
-    e8g_gate: Path,
 ) -> dict[str, Any]:
     output_root = _reject_path(output_root, "dispatch output", project_local=True)
     if output_root.exists():
@@ -667,14 +702,12 @@ def build(
     explicit_files = {
         "isaac_python": _reject_path(isaac_python, "Isaac Python"),
         "e8g_runner": _reject_path(e8g_runner, "E8g runner", project_local=True),
-        "c1b_warm_start": _reject_path(c1b_checkpoint, "C1b checkpoint", project_local=True),
         "descriptor_cell_ranker": _reject_path(descriptor_ranker, "descriptor ranker", project_local=True),
-        "base_policy": _reject_path(base_policy, "base policy", project_local=True),
-        "e8g_gate": _reject_path(e8g_gate, "E8g gate", project_local=True),
     }
     for label, path in explicit_files.items():
         if not path.is_file():
             raise DispatchError(f"explicit {label} input is missing: {path}")
+    city_lite_runner_contract = _city_lite_c3_runner_contract(explicit_files["e8g_runner"])
 
     staging = output_root.parent / f".{output_root.name}.staging-{os.getpid()}"
     if staging.exists():
@@ -713,6 +746,7 @@ def build(
             "runtime": {
                 "isaac_python": _binding(explicit_files["isaac_python"]),
                 "e8g_runner": _binding(explicit_files["e8g_runner"]),
+                "city_lite_c3_runner_contract": city_lite_runner_contract,
                 "candidate_discovery_runner": _binding(DISCOVERY),
                 "forced_return_runner": _binding(FORCED),
                 "paired_cohort_auditor": _binding(COHORT_AUDITOR),
@@ -721,10 +755,7 @@ def build(
                 "runner_cli_contract": runner_cli,
             },
             "checkpoints": {
-                "c1b_warm_start": _binding(explicit_files["c1b_warm_start"]),
                 "descriptor_cell_ranker": _binding(explicit_files["descriptor_cell_ranker"]),
-                "base_policy": _binding(explicit_files["base_policy"]),
-                "e8g_gate": _binding(explicit_files["e8g_gate"]),
             },
             "candidate_sampling": candidate_policy(),
             "population_contract": {"uav_count": 8, "target_count": 32},
@@ -833,6 +864,10 @@ def validate(path: Path) -> dict[str, Any]:
     ):
         raise DispatchError("City-Lite dispatch schema, hash, scene, candidate, or controller contract failed")
     runtime = dict(manifest.get("runtime") or {})
+    runner_binding = dict(runtime.get("e8g_runner") or {})
+    runner_path = Path(str(runner_binding.get("path") or ""))
+    if dict(runtime.get("city_lite_c3_runner_contract") or {}) != _city_lite_c3_runner_contract(runner_path):
+        raise DispatchError("City-Lite C3 Isaac runner parser contract drifted")
     bindings = [
         ("scene contract", manifest.get("scene_contract"), True),
         ("runtime admission", manifest.get("runtime_admission"), True),
@@ -948,10 +983,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--scenario-cell", required=True, choices=("G0T1", "G1T1"))
     build_parser.add_argument("--isaac-python", required=True, type=Path)
     build_parser.add_argument("--e8g-runner", required=True, type=Path)
-    build_parser.add_argument("--c1b-checkpoint", required=True, type=Path)
     build_parser.add_argument("--descriptor-ranker", required=True, type=Path)
-    build_parser.add_argument("--base-policy", required=True, type=Path)
-    build_parser.add_argument("--e8g-gate", required=True, type=Path)
     validate_parser = sub.add_parser("validate")
     validate_parser.add_argument("--dispatch", required=True, type=Path)
     authorize_parser = sub.add_parser("authorize-action")
@@ -995,10 +1027,7 @@ def main() -> int:
                 scenario_cell=args.scenario_cell,
                 isaac_python=args.isaac_python,
                 e8g_runner=args.e8g_runner,
-                c1b_checkpoint=args.c1b_checkpoint,
                 descriptor_ranker=args.descriptor_ranker,
-                base_policy=args.base_policy,
-                e8g_gate=args.e8g_gate,
             )
     except (DispatchError, city_lite.CityLiteError, OSError, KeyError, TypeError) as exc:
         parser.error(str(exc))

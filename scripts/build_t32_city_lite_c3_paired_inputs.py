@@ -21,6 +21,7 @@ from typing import Any
 
 import build_t32_city_lite_c3_dispatch as dispatch
 import build_t32_city_lite_runtime_admission as admission
+import build_t32_city_lite_same_contract_physical_smoke as physical_smoke
 import derive_t32_rivermark_city_lite as city_lite
 
 
@@ -122,19 +123,22 @@ def _validate_admission(stage_path: Path, scene_path: Path) -> tuple[dict[str, A
 
 
 def _checkpoint_contract() -> dict[str, Path]:
+    """Bind only the two current C3 inputs, without reviving legacy live gates.
+
+    C1b is retained as a source-bound warm start for selector training.  It is
+    deliberately not passed into C3 collection: the collection runner is the
+    fixed public controller plus the public descriptor ranker, not the old
+    full-City actor or E8G gate.
+    """
+
     paths = {
         "c1b_warm_start": ROOT / "paper_notes" / "t32_descriptor_candidate_actor_c1b_actoroff_fixedslate_balanced_g1t1_h384_e60_b16_20260711" / "t32_descriptor_candidate_actor.pt",
         "descriptor_cell_ranker": ROOT / "paper_notes" / "t32_descriptor_cell_ranker_density_sar_u120_soft12_pool128_formal448_v2b_train256_h512_e20_b128_20260708" / "t32_descriptor_cell_ranker.pt",
-        "base_policy": ROOT / "paper_notes" / "s4_s5_e8g_online_rollout_qdac_mappo_smoke3_20260701" / "online_rollout_qdac_mappo_state_dict.pt",
-        "e8g_gate": ROOT / "paper_notes" / "s4_s5_e8g_online_rollout_qdac_mappo_smoke3_20260701" / "live_retest_checkpoint_gate.json",
     }
     for label, path in paths.items():
         _reject(path, label)
         if not path.is_file():
             raise InputError(f"current required checkpoint input is missing: {path}")
-    gate = _read(paths["e8g_gate"])
-    if gate.get("gate_status") != "pass" or Path(str(gate.get("trained_checkpoint") or "")).resolve() != paths["base_policy"]:
-        raise InputError("base-policy E8g gate is stale or non-passing")
     return paths
 
 
@@ -151,10 +155,57 @@ def _targets(seed: int, owner: str, route: list[list[float]]) -> list[dict[str, 
     return rows
 
 
-def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isaac_python: Path) -> dict[str, Any]:
+def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path]:
+    """Return the exact runtime-control source proven by the physical smoke.
+
+    The paired bundle must reference this file directly.  Re-emitting identical
+    JSON in a new directory makes a path binding meaningless and used to cause
+    a false contract mismatch after a valid smoke.
+    """
+
+    stage_path = _reject(stage_path, "same-contract physical-smoke stage")
+    stage = _read(stage_path)
+    manifest_binding = dict(dict(stage.get("bindings") or {}).get("manifest") or {})
+    manifest_path = Path(str(manifest_binding.get("path") or "")).resolve()
+    if not manifest_path.is_file() or manifest_binding != _binding(manifest_path):
+        raise InputError("physical-smoke stage manifest binding is missing or drifted")
+    try:
+        manifest = physical_smoke.validate(manifest_path)
+    except physical_smoke.PhysicalSmokeError as exc:
+        raise InputError(f"physical-smoke manifest is not current-source valid: {exc}") from exc
+    required_checks = set(dispatch.PHYSICAL_SMOKE_CHECKS)
+    if (
+        stage.get("schema") != dispatch.PHYSICAL_SMOKE_SCHEMA
+        or stage.get("scene_id") != SCENE_ID
+        or stage.get("gate_status") != "pass_city_lite_same_contract_physical_smoke"
+        or set(dict(stage.get("checks") or {})) != required_checks
+        or not all(dict(stage.get("checks") or {}).values())
+        or stage.get("hidden_leakage") is not False
+        or stage.get("one_long_process_authorized") is not True
+        or dict(stage.get("resource_usage") or {}) != {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0}
+        or dict(stage.get("same_contract") or {}) != dict(manifest.get("same_contract") or {})
+        or dict(manifest.get("scene_contract") or {}) != _binding(scene_path)
+    ):
+        raise InputError("passed same-contract physical smoke is required before paired inputs")
+    control_binding = dict(manifest.get("runtime_control_source") or {})
+    control_path = Path(str(control_binding.get("path") or "")).resolve()
+    if control_binding != _binding(control_path) or _read(control_path) != dispatch.expected_runtime_control():
+        raise InputError("physical-smoke runtime-control source is missing or drifted")
+    return stage, control_path
+
+
+def build(
+    *,
+    output_root: Path,
+    scene_contract: Path,
+    admission_stage: Path,
+    physical_smoke_stage: Path,
+    isaac_python: Path,
+) -> dict[str, Any]:
     output_root = _reject(output_root, "paired input output root")
     scene_contract = _reject(scene_contract, "scene contract")
     admission_stage = _reject(admission_stage, "runtime admission stage")
+    physical_smoke_stage = _reject(physical_smoke_stage, "same-contract physical-smoke stage")
     isaac_python = _reject(isaac_python, "Isaac Python", project_local=False)
     if output_root.exists():
         raise InputError(f"paired input root already exists: {output_root}")
@@ -162,6 +213,7 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
     if scene.get("gate_status") != "pass_city_lite_static_construction":
         raise InputError("current City-Lite static contract is not admitted")
     _, admission_seed = _validate_admission(admission_stage, scene_contract)
+    _, runtime_control_path = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
     geometry = admission._mission_geometry(scene)
     checkpoints = _checkpoint_contract()
     forbidden = set(admission.FORBIDDEN_RUNTIME_SEEDS) | set(dispatch.KNOWN_HISTORICAL_SEEDS) | {admission_seed}
@@ -225,27 +277,26 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
             "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_fresh_targets_v1",
             "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage), "pairs": pairs,
         })
-        control_path = staging / "runtime_control_contract.json"
-        _atomic(control_path, dispatch.expected_runtime_control())
         checkpoint_path = staging / "checkpoint_contract.json"
         _atomic(checkpoint_path, {"schema": "md_qd_swarm_t32_city_lite_c3_checkpoint_contract_v1", "bindings": {key: _binding(value) for key, value in checkpoints.items()}})
         command_plan: list[dict[str, Any]] = []
         for cell in ("G0T1", "G1T1"):
             for seed in paired:
                 root = output_root / "dispatches" / f"seed{seed}" / cell.lower()
-                command = [str(isaac_python), str(dispatch.__file__), "build", "--output-root", str(root), "--scene-contract", str(scene_contract), "--runtime-admission", str(admission_stage), "--target-contract", str(output_root / target_path.relative_to(staging)), "--seed-allocation", str(output_root / seed_path.relative_to(staging)), "--runtime-control-contract", str(output_root / control_path.relative_to(staging)), "--seed", str(seed), "--scenario-cell", cell, "--isaac-python", str(isaac_python), "--e8g-runner", str(dispatch.E8G_DEFAULT), "--c1b-checkpoint", str(checkpoints["c1b_warm_start"]), "--descriptor-ranker", str(checkpoints["descriptor_cell_ranker"]), "--base-policy", str(checkpoints["base_policy"]), "--e8g-gate", str(checkpoints["e8g_gate"])]
+                command = [str(isaac_python), str(dispatch.__file__), "build", "--output-root", str(root), "--scene-contract", str(scene_contract), "--runtime-admission", str(admission_stage), "--target-contract", str(output_root / target_path.relative_to(staging)), "--seed-allocation", str(output_root / seed_path.relative_to(staging)), "--runtime-control-contract", str(runtime_control_path), "--seed", str(seed), "--scenario-cell", cell, "--isaac-python", str(isaac_python), "--e8g-runner", str(dispatch.E8G_DEFAULT), "--descriptor-ranker", str(checkpoints["descriptor_cell_ranker"])]
                 dispatch.build_parser().parse_args(command[2:])
                 command_plan.append({"seed": seed, "scenario_cell": cell, "command": command, "output_root": str(root)})
         bundle = {
             "schema": SCHEMA, "created_utc": datetime.now(timezone.utc).isoformat(), "scene_id": SCENE_ID,
             "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage),
+            "physical_smoke_stage": _binding(physical_smoke_stage),
             "seed_allocation": _binding(seed_path, final_path=output_root / seed_path.relative_to(staging)),
             "target_adapter_contract": _binding(target_path, final_path=output_root / target_path.relative_to(staging)),
-            "runtime_control_contract": _binding(control_path, final_path=output_root / control_path.relative_to(staging)),
+            "runtime_control_contract": _binding(runtime_control_path),
             "checkpoint_contract": _binding(checkpoint_path, final_path=output_root / checkpoint_path.relative_to(staging)),
             "paired_cohort_id": cohort_id, "paired_gate_seeds": paired, "command_only_dispatch_plan": command_plan,
             "permissions": {"input_construction": True, "dispatch_construction": True, "paired_live_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False, "validation": False, "sealed_final": False},
-            "claim_boundary": "Fresh City-Lite C3 paired-input construction only. No dispatch has been built, no Isaac process has started, and no opportunity, collection, selector, RL, QD, validation, sealed-final, or full-City claim is released.",
+            "claim_boundary": "Fresh City-Lite C3 paired-input construction bound to one completed physical smoke. No paired dispatch has been built, no paired Isaac process has started, and no opportunity, collection, selector, RL, QD, validation, sealed-final, or full-City claim is released.",
         }
         _atomic(staging / "paired_input_bundle.json", bundle)
         os.replace(staging, output_root)
@@ -260,10 +311,11 @@ def main() -> int:
     parser.add_argument("--output-root", required=True, type=Path)
     parser.add_argument("--scene-contract", required=True, type=Path)
     parser.add_argument("--runtime-admission-stage", required=True, type=Path)
+    parser.add_argument("--physical-smoke-stage", required=True, type=Path)
     parser.add_argument("--isaac-python", required=True, type=Path)
     args = parser.parse_args()
     try:
-        payload = build(output_root=args.output_root, scene_contract=args.scene_contract, admission_stage=args.runtime_admission_stage, isaac_python=args.isaac_python)
+        payload = build(output_root=args.output_root, scene_contract=args.scene_contract, admission_stage=args.runtime_admission_stage, physical_smoke_stage=args.physical_smoke_stage, isaac_python=args.isaac_python)
     except (InputError, OSError, TypeError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
     print(json.dumps({"schema": payload["schema"], "paired_cohort_id": payload["paired_cohort_id"]}, sort_keys=True))

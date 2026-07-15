@@ -176,10 +176,7 @@ def _build(root: Path, fixtures: dict[str, Path], *, seed: int) -> dict[str, Any
         scenario_cell="G0T1",
         isaac_python=ISAAC_PYTHON,
         e8g_runner=builder.E8G_DEFAULT,
-        c1b_checkpoint=fixtures["c1b"],
         descriptor_ranker=fixtures["ranker"],
-        base_policy=fixtures["base_policy"],
-        e8g_gate=fixtures["e8g_gate"],
     )
 
 
@@ -427,6 +424,7 @@ def main() -> int:
         job = dict(manifest["jobs"][0])
         discovery_output = Path(str(job["output_dir"])).resolve()
         discovery_output.mkdir(parents=True, exist_ok=True)
+        city_lite_discovery_command = discovery._command(manifest, job, discovery_output)
         physical_smoke = work / "same_contract_physical_smoke.json"
         _write(
             physical_smoke,
@@ -499,6 +497,9 @@ def main() -> int:
                 lambda: city_lite.validate_contract(RETIRED_STAGING_ARC_SCENE_CONTRACT)
             ),
             "current_runner_parser_abi_bound": bool(builder._runner_cli_contract()),
+            "current_city_lite_c3_isaac_parser_abi_bound": bool(
+                builder._city_lite_c3_runner_contract(builder.E8G_DEFAULT)
+            ),
             "positive_fresh_single_job_build": manifest.get("schema") == builder.SCHEMA and len(manifest.get("jobs") or []) == 1,
             "positive_loader_accepts_new_schema": loader_valid.get("payload_sha256") == manifest.get("payload_sha256"),
             "parallelism_is_one": int(dict(manifest["budget"])["maximum_parallel_isaac_processes"]) == 1,
@@ -509,6 +510,16 @@ def main() -> int:
             "forced_order_is_default_diffusion_descriptor_f9": [
                 row["expected_role"] for row in dict(manifest["command_plan"])["forced_action_order"]
             ] == ["heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative"],
+            "discovery_command_is_explicit_city_lite_and_legacy_gate_free": (
+                "--city-lite-c3-candidate-mode" in city_lite_discovery_command
+                and "--city-lite-scene-contract" in city_lite_discovery_command
+                and "--e8g-gate" not in city_lite_discovery_command
+                and "--e8j-gate" not in city_lite_discovery_command
+                and city_lite_discovery_command[
+                    city_lite_discovery_command.index("--actor-command-residual-gain-m") + 1
+                ]
+                == "0.0"
+            ),
             **lineage_checks,
             "historical_seed_rejected": _expect_rejected(lambda: builder._validate_seed_allocation(fixtures["seeds"], 2026079725)),
             "historical_r14_path_rejected": _expect_rejected(
@@ -605,11 +616,13 @@ def main() -> int:
                 for name in (
                     "build_t32_city_lite_c3_dispatch.py",
                     "build_t32_city_lite_runtime_admission.py",
+                    "build_t32_city_lite_same_contract_physical_smoke.py",
                     "run_t32_c3_candidate_discovery.py",
                     "run_t32_c3_forced_return_label.py",
                     "t32_c3_dispatch_loader.py",
                     "audit_t32_city_lite_c3_paired_cohort.py",
                     "smoke_t32_city_lite_pipeline.py",
+                    "smoke_t32_city_lite_same_contract_physical_smoke.py",
                 )
             },
             "runner_parser_abi": builder._runner_cli_contract(),
