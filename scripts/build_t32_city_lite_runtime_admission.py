@@ -494,9 +494,11 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
     try:
         public_path = staging / "city_lite_public_mission_manifest.json"
         hidden_path = staging / "city_lite_evaluator_hidden_targets.json"
+        target_audit_path = staging / "city_lite_target_geometry_audit.json"
         runtime_dir = output_root / "runtime_default_u500"
         final_public_path = output_root / public_path.name
         final_hidden_path = output_root / hidden_path.name
+        final_target_audit_path = output_root / target_audit_path.name
         public = {
             "schema": PUBLIC_SCHEMA,
             "layout_id": SCENE_ID,
@@ -527,10 +529,10 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "layout_id": SCENE_ID,
             "policy_loadable": False,
             "targets": targets,
-            "target_geometry_audit": target_audit,
         }
         _atomic_json(public_path, public)
         _atomic_json(hidden_path, hidden)
+        _atomic_json(target_audit_path, target_audit)
         command = _command(
             isaac_python=resolved_isaac_python,
             scene_contract=scene_contract_path,
@@ -550,7 +552,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "population_contract": {"uav_count": 8, "target_count": 32, "u500": 500},
             "consumed_or_historical_seeds": sorted(_consumed_runtime_seeds()),
             "target_legality": _target_legality_payload(targets=targets, target_ids=target_ids, public=public, audit=target_audit, final_usd=final_usd, profile="G0"),
-            "target_geometry_audit": target_audit,
+            "target_geometry_audit": _binding_at(target_audit_path, final_target_audit_path),
             "low_prop_collision_decisions": low_props,
             "runner_parser": parser_contract,
             "runtime_command": command,
@@ -587,6 +589,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "final_city_lite_usd": _binding(final_usd),
             "public_manifest": _binding_at(public_path, final_public_path),
             "hidden_manifest_evaluator_only": _binding_at(hidden_path, final_hidden_path),
+            "target_geometry_audit": _binding_at(target_audit_path, final_target_audit_path),
             "preflight": _binding_at(
                 staging / "runtime_admission_preflight.json", output_root / "runtime_admission_preflight.json"
             ),
@@ -674,6 +677,7 @@ def validate(path: Path) -> dict[str, Any]:
         ("final City-Lite USD", payload.get("final_city_lite_usd")),
         ("public manifest", payload.get("public_manifest")),
         ("hidden manifest", payload.get("hidden_manifest_evaluator_only")),
+        ("target geometry audit", payload.get("target_geometry_audit")),
         ("preflight", payload.get("preflight")),
         ("Isaac Python", dict(payload.get("runtime") or {}).get("isaac_python")),
         ("runner", dict(payload.get("runtime") or {}).get("runner")),
@@ -690,6 +694,7 @@ def validate(path: Path) -> dict[str, Any]:
         raise AdmissionError("runtime admission final USD does not match scene contract")
     public = _read_json(Path(str(dict(payload["public_manifest"])["path"])))
     hidden = _read_json(Path(str(dict(payload["hidden_manifest_evaluator_only"])["path"])))
+    target_audit = _read_json(Path(str(dict(payload["target_geometry_audit"])["path"])))
     preflight = _read_json(Path(str(dict(payload["preflight"])["path"])))
     runtime = dict(payload["runtime"])
     if (
@@ -714,7 +719,7 @@ def validate(path: Path) -> dict[str, Any]:
         or int(runtime.get("worker_count", -1)) != 1
     ):
         raise AdmissionError("runtime admission target, seed, resource, or leakage contract failed")
-    if not target_geometry.audit_is_current(dict(hidden.get("target_geometry_audit") or {}), final_usd=final_usd, profile="G0"):
+    if not target_geometry.audit_is_current(target_audit, final_usd=final_usd, profile="G0"):
         raise AdmissionError("runtime admission target geometry audit is stale or source-unbound")
     if not _target_legality_passes(dict(preflight.get("target_legality") or {})):
         raise AdmissionError("runtime admission target legality preflight failed")

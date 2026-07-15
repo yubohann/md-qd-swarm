@@ -610,15 +610,18 @@ def _validate_target_contract(
     ):
         raise DispatchError("target public/hidden leakage, population, scene, or seed contract failed")
     if str(payload.get("target_version") or "") == "city_lite_c3_legal_free_space_targets_v2":
+        target_audit_path = _reject_path(Path(str(dict(pair.get("target_geometry_audit") or {}).get("path") or "")), "target geometry audit", project_local=True)
+        if not _same(dict(pair.get("target_geometry_audit") or {}), target_audit_path):
+            raise DispatchError("target geometry audit binding drifted")
+        target_audit = _read(target_audit_path)
         owner = scenario_cell[:2]
-        audit = dict(hidden.get("target_geometry_audit") or {})
         expected_contract = f"city_lite_{owner.lower()}_legal_free_space_stratified_v2"
         if (
             public.get("target_generation") != target_geometry.VERSION
             or public.get("target_geometry_contract") != expected_contract
-            or not target_geometry.audit_is_current(audit, final_usd=final_usd, profile=owner)
+            or not target_geometry.audit_is_current(target_audit, final_usd=final_usd, profile=owner)
             or dict(pair.get("geometry_contract") or {}).get("target_geometry_audit_sha256")
-            != hashlib.sha256(json.dumps(audit, sort_keys=True).encode("utf-8")).hexdigest()
+            != hashlib.sha256(json.dumps(target_audit, sort_keys=True).encode("utf-8")).hexdigest()
         ):
             raise DispatchError("legal-free-space target geometry audit is stale, unbound, or mismatched")
     return payload, pair

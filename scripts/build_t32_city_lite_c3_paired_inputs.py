@@ -252,6 +252,7 @@ def build(
                 directory = staging / "targets" / f"seed{seed}" / cell.lower()
                 public_path = directory / "public_manifest.json"
                 hidden_path = directory / "evaluator_hidden_manifest.json"
+                target_audit_path = directory / "target_geometry_audit.json"
                 target_ids = [row["target_id"] for row in targets]
                 public = {
                     "schema": admission.PUBLIC_SCHEMA, "layout_id": SCENE_ID, "geometry_owner": owner,
@@ -267,10 +268,10 @@ def build(
                 hidden = {
                     "schema": admission.HIDDEN_SCHEMA, "audit_only": True, "base_seed": seed, "geometry_owner": owner,
                     "layout_hash": _sha(final_usd), "layout_id": SCENE_ID, "policy_loadable": False, "targets": targets,
-                    "target_geometry_audit": target_audit,
                 }
                 _atomic(public_path, public)
                 _atomic(hidden_path, hidden)
+                _atomic(target_audit_path, target_audit)
                 pairs.append({
                     "base_seed": seed, "scenario_cell_id": cell, "geometry_owner": owner, "layout_id": SCENE_ID,
                     "geometry_contract": {
@@ -280,6 +281,7 @@ def build(
                     },
                     "public_manifest": _binding(public_path, final_path=output_root / public_path.relative_to(staging)),
                     "hidden_manifest_evaluator_only": _binding(hidden_path, final_path=output_root / hidden_path.relative_to(staging)),
+                    "target_geometry_audit": _binding(target_audit_path, final_path=output_root / target_audit_path.relative_to(staging)),
                 })
         seed_path = staging / "seed_allocation.json"
         _atomic(seed_path, {

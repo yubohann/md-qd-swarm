@@ -253,9 +253,11 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
     try:
         public_path = staging / "city_lite_public_mission_manifest.json"
         hidden_path = staging / "city_lite_evaluator_hidden_targets.json"
+        target_audit_path = staging / "city_lite_target_geometry_audit.json"
         control_path = staging / "runtime_control_contract.json"
         final_public_path = output_root / public_path.name
         final_hidden_path = output_root / hidden_path.name
+        final_target_audit_path = output_root / target_audit_path.name
         final_control_path = output_root / control_path.name
         runtime_root = output_root / "physical_smoke_runtime"
         worker_outputs = [runtime_root / f"worker_{index:02d}" for index in range(PARALLELISM)]
@@ -289,10 +291,10 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "layout_id": SCENE_ID,
             "policy_loadable": False,
             "targets": targets,
-            "target_geometry_audit": target_audit,
         }
         admission._atomic_json(public_path, public)
         admission._atomic_json(hidden_path, hidden)
+        admission._atomic_json(target_audit_path, target_audit)
         admission._atomic_json(control_path, dispatch.expected_runtime_control())
         policy_updates = int(runner_contract["policy_updates"])
         commands = [
@@ -320,7 +322,7 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "runner_contract": runner_contract,
             "population_contract": {"uav_count": 8, "target_count": 32, "smoke_policy_updates": policy_updates},
             "target_legality": admission._target_legality_payload(targets=targets, target_ids=target_ids, public=public, audit=target_audit, final_usd=final_usd, profile="G0"),
-            "target_geometry_audit": target_audit,
+            "target_geometry_audit": admission._binding_at(target_audit_path, final_target_audit_path),
             "low_prop_collision_decisions": admission._low_prop_decisions(scene, geometry),
             "runtime_commands": commands,
             "command_parser_revalidated": True,
@@ -353,6 +355,7 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "final_city_lite_usd": admission._binding(final_usd),
             "public_manifest": admission._binding_at(public_path, final_public_path),
             "hidden_manifest_evaluator_only": admission._binding_at(hidden_path, final_hidden_path),
+            "target_geometry_audit": admission._binding_at(target_audit_path, final_target_audit_path),
             "runtime_control_source": admission._binding_at(control_path, final_control_path),
             "preflight": admission._binding_at(staging / "same_contract_physical_smoke_preflight.json", output_root / "same_contract_physical_smoke_preflight.json"),
             "same_contract": same_contract,
@@ -398,6 +401,7 @@ def validate(path: Path) -> dict[str, Any]:
         ("final City-Lite USD", manifest.get("final_city_lite_usd")),
         ("public manifest", manifest.get("public_manifest")),
         ("hidden manifest", manifest.get("hidden_manifest_evaluator_only")),
+        ("target geometry audit", manifest.get("target_geometry_audit")),
         ("runtime-control source", manifest.get("runtime_control_source")),
         ("preflight", manifest.get("preflight")),
         ("Isaac Python", runtime.get("isaac_python")),
@@ -415,6 +419,7 @@ def validate(path: Path) -> dict[str, Any]:
         raise PhysicalSmokeError("physical-smoke final USD no longer matches the City-Lite contract")
     public = _read(Path(str(dict(manifest["public_manifest"])["path"])))
     hidden = _read(Path(str(dict(manifest["hidden_manifest_evaluator_only"])["path"])))
+    target_audit = _read(Path(str(dict(manifest["target_geometry_audit"])["path"])))
     control_path = Path(str(dict(manifest["runtime_control_source"])["path"])).resolve()
     preflight = _read(Path(str(dict(manifest["preflight"])["path"])))
     runner_contract = _runner_contract()
@@ -447,7 +452,7 @@ def validate(path: Path) -> dict[str, Any]:
         != dispatch.PARALLEL_RESOURCE_CONTRACT
     ):
         raise PhysicalSmokeError("physical-smoke input, resource, target, or parser contract failed")
-    if not admission.target_geometry.audit_is_current(dict(hidden.get("target_geometry_audit") or {}), final_usd=final_usd, profile="G0"):
+    if not admission.target_geometry.audit_is_current(target_audit, final_usd=final_usd, profile="G0"):
         raise PhysicalSmokeError("physical-smoke target geometry audit is stale or source-unbound")
     expected_same_contract = _same_contract(scene_contract=scene_path, runtime_control=control_path, device=device)
     if dict(manifest.get("same_contract") or {}) != expected_same_contract:
