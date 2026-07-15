@@ -61,6 +61,10 @@ from method.t32_qd_rl.route_planning import (  # noqa: E402
     PlannerRegistry,
     RoutePlanner,
 )
+from method.t32_qd_rl.route_chain_handoff import (  # noqa: E402
+    validate_ordered_route_chain_handoff,
+    validate_physical_route_response,
+)
 from method.t32_qd_rl.closed_loop_labels import (  # noqa: E402
     build_candidate_return_label,
 )
@@ -11728,6 +11732,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     route_planning_events: list[dict[str, Any]] = []
     candidate_action_authority_report: dict[str, Any] = {}
     candidate_action_decision_reports: list[dict[str, Any]] = []
+    # A new high-level route may arrive while the selected drone still carries
+    # lateral velocity from its previous route.  Hold it for one policy update
+    # at the current safe pose before applying the first new route waypoint.
+    # This is a route-handoff interlock, not a controller or reward change.
+    route_handoff_brake_agent_ids: set[int] = set()
     discovery_events: list[dict[str, Any]] = []
     target_state_events: list[dict[str, Any]] = []
     trajectory_segment_collision_events: list[dict[str, Any]] = []
@@ -13481,6 +13490,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 agent_route_sources[selected_agent] = "t32_candidate_action_actor_runtime_retask"
                                 assigned_cell_ages[selected_agent] = 0
                                 agent_route_chain_ages[selected_agent] = 0
+                                route_handoff_brake_agent_ids.add(int(selected_agent))
                             selected_path = [
                                 int(assigned_cell_indices[selected_agent]),
                                 *[int(value) for value in agent_route_cell_indices[selected_agent]],
@@ -13517,6 +13527,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             runtime_report["candidate_action_selected_route_source"] = str(
                                 agent_route_sources[selected_agent]
                             )
+                            runtime_report["physical_control_handoff_brake_requested"] = bool(route)
                             runtime_report["route_found"] = bool(route)
                             runtime_report.update(
                                 _build_route_execution_contract(
@@ -14156,10 +14167,23 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     if isinstance(policy_row, dict)
                     else []
                 )
+                route_chain_witness = validate_ordered_route_chain_handoff(
+                    route_cells,
+                    applied_public_cell,
+                )
+                selected_route_source = str(
+                    decision_item.get("candidate_action_selected_route_source") or ""
+                )
+                applied_route_source = str(
+                    (policy_row or {}).get("route_source") or ""
+                )
+                route_source_matches_command = bool(
+                    selected_route_source
+                    and applied_route_source
+                    and selected_route_source == applied_route_source
+                )
                 route_head_matches_command = bool(
-                    expected_route_head is not None
-                    and applied_public_cell is not None
-                    and int(expected_route_head) == int(applied_public_cell)
+                    route_chain_witness["valid"] and route_source_matches_command
                 )
                 handoff_applied = bool(
                     route_head_matches_command
@@ -14180,6 +14204,19 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "physical_control_application_update_index": int(update_index),
                         "physical_control_expected_route_head_cell": expected_route_head,
                         "physical_control_applied_public_cell": applied_public_cell,
+                        "physical_control_route_chain": list(route_chain_witness["route_cells"]),
+                        "physical_control_route_chain_execution_index": route_chain_witness[
+                            "execution_index"
+                        ],
+                        "physical_control_route_chain_execution_valid": bool(
+                            route_chain_witness["valid"]
+                        ),
+                        "physical_control_route_chain_failure_reason": str(
+                            route_chain_witness["reason"]
+                        ),
+                        "physical_control_selected_route_source": selected_route_source,
+                        "physical_control_applied_route_source": applied_route_source,
+                        "physical_control_route_source_matches_command": route_source_matches_command,
                         "physical_control_route_head_matches_command": route_head_matches_command,
                         "physical_control_command_target_xyz": command_xyz,
                         "physical_control_root_before_xyz": root_before_xyz,
@@ -14200,6 +14237,30 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             "physical_control_route_head_matches_command": route_head_matches_command,
                         }
                     )
+
+            if route_handoff_brake_agent_ids:
+                handoff_ids = sorted(
+                    int(agent_id)
+                    for agent_id in route_handoff_brake_agent_ids
+                    if 0 <= int(agent_id) < int(robot.num_instances)
+                )
+                if handoff_ids:
+                    env_ids = torch.tensor(handoff_ids, dtype=torch.long, device=robot.device)
+                    hold_state = robot.data.root_state_w[env_ids].detach().clone()
+                    robot.write_root_velocity_to_sim(
+                        torch.zeros((len(handoff_ids), 6), dtype=hold_state.dtype, device=robot.device),
+                        env_ids=env_ids,
+                    )
+                    robot.update(sim.cfg.dt)
+                    current_target[env_ids, :3] = hold_state[:, :3]
+                    for decision_item in candidate_action_decision_reports:
+                        if (
+                            int(decision_item.get("actor_selected_agent_id", -1)) in handoff_ids
+                            and "physical_control_handoff_applied" in decision_item
+                        ):
+                            decision_item["physical_control_handoff_brake_applied"] = True
+                            decision_item["physical_control_handoff_brake_update_index"] = int(update_index)
+                route_handoff_brake_agent_ids.clear()
 
             last_accepted_inner_root_state = robot.data.root_state_w.detach().clone()
             for inner_step in range(max(1, int(args.steps_per_update))):
@@ -14368,18 +14429,19 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     if distance_before is not None and distance_after is not None
                     else None
                 )
+                response_witness = validate_physical_route_response(
+                    handoff_applied=bool(
+                        decision_item.get("physical_control_handoff_applied", False)
+                    ),
+                    trajectory_guard_intervened=guard_intervened,
+                    distance_before_m=distance_before,
+                    distance_after_m=distance_after,
+                )
                 response_observed = bool(
-                    decision_item.get("physical_control_handoff_applied", False)
-                    and not guard_intervened
+                    response_witness["valid"]
                     and (
                         int(response_age_updates) == 0
                         or semantic_goal_still_active
-                    )
-                    and distance_before is not None
-                    and distance_after is not None
-                    and (
-                        float(distance_before) <= 1.0e-2
-                        or float(distance_reduction) >= 1.0e-3
                     )
                 )
                 response_payload = {
@@ -14412,6 +14474,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "physical_control_distance_to_command_before_m": distance_before,
                         "physical_control_distance_to_command_after_m": distance_after,
                         "physical_control_distance_reduction_m": distance_reduction,
+                        "physical_control_response_failure_reason": str(
+                            response_witness["reason"]
+                        ),
                         "physical_control_trajectory_guard_intervened": guard_intervened,
                         "physical_control_response_observed": response_observed,
                         "physical_control_response_observation_pending": bool(
@@ -14883,6 +14948,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                     assigned_cell_ages[int(selected_agent)] = 0
                                     agent_route_chain_ages[int(selected_agent)] = 0
                                     agent_sentinel_hold_updates[int(selected_agent)] = 0
+                                    route_handoff_brake_agent_ids.add(int(selected_agent))
                                 selected_path = [int(value) for value in route]
                                 post_confirm_report[
                                     "candidate_action_selected_route_cells"
@@ -14928,6 +14994,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 )
                             post_confirm_report[
                                 "post_confirm_candidate_reassignment_applied"
+                            ] = bool(route)
+                            post_confirm_report[
+                                "physical_control_handoff_brake_requested"
                             ] = bool(route)
                             post_confirm_report[
                                 "remaining_public_search_debt_count_after_decision"
