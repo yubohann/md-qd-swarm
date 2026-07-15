@@ -1,8 +1,19 @@
 {
   "active_c3_execution": {
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_runtime_admission_passed_paired_input_construction_open",
-    "next_gate": "construct_and_validate_fresh_city_lite_paired_input_bundle",
+    "id": "city_lite_v1_paired_inputs_built_action_authorization_and_physical_smoke_required",
+    "next_gate": "implement_and_cpu_validate_one_action_authorization_then_generate_same_contract_physical_smoke",
+    "paired_input_bundle": {
+      "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
+      "paired_gate_seeds": [
+        639983569,
+        689051400,
+        724921301
+      ],
+      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_093000/paired_input_bundle.json",
+      "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
+      "status": "command_only_dispatches_built"
+    },
     "record": "city_lite_v1_runtime_admission_20260715",
     "runtime_admission": {
       "budget": "U500",
@@ -18,7 +29,13 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "pass_city_lite_runtime_admission_paired_input_construction_open"
+    "same_contract_smoke": {
+      "cpu_smoke_passed": true,
+      "cpu_smoke_started_isaac": false,
+      "physical_smoke_required_before_long_isaac": true,
+      "physical_smoke_status": "not_generated"
+    },
+    "status": "pass_runtime_admission_paired_inputs_built_action_authorization_and_physical_smoke_block_live_actions"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -402,13 +419,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "208aeadd1d02afd6c9024a0e06517498b8c43ffaa76d14404005c30a7178870e",
+      "sha256": "8344798c2431e187cf08fb0ac30cac094b92be043a26e8bec3384d80bb25ca20",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "7ffbe3b0b103300ac13d246be30dc9869499b1608724001cce8265cc1aa086f8",
-      "size_bytes": 5736
+      "sha256": "5bbdf83c920e3f7fc4148afd912e6d22ec0c0787f0aa2b50b115f781d7146024",
+      "size_bytes": 7262
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -4192,18 +4209,58 @@
     "active_artifact_revision": "r2",
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
     "cpu_pipeline_smoke": {
+      "claim_boundary": "CPU source/parser/manifest guard only; not a physical or runtime smoke.",
       "passed_check_count": 30,
-      "path": "debug/t32_city_lite_pipeline_cpu_smoke_parent_exit_witness_20260715_080746.json",
-      "sha256": "b51b5051186814945332d5d9d340e56665e8972be914126026396b4bf0d6e85c",
-      "size_bytes": 6583,
-      "stage_result_envelope": true
+      "path": "debug/t32_city_lite_pipeline_cpu_smoke_admission_bridge_20260715_093500.json",
+      "sha256": "3d0fe8859be7735520aca56979e4629dd027452d77369cdfccc4727e85404d9b",
+      "size_bytes": 6597,
+      "stage_result_envelope": true,
+      "started_isaac": false
     },
     "final_usd": {
       "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/hi_fi_search_rescue_rivermark_city_lite_v1.usda",
       "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
       "size_bytes": 155218
     },
-    "next_gate": "construct_and_validate_fresh_city_lite_paired_input_bundle",
+    "mandatory_same_contract_smoke": {
+      "cpu_smoke_precedes_physical_smoke": true,
+      "pass_authorizes_exactly_one_long_process": true,
+      "physical_smoke_binds": [
+        "current_source_and_parser_abi",
+        "scene_usd",
+        "target_and_geometry_contracts",
+        "controller_route_and_safety_contract",
+        "runner_gpu_worker_retry_and_cancellation_boundary"
+      ],
+      "physical_smoke_required_before_each_long_isaac_or_kit_process": true,
+      "physical_smoke_requires": [
+        "scene_load",
+        "spawn",
+        "lidar_visibility",
+        "route_execution",
+        "collision_clearance",
+        "safety",
+        "hidden_leakage_false",
+        "durable_completion",
+        "cancellation_behavior"
+      ],
+      "physical_smoke_uses_distinct_non_cohort_seed": true,
+      "status": "required_not_generated"
+    },
+    "next_gate": "implement_and_cpu_validate_one_action_authorization_then_generate_same_contract_physical_smoke",
+    "paired_input_bundle": {
+      "dispatches": "command_only",
+      "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
+      "paired_gate_seeds": [
+        639983569,
+        689051400,
+        724921301
+      ],
+      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_093000/paired_input_bundle.json",
+      "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
+      "size_bytes": 21636,
+      "status": "built_all_live_permissions_closed"
+    },
     "permissions": {
       "blind128": false,
       "c3_training": false,
@@ -4211,8 +4268,9 @@
       "c5": false,
       "multi_seed_collection": false,
       "paired_g0t1": false,
-      "paired_input_construction": true,
+      "paired_input_construction": false,
       "runtime_admission": false,
+      "same_contract_physical_smoke": false,
       "validation64": false
     },
     "retired_artifact_revisions": {
@@ -4233,7 +4291,10 @@
       "seed": 763441267,
       "stage_result_path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_stage_result.json",
       "stage_result_sha256": "0b9f292edea00824f6d0a13487dad43432dde1b93067f2b3900fa97824fad2ab",
+      "target_completion_ratio": 0.84375,
       "target_count": 32,
+      "targets_confirmed": 27,
+      "targets_found": 28,
       "uav_count": 8
     },
     "runtime_admission_preflight": {
@@ -4284,7 +4345,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_city_lite_runtime_admission_paired_input_construction_open",
+    "status": "pass_runtime_admission_paired_inputs_built_action_authorization_and_physical_smoke_block_live_actions",
     "third_runtime_admission_quarantine": {
       "failure_class": "durable_completion_evidence_contract",
       "result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_stage_result.json",
@@ -4439,5 +4500,5 @@
     "maximum_codesign_rounds": 2,
     "validation64_use_count": 0
   },
-  "updated_utc": "2026-07-15T00:41:43.945017+00:00"
+  "updated_utc": "2026-07-15T01:48:00.000000+00:00"
 }

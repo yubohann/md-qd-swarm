@@ -16,22 +16,46 @@ or inspect sealed-final data.
 
 Invariant wording: Generate the complete CLI/JobManifest from the current entrypoint parser; A historical version must never start by accident; Compare every opportunity family with the same-contract default on a predeclared paired cohort.
 
+## Mandatory Same-Contract Smoke Gate
+
+Before every long Isaac/Kit process, including an admission replay, paired
+action, collection block, training rollout, evaluation rollout, or a smoke that
+itself exceeds the current short-smoke budget, run two ordered checks. First run
+the current-source CPU smoke. It validates parser ABI, hashes, seed/output
+isolation, command construction, and fail-closed guards only; it cannot admit
+physics or runtime. Then run one fresh-process physical smoke on a distinct,
+non-cohort seed with the exact same current source/parser, scene USD, target and
+geometry contracts, controller, route/safety contract, runner, GPU/worker,
+retry=0, and cancellation boundary as the proposed long process.
+
+The physical-smoke envelope must record successful launch, scene load, spawn,
+LiDAR/visibility, route execution, collision/clearance, safety, no hidden
+leakage, durable completion, and explicit cancellation behavior. It is not a
+paired label or performance result. Only its matching hash-bound pass may
+authorize exactly one subsequent long process. A source or contract change,
+failed physical smoke, invalid default, or partial result closes the permission;
+no opportunity or automatic follow-up action may start.
+
 ## Current C3 State (2026-07-15)
 
 City-Lite runtime admission has passed and seed `763441267` is consumed permanently.
 The passed G0T1 fixed-public-default U500 replay recorded all nine admission
 checks, no hidden leakage, one Isaac process, retry zero, and a parent-witnessed
-clean exit after final payload. It is runtime admission only, not an
+clean exit after final payload. It discovered 28 of 32 targets and confirmed 27
+by U500. It is runtime admission only, not an
 opportunity label, paired headroom result, collection, selector result, RL, QD,
 development, validation, sealed-final, or full-Rivermark result.
 
-The sole allowed next action is source-bound construction and CPU validation of
-a fresh City-Lite paired-input bundle: a locked cohort, public/evaluator-hidden
-target manifests, explicit G0/G1 geometry contracts, current checkpoint
-bindings, and command-only dispatch shards. No paired live action is open until
-that bundle has passed its own machine contract. Historical R13/R14/V14 seeds,
-paths, outputs, manifests, labels, checkpoints, and partial runs remain
-immutable diagnostics and cannot be reused.
+Fresh paired inputs and command-only G0T1/G1T1 dispatch shards now exist in
+`debug/t32_city_lite_c3_paired_inputs_20260715_093000`; the locked paired seeds
+are `639983569`, `689051400`, and `724921301`. The current CPU smoke passed all
+30 checks with `no_isaac_started=true`. That is not a physical smoke and grants
+no live permission. The runners still need action-level authorization that
+binds one action to its dispatch, output shard, status, parser/source hashes,
+and a matching physical-smoke envelope. Until that repair and its CPU smoke
+pass, paired live actions remain closed. Historical R13/R14/V14 seeds, paths,
+outputs, manifests, labels, checkpoints, and partial runs remain immutable
+diagnostics and cannot be reused.
 
 ## Ownership
 

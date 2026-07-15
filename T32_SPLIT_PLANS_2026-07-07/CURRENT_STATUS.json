@@ -1,8 +1,49 @@
 {
   "active_c3_execution": {
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_runtime_admission_passed_paired_input_construction_open",
-    "next_gate": "construct_and_validate_fresh_city_lite_paired_input_bundle",
+    "id": "city_lite_v1_paired_inputs_built_action_authorization_and_physical_smoke_required",
+    "mandatory_same_contract_smoke": {
+      "cpu_smoke": {
+        "gate_status": "pass_city_lite_pipeline_cpu_smoke",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_admission_bridge_20260715_093500.json",
+        "sha256": "3d0fe8859be7735520aca56979e4629dd027452d77369cdfccc4727e85404d9b",
+        "started_isaac": false
+      },
+      "physical_smoke": {
+        "required_before_each_long_isaac_or_kit_process": true,
+        "required_bindings": [
+          "current_source_and_parser_abi",
+          "scene_usd",
+          "target_and_geometry_contracts",
+          "controller_route_and_safety_contract",
+          "runner_gpu_worker_retry_and_cancellation_boundary"
+        ],
+        "required_checks": [
+          "scene_load",
+          "spawn",
+          "lidar_visibility",
+          "route_execution",
+          "collision_clearance",
+          "safety",
+          "hidden_leakage_false",
+          "durable_completion",
+          "cancellation_behavior"
+        ],
+        "status": "not_generated_no_long_process_authorized"
+      }
+    },
+    "next_gate": "implement_and_cpu_validate_one_action_authorization_then_generate_same_contract_physical_smoke",
+    "paired_input_bundle": {
+      "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
+      "paired_gate_seeds": [
+        639983569,
+        689051400,
+        724921301
+      ],
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_c3_paired_inputs_20260715_093000\\paired_input_bundle.json",
+      "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
+      "status": "command_only_dispatches_built_all_live_permissions_closed"
+    },
     "record": "city_lite_v1_runtime_admission_20260715",
     "runtime_admission": {
       "budget": "U500",
@@ -18,7 +59,7 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "pass_city_lite_runtime_admission_paired_input_construction_open"
+    "status": "pass_runtime_admission_paired_inputs_built_action_authorization_and_physical_smoke_block_live_actions"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -1046,7 +1087,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "995808f21a26c407dd1342ef553ae9ea6c32894df2d54d7260a6fc96ff4b83c3",
+    "registry_sha256": "5555263c039e92a15e3c3189074b8578c1428081599f407c9b062e209a6c5404",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -1081,9 +1122,10 @@
     "c4_allowed": false,
     "c5_allowed": false,
     "city_lite_paired_g0t1_allowed": false,
-    "city_lite_paired_input_construction_allowed": true,
+    "city_lite_paired_input_construction_allowed": false,
     "city_lite_runtime_admission_preflight_allowed": false,
     "city_lite_runtime_rollout_allowed": false,
+    "city_lite_same_contract_physical_smoke_allowed": false,
     "formal_training_allowed": false,
     "validation64_allowed": false
   },
@@ -1220,13 +1262,13 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "208aeadd1d02afd6c9024a0e06517498b8c43ffaa76d14404005c30a7178870e",
+      "sha256": "8344798c2431e187cf08fb0ac30cac094b92be043a26e8bec3384d80bb25ca20",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "7ffbe3b0b103300ac13d246be30dc9869499b1608724001cce8265cc1aa086f8",
-      "size_bytes": 5736
+      "sha256": "5bbdf83c920e3f7fc4148afd912e6d22ec0c0787f0aa2b50b115f781d7146024",
+      "size_bytes": 7262
     },
     "behavior_pressure_contract": {
       "exists": true,
@@ -2585,8 +2627,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "995808f21a26c407dd1342ef553ae9ea6c32894df2d54d7260a6fc96ff4b83c3",
-      "size_bytes": 266423
+      "sha256": "5555263c039e92a15e3c3189074b8578c1428081599f407c9b062e209a6c5404",
+      "size_bytes": 268851
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -2903,8 +2945,8 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "reason": "Only fresh paired-input construction is open; paired actions and C3 training remain closed.",
-      "status": "city_lite_runtime_admission_passed_paired_input_construction_open"
+      "reason": "Fresh paired inputs and command-only G0T1/G1T1 dispatches exist. CPU smoke passed without Isaac. Runners do not yet require hash-bound one-action authorization and no same-contract physical-smoke envelope exists, so all paired actions and C3 training remain closed.",
+      "status": "paired_inputs_built_action_authorization_and_physical_smoke_required"
     },
     "rivermark_city_recovery": {
       "reason": "G0T1 and G1T1 both passed strict discovery, runtime-opportunity and four-action forced-return lineage. The completed pilot is within-city train-side evidence; the next allowed action is CPU-only scale review.",
@@ -2927,5 +2969,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T00:41:43.935839+00:00"
+  "updated_utc": "2026-07-15T01:48:00.000000+00:00"
 }

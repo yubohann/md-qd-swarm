@@ -203,6 +203,7 @@ def _audit_city_lite(
     plan_texts = [path.read_text(encoding="utf-8-sig") for path in sorted(ACTIVE.glob("*.md"))]
     directive_tokens = (
         "## Publication-First Supreme Execution Directive (2026-07-15)",
+        "## Mandatory Same-Contract Smoke Gate",
         "Generate the complete CLI/JobManifest from the current entrypoint parser",
         "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
         "A historical version must never start by accident",
@@ -215,7 +216,10 @@ def _audit_city_lite(
     )
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
-    runtime_stage = "pass_city_lite_runtime_admission_paired_input_construction_open"
+    runtime_stage = (
+        "pass_runtime_admission_paired_inputs_built_"
+        "action_authorization_and_physical_smoke_block_live_actions"
+    )
     check(
         "registry_city_lite_branch_current",
         registry.get("schema") == "md_qd_swarm_t32_experiment_registry_v1"
@@ -326,9 +330,9 @@ def _audit_city_lite(
         retired_rejected = True
     check("retired_pre_move_city_lite_contract_rejected", retired_rejected, str(retired_path))
 
-    # Once an admission has passed, the old preflight must no longer be treated
-    # as an executable permission. Only construction of fresh paired inputs is
-    # open; a paired live action still requires its own source-bound dispatch.
+    # Admission does not authorize a paired action. The fresh bundle is built,
+    # but an action-level authorization and same-contract physical smoke must
+    # exist before a long Isaac process can start.
     passed_admission = dict(city.get("runtime_admission") or {})
     passed_stage_path = _resolve(str(passed_admission.get("stage_result_path") or ""))
     passed_manifest_path = _resolve(str(passed_admission.get("manifest_path") or ""))
@@ -374,7 +378,8 @@ def _audit_city_lite(
     expected_permissions = {
         "city_lite_runtime_admission_preflight_allowed": False,
         "city_lite_runtime_rollout_allowed": False,
-        "city_lite_paired_input_construction_allowed": True,
+        "city_lite_paired_input_construction_allowed": False,
+        "city_lite_same_contract_physical_smoke_allowed": False,
         "city_lite_paired_g0t1_allowed": False,
         "c3_collection_allowed": False,
         "formal_training_allowed": False,
@@ -383,15 +388,43 @@ def _audit_city_lite(
         "validation64_allowed": False,
         "blind128_allowed": False,
     }
+    paired_bundle = dict(active.get("paired_input_bundle") or {})
+    paired_bundle_path = _resolve(str(paired_bundle.get("path") or ""))
+    expected_paired_seeds = [639983569, 689051400, 724921301]
+    paired_bundle_ok = (
+        paired_bundle_path.is_file()
+        and str(paired_bundle.get("sha256") or "") == _sha(paired_bundle_path)
+        and list(paired_bundle.get("paired_gate_seeds") or []) == expected_paired_seeds
+        and str(paired_bundle.get("status") or "") == "command_only_dispatches_built_all_live_permissions_closed"
+    )
     check(
-        "status_admission_passed_only_paired_input_construction_open",
+        "fresh_paired_input_bundle_bound_and_live_closed",
+        paired_bundle_ok,
+        {"path": str(paired_bundle_path), "paired_gate_seeds": paired_bundle.get("paired_gate_seeds")},
+    )
+    smoke_gate = dict(active.get("mandatory_same_contract_smoke") or {})
+    physical_smoke = dict(smoke_gate.get("physical_smoke") or {})
+    physical_smoke_gate_ok = (
+        dict(smoke_gate.get("cpu_smoke") or {}).get("started_isaac") is False
+        and physical_smoke.get("required_before_each_long_isaac_or_kit_process") is True
+        and physical_smoke.get("status") == "not_generated_no_long_process_authorized"
+        and len(list(physical_smoke.get("required_checks") or [])) == 9
+    )
+    check(
+        "same_contract_physical_smoke_required_and_not_misrepresented_as_complete",
+        physical_smoke_gate_ok,
+        {"physical_smoke": physical_smoke},
+    )
+    check(
+        "status_paired_inputs_built_action_authorization_and_physical_smoke_required",
         active.get("status") == runtime_stage and permission == expected_permissions,
         {"active_status": active.get("status"), "permissions": permission},
     )
     registry_permissions = dict(city.get("permissions") or {})
     expected_registry_permissions = {
         "runtime_admission": False,
-        "paired_input_construction": True,
+        "paired_input_construction": False,
+        "same_contract_physical_smoke": False,
         "paired_g0t1": False,
         "multi_seed_collection": False,
         "c3_training": False,
@@ -401,7 +434,7 @@ def _audit_city_lite(
         "blind128": False,
     }
     check(
-        "registry_admission_passed_downstream_permissions_closed",
+        "registry_paired_inputs_built_downstream_permissions_closed",
         registry_permissions == expected_registry_permissions,
         registry_permissions,
     )
@@ -414,8 +447,8 @@ def _audit_city_lite(
         "check_count": len(checks),
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
-        "active_branch": "RIVERMARK_CITY_LITE_v1_runtime_admission_passed_paired_input_construction_open",
-        "claim_boundary": "City-Lite runtime admission is complete and consumed. Only fresh paired-input construction is open; paired actions, C3, RL, QD, validation, and blind remain closed.",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_paired_inputs_built_action_authorization_and_physical_smoke_required",
+        "claim_boundary": "City-Lite runtime admission is complete and consumed. The paired inputs are command-only; a one-action authorization and matching physical smoke are required before a long Isaac process. Paired actions, C3, RL, QD, validation, and blind remain closed.",
     }
 
     admission = dict(city.get("runtime_admission_preflight") or {})
