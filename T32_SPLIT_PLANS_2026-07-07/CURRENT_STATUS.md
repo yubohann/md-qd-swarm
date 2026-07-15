@@ -71,3 +71,12 @@ using detached, durable one-action supervision; retry, continuation, default,
 diffusion, descriptor and F9 on this seed are prohibited.
 The detached launcher has passed its CPU-only discovery preflight and rejects
 action 2 before it can consume an authorization or start Isaac.
+
+The replacement isolated canary is CPU-verified on fresh seed `417608416`.
+Its builder now re-execs with the bound Isaac Python and strips the unrelated
+Inkscape DLL root before CPU-only OpenUSD loading; the scene, target, route,
+controller, reward, ABI, metric and split remain unchanged. Its K=4
+CandidateSet contract, public-manifest target hiding, discovery command-only
+preflight, action-2 rejection and discovery/default/diffusion-only order all
+pass. Exactly one detached discovery authorization is the sole open action;
+default and diffusion remain closed until their predecessors complete durably.

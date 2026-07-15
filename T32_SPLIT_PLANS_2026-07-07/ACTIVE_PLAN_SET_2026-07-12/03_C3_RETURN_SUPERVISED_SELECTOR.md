@@ -80,6 +80,15 @@ and rejects action 2 before authorization consumption; it launches no Isaac
 process. The replacement action will be monitored from its durable launch
 record and result rather than a foreground tool timeout.
 
+## Recovery semantic canary (2026-07-16)
+
+Fresh seed `417608416` now has a new isolated G0T1 canary bundle, dispatch and
+CPU contract pass. The builder re-execs with its contract-bound Isaac Python
+after removing only the foreign Inkscape DLL root, which fixes the documented
+CPU OpenUSD load failure without changing the scene or runtime contract. The
+only released action is one detached discovery; discovery/default/diffusion
+retain their strict order, and descriptor/F9 remain fail-closed.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

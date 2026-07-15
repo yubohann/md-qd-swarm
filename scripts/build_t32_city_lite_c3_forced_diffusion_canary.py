@@ -16,6 +16,8 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import subprocess
+import sys
 import tempfile
 from typing import Any
 
@@ -103,6 +105,37 @@ def _fresh_seed(forbidden: set[int]) -> int:
         seed = 300000000 + secrets.randbelow(600000000)
         if seed not in forbidden:
             return seed
+
+
+def _reexec_without_foreign_pxr_dll_root(*, isaac_python: Path) -> int | None:
+    """Restart this CPU builder with a PATH safe for Isaac's OpenUSD DLLs."""
+
+    if os.name != "nt" or os.environ.get("MD_QD_SWARM_C3_PXR_PATH_CLEAN") == "1":
+        return None
+    entries = os.environ.get("PATH", "").split(os.pathsep)
+    clean_entries = [
+        entry for entry in entries
+        if entry and "\\inkscape\\" not in entry.replace("/", "\\").lower()
+    ]
+    if len(clean_entries) == len(entries):
+        return None
+    # ``pxr._tf`` consults the process DLL search path that is initialized at
+    # interpreter startup.  Changing os.environ inside this process is too
+    # late: the recorded C3 build still loaded Inkscape's Python 3.12 DLLs.
+    # Re-exec the same parser/source with only that unrelated application root
+    # stripped.  This starts no SimulationApp or Isaac/Kit runtime.
+    child_env = dict(os.environ)
+    child_env["PATH"] = os.pathsep.join(clean_entries)
+    child_env["MD_QD_SWARM_C3_PXR_PATH_CLEAN"] = "1"
+    interpreter = isaac_python.resolve()
+    if not interpreter.is_file():
+        raise CanaryInputError("Isaac Python is missing")
+    return subprocess.run(
+        [str(interpreter), str(Path(__file__).resolve()), *sys.argv[1:]],
+        cwd=str(ROOT),
+        env=child_env,
+        check=False,
+    ).returncode
 
 
 def _validate_current_authority(*, physical_stage: Path) -> tuple[dict[str, Any], Path]:
@@ -366,6 +399,9 @@ def main() -> int:
     parser.add_argument("--physical-smoke-stage", required=True, type=Path)
     parser.add_argument("--isaac-python", required=True, type=Path)
     args = parser.parse_args()
+    reexec_returncode = _reexec_without_foreign_pxr_dll_root(isaac_python=args.isaac_python)
+    if reexec_returncode is not None:
+        return reexec_returncode
     try:
         payload = build(
             output_root=args.output_root, scene_contract=args.scene_contract,

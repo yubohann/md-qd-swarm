@@ -195,10 +195,17 @@ def _audit_route_regret_staged_family_revision(
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     registry_active = dict(registry.get("active_c3_execution") or {})
     physical_record = "c3_route_regret_same_contract_physical_smoke_20260716"
-    canary_record = "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716"
+    canary_records = {
+        "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716": (
+            "route_regret_forced_diffusion_canary_cpu_verified_one_discovery_action_open"
+        ),
+        "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716": (
+            "route_regret_forced_diffusion_canary_recovery_cpu_verified_one_discovery_action_open"
+        ),
+    }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     physical_stage_active = active.get("record") == physical_record
-    canary_stage_active = active.get("record") == canary_record
+    canary_stage_active = active.get("record") in canary_records
     timeout_stage_active = active.get("record") == timeout_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
@@ -261,14 +268,13 @@ def _audit_route_regret_staged_family_revision(
     )
 
     expected_record = (
-        canary_record if canary_stage_active else
+        str(active.get("record")) if canary_stage_active else
         timeout_record if timeout_stage_active else
         physical_record if physical_stage_active else
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
-        "route_regret_forced_diffusion_canary_cpu_verified_one_discovery_action_open"
-        if canary_stage_active else
+        canary_records[str(active.get("record"))] if canary_stage_active else
         "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
         if timeout_stage_active else
         "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
@@ -517,6 +523,7 @@ def _audit_city_lite(
         "c3_staged_family_execution_source_revision_20260716",
         "c3_route_regret_same_contract_physical_smoke_20260716",
         "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716",
+        "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
     }:
         return _audit_route_regret_staged_family_revision(
