@@ -3,8 +3,8 @@
   "active_plans": [
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/00_INDEX_AND_AUTHORITY.md",
-      "sha256": "c385ec7595b75c6fc2f7819f20b5387552015965d809dfbb0376c894e002ee76",
-      "size_bytes": 9017
+      "sha256": "de2d16b291ceb543d350d66356520b2798d829a190b150ee73b0c520b1a3f69f",
+      "size_bytes": 9177
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/01_RESEARCH_AND_FACTOR_CONTRACTS.md",
@@ -18,8 +18,8 @@
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md",
-      "sha256": "9a4e4dec2d890b7d25bb1061a406fa5a7110143c7b4b8086208723af424c533d",
-      "size_bytes": 9096
+      "sha256": "b3fe300540ff0549ef98f25f5088fd828c76b82d73b00994c5b3f8be9e48a8c3",
+      "size_bytes": 9256
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/04_C4_TRUE_ACTOR_CRITIC_RL.md",

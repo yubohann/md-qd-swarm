@@ -93,12 +93,14 @@ valid smoke or paired cohort. Physical seed `866498260` remains quarantined for
 a checker-ownership false negative. The active fresh paired bundle is
 `debug/t32_city_lite_c3_paired_inputs_20260715_124500`, cohort
 `city_lite_paired_cohort_2cc43936aa1f6f83`, with G0 seeds `401171534`,
-`770488135`, and `518702322`. Its three G0 dispatches passed current-parser
-command-only discovery preflight. No live authorization exists: the only next
-action is to issue three current-status-bound candidate-discovery
-authorizations and launch the three discoveries concurrently. Historical
-R13/R14/V14 seeds, paths, outputs, manifests, labels, checkpoints, and partial
-runs remain immutable diagnostics and cannot be reused.
+`770488135`, and `518702322`. All three actor-off discoveries passed with a
+four-role slate, hash-bound source-family lineage, and no hidden leakage. Their
+neutral public sweeps confirmed `30`, `30`, and `28` targets by U500; these are
+diagnostics only, not forced-default labels. The only next action is to create
+forced-default command-only plans and authorizations, then run the three
+episode-start heuristic-default replays concurrently. Historical R13/R14/V14
+seeds, paths, outputs, manifests, labels, checkpoints, and partial runs remain
+immutable diagnostics and cannot be reused.
 
 ## Ownership
 

@@ -13,8 +13,11 @@ The former paired-input bundles and their seeds are retired history. Current
 source has a predeclared fresh cohort
 `city_lite_paired_cohort_2cc43936aa1f6f83`: G0 paired seeds
 `401171534`, `770488135`, and `518702322`, plus disjoint 32-train,
-8-development, and 8-sealed-final splits. All three G0 dispatches passed
-command-only discovery preflight; no C3 Isaac discovery or label has started.
+8-development, and 8-sealed-final splits. All three G0 discovery actions have
+now completed with a verifiable four-role slate and immutable family lineage.
+Their actor-off neutral-public-sweep counts were `30/30`, `30/30`, and `30/28`
+found/confirmed by U500. These are discovery diagnostics, never forced default
+labels or opportunity-headroom evidence.
 
 Physical-smoke seed `866498260` remains quarantined because its old checker
 read cancellation from the wrong owner. The active non-cohort four-process
@@ -39,7 +42,8 @@ shards may use the four-process limit. The active physical-smoke envelope is
 `same_contract_physical_smoke_stage_result.json` with SHA-256
 `e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650`.
 
-No paired live action has started. The only next action is to issue the three
-single-use candidate-discovery authorizations bound to the current status and
-then run the three G0 discoveries concurrently. Collection, C3 training, C4,
-C5, validation, and sealed-final remain closed.
+The three discovery authorizations are consumed. The only next action is to
+produce command-only forced-default plans, issue three current-status-bound
+forced-default authorizations, and run the three G0 heuristic-default replays
+concurrently. Collection, C3 training, C4, C5, validation, and sealed-final
+remain closed.
