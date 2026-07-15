@@ -65,6 +65,7 @@ FORBIDDEN_TOKENS = (
     "blind128",
 )
 CANCELLATION_BOUNDARY = "terminate_current_physical_smoke_only; quarantine_partial; do_not_start_c3_action_or_followup"
+PARALLELISM = int(dispatch.PARALLEL_RESOURCE_CONTRACT["parallelism"])
 
 
 class PhysicalSmokeError(ValueError):
@@ -228,6 +229,7 @@ def _same_contract(*, scene_contract: Path, runtime_control: Path, device: str) 
         "device": device,
         "target_adapter_schema": dispatch.TARGET_SCHEMA,
         "target_count": 32,
+        "resource_contract": dict(dispatch.PARALLEL_RESOURCE_CONTRACT),
     }
 
 
@@ -262,7 +264,8 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
         final_public_path = output_root / public_path.name
         final_hidden_path = output_root / hidden_path.name
         final_control_path = output_root / control_path.name
-        runtime_dir = output_root / "physical_smoke_runtime"
+        runtime_root = output_root / "physical_smoke_runtime"
+        worker_outputs = [runtime_root / f"worker_{index:02d}" for index in range(PARALLELISM)]
         public = {
             "schema": admission.PUBLIC_SCHEMA,
             "layout_id": SCENE_ID,
@@ -297,17 +300,21 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
         admission._atomic_json(hidden_path, hidden)
         admission._atomic_json(control_path, dispatch.expected_runtime_control())
         policy_updates = int(runner_contract["policy_updates"])
-        command = _command(
-            isaac_python=resolved_python,
-            scene_contract=scene_contract_path,
-            public_manifest=final_public_path,
-            hidden_manifest=final_hidden_path,
-            output_dir=runtime_dir,
-            seed=seed,
-            policy_updates=policy_updates,
-            device=device,
-        )
-        _assert_command_safe(command, scene_contract=scene_contract_path, policy_updates=policy_updates, device=device)
+        commands = [
+            _command(
+                isaac_python=resolved_python,
+                scene_contract=scene_contract_path,
+                public_manifest=final_public_path,
+                hidden_manifest=final_hidden_path,
+                output_dir=worker_output,
+                seed=seed,
+                policy_updates=policy_updates,
+                device=device,
+            )
+            for worker_output in worker_outputs
+        ]
+        for command in commands:
+            _assert_command_safe(command, scene_contract=scene_contract_path, policy_updates=policy_updates, device=device)
         preflight = {
             "schema": PREFLIGHT_SCHEMA,
             "created_utc": _utc_now(),
@@ -326,12 +333,10 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
                 "hidden_manifest_policy_loadable": False,
             },
             "low_prop_collision_decisions": admission._low_prop_decisions(scene, geometry),
-            "runtime_command": command,
+            "runtime_commands": commands,
             "command_parser_revalidated": True,
             "resource_contract": {
-                "isaac_processes": 1,
-                "workers": 1,
-                "parallelism": 1,
+                **dispatch.PARALLEL_RESOURCE_CONTRACT,
                 "retry": 0,
                 "device": device,
                 "cancellation_boundary": CANCELLATION_BOUNDARY,
@@ -348,6 +353,7 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "device": device,
             "target_adapter_schema": dispatch.TARGET_SCHEMA,
             "target_count": 32,
+            "resource_contract": dict(dispatch.PARALLEL_RESOURCE_CONTRACT),
         }
         manifest = {
             "schema": MANIFEST_SCHEMA,
@@ -366,16 +372,16 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
                 "e8g_runner": admission._binding(RUNNER),
                 "runner_contract": runner_contract,
                 "seed": seed,
-                "output_dir": str(runtime_dir),
-                "command": command,
+                "worker_outputs": [str(path) for path in worker_outputs],
+                "commands": commands,
                 "policy_updates": policy_updates,
                 "device": device,
                 "retry": 0,
-                "parallelism": 1,
-                "worker_count": 1,
+                "parallelism": PARALLELISM,
+                "worker_count": PARALLELISM,
             },
-            "permissions": {"execute_exactly_one_physical_smoke": True, "c3_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False},
-            "claim_boundary": "Exactly one fresh non-cohort City-Lite same-contract physical smoke may execute. It is not runtime admission, an opportunity label, C3 evidence, or a full-City result.",
+            "permissions": {"execute_exactly_one_parallel_physical_smoke_block": True, "c3_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False},
+            "claim_boundary": "Exactly one fresh non-cohort City-Lite four-process same-contract physical-smoke block may execute. It is not runtime admission, an opportunity label, C3 evidence, or a full-City result.",
         }
         manifest["payload_sha256"] = admission._payload_sha256(manifest)
         admission._atomic_json(staging / "same_contract_physical_smoke_manifest.json", manifest)
@@ -436,8 +442,8 @@ def validate(path: Path) -> dict[str, Any]:
         or int(public.get("target_count", -1)) != 32
         or int(runtime.get("seed", -1)) in set(admission.FORBIDDEN_RUNTIME_SEEDS) | set(dispatch.KNOWN_HISTORICAL_SEEDS)
         or int(runtime.get("retry", -1)) != 0
-        or int(runtime.get("parallelism", -1)) != 1
-        or int(runtime.get("worker_count", -1)) != 1
+        or int(runtime.get("parallelism", -1)) != PARALLELISM
+        or int(runtime.get("worker_count", -1)) != PARALLELISM
         or _read(control_path) != dispatch.expected_runtime_control()
         or dict(runtime.get("runner_contract") or {}) != runner_contract
         or preflight.get("schema") != PREFLIGHT_SCHEMA
@@ -445,24 +451,38 @@ def validate(path: Path) -> dict[str, Any]:
         or not _target_legality(dict(preflight.get("target_legality") or {}))
         or dict(preflight.get("resource_contract") or {}).get("cancellation_boundary") != CANCELLATION_BOUNDARY
         or dict(preflight.get("resource_contract") or {}).get("device") != device
+        or {
+            key: dict(preflight.get("resource_contract") or {}).get(key)
+            for key in dispatch.PARALLEL_RESOURCE_CONTRACT
+        }
+        != dispatch.PARALLEL_RESOURCE_CONTRACT
     ):
         raise PhysicalSmokeError("physical-smoke input, resource, target, or parser contract failed")
     expected_same_contract = _same_contract(scene_contract=scene_path, runtime_control=control_path, device=device)
     if dict(manifest.get("same_contract") or {}) != expected_same_contract:
         raise PhysicalSmokeError("physical-smoke same-contract binding drifted")
-    expected_command = _command(
-        isaac_python=Path(str(dict(runtime["isaac_python"])["path"])),
-        scene_contract=scene_path,
-        public_manifest=Path(str(dict(manifest["public_manifest"])["path"])),
-        hidden_manifest=Path(str(dict(manifest["hidden_manifest_evaluator_only"])["path"])),
-        output_dir=Path(str(runtime["output_dir"])),
-        seed=int(runtime["seed"]),
-        policy_updates=int(runner_contract["policy_updates"]),
-        device=device,
-    )
-    if list(runtime.get("command") or []) != expected_command:
+    worker_outputs = [Path(str(value)).resolve() for value in list(runtime.get("worker_outputs") or [])]
+    expected_commands = [
+        _command(
+            isaac_python=Path(str(dict(runtime["isaac_python"])["path"])),
+            scene_contract=scene_path,
+            public_manifest=Path(str(dict(manifest["public_manifest"])["path"])),
+            hidden_manifest=Path(str(dict(manifest["hidden_manifest_evaluator_only"])["path"])),
+            output_dir=worker_output,
+            seed=int(runtime["seed"]),
+            policy_updates=int(runner_contract["policy_updates"]),
+            device=device,
+        )
+        for worker_output in worker_outputs
+    ]
+    if (
+        len(worker_outputs) != PARALLELISM
+        or len(set(worker_outputs)) != PARALLELISM
+        or list(runtime.get("commands") or []) != expected_commands
+    ):
         raise PhysicalSmokeError("physical-smoke command drifted from the current source/parser contract")
-    _assert_command_safe(expected_command, scene_contract=scene_path, policy_updates=int(runner_contract["policy_updates"]), device=device)
+    for command in expected_commands:
+        _assert_command_safe(command, scene_contract=scene_path, policy_updates=int(runner_contract["policy_updates"]), device=device)
     return manifest
 
 
@@ -506,9 +526,13 @@ def _cancellation_behavior(*, preflight: dict[str, Any], gate: dict[str, Any], s
     )
 
 
-def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
-    runtime = dict(manifest["runtime"])
-    output_dir = Path(str(runtime["output_dir"])).resolve()
+def _worker_stage(
+    *,
+    output_dir: Path,
+    completed: subprocess.CompletedProcess[str],
+    preflight: dict[str, Any],
+    policy_updates: int,
+) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     stdout_path = output_dir / "physical_smoke_stdout.txt"
     stderr_path = output_dir / "physical_smoke_stderr.txt"
@@ -523,8 +547,7 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
     sensor_mount = dict(gate.get("sensor_mount_report") or {})
     sensor_update = dict(gate.get("sensor_update_report") or {})
     route = dict(gate.get("fixed_default_route_execution") or {})
-    preflight = _read(Path(str(dict(manifest["preflight"])["path"])))
-    completion = _completion(gate=gate, status=status, completed=completed, policy_updates=int(runtime["policy_updates"]))
+    completion = _completion(gate=gate, status=status, completed=completed, policy_updates=policy_updates)
     checks = {
         "scene_load": bool(dict(gate.get("scene_reference_report") or {}).get("city_scene_reference_added")) and int(gate.get("stage_prim_count_final", 0) or 0) > 0,
         "spawn": int(gate.get("agent_count", -1)) == 8 and len(list(gate.get("initial_root_pos_w") or [])) == 8,
@@ -534,48 +557,97 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
         "safety": bool(checks_gate.get("min_separation_ge_gate")) and bool(checks_gate.get("out_of_bounds_count_zero")) and bool(checks_gate.get("trajectory_guard_enabled")),
         "hidden_leakage_false": gate.get("hidden_manifest_loaded_by_policy") is False and gate.get("planner_uses_hidden_target_coordinates") is False,
         "durable_completion": completion["completed"] is True,
-        "cancellation_behavior": _cancellation_behavior(
-            preflight=preflight,
-            gate=gate,
-            status=status,
-            policy_updates=int(runtime["policy_updates"]),
-        ),
+        "cancellation_behavior": _cancellation_behavior(preflight=preflight, gate=gate, status=status, policy_updates=policy_updates),
     }
-    if set(checks) != dispatch.PHYSICAL_SMOKE_CHECKS:
-        raise PhysicalSmokeError("physical-smoke check set drifted")
+    return {
+        "returncode": int(completed.returncode),
+        "checks": checks,
+        "hidden_leakage": gate.get("hidden_manifest_loaded_by_policy") is not False,
+        "runtime_start_utc": gate.get("run_started_at_utc"),
+        "runtime_completion_evidence": completion,
+        "stdout": admission._binding(stdout_path),
+        "stderr": admission._binding(stderr_path),
+        "runner_gate": admission._binding(gate_path) if gate_path.is_file() else None,
+        "runner_status": admission._binding(status_path) if status_path.is_file() else None,
+    }
+
+
+def _stage_result(
+    manifest_path: Path,
+    manifest: dict[str, Any],
+    completed: list[subprocess.CompletedProcess[str]],
+) -> dict[str, Any]:
+    runtime = dict(manifest["runtime"])
+    outputs = [Path(str(value)).resolve() for value in list(runtime.get("worker_outputs") or [])]
+    if len(outputs) != PARALLELISM or len(completed) != PARALLELISM:
+        raise PhysicalSmokeError("physical-smoke worker count drifted")
+    preflight = _read(Path(str(dict(manifest["preflight"])["path"])))
+    workers = [
+        _worker_stage(
+            output_dir=output,
+            completed=result,
+            preflight=preflight,
+            policy_updates=int(runtime["policy_updates"]),
+        )
+        for output, result in zip(outputs, completed)
+    ]
+    checks = {
+        name: all(bool(dict(worker["checks"]).get(name)) for worker in workers)
+        for name in dispatch.PHYSICAL_SMOKE_CHECKS
+    }
     passed = all(checks.values())
+    completion_rows = [dict(worker["runtime_completion_evidence"]) for worker in workers]
+    runtime_ends = [str(row.get("runtime_end_utc")) for row in completion_rows if row.get("runtime_end_utc")]
     return {
         "schema": STAGE_SCHEMA,
         "created_utc": _utc_now(),
         "scene_id": SCENE_ID,
         "gate_status": "pass_city_lite_same_contract_physical_smoke" if passed else "fail_city_lite_same_contract_physical_smoke",
-        "result": {"status": "pass" if passed else "fail", "runner_returncode": completed.returncode},
-        "gate": {"status": "pass" if passed else "fail", "next_stage_released": passed, "next_stage": "authorize_exactly_one_city_lite_c3_action" if passed else "quarantine_and_repair"},
+        "result": {"status": "pass" if passed else "fail", "worker_returncodes": [int(worker["returncode"]) for worker in workers]},
+        "gate": {"status": "pass" if passed else "fail", "next_stage_released": passed, "next_stage": "authorize_parallel_city_lite_c3_block" if passed else "quarantine_and_repair"},
         "checks": checks,
-        "bindings": {"manifest": admission._binding(manifest_path), "scene_contract": dict(manifest["scene_contract"]), "public_manifest": dict(manifest["public_manifest"]), "hidden_manifest_evaluator_only": dict(manifest["hidden_manifest_evaluator_only"]), "runner_gate": admission._binding(gate_path) if gate_path.is_file() else None, "runner_status": admission._binding(status_path) if status_path.is_file() else None},
+        "bindings": {"manifest": admission._binding(manifest_path), "scene_contract": dict(manifest["scene_contract"]), "public_manifest": dict(manifest["public_manifest"]), "hidden_manifest_evaluator_only": dict(manifest["hidden_manifest_evaluator_only"]), "workers": workers},
         "status_patch": {"same_contract_physical_smoke": "pass" if passed else "fail_quarantined", "c3_live_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False},
         "failure_class": None if passed else "physical_smoke_execution_or_safety_failure",
         "same_contract": dict(manifest["same_contract"]),
-        "hidden_leakage": bool(gate.get("hidden_manifest_loaded_by_policy", True)),
-        "one_long_process_authorized": passed,
-        "runtime_start_utc": gate.get("run_started_at_utc"),
-        "runtime_end_utc": completion["runtime_end_utc"],
-        "runtime_completion_evidence": completion,
-        "resource_usage": {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0},
-        "stdout": admission._binding(stdout_path),
-        "stderr": admission._binding(stderr_path),
-        "cancellation_status": "not_cancelled_one_process_completed" if completed.returncode == 0 else "failed_or_cancelled_quarantined",
-        "claim_boundary": "One non-cohort City-Lite physical smoke only. A pass authorizes exactly one separately bound C3 process; it is not admission, opportunity, collection, C3 training, C4/C5, or full-City evidence.",
+        "hidden_leakage": any(bool(worker["hidden_leakage"]) for worker in workers),
+        "parallel_block_authorized": passed,
+        "runtime_start_utc": min((str(worker.get("runtime_start_utc")) for worker in workers if worker.get("runtime_start_utc")), default=None),
+        "runtime_end_utc": max(runtime_ends) if runtime_ends else None,
+        "runtime_completion_evidence": completion_rows,
+        "resource_usage": dict(dispatch.PARALLEL_RESOURCE_CONTRACT),
+        "stdout": [worker["stdout"] for worker in workers],
+        "stderr": [worker["stderr"] for worker in workers],
+        "cancellation_status": "not_cancelled_parallel_block_completed" if all(int(worker["returncode"]) == 0 for worker in workers) else "failed_or_cancelled_quarantined",
+        "claim_boundary": "One non-cohort City-Lite four-process physical-smoke block only. A pass authorizes only the matching four-process C3 block; it is not admission, opportunity, collection, C3 training, C4/C5, or full-City evidence.",
     }
 
 
 def execute(manifest_path: Path) -> dict[str, Any]:
     manifest_path = _reject(manifest_path, "physical-smoke manifest")
     manifest = validate(manifest_path)
-    output_dir = Path(str(dict(manifest["runtime"])["output_dir"])).resolve()
-    if output_dir.exists():
-        raise PhysicalSmokeError("physical-smoke runtime output already exists; retry, resume, and overwrite are forbidden")
-    completed = subprocess.run(list(dict(manifest["runtime"])["command"]), cwd=ROOT, capture_output=True, text=True, check=False)
+    runtime = dict(manifest["runtime"])
+    outputs = [Path(str(value)).resolve() for value in list(runtime.get("worker_outputs") or [])]
+    commands = [list(row) for row in list(runtime.get("commands") or [])]
+    if len(outputs) != PARALLELISM or len(commands) != PARALLELISM or any(path.exists() for path in outputs):
+        raise PhysicalSmokeError("physical-smoke worker output is stale, incomplete, or already consumed")
+    processes: list[subprocess.Popen[str]] = []
+    try:
+        for command in commands:
+            processes.append(subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+        completed = []
+        for process in processes:
+            stdout, stderr = process.communicate()
+            completed.append(
+                subprocess.CompletedProcess(process.args, int(process.returncode or 0), stdout, stderr)
+            )
+    except BaseException:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+        for process in processes:
+            process.wait()
+        raise
     result = _stage_result(manifest_path, manifest, completed)
     result["payload_sha256"] = admission._payload_sha256(result)
     admission._atomic_json(manifest_path.parent / "same_contract_physical_smoke_stage_result.json", result)

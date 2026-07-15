@@ -18,6 +18,18 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Mandatory Same-Contract Smoke Gate
 
+## Mandatory Multi-Process Execution (2026-07-15)
+
+The already-running G0T1 discovery is grandfathered under its immutable
+single-process authorization and must finish unchanged. No new live stage may
+use that single-process execution shape. Starting with the next live stage,
+the current source must generate a resource contract with four independent
+Isaac processes, one worker per process, retry zero, and explicit
+parallelism. Dependent actions still respect ordering: default must complete
+before opportunity actions, while independent opportunity/action shards may
+run concurrently. A new multi-process physical smoke is required before that
+contract is used; its pass authorizes only the matching multi-process block.
+
 Before every long Isaac/Kit process, including an admission replay, paired
 action, collection block, training rollout, evaluation rollout, or a smoke that
 itself exceeds the current short-smoke budget, run two ordered checks. First run

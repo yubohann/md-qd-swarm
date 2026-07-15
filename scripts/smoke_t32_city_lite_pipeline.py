@@ -194,6 +194,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
         score: float,
         opportunity: bool = False,
         hard_negative: bool = False,
+        primary_source: str | None = None,
     ) -> CandidateAction:
         return CandidateAction(
             action_id=action_id,
@@ -203,6 +204,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
             public_cell_xyz=(float(cell * 20), 0.0, 9.0),
             altitude_m=9.0,
             candidate_sources=sources,
+            primary_source=str(sources[0] if primary_source is None else primary_source),
             heuristic_score=score,
             heuristic_default_score=score - 0.2,
             heuristic_default_score_gap=0.2,
@@ -232,8 +234,22 @@ def _family_lineage_smoke() -> dict[str, bool]:
     ordinary = report(
         (
             action("default", 0, ("route_continuity",), score=0.9),
-            action("diffusion", 1, ("diffusion_route_proposal",), score=0.8, opportunity=True),
-            action("descriptor", 2, ("descriptor_cell_ranker_candidate",), score=0.7, opportunity=True),
+            action(
+                "diffusion",
+                1,
+                ("diffusion_route_proposal", "graph_attention_candidate"),
+                score=0.8,
+                opportunity=True,
+                primary_source="diffusion_route_proposal",
+            ),
+            action(
+                "descriptor",
+                2,
+                ("descriptor_cell_ranker_candidate", "sector_altitude_debt"),
+                score=0.7,
+                opportunity=True,
+                primary_source="descriptor_cell_ranker_candidate",
+            ),
             action("f9", 3, ("myopic_confusable_candidate",), score=0.6, hard_negative=True),
         )
     )
@@ -309,6 +325,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
                 ("diffusion_route_proposal", "descriptor_cell_ranker_candidate"),
                 score=0.85,
                 opportunity=True,
+                primary_source="",
             ),
             action("descriptor", 2, ("descriptor_cell_ranker_candidate",), score=0.8, opportunity=True),
             action("f9", 3, ("myopic_confusable_candidate",), score=0.6, hard_negative=True),
@@ -320,6 +337,27 @@ def _family_lineage_smoke() -> dict[str, bool]:
     except discovery.DiscoveryError:
         ambiguous_rejected = True
 
+    multiple_primary = report(
+        (
+            action("default", 0, ("route_continuity",), score=0.9),
+            action(
+                "multiple-primary",
+                1,
+                ("diffusion_route_proposal", "descriptor_cell_ranker_candidate"),
+                score=0.85,
+                opportunity=True,
+                primary_source="diffusion_route_proposal+descriptor_cell_ranker_candidate",
+            ),
+            action("descriptor", 2, ("descriptor_cell_ranker_candidate",), score=0.8, opportunity=True),
+            action("f9", 3, ("myopic_confusable_candidate",), score=0.6, hard_negative=True),
+        )
+    )
+    multiple_primary_rejected = False
+    try:
+        discovery.select_candidate_decision([multiple_primary], builder.candidate_policy())
+    except discovery.DiscoveryError:
+        multiple_primary_rejected = True
+
     return {
         "explicit_family_roles": roles
         == ["heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative"],
@@ -327,12 +365,15 @@ def _family_lineage_smoke() -> dict[str, bool]:
             lineage.get("candidate_set_hash") == candidate_set.candidate_set_hash
             and lineage.get("public_state_hash") == candidate_set.public_state_hash
             and lineage.get("role") == role
-            for lineage, role in zip(lineages, roles[1:3])
+            and lineage.get("primary_source") == selected[index + 1]["action"]["primary_source"]
+            for index, (lineage, role) in enumerate(zip(lineages, roles[1:3]))
         ),
         "discovery_validator_accepts_explicit_family_roles": validator_accepts,
         "forced_runner_accepts_bound_family_roles": forced_bindings_accept,
         "forced_runner_rejects_manifest_role_mismatch": forced_mismatch_rejected,
+        "secondary_sources_with_unique_primary_family_accepted": validator_accepts,
         "ambiguous_source_family_rejected": ambiguous_rejected,
+        "multiple_primary_family_claim_rejected": multiple_primary_rejected,
     }
 
 
@@ -435,9 +476,9 @@ def main() -> int:
                 "gate_status": "pass_city_lite_same_contract_physical_smoke",
                 "checks": {name: True for name in sorted(builder.PHYSICAL_SMOKE_CHECKS)},
                 "hidden_leakage": False,
-                "resource_usage": {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0},
+                "resource_usage": dict(builder.PARALLEL_RESOURCE_CONTRACT),
                 "same_contract": builder._physical_smoke_contract(manifest),
-                "one_long_process_authorized": True,
+                "parallel_block_authorized": True,
             },
         )
         smoke_status = work / "current_status.json"
@@ -503,7 +544,12 @@ def main() -> int:
             ),
             "positive_fresh_single_job_build": manifest.get("schema") == builder.SCHEMA and len(manifest.get("jobs") or []) == 1,
             "positive_loader_accepts_new_schema": loader_valid.get("payload_sha256") == manifest.get("payload_sha256"),
-            "parallelism_is_one": int(dict(manifest["budget"])["maximum_parallel_isaac_processes"]) == 1,
+            "parallelism_is_four": (
+                int(dict(manifest["budget"])["maximum_parallel_isaac_processes"]) == 4
+                and int(dict(manifest["budget"])["maximum_parallel_per_block"]) == 4
+                and dict(dict(manifest["command_plan"])["resource_contract"])
+                == builder.PARALLEL_RESOURCE_CONTRACT
+            ),
             "retry_is_zero": int(dict(manifest["budget"])["maximum_retries_per_row"]) == 0,
             "all_execution_permissions_closed": all(
                 value is False for key, value in dict(manifest["permissions"]).items() if key != "command_only_preflight"

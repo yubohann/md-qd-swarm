@@ -62,6 +62,7 @@ class TopKSelectionConfig:
     require_role_exclusive_candidates: bool = False
     opportunity_source_groups: tuple[tuple[str, ...], ...] = field(default_factory=tuple)
     require_opportunity_source_group_coverage: bool = False
+    require_opportunity_primary_source_group_coverage: bool = False
     opportunity_excluded_sources: tuple[str, ...] = field(default_factory=tuple)
     opportunity_candidate_start_cost_weight: float = 0.0
     opportunity_base_to_candidate_cost_weight: float = 0.0
@@ -315,7 +316,11 @@ def choose_topk_for_closed_loop_labeling(
                 (
                     item
                     for item in opportunity_candidates
-                    if required_sources.intersection(str(source) for source in item.candidate_sources)
+                    if (
+                        str(getattr(item, "primary_source", "")) in required_sources
+                        if cfg.require_opportunity_primary_source_group_coverage
+                        else required_sources.intersection(str(source) for source in item.candidate_sources)
+                    )
                     and _opportunity_is_diverse(item, selected_opportunities, cfg)
                 ),
                 None,

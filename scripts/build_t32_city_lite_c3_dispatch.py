@@ -97,6 +97,12 @@ PHYSICAL_SMOKE_CHECKS = frozenset({
     "cancellation_behavior",
 })
 ACTION_KINDS = frozenset({"candidate_discovery", "forced_return"})
+PARALLEL_RESOURCE_CONTRACT = {
+    "isaac_processes": 4,
+    "workers": 4,
+    "parallelism": 4,
+    "retry": 0,
+}
 
 
 def _sha256(path: Path) -> str:
@@ -166,6 +172,7 @@ def _physical_smoke_contract(manifest: dict[str, Any]) -> dict[str, Any]:
         "device": _cuda_device(str(runtime.get("device") or "")),
         "target_adapter_schema": TARGET_SCHEMA,
         "target_count": 32,
+        "resource_contract": dict(PARALLEL_RESOURCE_CONTRACT),
     }
 
 
@@ -181,9 +188,9 @@ def _validate_physical_smoke(path: Path, *, manifest: dict[str, Any]) -> dict[st
         or set(checks) != PHYSICAL_SMOKE_CHECKS
         or not all(value is True for value in checks.values())
         or payload.get("hidden_leakage") is not False
-        or resources != {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0}
+        or resources != PARALLEL_RESOURCE_CONTRACT
         or dict(payload.get("same_contract") or {}) != _physical_smoke_contract(manifest)
-        or payload.get("one_long_process_authorized") is not True
+        or payload.get("parallel_block_authorized") is not True
     ):
         raise DispatchError("same-contract physical smoke is missing, incomplete, or bound to another contract")
     return payload
@@ -398,6 +405,7 @@ def candidate_policy() -> dict[str, Any]:
         "require_role_exclusive_candidates": True,
         "opportunity_source_groups": [["diffusion_route_proposal"], ["descriptor_cell_ranker_candidate"]],
         "require_opportunity_source_group_coverage": True,
+        "require_opportunity_primary_source_group_coverage": True,
         "require_opportunity_family_lineage": True,
         "opportunity_family_roles": [
             {"role": "diffusion_opportunity", "required_sources": ["diffusion_route_proposal"]},
@@ -649,6 +657,12 @@ def _command_plan(
             "--output", str(cohort_output),
         ],
         "execution_order": [0, 1, 2, 3],
+        "execution_stages": [
+            {"stage": "candidate_discovery", "action_indices": [], "parallelism": 1},
+            {"stage": "default", "action_indices": [0], "parallelism": 1},
+            {"stage": "post_default_independent_actions", "action_indices": [1, 2, 3], "parallelism": 3},
+        ],
+        "resource_contract": dict(PARALLEL_RESOURCE_CONTRACT),
         "fresh_episode_start_for_every_action": True,
         "retry_count": 0,
         "automatic_next_job": False,
@@ -781,8 +795,8 @@ def build(
                 "runtime_max_decisions": 3,
                 "runtime_agent_cooldown_decisions": 2,
                 "control_response_max_updates": 5,
-                "maximum_parallel_isaac_processes": 1,
-                "maximum_parallel_per_block": 1,
+                "maximum_parallel_isaac_processes": 4,
+                "maximum_parallel_per_block": 4,
                 "maximum_retries_per_row": 0,
                 "maximum_forced_actions_per_decision": 4,
             },
@@ -971,7 +985,8 @@ def validate(path: Path) -> dict[str, Any]:
         or int(budget.get("candidate_discovery_policy_updates", -1)) != 500
         or int(budget.get("forced_return_policy_updates", -1)) != 500
         or int(budget.get("steps_per_update", -1)) != 80
-        or int(budget.get("maximum_parallel_isaac_processes", -1)) != 1
+        or int(budget.get("maximum_parallel_isaac_processes", -1)) != 4
+        or int(budget.get("maximum_parallel_per_block", -1)) != 4
         or int(budget.get("maximum_retries_per_row", -1)) != 0
         or float(weights.get("qd_score", -1)) != 0.0
         or float(weights.get("duplicate_coverage", -1)) != 0.0

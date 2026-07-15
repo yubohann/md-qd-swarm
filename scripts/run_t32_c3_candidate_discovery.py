@@ -232,8 +232,9 @@ def _family_lineage(
     contract: tuple[tuple[str, frozenset[str]], ...],
 ) -> dict[str, Any]:
     sources = frozenset(str(source) for source in action.candidate_sources)
-    matches = [(role, required) for role, required in contract if sources.intersection(required)]
-    if len(matches) != 1:
+    primary_source = str(getattr(action, "primary_source", "") or "")
+    matches = [(role, required) for role, required in contract if primary_source in required]
+    if primary_source not in sources or len(matches) != 1:
         raise DiscoveryError(
             f"action {action.action_id!r} has ambiguous or absent City-Lite opportunity family lineage"
         )
@@ -246,7 +247,9 @@ def _family_lineage(
         "candidate_set_hash": candidate_set.candidate_set_hash,
         "public_state_hash": candidate_set.public_state_hash,
         "required_sources": sorted(required),
-        "matched_sources": sorted(sources.intersection(required)),
+        "primary_source": primary_source,
+        "matched_sources": [primary_source],
+        "secondary_sources": sorted(sources.difference({primary_source})),
         "candidate_source_signature": sorted(sources),
         "public_cell_index": int(action.public_cell_index),
         "public_cell_xyz": [float(value) for value in action.public_cell_xyz],
@@ -267,6 +270,7 @@ def _opportunity_diversity_audit(
     opportunities = [dict(row.get("action") or {}) for row in opportunity_rows]
     cells = [int(action.get("public_cell_index", -1)) for action in opportunities]
     signatures = [tuple(sorted(str(value) for value in action.get("candidate_sources") or [])) for action in opportunities]
+    primary_sources = [str(action.get("primary_source") or "") for action in opportunities]
     xyz = [tuple(float(value) for value in list(action.get("public_cell_xyz") or [])[:3]) for action in opportunities]
     distances: list[float] = []
     for left in range(len(xyz)):
@@ -340,6 +344,7 @@ def _opportunity_diversity_audit(
         "selection_policy": str(sampling.get("selection_policy") or "legacy_proxy_ranked_v1"),
         "opportunity_public_cell_indices": cells,
         "opportunity_source_signatures": [list(value) for value in signatures],
+        "opportunity_primary_sources": primary_sources,
         "opportunity_family_roles": [str(row.get("role") or "") for row in opportunity_rows],
         "opportunity_family_lineage": [dict(row.get("opportunity_family_lineage") or {}) for row in opportunity_rows],
         "opportunity_endpoint_distances_m": distances,
@@ -405,6 +410,9 @@ def select_candidate_decision(
                 if isinstance(group, list)
             ),
             require_opportunity_source_group_coverage=bool(sampling.get("require_opportunity_source_group_coverage", False)),
+            require_opportunity_primary_source_group_coverage=bool(
+                sampling.get("require_opportunity_primary_source_group_coverage", False)
+            ),
             opportunity_excluded_sources=tuple(str(source) for source in list(sampling.get("opportunity_excluded_sources") or [])),
             opportunity_candidate_start_cost_weight=float(sampling.get("opportunity_candidate_start_cost_weight", 0.0)),
             opportunity_base_to_candidate_cost_weight=float(sampling.get("opportunity_base_to_candidate_cost_weight", 0.0)),
@@ -413,11 +421,15 @@ def select_candidate_decision(
             minimum_opportunity_heuristic_default_score_gap=float(sampling.get("minimum_opportunity_heuristic_default_score_gap", -1.0)),
             random_seed=0,
         )
-        chosen = choose_topk_for_closed_loop_labeling(
-            candidate_set.candidates,
-            heuristic_default_action_id=candidate_set.heuristic_default_action_id,
-            config=config,
-        )
+        try:
+            chosen = choose_topk_for_closed_loop_labeling(
+                candidate_set.candidates,
+                heuristic_default_action_id=candidate_set.heuristic_default_action_id,
+                config=config,
+            )
+        except ValueError as exc:
+            errors.append(f"{context}@{_update(report)}: {exc}")
+            continue
         chosen_ids = [item.action_id for item in chosen]
         def selection_role(item: Any) -> str:
             if item.action_id == candidate_set.heuristic_default_action_id:
@@ -566,6 +578,7 @@ def validate_discovery_result(payload: dict[str, Any]) -> None:
                 or lineage.get("candidate_set_hash") != candidate_set.candidate_set_hash
                 or lineage.get("public_state_hash") != candidate_set.public_state_hash
                 or lineage.get("public_cell_index") != action.get("public_cell_index")
+                or lineage.get("primary_source") != action.get("primary_source")
                 or list(lineage.get("candidate_source_signature") or [])
                 != sorted(str(source) for source in action.get("candidate_sources") or [])
             ):

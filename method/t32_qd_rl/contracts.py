@@ -65,6 +65,11 @@ class CandidateAction:
     public_cell_xyz: tuple[float, float, float]
     altitude_m: float
     candidate_sources: tuple[str, ...] = field(default_factory=tuple)
+    # The deduplicated public action may have secondary provenance from other
+    # generators.  This field records the single source chosen by the
+    # source-bound builder as the primary lineage owner.  It is part of the
+    # public hash so lineage cannot be repaired by renaming an output later.
+    primary_source: str = ""
     heuristic_score: float = 0.0
     heuristic_default_score: float = 0.0
     heuristic_default_score_gap: float = 0.0
@@ -98,6 +103,7 @@ class CandidateAction:
             public_cell_xyz=tuple(_as_float_list(list(xyz)[:3], expected=3, field_name="public_cell_xyz")),
             altitude_m=float(raw.get("altitude_m", 0.0)),
             candidate_sources=tuple(str(value) for value in sources),
+            primary_source=str(raw.get("primary_source", "")),
             heuristic_score=heuristic_score,
             heuristic_default_score=heuristic_default_score,
             heuristic_default_score_gap=float(raw.get("heuristic_default_score_gap", heuristic_score - heuristic_default_score)),
@@ -118,6 +124,7 @@ class CandidateAction:
             "public_cell_xyz": list(self.public_cell_xyz),
             "altitude_m": self.altitude_m,
             "candidate_sources": list(self.candidate_sources),
+            "primary_source": self.primary_source,
             "heuristic_score": self.heuristic_score,
             "heuristic_default_score": self.heuristic_default_score,
             "heuristic_default_score_gap": self.heuristic_default_score_gap,

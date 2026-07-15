@@ -181,8 +181,8 @@ def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[
         or set(dict(stage.get("checks") or {})) != required_checks
         or not all(dict(stage.get("checks") or {}).values())
         or stage.get("hidden_leakage") is not False
-        or stage.get("one_long_process_authorized") is not True
-        or dict(stage.get("resource_usage") or {}) != {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0}
+        or stage.get("parallel_block_authorized") is not True
+        or dict(stage.get("resource_usage") or {}) != dispatch.PARALLEL_RESOURCE_CONTRACT
         or dict(stage.get("same_contract") or {}) != dict(manifest.get("same_contract") or {})
         or dict(manifest.get("scene_contract") or {}) != _binding(scene_path)
     ):

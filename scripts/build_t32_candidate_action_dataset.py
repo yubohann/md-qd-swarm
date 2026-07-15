@@ -112,6 +112,37 @@ FIXED_STRONG_DEFAULT_SOURCE_WEIGHTS = {
     "myopic_confusable_candidate": 0.93,
 }
 DEFAULT_RL_HEADROOM_GAP = 0.15
+PRIMARY_SOURCE_SCORE_EPSILON = 1.0e-9
+
+
+def _primary_source(candidate: dict[str, Any]) -> str:
+    """Return the public, deterministic lineage owner for a merged action.
+
+    Candidate generation coalesces proposals that land on the same
+    (agent, public-cell) action.  The full source signature remains evidence,
+    while the primary source is selected from each generator's public score
+    and rank.  A tied diffusion/descriptor claim intentionally has no owner;
+    the C3 family bridge must reject it rather than relabel it after runtime.
+    """
+
+    sources = sorted({str(value) for value in candidate.get("candidate_sources") or [] if str(value)})
+    scores = {str(key): float(value) for key, value in dict(candidate.get("candidate_source_scores") or {}).items()}
+    ranks = {str(key): int(value) for key, value in dict(candidate.get("candidate_source_ranks") or {}).items()}
+    if not sources or any(source not in scores or source not in ranks for source in sources):
+        return ""
+    ranked = sorted(sources, key=lambda source: (-scores[source], ranks[source], source))
+    opportunity = [source for source in ranked if source in {"diffusion_route_proposal", "descriptor_cell_ranker_candidate"}]
+    if not opportunity:
+        return ranked[0]
+    if len(opportunity) == 1:
+        return opportunity[0]
+    first, second = opportunity[:2]
+    if (
+        abs(scores[first] - scores[second]) <= PRIMARY_SOURCE_SCORE_EPSILON
+        and ranks[first] == ranks[second]
+    ):
+        return ""
+    return first
 
 
 def _rel(path: Path) -> str:
@@ -1513,6 +1544,7 @@ def build_live_candidate_action_pool(
 
     serial_for_hash: list[dict[str, Any]] = []
     for candidate in candidates:
+        candidate["primary_source"] = _primary_source(candidate)
         _annotate_candidate_policy_fields(
             candidate,
             heuristic_default_policy=str(heuristic_default_policy),
@@ -1557,6 +1589,7 @@ def build_live_candidate_action_pool(
                 "agent_id": int(candidate["agent_id"]),
                 "action_type": str(candidate["action_type"]),
                 "candidate_sources": sorted(str(value) for value in candidate["candidate_sources"]),
+                "primary_source": str(candidate["primary_source"]),
                 "public_cell_list_position": int(candidate["public_cell_list_position"]),
                 "altitude_m": round(float(candidate["altitude_m"]), 4),
             }

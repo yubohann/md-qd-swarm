@@ -234,6 +234,7 @@ def _validate_selected_action_role(
         or lineage.get("candidate_action_id") != action.get("action_id")
         or lineage.get("candidate_set_hash") != decision.get("candidate_set_hash")
         or lineage.get("public_state_hash") != decision.get("public_state_hash")
+        or lineage.get("primary_source") != action.get("primary_source")
         or list(lineage.get("candidate_source_signature") or [])
         != sorted(str(source) for source in action.get("candidate_sources") or [])
     ):
