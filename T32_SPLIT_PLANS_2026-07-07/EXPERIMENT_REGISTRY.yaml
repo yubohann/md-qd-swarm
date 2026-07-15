@@ -13,10 +13,10 @@
       "sha256": "0d8c8e287f5f83a52cb14cd29e416b573b41066cabb14aadac90b625a8b0ccec"
     },
     "canary_discovery_result": {
-      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/dispatch/runs/seed417608416/g0t1/c3_candidate_discovery_result.json",
-      "sha256": "57e4d822c034a3131067789f2e4ae73fbe8e6d817f0ccb7f75a6b8ac5fccab79"
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
+      "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b"
     },
-    "claim_boundary": "A fresh City-Lite isolated forced-diffusion canary is CPU-verified under the repaired source-family command contract. It releases exactly one detached discovery action; default and diffusion remain closed until their predecessors complete. It is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "claim_boundary": "The fresh City-Lite lineage-fixed canary has a complete valid discovery result and releases exactly one same-seed fixed-default action. Diffusion remains closed until that default completes. This is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
     "forced_diffusion_canary_cpu_smoke": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
       "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
@@ -29,8 +29,8 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
       "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_discovery_open",
-    "next_gate": "one_authorized_lineagefix_canary_discovery_action_detached",
+    "id": "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_default_open",
+    "next_gate": "one_authorized_lineagefix_canary_default_action_detached",
     "permissions": {
       "blind": false,
       "c3_training": false,
@@ -43,7 +43,7 @@
       "targeted_forced_diffusion_canary": true,
       "validation": false
     },
-    "record": "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716",
+    "record": "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -68,7 +68,7 @@
       "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "route_regret_forced_diffusion_canary_lineagefix_cpu_verified_one_discovery_action_open"
+    "status": "route_regret_forced_diffusion_canary_lineagefix_discovery_pass_one_default_action_open"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -452,7 +452,7 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "07ea895932b3168a9eac20f63a40e768063d7a2422c9a0478aeda2a333b6ea96",
+      "sha256": "450a597821dfc931f26d33d9eb369817bbd29a9b4fe8e85c449d9c273448dfba",
       "size_bytes": 17099
     },
     "active_execution_authority": {
@@ -955,6 +955,63 @@
       "proposal_route_hash_must_equal_executed_route_hash": true
     },
     "status": "pass_cpu_contract_one_detached_discovery_action_authorized"
+  },
+  "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716": {
+    "canary_id": "city_lite_forced_diffusion_canary_1ec70034ee95b270",
+    "claim_boundary": "One isolated City-Lite discovery is complete and execution-valid. It supplies a hash-bound K=4 CandidateSet and releases only the same-seed fixed-default action; it is not an opportunity return, paired-family result, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "discovery_result": {
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
+      "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b",
+      "status": "pass_c3_candidate_discovery"
+    },
+    "execution": {
+      "durable_completion": true,
+      "hidden_leakage": false,
+      "isaac_processes": 1,
+      "retry": 0,
+      "stderr_empty": true
+    },
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "default_action": true,
+      "descriptor": false,
+      "diffusion_action": false,
+      "f9": false,
+      "g0_live": false,
+      "g1_live": false,
+      "sealed_final": false,
+      "validation": false
+    },
+    "seed": 840020112,
+    "selected_diffusion": {
+      "candidate_action_id": "RIVERMARK_CITY_LITE_v1|d0|a7|p298|diffusion_route_proposal",
+      "candidate_set_hash": "c9233844f966ff3a",
+      "proposal_route_cells": [
+        91,
+        176,
+        263,
+        272,
+        281,
+        290,
+        299,
+        298
+      ],
+      "proposal_route_hash": "bdb626b02e9e3dc7",
+      "public_route_regret": 96.1518508567231,
+      "public_state_hash": "a9fd3092f0ff11dd",
+      "route_semantic_mode": "diffusion_sampled_waypoints_stitched_on_public_graph"
+    },
+    "selection_checks": {
+      "diffusion_public_route_contract_complete": true,
+      "family_lineage_bound": true,
+      "role_exclusive": true,
+      "two_runtime_opportunities": true
+    },
+    "status": "pass_discovery_one_detached_default_action_authorized"
   },
   "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716": {
     "canary_id": "city_lite_forced_diffusion_canary_db17f4e761b5e830",

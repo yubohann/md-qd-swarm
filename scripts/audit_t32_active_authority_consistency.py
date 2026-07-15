@@ -212,11 +212,14 @@ def _audit_route_regret_staged_family_revision(
         "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716": (
             "route_regret_forced_diffusion_canary_lineagefix_cpu_verified_one_discovery_action_open"
         ),
+        "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716": (
+            "route_regret_forced_diffusion_canary_lineagefix_discovery_pass_one_default_action_open"
+        ),
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     preflight_record = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
     preflight_revision = dict(status.get(preflight_record) or {})
-    discovery_record = "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716"
+    discovery_record = "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716"
     physical_stage_active = active.get("record") == physical_record
     canary_stage_active = active.get("record") in canary_records
     timeout_stage_active = active.get("record") == timeout_record
@@ -641,6 +644,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_recovery_default_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716",
+        "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
         "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:

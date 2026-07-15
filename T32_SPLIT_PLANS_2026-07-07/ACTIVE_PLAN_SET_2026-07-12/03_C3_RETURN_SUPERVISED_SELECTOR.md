@@ -231,6 +231,12 @@ remain rejected. The sole current live permission is its detached discovery;
 the staged default and bound diffusion action require separate predecessor
 results and one-time authorizations.
 
+The current lineage-fixed discovery passed with a K=4 public CandidateSet. Its
+diffusion proposal is an executable bound graph chain, not an endpoint alias;
+the observed route-regret metadata is retained without post-hoc weighting. The
+only permitted successor is the same-seed fixed default. A diffusion replay may
+open only after that result passes all execution checks.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

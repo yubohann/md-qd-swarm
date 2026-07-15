@@ -113,3 +113,11 @@ The lineage-fixed replacement canary is now CPU-verified on fresh seed
 descriptor/F9 still fail-closed and zero Isaac launches. Exactly one detached
 discovery authorization is now the only open action. Default and diffusion
 remain closed until their direct predecessors have durable valid results.
+
+That discovery has now completed at U500 on seed `840020112` with clean exit,
+empty stderr and no hidden leakage. The selected diffusion action is bound to
+the public graph chain `91→176→263→272→281→290→299→298` and route hash
+`bdb626b02e9e3dc7`; all source-family and route-contract checks pass. Its
+public route regret is retained as audit metadata, not tuned against this one
+seed. The only next action is the independently authorized same-seed fixed
+default; diffusion, descriptor and F9 remain closed.
