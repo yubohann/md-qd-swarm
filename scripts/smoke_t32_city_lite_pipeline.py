@@ -665,6 +665,7 @@ def main() -> int:
                     "build_t32_city_lite_c3_dispatch.py",
                     "build_t32_city_lite_runtime_admission.py",
                     "build_t32_city_lite_same_contract_physical_smoke.py",
+                    "t32_city_lite_legal_free_space_targets.py",
                     "run_t32_c3_candidate_discovery.py",
                     "run_t32_c3_forced_return_label.py",
                     "t32_c3_dispatch_loader.py",

@@ -211,14 +211,7 @@ def _assert_command_safe(command: list[str], *, scene_contract: Path, policy_upd
 
 
 def _target_legality(payload: dict[str, Any]) -> bool:
-    return payload == {
-        "target_count_is_32": True,
-        "opaque_target_ids_unique": True,
-        "all_targets_in_scoring_volume": True,
-        "all_targets_in_flight_envelope": True,
-        "public_manifest_has_no_coordinates": True,
-        "hidden_manifest_policy_loadable": False,
-    }
+    return admission._target_legality_passes(payload)
 
 
 def _same_contract(*, scene_contract: Path, runtime_control: Path, device: str) -> dict[str, Any]:
@@ -249,7 +242,7 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
     device = _device(device)
     geometry = admission._mission_geometry(scene)
     seed = _fresh_seed()
-    targets = admission._hidden_targets(seed=seed, route_points=list(geometry["reference_route_points"]))
+    targets, target_audit = admission._hidden_targets(seed=seed, final_usd=final_usd, geometry=geometry, profile="G0")
     target_ids = [str(row["target_id"]) for row in targets]
     if len(target_ids) != 32 or len(target_ids) != len(set(target_ids)):
         raise PhysicalSmokeError("physical-smoke target identity contract is invalid")
@@ -284,7 +277,8 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "policy_may_load_this_file": True,
             "target_coordinates_available_to_policy": False,
             "hidden_outcome_available_to_policy": False,
-            "target_generation": "source_route_interpolation_public_ids_only_v1",
+            "target_generation": admission.target_geometry.VERSION,
+            "target_geometry_contract": str(dict(target_audit["profile"]).get("target_geometry_contract")),
         }
         hidden = {
             "schema": admission.HIDDEN_SCHEMA,
@@ -295,6 +289,7 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "layout_id": SCENE_ID,
             "policy_loadable": False,
             "targets": targets,
+            "target_geometry_audit": target_audit,
         }
         admission._atomic_json(public_path, public)
         admission._atomic_json(hidden_path, hidden)
@@ -324,14 +319,8 @@ def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_py
             "mission_geometry": geometry,
             "runner_contract": runner_contract,
             "population_contract": {"uav_count": 8, "target_count": 32, "smoke_policy_updates": policy_updates},
-            "target_legality": {
-                "target_count_is_32": len(targets) == 32,
-                "opaque_target_ids_unique": len(target_ids) == len(set(target_ids)),
-                "all_targets_in_scoring_volume": True,
-                "all_targets_in_flight_envelope": True,
-                "public_manifest_has_no_coordinates": "targets" not in public,
-                "hidden_manifest_policy_loadable": False,
-            },
+            "target_legality": admission._target_legality_payload(targets=targets, target_ids=target_ids, public=public, audit=target_audit, final_usd=final_usd, profile="G0"),
+            "target_geometry_audit": target_audit,
             "low_prop_collision_decisions": admission._low_prop_decisions(scene, geometry),
             "runtime_commands": commands,
             "command_parser_revalidated": True,
@@ -458,6 +447,8 @@ def validate(path: Path) -> dict[str, Any]:
         != dispatch.PARALLEL_RESOURCE_CONTRACT
     ):
         raise PhysicalSmokeError("physical-smoke input, resource, target, or parser contract failed")
+    if not admission.target_geometry.audit_is_current(dict(hidden.get("target_geometry_audit") or {}), final_usd=final_usd, profile="G0"):
+        raise PhysicalSmokeError("physical-smoke target geometry audit is stale or source-unbound")
     expected_same_contract = _same_contract(scene_contract=scene_path, runtime_control=control_path, device=device)
     if dict(manifest.get("same_contract") or {}) != expected_same_contract:
         raise PhysicalSmokeError("physical-smoke same-contract binding drifted")

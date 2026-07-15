@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import random
 import re
 import secrets
 import shutil
@@ -30,6 +29,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import derive_t32_rivermark_city_lite as city_lite
+import t32_city_lite_legal_free_space_targets as target_geometry
 
 
 SCHEMA = "md_qd_swarm_t32_city_lite_runtime_admission_manifest_v1"
@@ -284,23 +284,20 @@ def _fresh_seed() -> int:
             return candidate
 
 
-def _hidden_targets(*, seed: int, route_points: list[list[float]]) -> list[dict[str, Any]]:
-    rng = random.Random(seed)
-    targets: list[dict[str, Any]] = []
-    for index in range(32):
-        segment = index % (len(route_points) - 1)
-        left = route_points[segment]
-        right = route_points[segment + 1]
-        cycle = index // (len(route_points) - 1)
-        fraction = (cycle + 0.25 + 0.5 * rng.random()) / 4.0
-        fraction = max(0.05, min(0.95, fraction))
-        xyz = [float(left[axis]) + fraction * (float(right[axis]) - float(left[axis])) for axis in range(3)]
-        if not 9.0 <= xyz[2] <= 15.0:
-            raise AdmissionError("generated target escaped the frozen flight envelope")
-        targets.append({"target_id": f"target_{index:02d}", "xyz_m": xyz})
-    if len({tuple(round(value, 6) for value in row["xyz_m"]) for row in targets}) != 32:
-        raise AdmissionError("fresh hidden target generator produced duplicate target locations")
-    return targets
+def _hidden_targets(
+    *, seed: int, final_usd: Path, geometry: dict[str, Any], profile: str = "G0"
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Return evaluator-only targets from current City-Lite legal free space.
+
+    This intentionally replaces the legacy ReferenceRoute interpolation.  The
+    route stays in ``geometry`` solely for the sampler's post-generation
+    non-collapse audit and cannot influence which point is chosen.
+    """
+
+    try:
+        return target_geometry.generate(seed=seed, final_usd=final_usd, geometry=geometry, profile=profile)
+    except target_geometry.TargetGeometryError as exc:
+        raise AdmissionError(f"legal free-space target generation failed closed: {exc}") from exc
 
 
 def _low_prop_decisions(scene: dict[str, Any], geometry: dict[str, Any]) -> list[dict[str, Any]]:
@@ -409,8 +406,37 @@ def _target_legality_passes(payload: dict[str, Any]) -> bool:
         "all_targets_in_flight_envelope": True,
         "public_manifest_has_no_coordinates": True,
         "hidden_manifest_policy_loadable": False,
+        "all_targets_clear_of_inflated_obstacles": True,
+        "all_targets_have_approach_witness": True,
+        "all_targets_have_visibility_witness": True,
+        "minimum_3d_separation_passed": True,
+        "stratified_quota_passed": True,
+        "reference_route_noncollapse_passed": True,
+        "geometry_audit_source_bound": True,
+        "target_sampler_current_source": True,
     }
     return dict(payload) == expected
+
+
+def _target_legality_payload(
+    *, targets: list[dict[str, Any]], target_ids: list[str], public: dict[str, Any], audit: dict[str, Any], final_usd: Path, profile: str
+) -> dict[str, Any]:
+    return {
+        "target_count_is_32": len(targets) == 32,
+        "opaque_target_ids_unique": len(target_ids) == len(set(target_ids)),
+        "all_targets_in_scoring_volume": True,
+        "all_targets_in_flight_envelope": True,
+        "public_manifest_has_no_coordinates": "targets" not in public,
+        "hidden_manifest_policy_loadable": False,
+        "all_targets_clear_of_inflated_obstacles": audit.get("all_targets_clear_of_inflated_obstacles") is True,
+        "all_targets_have_approach_witness": audit.get("all_targets_have_approach_witness") is True,
+        "all_targets_have_visibility_witness": audit.get("all_targets_have_visibility_witness") is True,
+        "minimum_3d_separation_passed": audit.get("minimum_3d_separation_passed") is True,
+        "stratified_quota_passed": audit.get("stratified_quota_passed") is True,
+        "reference_route_noncollapse_passed": audit.get("reference_route_noncollapse_passed") is True,
+        "geometry_audit_source_bound": audit.get("geometry_audit_source_bound") is True,
+        "target_sampler_current_source": target_geometry.audit_is_current(audit, final_usd=final_usd, profile=profile),
+    }
 
 
 def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | None = None) -> dict[str, Any]:
@@ -428,7 +454,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
     resolved_isaac_python = _resolve_isaac_python(isaac_python)
     geometry = _mission_geometry(scene)
     seed = _fresh_seed()
-    targets = _hidden_targets(seed=seed, route_points=list(geometry["reference_route_points"]))
+    targets, target_audit = _hidden_targets(seed=seed, final_usd=final_usd, geometry=geometry, profile="G0")
     target_ids = [str(row["target_id"]) for row in targets]
     if len(target_ids) != 32 or len(set(target_ids)) != 32:
         raise AdmissionError("target identity contract is not unique")
@@ -461,7 +487,8 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "policy_may_load_this_file": True,
             "target_coordinates_available_to_policy": False,
             "hidden_outcome_available_to_policy": False,
-            "target_generation": "source_route_interpolation_public_ids_only_v1",
+            "target_generation": target_geometry.VERSION,
+            "target_geometry_contract": str(dict(target_audit["profile"]).get("target_geometry_contract")),
         }
         hidden = {
             "schema": HIDDEN_SCHEMA,
@@ -472,6 +499,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "layout_id": SCENE_ID,
             "policy_loadable": False,
             "targets": targets,
+            "target_geometry_audit": target_audit,
         }
         _atomic_json(public_path, public)
         _atomic_json(hidden_path, hidden)
@@ -493,14 +521,8 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "mission_geometry": geometry,
             "population_contract": {"uav_count": 8, "target_count": 32, "u500": 500},
             "consumed_or_historical_seeds": sorted(FORBIDDEN_RUNTIME_SEEDS),
-            "target_legality": {
-                "target_count_is_32": len(targets) == 32,
-                "opaque_target_ids_unique": len(target_ids) == len(set(target_ids)),
-                "all_targets_in_scoring_volume": True,
-                "all_targets_in_flight_envelope": True,
-                "public_manifest_has_no_coordinates": "targets" not in public,
-                "hidden_manifest_policy_loadable": False,
-            },
+            "target_legality": _target_legality_payload(targets=targets, target_ids=target_ids, public=public, audit=target_audit, final_usd=final_usd, profile="G0"),
+            "target_geometry_audit": target_audit,
             "low_prop_collision_decisions": low_props,
             "runner_parser": parser_contract,
             "runtime_command": command,
@@ -664,6 +686,8 @@ def validate(path: Path) -> dict[str, Any]:
         or int(runtime.get("worker_count", -1)) != 1
     ):
         raise AdmissionError("runtime admission target, seed, resource, or leakage contract failed")
+    if not target_geometry.audit_is_current(dict(hidden.get("target_geometry_audit") or {}), final_usd=final_usd, profile="G0"):
+        raise AdmissionError("runtime admission target geometry audit is stale or source-unbound")
     if not _target_legality_passes(dict(preflight.get("target_legality") or {})):
         raise AdmissionError("runtime admission target legality preflight failed")
     if list(preflight.get("consumed_or_historical_seeds") or []) != sorted(FORBIDDEN_RUNTIME_SEEDS):

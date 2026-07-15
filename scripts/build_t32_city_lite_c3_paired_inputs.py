@@ -142,17 +142,16 @@ def _checkpoint_contract() -> dict[str, Path]:
     return paths
 
 
-def _targets(seed: int, owner: str, route: list[list[float]]) -> list[dict[str, Any]]:
-    # Owner changes the evaluator target geometry deterministically.  The static
-    # City-Lite USD is shared; target geometry is a separately hash-bound factor.
+def _targets(*, seed: int, owner: str, geometry: dict[str, Any], final_usd: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    # G0/G1 are pre-registered F1/F3 geometry profiles.  Neither profile sees
+    # a default/opportunity return or uses the ReferenceRoute to select points.
     generator_seed = seed if owner == "G0" else seed ^ 0x5A5A5A5A
-    rows = admission._hidden_targets(seed=generator_seed, route_points=route)
-    if owner == "G1":
-        rows = rows[8:] + rows[:8]
-        rows = [{"target_id": f"target_{index:02d}", "xyz_m": row["xyz_m"]} for index, row in enumerate(rows)]
+    rows, audit = admission._hidden_targets(seed=generator_seed, final_usd=final_usd, geometry=geometry, profile=owner)
     if len(rows) != 32 or len({tuple(row["xyz_m"]) for row in rows}) != 32:
         raise InputError("target geometry generation is not unique")
-    return rows
+    if str(dict(audit.get("profile") or {}).get("target_geometry_contract") or "") != f"city_lite_{owner.lower()}_legal_free_space_stratified_v2":
+        raise InputError("target geometry profile binding drifted")
+    return rows, audit
 
 
 def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path, str, int]:
@@ -246,7 +245,7 @@ def build(
         for seed in allocation:
             for cell in ("G0T1", "G1T1"):
                 owner = cell[:2]
-                targets = _targets(seed, owner, list(geometry["reference_route_points"]))
+                targets, target_audit = _targets(seed=seed, owner=owner, geometry=geometry, final_usd=final_usd)
                 directory = staging / "targets" / f"seed{seed}" / cell.lower()
                 public_path = directory / "public_manifest.json"
                 hidden_path = directory / "evaluator_hidden_manifest.json"
@@ -259,11 +258,13 @@ def build(
                     "flight_command_envelope_m": geometry["flight_command_envelope_m"], "target_count": 32,
                     "target_ids": target_ids, "policy_may_load_this_file": True,
                     "target_coordinates_available_to_policy": False, "hidden_outcome_available_to_policy": False,
-                    "target_geometry_contract": f"city_lite_{owner.lower()}_route_interpolation_v1",
+                    "target_generation": admission.target_geometry.VERSION,
+                    "target_geometry_contract": str(dict(target_audit["profile"]).get("target_geometry_contract")),
                 }
                 hidden = {
                     "schema": admission.HIDDEN_SCHEMA, "audit_only": True, "base_seed": seed, "geometry_owner": owner,
                     "layout_hash": _sha(final_usd), "layout_id": SCENE_ID, "policy_loadable": False, "targets": targets,
+                    "target_geometry_audit": target_audit,
                 }
                 _atomic(public_path, public)
                 _atomic(hidden_path, hidden)
@@ -272,6 +273,7 @@ def build(
                     "geometry_contract": {
                         "static_usd_hash": _sha(final_usd), "target_geometry_contract": public["target_geometry_contract"],
                         "target_coordinate_order_sha256": hashlib.sha256(json.dumps(targets, sort_keys=True).encode("utf-8")).hexdigest(),
+                        "target_geometry_audit_sha256": hashlib.sha256(json.dumps(target_audit, sort_keys=True).encode("utf-8")).hexdigest(),
                     },
                     "public_manifest": _binding(public_path, final_path=output_root / public_path.relative_to(staging)),
                     "hidden_manifest_evaluator_only": _binding(hidden_path, final_path=output_root / hidden_path.relative_to(staging)),
@@ -285,7 +287,7 @@ def build(
         })
         target_path = staging / "target_adapter_contract.json"
         _atomic(target_path, {
-            "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_fresh_targets_v1",
+            "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_legal_free_space_targets_v2",
             "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage), "pairs": pairs,
         })
         checkpoint_path = staging / "checkpoint_contract.json"
