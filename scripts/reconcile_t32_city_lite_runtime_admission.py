@@ -270,6 +270,7 @@ def reconcile(stage_path: Path) -> dict[str, Any]:
         "runtime_admission_builder_sha256": ROOT / "scripts" / "build_t32_city_lite_runtime_admission.py",
         "runtime_admission_runner_sha256": ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py",
         "runtime_admission_reconciler_sha256": Path(__file__).resolve(),
+        "paired_input_builder_sha256": ROOT / "scripts" / "build_t32_city_lite_c3_paired_inputs.py",
     }
     city["source_bindings"] = {key: _sha256(path) for key, path in source_files.items()}
     registry["rivermark_city_lite_v1"] = city

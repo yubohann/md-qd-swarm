@@ -1046,7 +1046,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "0a676aaf233e25a1f820a2de87ca93865293d8182b389d5dea36aeaa316b3c83",
+    "registry_sha256": "995808f21a26c407dd1342ef553ae9ea6c32894df2d54d7260a6fc96ff4b83c3",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -2585,8 +2585,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "0a676aaf233e25a1f820a2de87ca93865293d8182b389d5dea36aeaa316b3c83",
-      "size_bytes": 266318
+      "sha256": "995808f21a26c407dd1342ef553ae9ea6c32894df2d54d7260a6fc96ff4b83c3",
+      "size_bytes": 266423
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -2927,5 +2927,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T00:34:32.476491+00:00"
+  "updated_utc": "2026-07-15T00:41:43.935839+00:00"
 }

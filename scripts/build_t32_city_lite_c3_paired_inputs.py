@@ -1,0 +1,274 @@
+"""Generate fresh, source-bound City-Lite C3 paired-gate inputs.
+
+No historical manifest, seed, or command line is consumed.  This program makes
+the split, public/evaluator-hidden target pairs, scenario geometry contracts,
+runtime-control contract, checkpoint bindings, and command-only dispatch plan
+from current source and explicit admission/scene inputs.  It never starts Isaac.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import tempfile
+from typing import Any
+
+import build_t32_city_lite_c3_dispatch as dispatch
+import build_t32_city_lite_runtime_admission as admission
+import derive_t32_rivermark_city_lite as city_lite
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENE_ID = city_lite.SCENE_ID
+SCHEMA = "md_qd_swarm_t32_city_lite_paired_input_bundle_v1"
+TARGET_SCHEMA = dispatch.TARGET_SCHEMA
+SEED_SCHEMA = dispatch.SEED_SCHEMA
+FORBIDDEN_TOKENS = ("r13", "r14", "v14", "cityslate", "resume", "restore", "continue_v14", "validation64", "blind128")
+PAIRED_COUNT, TRAIN_COUNT, DEVELOPMENT_COUNT, SEALED_COUNT = 3, 32, 8, 8
+
+
+class InputError(ValueError):
+    pass
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _binding(path: Path, *, final_path: Path | None = None) -> dict[str, Any]:
+    path = path.resolve()
+    if not path.is_file():
+        raise InputError(f"missing source-bound input: {path}")
+    return {"path": str((final_path or path).resolve()), "sha256": _sha(path), "size_bytes": path.stat().st_size}
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise InputError(f"cannot read JSON {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise InputError(f"expected JSON object: {path}")
+    return value
+
+
+def _atomic(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        raise InputError(f"refusing to overwrite immutable artifact: {path}")
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(value, stream, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _reject(path: Path | str, label: str, *, project_local: bool = True) -> Path:
+    result = Path(path).resolve()
+    text = str(result).replace("/", "\\").lower()
+    if result.drive.upper() == "F:" or any(token in text for token in FORBIDDEN_TOKENS):
+        raise InputError(f"{label} contains a retired/sealed token: {result}")
+    if project_local and not result.is_relative_to(ROOT.resolve()):
+        raise InputError(f"{label} must be project-local: {result}")
+    return result
+
+
+def _fresh_seeds(count: int, forbidden: set[int]) -> list[int]:
+    values: list[int] = []
+    while len(values) < count:
+        candidate = 300000000 + secrets.randbelow(600000000)
+        if candidate not in forbidden and candidate not in values:
+            values.append(candidate)
+    return values
+
+
+def _validate_admission(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], int]:
+    stage = _read(stage_path)
+    manifest = dict(stage.get("bindings") or {}).get("manifest") or {}
+    manifest_path = Path(str(dict(manifest).get("path") or "")).resolve()
+    required = {
+        "scene_load", "zero_unresolved_references", "collision", "lidar_visibility", "target_legality",
+        "route_execution", "safety", "runtime_stability", "single_isaac_process",
+    }
+    if (
+        stage.get("schema") != admission.ADMISSION_SCHEMA
+        or stage.get("scene_id") != SCENE_ID
+        or stage.get("gate_status") != "pass_city_lite_runtime_admission"
+        or set(dict(stage.get("checks") or {})) != required
+        or not all(dict(stage.get("checks") or {}).values())
+        or stage.get("hidden_leakage") is not False
+        or not manifest_path.is_file()
+    ):
+        raise InputError("passed City-Lite runtime admission is required")
+    payload = _read(manifest_path)
+    if dict(payload.get("scene_contract") or {}) != _binding(scene_path):
+        raise InputError("runtime admission scene binding drifted")
+    seed = int(dict(payload.get("runtime") or {}).get("seed", -1))
+    if seed not in admission.CONSUMED_ADMISSION_SEEDS:
+        raise InputError("runtime admission seed has not been consumed by current source")
+    return payload, seed
+
+
+def _checkpoint_contract() -> dict[str, Path]:
+    paths = {
+        "c1b_warm_start": ROOT / "paper_notes" / "t32_descriptor_candidate_actor_c1b_actoroff_fixedslate_balanced_g1t1_h384_e60_b16_20260711" / "t32_descriptor_candidate_actor.pt",
+        "descriptor_cell_ranker": ROOT / "paper_notes" / "t32_descriptor_cell_ranker_density_sar_u120_soft12_pool128_formal448_v2b_train256_h512_e20_b128_20260708" / "t32_descriptor_cell_ranker.pt",
+        "base_policy": ROOT / "paper_notes" / "s4_s5_e8g_online_rollout_qdac_mappo_smoke3_20260701" / "online_rollout_qdac_mappo_state_dict.pt",
+        "e8g_gate": ROOT / "paper_notes" / "s4_s5_e8g_online_rollout_qdac_mappo_smoke3_20260701" / "live_retest_checkpoint_gate.json",
+    }
+    for label, path in paths.items():
+        _reject(path, label)
+        if not path.is_file():
+            raise InputError(f"current required checkpoint input is missing: {path}")
+    gate = _read(paths["e8g_gate"])
+    if gate.get("gate_status") != "pass" or Path(str(gate.get("trained_checkpoint") or "")).resolve() != paths["base_policy"]:
+        raise InputError("base-policy E8g gate is stale or non-passing")
+    return paths
+
+
+def _targets(seed: int, owner: str, route: list[list[float]]) -> list[dict[str, Any]]:
+    # Owner changes the evaluator target geometry deterministically.  The static
+    # City-Lite USD is shared; target geometry is a separately hash-bound factor.
+    generator_seed = seed if owner == "G0" else seed ^ 0x5A5A5A5A
+    rows = admission._hidden_targets(seed=generator_seed, route_points=route)
+    if owner == "G1":
+        rows = rows[8:] + rows[:8]
+        rows = [{"target_id": f"target_{index:02d}", "xyz_m": row["xyz_m"]} for index, row in enumerate(rows)]
+    if len(rows) != 32 or len({tuple(row["xyz_m"]) for row in rows}) != 32:
+        raise InputError("target geometry generation is not unique")
+    return rows
+
+
+def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isaac_python: Path) -> dict[str, Any]:
+    output_root = _reject(output_root, "paired input output root")
+    scene_contract = _reject(scene_contract, "scene contract")
+    admission_stage = _reject(admission_stage, "runtime admission stage")
+    isaac_python = _reject(isaac_python, "Isaac Python", project_local=False)
+    if output_root.exists():
+        raise InputError(f"paired input root already exists: {output_root}")
+    scene = city_lite.validate_contract(scene_contract)
+    if scene.get("gate_status") != "pass_city_lite_static_construction":
+        raise InputError("current City-Lite static contract is not admitted")
+    _, admission_seed = _validate_admission(admission_stage, scene_contract)
+    geometry = admission._mission_geometry(scene)
+    checkpoints = _checkpoint_contract()
+    forbidden = set(admission.FORBIDDEN_RUNTIME_SEEDS) | set(dispatch.KNOWN_HISTORICAL_SEEDS) | {admission_seed}
+    allocation = _fresh_seeds(PAIRED_COUNT + TRAIN_COUNT + DEVELOPMENT_COUNT + SEALED_COUNT, forbidden)
+    paired, train, development, sealed = (
+        allocation[:PAIRED_COUNT],
+        allocation[PAIRED_COUNT:PAIRED_COUNT + TRAIN_COUNT],
+        allocation[PAIRED_COUNT + TRAIN_COUNT:PAIRED_COUNT + TRAIN_COUNT + DEVELOPMENT_COUNT],
+        allocation[-SEALED_COUNT:],
+    )
+    cohort_id = f"city_lite_paired_cohort_{secrets.token_hex(8)}"
+    staging = output_root.parent / f".{output_root.name}.staging-{os.getpid()}"
+    if staging.exists():
+        raise InputError(f"staging root already exists: {staging}")
+    staging.mkdir(parents=True)
+    try:
+        final_usd = Path(str(dict(dict(scene.get("outputs") or {}).get("final_combined_usd") or {}).get("path") or "")).resolve()
+        pairs: list[dict[str, Any]] = []
+        for seed in allocation:
+            for cell in ("G0T1", "G1T1"):
+                owner = cell[:2]
+                targets = _targets(seed, owner, list(geometry["reference_route_points"]))
+                directory = staging / "targets" / f"seed{seed}" / cell.lower()
+                public_path = directory / "public_manifest.json"
+                hidden_path = directory / "evaluator_hidden_manifest.json"
+                target_ids = [row["target_id"] for row in targets]
+                public = {
+                    "schema": admission.PUBLIC_SCHEMA, "layout_id": SCENE_ID, "geometry_owner": owner,
+                    "base_seed": seed, "scene_contract_hash_sha256": _sha(scene_contract), "layout_hash": _sha(final_usd),
+                    "usd_path": str(final_usd), "agent_count": 8, "drone_starts": geometry["drone_starts"],
+                    "formal_scoring_volume_m": geometry["formal_scoring_volume_m"], "flight_envelope_m": geometry["flight_envelope_m"],
+                    "flight_command_envelope_m": geometry["flight_command_envelope_m"], "target_count": 32,
+                    "target_ids": target_ids, "policy_may_load_this_file": True,
+                    "target_coordinates_available_to_policy": False, "hidden_outcome_available_to_policy": False,
+                    "target_geometry_contract": f"city_lite_{owner.lower()}_route_interpolation_v1",
+                }
+                hidden = {
+                    "schema": admission.HIDDEN_SCHEMA, "audit_only": True, "base_seed": seed, "geometry_owner": owner,
+                    "layout_hash": _sha(final_usd), "layout_id": SCENE_ID, "policy_loadable": False, "targets": targets,
+                }
+                _atomic(public_path, public)
+                _atomic(hidden_path, hidden)
+                pairs.append({
+                    "base_seed": seed, "scenario_cell_id": cell, "geometry_owner": owner, "layout_id": SCENE_ID,
+                    "geometry_contract": {
+                        "static_usd_hash": _sha(final_usd), "target_geometry_contract": public["target_geometry_contract"],
+                        "target_coordinate_order_sha256": hashlib.sha256(json.dumps(targets, sort_keys=True).encode("utf-8")).hexdigest(),
+                    },
+                    "public_manifest": _binding(public_path, final_path=output_root / public_path.relative_to(staging)),
+                    "hidden_manifest_evaluator_only": _binding(hidden_path, final_path=output_root / hidden_path.relative_to(staging)),
+                })
+        seed_path = staging / "seed_allocation.json"
+        _atomic(seed_path, {
+            "schema": SEED_SCHEMA, "allocation_version": "city_lite_c3_fresh_split_v1", "paired_cohort_id": cohort_id,
+            "paired_gate_seeds": paired, "train_seeds": train, "development_seeds": development,
+            "sealed_final_test_seeds": sealed, "consumed_or_historical_seeds": sorted(forbidden),
+            "split_hash_sha256": hashlib.sha256(json.dumps({"paired": paired, "train": train, "development": development, "sealed": sealed}, sort_keys=True).encode("utf-8")).hexdigest(),
+        })
+        target_path = staging / "target_adapter_contract.json"
+        _atomic(target_path, {
+            "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_fresh_targets_v1",
+            "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage), "pairs": pairs,
+        })
+        control_path = staging / "runtime_control_contract.json"
+        _atomic(control_path, dispatch.expected_runtime_control())
+        checkpoint_path = staging / "checkpoint_contract.json"
+        _atomic(checkpoint_path, {"schema": "md_qd_swarm_t32_city_lite_c3_checkpoint_contract_v1", "bindings": {key: _binding(value) for key, value in checkpoints.items()}})
+        command_plan: list[dict[str, Any]] = []
+        for cell in ("G0T1", "G1T1"):
+            for seed in paired:
+                root = output_root / "dispatches" / f"seed{seed}" / cell.lower()
+                command = [str(isaac_python), str(dispatch.__file__), "build", "--output-root", str(root), "--scene-contract", str(scene_contract), "--runtime-admission", str(admission_stage), "--target-contract", str(output_root / target_path.relative_to(staging)), "--seed-allocation", str(output_root / seed_path.relative_to(staging)), "--runtime-control-contract", str(output_root / control_path.relative_to(staging)), "--seed", str(seed), "--scenario-cell", cell, "--isaac-python", str(isaac_python), "--e8g-runner", str(dispatch.E8G_DEFAULT), "--c1b-checkpoint", str(checkpoints["c1b_warm_start"]), "--descriptor-ranker", str(checkpoints["descriptor_cell_ranker"]), "--base-policy", str(checkpoints["base_policy"]), "--e8g-gate", str(checkpoints["e8g_gate"])]
+                dispatch.build_parser().parse_args(command[2:])
+                command_plan.append({"seed": seed, "scenario_cell": cell, "command": command, "output_root": str(root)})
+        bundle = {
+            "schema": SCHEMA, "created_utc": datetime.now(timezone.utc).isoformat(), "scene_id": SCENE_ID,
+            "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage),
+            "seed_allocation": _binding(seed_path, final_path=output_root / seed_path.relative_to(staging)),
+            "target_adapter_contract": _binding(target_path, final_path=output_root / target_path.relative_to(staging)),
+            "runtime_control_contract": _binding(control_path, final_path=output_root / control_path.relative_to(staging)),
+            "checkpoint_contract": _binding(checkpoint_path, final_path=output_root / checkpoint_path.relative_to(staging)),
+            "paired_cohort_id": cohort_id, "paired_gate_seeds": paired, "command_only_dispatch_plan": command_plan,
+            "permissions": {"input_construction": True, "dispatch_construction": True, "paired_live_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False, "validation": False, "sealed_final": False},
+            "claim_boundary": "Fresh City-Lite C3 paired-input construction only. No dispatch has been built, no Isaac process has started, and no opportunity, collection, selector, RL, QD, validation, sealed-final, or full-City claim is released.",
+        }
+        _atomic(staging / "paired_input_bundle.json", bundle)
+        os.replace(staging, output_root)
+        return _read(output_root / "paired_input_bundle.json")
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-root", required=True, type=Path)
+    parser.add_argument("--scene-contract", required=True, type=Path)
+    parser.add_argument("--runtime-admission-stage", required=True, type=Path)
+    parser.add_argument("--isaac-python", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        payload = build(output_root=args.output_root, scene_contract=args.scene_contract, admission_stage=args.runtime_admission_stage, isaac_python=args.isaac_python)
+    except (InputError, OSError, TypeError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps({"schema": payload["schema"], "paired_cohort_id": payload["paired_cohort_id"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

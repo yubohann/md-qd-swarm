@@ -237,13 +237,15 @@ def _validate_admission(path: Path, scene_contract_path: Path) -> dict[str, Any]
         "single_isaac_process",
     }
     checks = dict(payload.get("checks") or {})
+    stage_bindings = dict(payload.get("bindings") or {})
+    scene_binding = dict(stage_bindings.get("scene_contract") or {})
     if (
         payload.get("schema") != ADMISSION_SCHEMA
         or payload.get("scene_id") != SCENE_ID
         or payload.get("gate_status") != "pass_city_lite_runtime_admission"
         or set(checks) != required_checks
         or not all(value is True for value in checks.values())
-        or not _same(dict(payload.get("scene_contract") or {}), scene_contract_path)
+        or not _same(scene_binding, scene_contract_path)
         or payload.get("fixture_only") is not False
         or payload.get("long_rollout_started") is not False
     ):
@@ -323,7 +325,7 @@ def _validate_target_contract(
         or "targets" in public
         or hidden.get("layout_id", hidden.get("scene_id")) != SCENE_ID
         or hidden_seed != seed
-        or hidden.get("policy_may_load_this_file") is not False
+        or hidden.get("policy_loadable") is not False
         or len(list(hidden.get("targets") or [])) != 32
     ):
         raise DispatchError("target public/hidden leakage, population, scene, or seed contract failed")

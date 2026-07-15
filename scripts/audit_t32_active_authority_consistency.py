@@ -26,6 +26,7 @@ DEFAULT_OUTPUT = PLAN / "ACTIVE_AUTHORITY_CONSISTENCY_AUDIT.json"
 RUNTIME_ADMISSION_BUILDER = ROOT / "scripts" / "build_t32_city_lite_runtime_admission.py"
 RUNTIME_ADMISSION_RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
 CITY_LITE_ADMISSION_RECONCILER = ROOT / "scripts" / "reconcile_t32_city_lite_runtime_admission.py"
+CITY_LITE_PAIRED_INPUT_BUILDER = ROOT / "scripts" / "build_t32_city_lite_c3_paired_inputs.py"
 U500_AUDIT_ROOT = ROOT / "debug" / "t32_u500_collection_20260714"
 U500_CONTRACT_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_contract_cityslate_20260714_r11_u500"
 U500_DISPATCH_ROOT = ROOT / "paper_notes" / "t32_city_only_c3_collection_dispatch_cityslate_20260714_r11_u500"
@@ -301,6 +302,7 @@ def _audit_city_lite(
         "runtime_admission_builder_sha256": RUNTIME_ADMISSION_BUILDER,
         "runtime_admission_runner_sha256": RUNTIME_ADMISSION_RUNNER,
         "runtime_admission_reconciler_sha256": CITY_LITE_ADMISSION_RECONCILER,
+        "paired_input_builder_sha256": CITY_LITE_PAIRED_INPUT_BUILDER,
     }
     source_hashes_ok = all(str(sources.get(key) or "") == _sha(path) for key, path in source_paths.items())
     check("city_lite_current_source_hashes", source_hashes_ok, sources)

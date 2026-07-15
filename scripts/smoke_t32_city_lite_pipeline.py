@@ -72,7 +72,7 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
             "schema": builder.ADMISSION_SCHEMA,
             "scene_id": builder.SCENE_ID,
             "gate_status": "pass_city_lite_runtime_admission",
-            "scene_contract": _bind(SCENE_CONTRACT),
+            "bindings": {"scene_contract": _bind(SCENE_CONTRACT)},
             "checks": {
                 "scene_load": True,
                 "zero_unresolved_references": True,
@@ -108,7 +108,7 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
             "schema": "smoke_city_lite_hidden_target_manifest_v1",
             "layout_id": builder.SCENE_ID,
             "base_seed": seed,
-            "policy_may_load_this_file": False,
+            "policy_loadable": False,
             "targets": [[float(index), 0.0, 10.0] for index in range(32)],
         },
     )
