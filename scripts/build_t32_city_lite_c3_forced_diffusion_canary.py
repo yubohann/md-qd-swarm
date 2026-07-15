@@ -37,6 +37,8 @@ ACTIVE_RECORD = "c3_route_regret_same_contract_physical_smoke_20260716"
 ACTIVE_STATUS = "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
 TIMEOUT_RECORD = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
 TIMEOUT_STATUS = "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
+PREFLIGHT_RECORD = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
+PREFLIGHT_STATUS = "recovery_diffusion_preflight_contract_failure_fresh_canary_builder_open"
 FORBIDDEN_PATH_TOKENS = frozenset({
     *canary_dispatch.paired.FORBIDDEN_PATH_TOKENS,
     *canary_dispatch.paired.FORBIDDEN_VERSION_TOKENS,
@@ -147,11 +149,14 @@ def _validate_current_authority(*, physical_stage: Path) -> tuple[dict[str, Any]
     revision_permissions = dict(revision.get("permissions") or {})
     timeout_revision = dict(status.get(TIMEOUT_RECORD) or {})
     timeout_permissions = dict(timeout_revision.get("permissions") or {})
+    preflight_revision = dict(status.get(PREFLIGHT_RECORD) or {})
+    preflight_permissions = dict(preflight_revision.get("permissions") or {})
     bound_stage = _resolve_project(str(physical.get("path") or ""), "current physical-smoke stage")
     if (
         (active.get("record"), active.get("status")) not in {
             (ACTIVE_RECORD, ACTIVE_STATUS),
             (TIMEOUT_RECORD, TIMEOUT_STATUS),
+            (PREFLIGHT_RECORD, PREFLIGHT_STATUS),
         }
         or physical_stage.resolve() != bound_stage
         or str(physical.get("sha256") or "") != _sha(physical_stage)
@@ -172,6 +177,16 @@ def _validate_current_authority(*, physical_stage: Path) -> tuple[dict[str, Any]
                     or timeout_permissions.get("fresh_canary_builder") is not True
                     or timeout_permissions.get("targeted_forced_diffusion_canary") is not False
                     or timeout_revision.get("seed_reuse_allowed") is not False
+                )
+            )
+            or (
+                active.get("record") == PREFLIGHT_RECORD
+                and (
+                    preflight_revision.get("status")
+                    != "source_bound_command_only_failure_fresh_canary_builder_open"
+                    or preflight_permissions.get("fresh_canary_builder") is not True
+                    or preflight_permissions.get("targeted_forced_diffusion_canary") is not False
+                    or preflight_revision.get("seed_reuse_allowed") is not False
                 )
             )
         )

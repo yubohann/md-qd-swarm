@@ -216,6 +216,15 @@ default; descriptor and F9 remain closed. This canary tests route semantics and
 execution integrity only, never paired-family headroom or any downstream C3
 stage.
 
+If command-only validation rejects a source-bound action, do not issue its
+authorization or run it under a stale dispatch. Retire the canary seed,
+preserve completed predecessor evidence, repair the one contract defect, and
+build a fresh isolated canary. The current recovery preflight followed this
+rule: action 1 lacked the immutable `opportunity_family` field even though
+discovery carried the required lineage. The repair is restricted to that plan
+field; its fresh canary must again complete discovery then default before any
+diffusion action can be considered.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

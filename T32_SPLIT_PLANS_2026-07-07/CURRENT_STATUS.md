@@ -94,3 +94,15 @@ authorized detached diffusion action against that immutable default and bound
 CandidateSet. Descriptor and F9 remain closed, and this isolated canary is not
 paired-family headroom, collection, training, C4/C5, validation, sealed-final,
 or full-City evidence.
+
+That action-1 command-only preflight then exposed a source-contract defect
+before authorization or Isaac launch: the canary plan declared the expected
+`diffusion_opportunity` role but omitted its `opportunity_family` field, while
+the shared runner correctly requires that field to validate source-family
+lineage. The repair adds that missing immutable plan field only. Because the
+existing dispatch binds the prior runner/plan source, seed `417608416` is now
+retired rather than executed under stale bindings. Discovery and default stay
+as immutable execution evidence; the only open step is to construct a fresh
+isolated canary, run CPU contract smoke, and then repeat the staged
+discovery/default/diffusion sequence. No target, scene, controller, reward,
+metric, ABI, split, descriptor, or F9 logic changed.

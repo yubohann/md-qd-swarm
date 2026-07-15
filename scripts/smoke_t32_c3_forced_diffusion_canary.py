@@ -84,6 +84,8 @@ def smoke(*, bundle_path: Path, dispatch_path: Path) -> dict[str, Any]:
             dict(manifest["command_plan"]).get("execution_order")
             == ["candidate_discovery", "heuristic_default", "diffusion_opportunity"]
             and [row.get("action_index") for row in dict(manifest["command_plan"]).get("forced_action_order") or []] == [0, 1]
+            and [row.get("opportunity_family") for row in dict(manifest["command_plan"]).get("forced_action_order") or []]
+            == [None, "diffusion_opportunity"]
             and dict(manifest["command_plan"]).get("forbidden_action_indices") == [2, 3]
         ),
         "required_k4_candidate_contract_retained": (

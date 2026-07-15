@@ -18,8 +18,8 @@
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md",
-      "sha256": "4a35d606d6edda4001d8cc742885d4f676ef373bb2458bfe07ada8106b1163b8",
-      "size_bytes": 14913
+      "sha256": "57b9ebed7106e6796891aee12a46a4074f7cf17dae32aa878935633a4f488c22",
+      "size_bytes": 15481
     },
     {
       "path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/04_C4_TRUE_ACTOR_CRITIC_RL.md",

@@ -211,10 +211,13 @@ def _audit_route_regret_staged_family_revision(
         ),
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
+    preflight_record = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
+    preflight_revision = dict(status.get(preflight_record) or {})
     discovery_record = "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716"
     physical_stage_active = active.get("record") == physical_record
     canary_stage_active = active.get("record") in canary_records
     timeout_stage_active = active.get("record") == timeout_record
+    preflight_stage_active = active.get("record") == preflight_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -277,12 +280,15 @@ def _audit_route_regret_staged_family_revision(
 
     expected_record = (
         str(active.get("record")) if canary_stage_active else
+        preflight_record if preflight_stage_active else
         timeout_record if timeout_stage_active else
         physical_record if physical_stage_active else
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
         canary_records[str(active.get("record"))] if canary_stage_active else
+        "recovery_diffusion_preflight_contract_failure_fresh_canary_builder_open"
+        if preflight_stage_active else
         "isolated_canary_discovery_partial_quarantined_fresh_canary_builder_open"
         if timeout_stage_active else
         "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
@@ -312,7 +318,7 @@ def _audit_route_regret_staged_family_revision(
         "safety", "hidden_leakage_false", "durable_completion", "cancellation_behavior",
     }
     physical_ok = (
-        (physical_stage_active or canary_stage_active or timeout_stage_active)
+        (physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active)
         and not physical_error
         and physical_binding.get("sha256") == _sha(physical_path)
         and physical_stage.get("schema") == "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
@@ -331,11 +337,12 @@ def _audit_route_regret_staged_family_revision(
     )
     check(
         "same_contract_physical_smoke_current_or_not_required",
-        physical_ok if (physical_stage_active or canary_stage_active or timeout_stage_active) else True,
+        physical_ok if (physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active) else True,
         {
             "active": physical_stage_active,
             "required_by_canary": canary_stage_active,
             "required_by_timeout_recovery": timeout_stage_active,
+            "required_by_preflight_recovery": preflight_stage_active,
             "error": physical_error,
             "path": str(physical_path),
         },
@@ -472,6 +479,28 @@ def _audit_route_regret_staged_family_revision(
         timeout_ok if timeout_stage_active else True,
         {"active": timeout_stage_active, "error": timeout_error, "path": str(timeout_path)},
     )
+    preflight_binding = dict(active.get("canary_diffusion_preflight_failure") or {})
+    preflight_path = _resolve(str(preflight_binding.get("path") or ""))
+    preflight_error = ""
+    try:
+        preflight_payload = _read(preflight_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        preflight_error = f"{type(exc).__name__}: {exc}"
+        preflight_payload = {}
+    preflight_ok = (
+        preflight_stage_active
+        and not preflight_error
+        and str(preflight_binding.get("sha256") or "") == _sha(preflight_path)
+        and preflight_payload.get("failure_class") == "source_bound_command_only_role_lineage_contract_mismatch"
+        and dict(preflight_payload.get("result") or {}).get("isaac_started") is False
+        and dict(preflight_payload.get("result") or {}).get("authorization_consumed") is False
+        and preflight_revision.get("seed_reuse_allowed") is False
+    )
+    check(
+        "recovery_diffusion_preflight_failure_current_or_not_required",
+        preflight_ok if preflight_stage_active else True,
+        {"active": preflight_stage_active, "error": preflight_error, "path": str(preflight_path)},
+    )
     check(
         "city_lite_scene_and_runtime_admission_retained",
         city.get("scene_id") == city_lite.SCENE_ID
@@ -497,7 +526,9 @@ def _audit_route_regret_staged_family_revision(
         "validation", "sealed_final", "blind",
     )
     active_permissions_closed = (
-        set(active_permissions).issubset(set(closed_live_keys) | {"targeted_forced_diffusion_canary"})
+        set(active_permissions).issubset(
+            set(closed_live_keys) | {"targeted_forced_diffusion_canary", "fresh_canary_builder"}
+        )
         and all(active_permissions.get(key) is False for key in closed_live_keys)
     )
     source_builder_permissions = (
@@ -523,6 +554,7 @@ def _audit_route_regret_staged_family_revision(
         ) is False
     )
     timeout_permissions = dict(timeout_revision.get("permissions") or {})
+    preflight_permissions = dict(preflight_revision.get("permissions") or {})
     timeout_builder_permissions = (
         active_permissions_closed
         and timeout_permissions.get("fresh_canary_builder") is True
@@ -531,10 +563,20 @@ def _audit_route_regret_staged_family_revision(
             "c4", "c5", "validation", "sealed_final", "blind",
         ))
     )
+    preflight_builder_permissions = (
+        active_permissions_closed
+        and preflight_permissions.get("fresh_canary_builder") is True
+        and all(preflight_permissions.get(key) is False for key in (
+            "targeted_forced_diffusion_canary", "g0_live", "g1_live", "collection", "c3_training",
+            "c4", "c5", "validation", "sealed_final", "blind",
+        ))
+        and preflight_revision.get("seed_reuse_allowed") is False
+    )
     check(
         "fresh_builder_only_live_permissions_closed",
         (
             canary_permissions if canary_stage_active else
+            preflight_builder_permissions if preflight_stage_active else
             timeout_builder_permissions if timeout_stage_active else
             active_permissions_closed and (
                 physical_builder_permissions if physical_stage_active else source_builder_permissions
@@ -546,6 +588,8 @@ def _audit_route_regret_staged_family_revision(
             "physical_permissions": physical_permissions,
             "canary_active": canary_stage_active,
             "timeout_active": timeout_stage_active,
+            "preflight_active": preflight_stage_active,
+            "preflight_permissions": preflight_permissions,
         },
     )
 
@@ -563,6 +607,8 @@ def _audit_route_regret_staged_family_revision(
             if canary_stage_active else
             "RIVERMARK_CITY_LITE_route_regret_canary_timeout_quarantined_fresh_builder_only"
             if timeout_stage_active else
+            "RIVERMARK_CITY_LITE_route_regret_canary_preflight_contract_failure_fresh_builder_only"
+            if preflight_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_same_contract_physical_smoke_canary_builder_only"
             if physical_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
@@ -592,6 +638,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_recovery_default_pass_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
+        "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:
         return _audit_route_regret_staged_family_revision(
             authority=authority, plan_audit=plan_audit, registry=registry, status=status

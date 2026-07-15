@@ -160,7 +160,16 @@ def _command_plan(*, manifest_path: Path, job_id: str, output: Path, isaac_pytho
         if index == 1:
             command.extend(["--baseline-result", str(default_result)])
         command.append("--command-only")
-        actions.append({"action_index": index, "expected_role": role, "command_only": command})
+        # The shared forced-return runner validates opportunity lineage from
+        # this exact contract field.  Without it the bound diffusion action is
+        # incorrectly treated as a non-opportunity action even though
+        # discovery correctly attaches its source-family lineage.
+        actions.append({
+            "action_index": index,
+            "expected_role": role,
+            "opportunity_family": role if role == "diffusion_opportunity" else None,
+            "command_only": command,
+        })
     return {
         "discovery_command_only": discovery,
         "forced_action_order": actions,
