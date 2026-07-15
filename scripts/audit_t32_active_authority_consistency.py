@@ -308,14 +308,16 @@ def _audit_city_lite(
     check(
         "city_lite_physical_builder_and_paired_control_bridge_cpu_smoke",
         physical_builder_smoke.get("gate_status") == "pass_city_lite_same_contract_physical_smoke_cpu"
-        and len(physical_builder_checks) == 11
+        and len(physical_builder_checks) == 12
         and all(value is True for value in physical_builder_checks.values())
         and physical_builder_checks.get("paired_bundle_reuses_physical_smoke_runtime_control_source") is True
+        and physical_builder_checks.get("cancellation_guard_uses_status_owner_and_rejects_followup") is True
         and dict(physical_builder_smoke.get("result") or {}).get("isaac_started") is False,
         {
             "gate_status": physical_builder_smoke.get("gate_status"),
             "check_count": len(physical_builder_checks),
             "bridge": physical_builder_checks.get("paired_bundle_reuses_physical_smoke_runtime_control_source"),
+            "cancellation_owner": physical_builder_checks.get("cancellation_guard_uses_status_owner_and_rejects_followup"),
         },
     )
 
@@ -431,16 +433,35 @@ def _audit_city_lite(
     )
     smoke_gate = dict(active.get("mandatory_same_contract_smoke") or {})
     physical_smoke = dict(smoke_gate.get("physical_smoke") or {})
+    physical_smoke_status = str(physical_smoke.get("status") or "")
+    physical_smoke_quarantine = dict(active.get("same_contract_physical_smoke_quarantine") or {})
     physical_smoke_gate_ok = (
         dict(smoke_gate.get("cpu_smoke") or {}).get("started_isaac") is False
         and physical_smoke.get("required_before_each_long_isaac_or_kit_process") is True
-        and physical_smoke.get("status") == "cpu_validated_not_generated_no_long_process_authorized"
+        and physical_smoke_status in {
+            "cpu_validated_not_generated_no_long_process_authorized",
+            "cpu_validated_previous_physical_smoke_quarantined_checker_owner_false_negative_no_long_process_authorized",
+        }
         and len(list(physical_smoke.get("required_checks") or [])) == 9
+        and (
+            physical_smoke_status == "cpu_validated_not_generated_no_long_process_authorized"
+            or (
+                physical_smoke_quarantine.get("seed") == 866498260
+                and physical_smoke_quarantine.get("failure_class")
+                == "checker_ownership_false_negative_not_runtime_or_safety_failure"
+                and physical_smoke_quarantine.get("status")
+                == "completed_clean_exit_checker_false_negative_quarantined_never_retry"
+                and len(str(physical_smoke_quarantine.get("result_sha256") or "")) == 64
+            )
+        )
     )
     check(
         "same_contract_physical_smoke_required_and_not_misrepresented_as_complete",
         physical_smoke_gate_ok,
-        {"physical_smoke": physical_smoke},
+        {
+            "physical_smoke": physical_smoke,
+            "physical_smoke_quarantine": physical_smoke_quarantine,
+        },
     )
     one_action_authorization = dict(active.get("one_action_authorization") or {})
     check(

@@ -63,3 +63,19 @@ parent-witnessed completion before any long C3 process. Every future execution
 or safety failure must first be matched against this historical ledger before
 changing a mechanism; the repair may change one mechanism only and uses a new
 seed only after the old row is quarantined.
+
+## Physical-Smoke Cancellation Predicate (Confirmed 2026-07-15)
+
+Seed `866498260` completed its 24-update, single-process physical smoke with
+return code 0, `matrix_row_complete`, clean parent witness, no candidate mode,
+and status-owned `candidate_action_decision_count=0`. Scene, spawn,
+LiDAR/visibility, route, collision/clearance, safety, leakage, and completion
+all passed. The only failed field was cancellation behavior because the checker
+looked for `candidate_action_decision_count` in `gate_decision`; physical mode
+does not emit that field there. This is a checker-ownership false negative, not
+a runtime, safety, or opportunity result.
+
+The repair reads the status-owned decision count, requires physical mode and
+candidate mode disabled, and keeps the declared no-follow-up cancellation
+boundary. A CPU regression asserts both the zero-decision pass and one-decision
+failure. Seed `866498260` remains quarantined and is never retried.

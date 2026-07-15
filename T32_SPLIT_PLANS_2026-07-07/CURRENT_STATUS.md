@@ -13,10 +13,18 @@ The prior paired-input bundle at
 `debug/t32_city_lite_c3_paired_inputs_20260715_093000` is unexecuted but
 retired after a runner parser ABI change. Its reserved seeds `639983569`,
 `689051400`, and `724921301` must never be run or reused. Current-source CPU
-evidence is `35/35` command/lineage checks and `11/11` physical-builder plus
+evidence is `35/35` command/lineage checks and `12/12` physical-builder plus
 paired-control bridge checks; neither started Isaac. The unexecuted physical
 manifest on seed `829023456` is retired because it lacked an explicit GPU
 binding and must never be run or reused.
+
+Physical-smoke seed `866498260` cleanly exited after its 24-update, one-process
+run and passed scene, route, clearance, safety, leakage, and durable-completion
+checks. It remains quarantined and cannot be retried because cancellation was
+incorrectly read from `gate_decision`; its owner is `live_run_status`. The
+current 12/12 physical-builder CPU regression verifies that corrected ownership
+and rejects a follow-up action. This is a checker repair, not C3 evidence and
+not a valid physical-smoke pass.
 
 The paired-input builder now references the physical smoke's original
 `runtime_control_contract.json` directly and cannot copy equivalent content to

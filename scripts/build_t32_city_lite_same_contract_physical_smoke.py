@@ -489,6 +489,23 @@ def _completion(*, gate: dict[str, Any], status: dict[str, Any], completed: subp
     return {"completed": False, "source": "no_durable_completion_evidence", "runtime_end_utc": None}
 
 
+def _cancellation_behavior(*, preflight: dict[str, Any], gate: dict[str, Any], status: dict[str, Any], policy_updates: int) -> bool:
+    """Verify that the smoke cannot make or continue a C3 action.
+
+    The physical-mode runner owns the decision count in live_run_status, not
+    gate_decision.  Candidate mode must be disabled, so a clean completion
+    proves the declared cancellation boundary did not start a follow-up.
+    """
+
+    return (
+        dict(preflight.get("resource_contract") or {}).get("cancellation_boundary") == CANCELLATION_BOUNDARY
+        and gate.get("city_lite_execution_mode") == "same_contract_physical_smoke"
+        and gate.get("t32_candidate_action_mode_enabled") is False
+        and int(status.get("candidate_action_decision_count", -1)) == 0
+        and int(status.get("planned_policy_update_count", -1)) == policy_updates
+    )
+
+
 def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     runtime = dict(manifest["runtime"])
     output_dir = Path(str(runtime["output_dir"])).resolve()
@@ -517,7 +534,12 @@ def _stage_result(manifest_path: Path, manifest: dict[str, Any], completed: subp
         "safety": bool(checks_gate.get("min_separation_ge_gate")) and bool(checks_gate.get("out_of_bounds_count_zero")) and bool(checks_gate.get("trajectory_guard_enabled")),
         "hidden_leakage_false": gate.get("hidden_manifest_loaded_by_policy") is False and gate.get("planner_uses_hidden_target_coordinates") is False,
         "durable_completion": completion["completed"] is True,
-        "cancellation_behavior": dict(preflight.get("resource_contract") or {}).get("cancellation_boundary") == CANCELLATION_BOUNDARY and int(gate.get("candidate_action_decision_count", -1)) == 0 and int(status.get("planned_policy_update_count", -1)) == int(runtime["policy_updates"]),
+        "cancellation_behavior": _cancellation_behavior(
+            preflight=preflight,
+            gate=gate,
+            status=status,
+            policy_updates=int(runtime["policy_updates"]),
+        ),
     }
     if set(checks) != dispatch.PHYSICAL_SMOKE_CHECKS:
         raise PhysicalSmokeError("physical-smoke check set drifted")

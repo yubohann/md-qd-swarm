@@ -66,7 +66,7 @@ The 09:30 paired-input bundle and its reserved seeds `639983569`, `689051400`,
 and `724921301` are unexecuted but retired: the runner parser ABI changed, so
 that bundle, its dispatches, and its seeds cannot be run or reused. The current
 City-Lite command/lineage CPU smoke passed 35 checks and the same-contract
-physical-smoke builder plus paired-control bridge CPU smoke passed 11 checks,
+physical-smoke builder plus paired-control bridge CPU smoke passed 12 checks,
 both with
 `no_isaac_started=true`. C3 now explicitly selects City-Lite candidate mode and
 scene contract, rejects legacy E8G/E8J gates, binds an explicit CUDA ordinal,
@@ -80,10 +80,13 @@ copy equivalent JSON to a new path. A new physical smoke is required only when
 a runtime binding changes (runner/parser, scene, target/geometry, controller,
 route/safety, resources, retry, or cancellation boundary). Documentation,
 registry, audit, and other non-runtime metadata edits do not retire an otherwise
-valid smoke or paired cohort. No physical smoke is yet generated, so all
-paired live actions remain closed. Before a runtime/safety repair, consult the
-historical admission ledger: route clearance, physical Z overshoot, and durable
-completion have distinct prior fixes. Batch contract repairs, then generate one
+valid smoke or paired cohort. Physical seed `866498260` completed its 24-update
+smoke cleanly but is quarantined: a checker read cancellation ownership from
+`gate_decision` instead of `live_run_status`. The new 12/12 CPU regression proves
+that exact repair and rejects a follow-up action. No valid physical-smoke pass
+exists, so paired live actions remain closed. Before a runtime/safety repair,
+consult the historical admission ledger: route clearance, physical Z overshoot,
+and durable completion have distinct prior fixes. Generate one
 new physical-smoke manifest, execute it once, then generate a fresh paired-input
 bundle directly bound to that smoke's runtime-control source. The only next action is to generate a new
 non-cohort physical-smoke contract from the

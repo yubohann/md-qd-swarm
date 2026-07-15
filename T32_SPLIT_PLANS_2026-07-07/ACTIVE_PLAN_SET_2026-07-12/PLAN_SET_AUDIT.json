@@ -1,6 +1,6 @@
 {
   "authority_path": "T32_SPLIT_PLANS_2026-07-07/T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-  "authority_sha256": "c88d6287907052adec0de3b489dfb278cc0a8aa53c1f5166d49cd10a3d8e21aa",
+  "authority_sha256": "0d4e0b9d64a873c6fbb1a9e0d74d72be9c85291f68d87008e00b63f71742d3c1",
   "check_count": 119,
   "checks": [
     {
@@ -37,8 +37,8 @@
     {
       "check": "00_INDEX_AND_AUTHORITY.md:authority_hash",
       "detail": {
-        "actual": "06d62c2f531881ad191a655f580de8f7575554eeee213474fa4b56715bc62c41",
-        "expected": "06d62c2f531881ad191a655f580de8f7575554eeee213474fa4b56715bc62c41"
+        "actual": "2730e9aeb853c91de293444e24039f7b6dc59bdbbfe8c66e59fabbeb628229bc",
+        "expected": "2730e9aeb853c91de293444e24039f7b6dc59bdbbfe8c66e59fabbeb628229bc"
       },
       "passed": true
     },
@@ -95,8 +95,8 @@
     {
       "check": "01_RESEARCH_AND_FACTOR_CONTRACTS.md:authority_hash",
       "detail": {
-        "actual": "cbfa3c379f2bead21df5172f3399a7af31dd463a545a8b2644b57b62a3d2e2ce",
-        "expected": "cbfa3c379f2bead21df5172f3399a7af31dd463a545a8b2644b57b62a3d2e2ce"
+        "actual": "9e9aafe0fbefa967d9c7c8dc89c02078e56846d868be91a2c9bb1996c4602eae",
+        "expected": "9e9aafe0fbefa967d9c7c8dc89c02078e56846d868be91a2c9bb1996c4602eae"
       },
       "passed": true
     },
@@ -153,8 +153,8 @@
     {
       "check": "02_SCENE_TARGET_AND_DATA_PIPELINE.md:authority_hash",
       "detail": {
-        "actual": "de6b6485877f2b25105b223708d9f9bf06c5b6b2e055d98f52e2a60cba445d73",
-        "expected": "de6b6485877f2b25105b223708d9f9bf06c5b6b2e055d98f52e2a60cba445d73"
+        "actual": "fa7967eaa44481add081f9b307e79c521eea618d0f2ae00cdde83c66f899bc4d",
+        "expected": "fa7967eaa44481add081f9b307e79c521eea618d0f2ae00cdde83c66f899bc4d"
       },
       "passed": true
     },
@@ -211,8 +211,8 @@
     {
       "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:authority_hash",
       "detail": {
-        "actual": "9c005c58a6f816f65c249508cb9acf7648a797c6966a6c9258f16424a5ddce12",
-        "expected": "9c005c58a6f816f65c249508cb9acf7648a797c6966a6c9258f16424a5ddce12"
+        "actual": "c2712eab2a65454cf2f18f436817570315544c8ceb0321e04098d2c3ffa7018c",
+        "expected": "c2712eab2a65454cf2f18f436817570315544c8ceb0321e04098d2c3ffa7018c"
       },
       "passed": true
     },
@@ -269,8 +269,8 @@
     {
       "check": "04_C4_TRUE_ACTOR_CRITIC_RL.md:authority_hash",
       "detail": {
-        "actual": "deaf2f65ec0a9dc76d59d6f3ca7057b5d381e3dfeae3b8fdc5430fcee8ccb6d9",
-        "expected": "deaf2f65ec0a9dc76d59d6f3ca7057b5d381e3dfeae3b8fdc5430fcee8ccb6d9"
+        "actual": "c6c89bd53a08764bc9eb5b311e12a3a9ebc7eb4df2c39ce14cd129adecde652c",
+        "expected": "c6c89bd53a08764bc9eb5b311e12a3a9ebc7eb4df2c39ce14cd129adecde652c"
       },
       "passed": true
     },
@@ -327,8 +327,8 @@
     {
       "check": "05_C5_DESCRIPTOR_CAUSALITY_AND_ONLINE_QD.md:authority_hash",
       "detail": {
-        "actual": "eab1ac8cec35695978d980b1498d701107a9b3683d725b713d3822412446c73e",
-        "expected": "eab1ac8cec35695978d980b1498d701107a9b3683d725b713d3822412446c73e"
+        "actual": "08445cf00be598155ee5a85b0c30cf7eee7310f64c26cb5a180262d0196a6013",
+        "expected": "08445cf00be598155ee5a85b0c30cf7eee7310f64c26cb5a180262d0196a6013"
       },
       "passed": true
     },
@@ -385,8 +385,8 @@
     {
       "check": "06_BASELINES_FORMAL_EVALUATION_AND_STATISTICS.md:authority_hash",
       "detail": {
-        "actual": "2f2205f419894d03e59b2e89a4cb990ba9f5d809c3050003942155b960af60db",
-        "expected": "2f2205f419894d03e59b2e89a4cb990ba9f5d809c3050003942155b960af60db"
+        "actual": "f5da248282b4aa6571a50342d2ba70f1dc5adb32fcdc697a22d1ce5541287d90",
+        "expected": "f5da248282b4aa6571a50342d2ba70f1dc5adb32fcdc697a22d1ce5541287d90"
       },
       "passed": true
     },
@@ -443,8 +443,8 @@
     {
       "check": "07_OPERATIONS_ARTIFACTS_VIDEO_AND_PAPER.md:authority_hash",
       "detail": {
-        "actual": "6d1268f27738f337b143a728fada010e3b50bfd40a7e19840fee248f490519a8",
-        "expected": "6d1268f27738f337b143a728fada010e3b50bfd40a7e19840fee248f490519a8"
+        "actual": "af6c4188fc69290caa2333c5bd8f05e7a2373b974998bce4e13bd3c011ad8d63",
+        "expected": "af6c4188fc69290caa2333c5bd8f05e7a2373b974998bce4e13bd3c011ad8d63"
       },
       "passed": true
     },

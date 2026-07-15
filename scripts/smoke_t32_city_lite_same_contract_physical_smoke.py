@@ -117,6 +117,20 @@ def main() -> int:
                     )
                 ),
                 "resource_contract_is_single_process_no_retry": dict(preflight["resource_contract"]) == {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0, "device": "cuda:0", "cancellation_boundary": physical.CANCELLATION_BOUNDARY},
+                "cancellation_guard_uses_status_owner_and_rejects_followup": (
+                    physical._cancellation_behavior(
+                        preflight=preflight,
+                        gate={"city_lite_execution_mode": "same_contract_physical_smoke", "t32_candidate_action_mode_enabled": False},
+                        status={"candidate_action_decision_count": 0, "planned_policy_update_count": int(dict(validated["runtime"])["policy_updates"])},
+                        policy_updates=int(dict(validated["runtime"])["policy_updates"]),
+                    )
+                    and not physical._cancellation_behavior(
+                        preflight=preflight,
+                        gate={"city_lite_execution_mode": "same_contract_physical_smoke", "t32_candidate_action_mode_enabled": False},
+                        status={"candidate_action_decision_count": 1, "planned_policy_update_count": int(dict(validated["runtime"])["policy_updates"])},
+                        policy_updates=int(dict(validated["runtime"])["policy_updates"]),
+                    )
+                ),
                 "no_isaac_started": True,
             }
     finally:
