@@ -62,6 +62,30 @@ def _envelope(dispatch: Path, seeds: list[int], *, terminal_regression: bool = F
     }
 
 
+def _family_screen_envelope(dispatch: Path, seeds: list[int], *, terminal_regression: bool = False) -> dict:
+    rows: list[dict] = []
+    for seed in seeds:
+        rows.append(_row(seed, "heuristic_default", auc=100.0, u500=32.0))
+        rows.append(_row(
+            seed,
+            "diffusion_opportunity",
+            auc=104.0,
+            u500=31.0 if terminal_regression and seed == seeds[0] else 32.0,
+            delta=4.0,
+        ))
+    return {
+        "schema": auditor.FAMILY_SCREEN_SCHEMA,
+        "cohort_id": "city_lite_smoke_early_efficiency_cohort_v1",
+        "expected_seeds": seeds,
+        "families": ["diffusion_opportunity"],
+        "screen_family": "diffusion_opportunity",
+        "primary_delta_metric": auditor.PRIMARY_DELTA_METRIC,
+        "primary_horizon_updates": auditor.PRIMARY_HORIZON_UPDATES,
+        "dispatch": {"path": str(dispatch), "sha256": auditor._sha256(dispatch)},
+        "rows": rows,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -101,6 +125,12 @@ def main() -> int:
         bad_input, bad_output = work / "bad.json", work / "bad_audit.json"
         _write(bad_input, _envelope(dispatch, seeds, terminal_regression=True))
         bad = auditor.audit(bad_input, bad_output)
+        screen_input, screen_output = work / "diffusion_screen.json", work / "diffusion_screen_audit.json"
+        _write(screen_input, _family_screen_envelope(dispatch, seeds))
+        screen = auditor.audit(screen_input, screen_output, screen_family="diffusion_opportunity")
+        screen_bad_input, screen_bad_output = work / "diffusion_screen_bad.json", work / "diffusion_screen_bad_audit.json"
+        _write(screen_bad_input, _family_screen_envelope(dispatch, seeds, terminal_regression=True))
+        screen_bad = auditor.audit(screen_bad_input, screen_bad_output, screen_family="diffusion_opportunity")
         early_score = score_closed_loop_return(
             delta_confirmed_by_budget={"U120": 0.0, "U220": 0.0, "U440": 0.0, "U500": 5.0},
             delta_aurc_confirmed=0.0,
@@ -119,6 +149,15 @@ def main() -> int:
             "early_efficiency_cohort_passes_with_u500_nonregression": good.get("promotion_allowed") is True,
             "terminal_u500_regression_fails_even_with_positive_u220_auc": bad.get("promotion_allowed") is False
             and any(not row["terminal_u500_non_regression"] for row in bad["individual_losses"]),
+            "diffusion_family_screen_passes_before_descriptor_or_f9_exists": (
+                screen.get("promotion_allowed") is True
+                and screen.get("families") == ["diffusion_opportunity"]
+                and screen.get("gate_status") == "pass_city_lite_diffusion_opportunity_family_screen"
+            ),
+            "diffusion_family_screen_keeps_terminal_non_regression_hard": (
+                screen_bad.get("promotion_allowed") is False
+                and any(not row["terminal_u500_non_regression"] for row in screen_bad["individual_losses"])
+            ),
             "bootstrap_summary_emitted": all(
                 result["paired_bootstrap"]["resamples"] == 4096
                 for result in good["family_results"].values()

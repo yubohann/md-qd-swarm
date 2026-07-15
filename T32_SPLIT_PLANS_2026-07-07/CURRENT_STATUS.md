@@ -31,7 +31,17 @@ validation, required F9 rejection and `duplicate_coverage_delta=null`; it did
 not launch Isaac. `RUN_C3_UNTIL_TERMINAL.py` also now refuses to choose a
 retired paired bundle merely because it has the newest timestamp.
 
+The executor is also CPU-verified to enforce the required staged release:
+complete diffusion is screened against its same-seed defaults before any
+descriptor action can start; complete descriptor is screened before F9 can
+start. A valid family loss stops the cell and retains its evidence. The staged
+screen checks the same strict-positive AUC@U220 majority, positive mean, and
+per-seed U500 non-regression as the full family check, but it cannot replace
+the final four-action paired audit. The pipeline smoke now supplies a bound
+multi-cell diffusion route fixture, so this coverage exercises the current
+fail-closed contract rather than an obsolete endpoint-only fixture.
+
 No Isaac process, training, or experiment was run. The next allowed live work,
-after a fresh cohort is constructed and explicitly authorized, is a forced-
-default physical canary for this changed route contract—not reuse of the
+after a fresh cohort is constructed and explicitly authorized, is a targeted
+forced-diffusion physical canary for this changed route contract—not reuse of the
 retired cohort.

@@ -25,6 +25,7 @@ import run_t32_c3_candidate_discovery as discovery
 import run_t32_c3_forced_return_label as forced_return
 import t32_c3_dispatch_loader as loader
 from method.t32_qd_rl.contracts import CandidateAction, CandidateSet
+from method.t32_qd_rl.public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
 
 
 SCENE_CONTRACT = (
@@ -196,6 +197,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
         opportunity: bool = False,
         hard_negative: bool = False,
         primary_source: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> CandidateAction:
         return CandidateAction(
             action_id=action_id,
@@ -212,7 +214,58 @@ def _family_lineage_smoke() -> dict[str, bool]:
             rl_opportunity_candidate=opportunity,
             hard_negative_candidate=hard_negative,
             features=tuple(features),
+            metadata={} if metadata is None else metadata,
         )
+
+    diffusion_route_contract = {
+        "public_route_contract_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+        "public_only": True,
+        "evaluator_hidden_state_used": False,
+        "route_contract_owner_source": "diffusion_route_proposal",
+        "route_executable": True,
+        "endpoint_only_route_semantics": False,
+        "proposal_route_cells": [0, 1],
+        "proposal_route_hash": "city_lite_lineage_smoke_diffusion_route_v1",
+        "proposal_route_report_semantic": {
+            "route_mode": "diffusion_sampled_waypoints_stitched_on_public_graph",
+            "route_hash": "city_lite_lineage_smoke_diffusion_route_v1",
+        },
+        "source_sampled_route_cells": [0, 1],
+        "route_length_m": 20.0,
+        "route_cost_m": 20.0,
+        "expected_travel_updates": 5.0,
+        "counterfactual_default_route_cells": [0],
+        "counterfactual_default_action_id": "default",
+        "counterfactual_default_route_hash": "city_lite_lineage_smoke_default_route_v1",
+        "counterfactual_default_team_route_hash": "city_lite_lineage_smoke_default_team_v1",
+        "counterfactual_default_route_length_m": 0.0,
+        "rejoin_route_cells": [1, 0],
+        "projected_rejoined_route_cells": [0, 1, 0],
+        "rejoin_route_cost_m": 20.0,
+        "rejoin_route_length_m": 20.0,
+        "candidate_unique_public_coverage_cells": [1],
+        "candidate_gain_per_expected_update": 0.2,
+        "projected_team_unique_coverage_u220": 2.0,
+        "counterfactual_default_team_unique_coverage_u220": 1.0,
+        "projected_team_unique_coverage_delta_u220": 1.0,
+        "projected_team_unique_coverage_u500": 2.0,
+        "counterfactual_default_team_unique_coverage_u500": 1.0,
+        "projected_team_unique_coverage_delta_u500": 1.0,
+        "terminal_public_coverage_non_regression": True,
+        "candidate_team_overlap_cells": [],
+        "counterfactual_default_team_overlap_cells": [],
+        "candidate_team_workload_imbalance_m": 0.0,
+        "counterfactual_default_team_workload_imbalance_m": 0.0,
+        "public_route_regret_components": {
+            "extra_travel_updates": 0.0,
+            "abandoned_unobserved_route_debt_cells": 0.0,
+            "rejoin_cost_m": 20.0,
+            "team_overlap_ratio": 0.0,
+            "workload_imbalance_delta_m": 0.0,
+        },
+        "public_route_regret": 20.0,
+        "ranking_policy": "synthetic_cpu_fixture_only",
+    }
 
     def report(candidates: tuple[CandidateAction, ...]) -> dict[str, Any]:
         candidate_set = CandidateSet(
@@ -242,6 +295,10 @@ def _family_lineage_smoke() -> dict[str, bool]:
                 score=0.8,
                 opportunity=True,
                 primary_source="diffusion_route_proposal",
+                metadata={
+                    "public_cell_list_position": 1,
+                    "public_route_contract": diffusion_route_contract,
+                },
             ),
             action(
                 "descriptor",
@@ -680,10 +737,11 @@ def main() -> int:
                     "t32_c3_dispatch_loader.py",
                     "audit_t32_city_lite_c3_paired_cohort.py",
                     "build_t32_city_lite_c3_paired_inputs.py",
+                    "smoke_t32_c3_staged_family_execution.py",
                     "smoke_t32_city_lite_pipeline.py",
                     "smoke_t32_city_lite_same_contract_physical_smoke.py",
                 )
-            },
+            } | {"c3_terminal_executor": _bind(ROOT / "RUN_C3_UNTIL_TERMINAL.py")},
             "runner_parser_abi": builder._runner_cli_contract(),
         },
         "status_patch": {

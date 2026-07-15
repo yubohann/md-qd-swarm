@@ -172,10 +172,161 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
             os.unlink(temporary)
 
 
+def _audit_route_regret_staged_family_revision(
+    *, authority: dict[str, Any], plan_audit: dict[str, Any], registry: dict[str, Any], status: dict[str, Any]
+) -> dict[str, Any]:
+    """Audit the current source-only C3 revision without reviving retired bundles.
+
+    The older City-Lite authority branch hard-coded a retired three-seed bundle
+    and a superseded physical-smoke lifecycle.  This branch instead validates
+    the active source-bound route-regret/staged-family stage result and keeps
+    every live permission closed until a fresh builder emits a new bundle.
+    """
+
+    checks: list[dict[str, Any]] = []
+
+    def check(check_id: str, passed: bool, evidence: Any) -> None:
+        checks.append({"id": check_id, "passed": bool(passed), "evidence": evidence})
+
+    active = dict(status.get("active_c3_execution") or {})
+    revision = dict(status.get("c3_staged_family_execution_source_revision_20260716") or {})
+    city = dict(registry.get("rivermark_city_lite_v1") or {})
+    registry_active = dict(registry.get("active_c3_execution") or {})
+
+    active_rows = [dict(row) for row in authority.get("active_plans") or []]
+    active_hashes_ok = len(active_rows) == 8 and all(
+        (path := _resolve(str(row.get("path") or ""))).is_file()
+        and str(row.get("sha256") or "") == _sha(path)
+        for row in active_rows
+    )
+    check(
+        "active_document_authority_current",
+        authority.get("schema") == "md_qd_swarm_t32_active_document_authority_v2"
+        and authority.get("gate_status") == "pass_active_plan_set_authorized"
+        and active_hashes_ok,
+        {"active_plan_count": len(active_rows), "gate_status": authority.get("gate_status")},
+    )
+    check(
+        "active_plan_set_audit_current",
+        plan_audit.get("gate_status") == "pass_active_plan_set_audit"
+        and str(plan_audit.get("authority_sha256") or "") == _sha(AUTHORITY),
+        {"gate_status": plan_audit.get("gate_status"), "authority_sha256": plan_audit.get("authority_sha256")},
+    )
+
+    stage_binding = dict(active.get("staged_family_execution_stage_result") or {})
+    stage_path = _resolve(str(stage_binding.get("path") or ""))
+    stage: dict[str, Any] = {}
+    stage_error = ""
+    try:
+        stage = _read(stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        stage_error = f"{type(exc).__name__}: {exc}"
+    source_hashes = dict(dict(stage.get("bindings") or {}).get("source") or {})
+    source_paths = {
+        "RUN_C3_UNTIL_TERMINAL.py": ROOT / "RUN_C3_UNTIL_TERMINAL.py",
+        "scripts/audit_t32_city_lite_c3_paired_cohort.py": ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py",
+        "scripts/smoke_t32_c3_early_efficiency_contract.py": ROOT / "scripts" / "smoke_t32_c3_early_efficiency_contract.py",
+        "scripts/smoke_t32_c3_staged_family_execution.py": ROOT / "scripts" / "smoke_t32_c3_staged_family_execution.py",
+        "scripts/smoke_t32_city_lite_pipeline.py": ROOT / "scripts" / "smoke_t32_city_lite_pipeline.py",
+        "scripts/smoke_t32_public_route_regret_contract.py": ROOT / "scripts" / "smoke_t32_public_route_regret_contract.py",
+        "scripts/smoke_t32_candidate_source_route_quota.py": ROOT / "scripts" / "smoke_t32_candidate_source_route_quota.py",
+    }
+    stage_sources_current = all(
+        path.is_file() and str(source_hashes.get(name) or "") == _sha(path)
+        for name, path in source_paths.items()
+    )
+    stage_ok = (
+        not stage_error
+        and stage_path.is_file()
+        and str(stage_binding.get("sha256") or "") == _sha(stage_path)
+        and stage.get("schema") == "md_qd_swarm_t32_c3_staged_family_execution_source_revision_stage_result_v1"
+        and dict(stage.get("result") or {}).get("isaac_started") is False
+        and dict(stage.get("gate") or {}).get("status") == "pass_cpu_source_revision"
+        and dict(stage.get("permissions") or {}).get("g0_live") is False
+        and dict(stage.get("permissions") or {}).get("collection") is False
+        and stage_sources_current
+    )
+    check(
+        "route_regret_staged_family_stage_result_current",
+        stage_ok,
+        {"error": stage_error, "path": str(stage_path), "sources_current": stage_sources_current},
+    )
+
+    expected_record = "c3_staged_family_execution_source_revision_20260716"
+    expected_status = "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
+    check(
+        "status_and_registry_name_same_current_stage",
+        active.get("record") == expected_record
+        and active.get("status") == expected_status
+        and registry_active.get("record") == expected_record
+        and registry_active.get("status") == expected_status
+        and registry_active.get("next_gate") == active.get("next_gate"),
+        {"status_record": active.get("record"), "registry_record": registry_active.get("record")},
+    )
+    check(
+        "city_lite_scene_and_runtime_admission_retained",
+        city.get("scene_id") == city_lite.SCENE_ID
+        and city.get("active_artifact_revision") == "r2"
+        and dict(active.get("runtime_admission") or {}).get("seed") == 803501962,
+        {"scene_id": city.get("scene_id"), "revision": city.get("active_artifact_revision")},
+    )
+
+    retired = dict(status.get("c3_diffusion_route_regret_revision_20260716") or {}).get("retired_cohort") or {}
+    retired_seeds = list(dict(retired).get("seeds") or [])
+    check(
+        "retired_diffusion_cohort_is_not_reactivated",
+        dict(retired).get("reuse_allowed") is False
+        and len(retired_seeds) == 8
+        and not dict(active.get("paired_input_bundle") or {}),
+        {"retired_seed_count": len(retired_seeds), "active_bundle": active.get("paired_input_bundle")},
+    )
+
+    active_permissions = dict(active.get("permissions") or {})
+    revision_permissions = dict(revision.get("permissions") or {})
+    check(
+        "fresh_builder_only_live_permissions_closed",
+        active_permissions == {
+            "g0_live": False,
+            "g1_live": False,
+            "collection": False,
+            "c3_training": False,
+            "c4": False,
+            "c5": False,
+            "validation": False,
+            "sealed_final": False,
+            "blind": False,
+        }
+        and revision_permissions.get("fresh_cohort_build") is True
+        and all(revision_permissions.get(key) is False for key in (
+            "targeted_physical_canary", "g0_live", "g1_live", "collection", "c3_training",
+            "c4", "c5", "validation", "sealed_final", "blind",
+        )),
+        {"active_permissions": active_permissions, "revision_permissions": revision_permissions},
+    )
+
+    failed = [row["id"] for row in checks if not row["passed"]]
+    return {
+        "schema": "md_qd_swarm_t32_active_authority_consistency_audit_v3",
+        "passed": not failed,
+        "error_count": len(failed),
+        "failed_checks": failed,
+        "check_count": len(checks),
+        "checks": checks,
+        "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only",
+        "claim_boundary": "City-Lite source-only revision. It preserves the retired scientific losses and permits only fresh paired-input construction; no physical canary, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open.",
+    }
+
+
 def _audit_city_lite(
     *, authority: dict[str, Any], plan_audit: dict[str, Any], registry: dict[str, Any], status: dict[str, Any]
 ) -> dict[str, Any]:
     """Audit the current City-Lite branch without reactivating historical dispatch authority."""
+
+    if dict(status.get("active_c3_execution") or {}).get("record") == "c3_staged_family_execution_source_revision_20260716":
+        return _audit_route_regret_staged_family_revision(
+            authority=authority, plan_audit=plan_audit, registry=registry, status=status
+        )
 
     checks: list[dict[str, Any]] = []
 

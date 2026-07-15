@@ -26,6 +26,19 @@ same-endpoint source separation, owner/mode rejection and missing-F9
 fail-closed behavior. No live process ran. This section supersedes the
 2026-07-15 prepared-cohort execution permission below.
 
+## Staged opportunity release contract (2026-07-16)
+
+The C3 executor now performs an immutable, source-bound family screen after
+every diffusion wave and before descriptor is authorized. It screens the
+complete predeclared seed set using matched defaults, strict-positive
+`AUC-confirmed@U220` majority, positive mean, and per-seed U500
+non-regression. A diffusion screen loss terminates the cell before descriptor
+or F9; a descriptor screen loss terminates it before F9. Only after both
+screens pass may F9 launch and the complete four-action auditor run. The
+dedicated CPU smoke covers both stop branches and the only valid release order.
+This changes C3 control flow only; it does not alter candidate scoring, target,
+scene, controller, reward, ABI, split, or any gate threshold.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

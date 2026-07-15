@@ -25,6 +25,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
 AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v3"
+FAMILY_SCREEN_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_family_screen_v1"
+FAMILY_SCREEN_AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_family_screen_audit_v1"
 DISPATCH_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1"
 SCENE_ID = "RIVERMARK_CITY_LITE_v1"
 FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
@@ -105,14 +107,34 @@ def _bootstrap_mean(values: list[float], *, cohort_id: str, family: str) -> dict
     }
 
 
-def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
+def audit(
+    input_path: Path,
+    output_path: Path,
+    *,
+    screen_family: str | None = None,
+) -> dict[str, Any]:
+    """Audit either the complete locked slate or one staged opportunity family.
+
+    A family screen deliberately contains only the same-seed default and the
+    named opportunity family.  It is a release gate for the next action
+    family, not a substitute for the complete default/diffusion/descriptor/F9
+    cohort audit that follows only after all required actions are retained.
+    """
+
     input_path = input_path.resolve()
     envelope = _read(input_path)
     expected = [int(value) for value in envelope.get("expected_seeds") or []]
     cohort_id = str(envelope.get("cohort_id") or "").strip()
     rows = [dict(row) for row in envelope.get("rows") or [] if isinstance(row, dict)]
     errors: list[str] = []
-    if envelope.get("schema") != SCHEMA:
+    is_family_screen = screen_family is not None
+    if is_family_screen and screen_family not in FAMILIES:
+        raise CohortAuditError(f"unknown opportunity family screen: {screen_family!r}")
+    required_families = (str(screen_family),) if is_family_screen else FAMILIES
+    expected_roles = (DEFAULT_ROLE, *required_families) if is_family_screen else (DEFAULT_ROLE, *FAMILIES, F9_ROLE)
+    required_schema = FAMILY_SCREEN_SCHEMA if is_family_screen else SCHEMA
+    required_audit_schema = FAMILY_SCREEN_AUDIT_SCHEMA if is_family_screen else AUDIT_SCHEMA
+    if envelope.get("schema") != required_schema:
         errors.append("wrong cohort schema")
     if envelope.get("primary_delta_metric") != PRIMARY_DELTA_METRIC:
         errors.append("cohort primary delta must be evaluator AUC-confirmed through U220")
@@ -122,8 +144,10 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         errors.append("missing cohort_id")
     if len(expected) < MIN_COHORT_SIZE or len(expected) != len(set(expected)):
         errors.append("expected_seeds must contain at least eight unique fresh paired seeds")
-    if tuple(envelope.get("families") or ()) != FAMILIES:
-        errors.append("families must be exactly diffusion and descriptor opportunity")
+    if tuple(envelope.get("families") or ()) != required_families:
+        errors.append("cohort families do not match the locked audit scope")
+    if is_family_screen and envelope.get("screen_family") != screen_family:
+        errors.append("family-screen envelope is not bound to the requested opportunity family")
 
     dispatch = dict(envelope.get("dispatch") or {})
     dispatch_path = Path(str(dispatch.get("path") or "")).resolve()
@@ -142,9 +166,8 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         ):
             errors.append("cohort is bound to a non-current City-Lite early-efficiency dispatch")
 
-    expected_roles = (DEFAULT_ROLE, *FAMILIES, F9_ROLE)
     if len(rows) != len(expected) * len(expected_roles):
-        errors.append("locked cohort must retain exactly default, two opportunities, and F9 for every seed")
+        errors.append("cohort does not retain exactly the roles required by this audit scope for every seed")
     seen_keys: set[tuple[int, str]] = set()
     for row in rows:
         seed = int(row.get("base_seed", -1))
@@ -173,12 +196,12 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         if len(_rows_for(rows, seed=seed, role=DEFAULT_ROLE)) != 1:
             errors.append(f"expected exactly one default row for seed={seed}")
             continue
-        if len(_rows_for(rows, seed=seed, role=F9_ROLE)) != 1:
+        if not is_family_screen and len(_rows_for(rows, seed=seed, role=F9_ROLE)) != 1:
             errors.append(f"expected exactly one F9 row for seed={seed}")
         default = _rows_for(rows, seed=seed, role=DEFAULT_ROLE)[0]
         default_u500 = _finite(default.get("confirmed_u500"), f"default confirmed_u500 seed={seed}")
         default_auc = _finite(default.get("aurc_confirmed_u220"), f"default aurc_confirmed_u220 seed={seed}")
-        for family in FAMILIES:
+        for family in required_families:
             family_rows = _rows_for(rows, seed=seed, role=family)
             if len(family_rows) != 1:
                 errors.append(f"expected exactly one {family} row for seed={seed}")
@@ -239,23 +262,23 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
                 and bool(row["terminal_u500_non_regression"])
                 for row in family_results.get(family, {}).get("rows", [])
             )
-            for family in FAMILIES
+            for family in required_families
         )
         for seed in expected
     }
     each_seed_has_positive_family = bool(per_seed_support) and all(per_seed_support.values())
     complete = not errors and all(
-        family_results.get(family, {}).get("family_headroom_pass") is True for family in FAMILIES
-    ) and each_seed_has_positive_family
+        family_results.get(family, {}).get("family_headroom_pass") is True for family in required_families
+    ) and (is_family_screen or each_seed_has_positive_family)
     payload: dict[str, Any] = {
-        "schema": AUDIT_SCHEMA,
+        "schema": required_audit_schema,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "input": {"path": str(input_path), "sha256": _sha256(input_path), "size_bytes": input_path.stat().st_size},
-        "cohort_schema": SCHEMA,
+        "cohort_schema": required_schema,
         "cohort_id": cohort_id,
         "dispatch": dispatch,
         "expected_seeds": expected,
-        "families": list(FAMILIES),
+        "families": list(required_families),
         "primary_delta_metric": PRIMARY_DELTA_METRIC,
         "primary_horizon_updates": PRIMARY_HORIZON_UPDATES,
         "terminal_u500_policy": "hard_non_regression_only",
@@ -265,16 +288,33 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "per_seed_support": per_seed_support,
         "each_seed_has_positive_family": each_seed_has_positive_family,
         "errors": errors,
-        "gate_status": "pass_city_lite_paired_family_headroom" if complete else "fail_city_lite_paired_family_headroom",
+        "screen_family": screen_family,
+        "gate_status": (
+            f"pass_city_lite_{screen_family}_family_screen"
+            if is_family_screen and complete
+            else f"fail_city_lite_{screen_family}_family_screen"
+            if is_family_screen
+            else "pass_city_lite_paired_family_headroom"
+            if complete
+            else "fail_city_lite_paired_family_headroom"
+        ),
         "promotion_allowed": complete,
         "result": {"family_results": family_results, "individual_losses": individual_losses},
         "gate": {"status": "pass" if complete else "fail", "promotion_allowed": complete},
         "bindings": {"input": {"path": str(input_path), "sha256": _sha256(input_path)}, "dispatch": dispatch},
-        "status_patch": {"paired_family_headroom_pass": complete, "next_stage_released": complete},
+        "status_patch": {
+            "paired_family_headroom_pass": complete if not is_family_screen else None,
+            "family_screen_pass": complete if is_family_screen else None,
+            "next_stage_released": complete,
+        },
         "individual_loss_policy": "retain_and_diagnose",
         "seed_selection_allowed": False,
         "training_permission": False,
-        "claim_boundary": "Paired City-Lite early-efficiency family-headroom gate only. Promotion requires a strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression. F9 is retained but excluded from selector ranking and headroom aggregation. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim.",
+        "claim_boundary": (
+            "Staged City-Lite opportunity-family release gate only. It requires strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression before a later action family may be launched. It is not the complete paired-slate gate and establishes no C3 training, C4, C5, QxR, development, sealed-final, full-City, or generalization claim."
+            if is_family_screen
+            else "Paired City-Lite early-efficiency family-headroom gate only. Promotion requires a strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression. F9 is retained but excluded from selector ranking and headroom aggregation. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim."
+        ),
     }
     output_path = output_path.resolve()
     if output_path.exists():
@@ -288,13 +328,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--screen-family",
+        choices=FAMILIES,
+        help="Audit only this opportunity family with its matched default before releasing a later family.",
+    )
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     try:
-        payload = audit(args.input, args.output)
+        payload = audit(args.input, args.output, screen_family=args.screen_family)
     except (CohortAuditError, OSError, TypeError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
     print(json.dumps({"gate_status": payload["gate_status"], "promotion_allowed": payload["promotion_allowed"]}, sort_keys=True))

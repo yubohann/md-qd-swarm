@@ -1,9 +1,9 @@
 {
   "active_c3_execution": {
     "claim_boundary": "Four execution-valid City-Lite G0 diffusion losses identify a public route-selection semantic failure. They do not establish repaired opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "c3_diffusion_public_team_route_regret_source_revision_only",
-    "next_gate": "minimum_cpu_contract_smoke_for_public_counterfactual_team_route_regret_v1",
-    "record": "c3_diffusion_route_regret_revision_20260716",
+    "id": "c3_diffusion_public_team_route_regret_staged_family_gate_source_revision_only",
+    "next_gate": "fresh_cohort_builder_and_targeted_forced_diffusion_physical_canary_after_cpu_verified_route_contract_revision",
+    "record": "c3_staged_family_execution_source_revision_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -18,7 +18,22 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "g0_diffusion_gate_failed_current_cohort_retired_cpu_verified_source_revision"
+    "status": "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified",
+    "staged_family_execution_stage_result": {
+      "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
+      "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
+    },
+    "permissions": {
+      "g0_live": false,
+      "g1_live": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false,
+      "blind": false
+    }
   },
   "c3_diffusion_route_regret_revision_20260716": {
     "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
@@ -64,6 +79,42 @@
     },
     "tests_not_run_by_user_instruction": false,
     "plan_path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md"
+  },
+  "c3_staged_family_execution_source_revision_20260716": {
+    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
+    "failure_class": null,
+    "scope": "C3 executor release order only: diffusion screen before descriptor; descriptor screen before F9.",
+    "stage_result": {
+      "path": "debug/c3_family_screen_sequence_fix_20260716/c3_staged_family_execution_source_revision_stage_result.json",
+      "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
+    },
+    "cpu_contract_verification": {
+      "authority_consistency_audit": {
+        "path": "debug/c3_family_screen_sequence_fix_20260716/authority_consistency_audit_r2.json",
+        "sha256": "32e919c666ac9898deba74cc9482771b444dfb561173e6ab08f5a4afaf949d26",
+        "source_sha256": "c09ea173b94a72519c083bd7276d9b689b81456a9c6a7067abc0599e2d1f192e"
+      },
+      "public_route_regret_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/public_route_regret_contract_smoke.json",
+      "source_route_quota_smoke": "debug/c3_family_screen_sequence_fix_20260716/candidate_source_route_quota_smoke.json",
+      "early_efficiency_contract_smoke": "debug/c3_family_screen_sequence_fix_20260716/early_efficiency_contract_smoke_r2.json",
+      "staged_family_execution_smoke": "debug/c3_family_screen_sequence_fix_20260716/staged_family_execution_smoke_r2.json",
+      "pipeline_smoke": "debug/c3_family_screen_sequence_fix_20260716/city_lite_pipeline_smoke_r3.json",
+      "isaac_started": false
+    },
+    "permissions": {
+      "fresh_cohort_build": true,
+      "targeted_physical_canary": false,
+      "g0_live": false,
+      "g1_live": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false,
+      "blind": false
+    },
+    "claim_boundary": "CPU-only City-Lite source-contract evidence; it does not establish live headroom or release a fresh cohort."
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -4638,5 +4689,5 @@
     "next_live_action": "closed_pending_public_counterfactual_team_route_regret_cpu_and_physical_contract_gates",
     "status": "cpu_geometry_physical_builder_and_pipeline_smokes_passed_no_live_claim"
   },
-  "updated_utc": "2026-07-16T12:00:00+00:00"
+  "updated_utc": "2026-07-16T12:40:00+00:00"
 }

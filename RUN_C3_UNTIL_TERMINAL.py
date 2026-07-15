@@ -37,6 +37,7 @@ ROLES = ("heuristic_default", *FAMILIES, "f9_hard_negative")
 PRIMARY_DELTA_METRIC = "delta_aurc_confirmed_u220_vs_same_seed_default"
 PRIMARY_HORIZON_UPDATES = 220
 RETURN_CONTRACT = "t32_c3_primary_early_efficiency_u220_return_v1"
+FAMILY_SCREEN_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_family_screen_v1"
 MAX_LIVE_PROCESSES = 4
 EXIT_C3_COMPLETE = 0
 EXIT_SCIENTIFIC_FAILURE = 20
@@ -314,8 +315,190 @@ def _require_wave_results(
         raise C3Error("completed live wave contains invalid evidence; no next wave started:\n" + "\n".join(invalid))
 
 
-def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]]) -> None:
-    """Complete a dispatch cell using source-supplied plans, in four-process waves."""
+def _run_forced_role(
+    root: Path,
+    bundle: dict[str, Any],
+    dispatches: list[tuple[Path, dict[str, Any]]],
+    *,
+    action_index: int,
+    role: str,
+) -> None:
+    """Run one locked role for every seed, never pre-opening a later role."""
+
+    live: list[tuple[str, list[str], Path, dict[str, Any]]] = []
+    for manifest_path, manifest in dispatches:
+        _, _, result_path = _action_paths(manifest, action_index)
+        if result_path.is_file():
+            if not _result_is_valid(_read(result_path), expected_role=role):
+                raise C3Error(f"immutable {role} result is not valid: {result_path}")
+            continue
+        command_only = _launch_plan(manifest, "forced", action_index)
+        _run(command_only, label=f"{role} preflight {manifest_path.parent.name}", cwd=root)
+        authorization = _authorize(root, bundle, manifest_path, manifest, action_index)
+        live.append((
+            f"live {role} {manifest_path.parent.name}",
+            _live_from_command_only(command_only, authorization),
+            manifest_path,
+            manifest,
+        ))
+    for start in range(0, len(live), MAX_LIVE_PROCESSES):
+        wave = live[start:start + MAX_LIVE_PROCESSES]
+        _run_parallel([(label, command) for label, command, _, _ in wave], cwd=root)
+        _require_wave_results([
+            (manifest_path, manifest, action_index, role)
+            for _, _, manifest_path, manifest in wave
+        ])
+
+
+def _cohort_row(manifest_path: Path, manifest: dict[str, Any], *, action_index: int, role: str) -> dict[str, Any]:
+    """Read one complete action into either a staged or complete audit envelope."""
+
+    spec = _job_spec(manifest)
+    seed = int(spec.get("base_seed", -1))
+    if seed < 0:
+        raise C3Error(f"dispatch has no seed: {manifest_path}")
+    action_dir, _, result_path = _action_paths(manifest, action_index)
+    label_path = action_dir / "c3_closed_loop_label.json"
+    if not result_path.is_file() or not label_path.is_file():
+        raise C3Error(f"missing complete forced-return label: {action_dir}")
+    result, label = _read(result_path), _read(label_path)
+    if not _result_is_valid(result, expected_role=role):
+        raise C3Error(f"invalid forced-return result cannot enter cohort: {result_path}")
+    confirmed = dict(label.get("confirmed_by_budget") or {}).get("U500")
+    if isinstance(confirmed, bool) or not isinstance(confirmed, (int, float)):
+        raise C3Error(f"label has no numeric U500 return: {label_path}")
+    c3_return_delta = label.get("score")
+    if isinstance(c3_return_delta, bool) or not isinstance(c3_return_delta, (int, float)):
+        raise C3Error(f"label has no numeric C3 return diagnostic: {label_path}")
+    auc_u220 = label.get("aurc_confirmed_u220")
+    if isinstance(auc_u220, bool) or not isinstance(auc_u220, (int, float)):
+        raise C3Error(f"label has no numeric U220 AUC return: {label_path}")
+    row: dict[str, Any] = {
+        "base_seed": seed,
+        "role": role,
+        "confirmed_u500": float(confirmed),
+        "aurc_confirmed_u220": float(auc_u220),
+        "c3_return_delta_vs_default": float(c3_return_delta),
+        "execution_valid": bool(label.get("route_executed") is True and label.get("safety_fail") is False and label.get("hidden_leakage") is False),
+        "hidden_leakage": False,
+        "result": _binding(result_path),
+        "closed_loop_label": _binding(label_path),
+        "candidate_set_hash": result.get("candidate_set_hash"),
+        "public_state_hash": result.get("public_state_hash"),
+        "dispatch": _binding(manifest_path),
+    }
+    if role in FAMILIES:
+        delta = label.get("delta_aurc_confirmed_u220")
+        if isinstance(delta, bool) or not isinstance(delta, (int, float)):
+            raise C3Error(f"opportunity label has no numeric U220 AUC delta: {label_path}")
+        row["delta_aurc_confirmed_u220"] = float(delta)
+    return row
+
+
+def _family_screen_envelope(
+    root: Path,
+    bundle: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    cell: str,
+    family: str,
+) -> tuple[Path, Path]:
+    """Build an immutable default-vs-one-family gate before releasing later roles."""
+
+    if family not in FAMILIES:
+        raise C3Error(f"cannot screen an unknown opportunity family: {family}")
+    manifests = [_dispatch(job) for job in jobs]
+    first_path, first = manifests[0]
+    output_dir = Path(str(_job_spec(first).get("output_dir") or "")).resolve()
+    stem = family.replace("_opportunity", "")
+    envelope_path = output_dir / f"paired_{stem}_family_screen_envelope.json"
+    audit_path = output_dir / f"paired_{stem}_family_screen_audit.json"
+    if envelope_path.is_file():
+        return envelope_path, audit_path
+    rows: list[dict[str, Any]] = []
+    action_index = ROLES.index(family)
+    for manifest_path, manifest in manifests:
+        rows.append(_cohort_row(manifest_path, manifest, action_index=0, role="heuristic_default"))
+        rows.append(_cohort_row(manifest_path, manifest, action_index=action_index, role=family))
+    _atomic(envelope_path, {
+        "schema": FAMILY_SCREEN_SCHEMA,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "cohort_id": str(bundle["paired_cohort_id"]),
+        "scenario_cell_id": cell,
+        "screen_family": family,
+        "expected_seeds": [int(seed) for seed in bundle["paired_gate_seeds"]],
+        "families": [family],
+        "primary_delta_metric": PRIMARY_DELTA_METRIC,
+        "primary_horizon_updates": PRIMARY_HORIZON_UPDATES,
+        "dispatch": _binding(first_path),
+        "rows": rows,
+        "source": {"executor": _binding(Path(__file__).resolve()), "bundle": _binding(_latest_bundle(root))},
+        "individual_loss_policy": "retain_and_diagnose",
+        "seed_selection_allowed": False,
+        "claim_boundary": "Staged City-Lite opportunity-family screen only. It retains every same-seed default and named opportunity result, cannot release collection or training, and cannot replace the complete paired-slate audit.",
+    })
+    return envelope_path, audit_path
+
+
+def _family_screen(
+    root: Path,
+    bundle: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    cell: str,
+    family: str,
+) -> dict[str, Any]:
+    """Run the source-bound family gate; an exit 1 is a valid scientific loss."""
+
+    envelope, audit_path = _family_screen_envelope(root, bundle, jobs, cell, family)
+    if audit_path.is_file():
+        audit = _read(audit_path)
+    else:
+        manifest_path, manifest = _dispatch(jobs[0])
+        runtime = dict(manifest.get("runtime") or {})
+        auditor = Path(str(dict(runtime.get("paired_cohort_auditor") or {}).get("path") or "")).resolve()
+        python = Path(str(dict(runtime.get("isaac_python") or {}).get("path") or "")).resolve()
+        if not auditor.is_file() or not python.is_file():
+            raise C3Error("current source lacks paired-cohort auditor for family screen")
+        completed = subprocess.run(
+            [str(python), str(auditor), "--input", str(envelope), "--output", str(audit_path), "--screen-family", family],
+            cwd=str(root), capture_output=True, text=True, check=False,
+        )
+        if not audit_path.is_file():
+            detail = (completed.stderr or completed.stdout).strip()
+            raise C3Error(f"{family} screen failed to emit immutable output: {detail[-2000:]}")
+        if completed.returncode not in (0, 1):
+            raise C3Error(f"{family} screen failed unexpectedly: {(completed.stderr or completed.stdout).strip()[-2000:]}")
+        audit = _read(audit_path)
+    if audit.get("screen_family") != family or audit.get("families") != [family]:
+        raise C3Error(f"{family} screen is not bound to the requested family")
+    return audit
+
+
+def _run_staged_action_families(
+    root: Path,
+    bundle: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    dispatches: list[tuple[Path, dict[str, Any]]],
+    cell: str,
+) -> tuple[str, dict[str, Any]] | None:
+    """Release diffusion, descriptor, then F9 only after the prior gate passes."""
+
+    for family in FAMILIES:
+        _run_forced_role(root, bundle, dispatches, action_index=ROLES.index(family), role=family)
+        screen = _family_screen(root, bundle, jobs, cell, family)
+        if screen.get("promotion_allowed") is not True:
+            return family, screen
+    _run_forced_role(root, bundle, dispatches, action_index=ROLES.index("f9_hard_negative"), role="f9_hard_negative")
+    return None
+
+
+def _discover_or_replay(
+    root: Path,
+    bundle: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    cell: str,
+) -> tuple[str, dict[str, Any]] | None:
+    """Complete one cell in staged waves; do not open descriptor/F9 on a failed family."""
+
     dispatches = [_dispatch(job) for job in jobs]
     discovery_live: list[tuple[str, list[str]]] = []
     for manifest_path, manifest in dispatches:
@@ -334,48 +517,8 @@ def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str,
         [(manifest_path, manifest, None, None) for manifest_path, manifest in dispatches]
     )
 
-    default_live: list[tuple[str, list[str]]] = []
-    for manifest_path, manifest in dispatches:
-        _, _, result_path = _action_paths(manifest, 0)
-        if result_path.is_file():
-            if not _result_is_valid(_read(result_path), expected_role="heuristic_default"):
-                raise C3Error(f"immutable default is not valid: {result_path}")
-            continue
-        command_only = _launch_plan(manifest, "forced", 0)
-        _run(command_only, label=f"default preflight {manifest_path.parent.name}", cwd=root)
-        authorization = _authorize(root, bundle, manifest_path, manifest, 0)
-        default_live.append((f"live default {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
-    _run_parallel(default_live, cwd=root)
-    _require_wave_results(
-        [(manifest_path, manifest, 0, "heuristic_default") for manifest_path, manifest in dispatches]
-    )
-
-    nondefault_live: list[tuple[str, list[str], Path, dict[str, Any], int, str]] = []
-    for manifest_path, manifest in dispatches:
-        for action_index, role in enumerate(ROLES[1:], start=1):
-            _, _, result_path = _action_paths(manifest, action_index)
-            if result_path.is_file():
-                if not _result_is_valid(_read(result_path), expected_role=role):
-                    raise C3Error(f"immutable action is not valid: {result_path}")
-                continue
-            command_only = _launch_plan(manifest, "forced", action_index)
-            _run(command_only, label=f"{role} preflight {manifest_path.parent.name}", cwd=root)
-            authorization = _authorize(root, bundle, manifest_path, manifest, action_index)
-            nondefault_live.append((
-                f"live {role} {manifest_path.parent.name}",
-                _live_from_command_only(command_only, authorization),
-                manifest_path,
-                manifest,
-                action_index,
-                role,
-            ))
-    for start in range(0, len(nondefault_live), MAX_LIVE_PROCESSES):
-        wave = nondefault_live[start:start + MAX_LIVE_PROCESSES]
-        _run_parallel([(label, command) for label, command, *_ in wave], cwd=root)
-        _require_wave_results([
-            (manifest_path, manifest, action_index, role)
-            for _, _, manifest_path, manifest, action_index, role in wave
-        ])
+    _run_forced_role(root, bundle, dispatches, action_index=0, role="heuristic_default")
+    return _run_staged_action_families(root, bundle, jobs, dispatches, cell)
 
 
 def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]], cell: str) -> tuple[Path, Path]:
@@ -390,48 +533,8 @@ def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, An
         return envelope_path, audit_path
     rows: list[dict[str, Any]] = []
     for manifest_path, manifest in manifests:
-        spec = _job_spec(manifest)
-        seed = int(spec.get("base_seed", -1))
-        if seed < 0:
-            raise C3Error(f"dispatch has no seed: {manifest_path}")
         for action_index, role in enumerate(ROLES):
-            action_dir, _, result_path = _action_paths(manifest, action_index)
-            label_path = action_dir / "c3_closed_loop_label.json"
-            if not result_path.is_file() or not label_path.is_file():
-                raise C3Error(f"missing complete forced-return label: {action_dir}")
-            result, label = _read(result_path), _read(label_path)
-            if not _result_is_valid(result, expected_role=role):
-                raise C3Error(f"invalid forced-return result cannot enter cohort: {result_path}")
-            confirmed = dict(label.get("confirmed_by_budget") or {}).get("U500")
-            if isinstance(confirmed, bool) or not isinstance(confirmed, (int, float)):
-                raise C3Error(f"label has no numeric U500 return: {label_path}")
-            c3_return_delta = label.get("score")
-            if isinstance(c3_return_delta, bool) or not isinstance(c3_return_delta, (int, float)):
-                raise C3Error(f"label has no numeric C3 return diagnostic: {label_path}")
-            auc_u220 = label.get("aurc_confirmed_u220")
-            if isinstance(auc_u220, bool) or not isinstance(auc_u220, (int, float)):
-                raise C3Error(f"label has no numeric U220 AUC return: {label_path}")
-            execution_valid = bool(label.get("route_executed") is True and label.get("safety_fail") is False and label.get("hidden_leakage") is False)
-            row: dict[str, Any] = {
-                "base_seed": seed,
-                "role": role,
-                "confirmed_u500": float(confirmed),
-                "aurc_confirmed_u220": float(auc_u220),
-                "c3_return_delta_vs_default": float(c3_return_delta),
-                "execution_valid": execution_valid,
-                "hidden_leakage": False,
-                "result": _binding(result_path),
-                "closed_loop_label": _binding(label_path),
-                "candidate_set_hash": result.get("candidate_set_hash"),
-                "public_state_hash": result.get("public_state_hash"),
-                "dispatch": _binding(manifest_path),
-            }
-            if role in FAMILIES:
-                delta = label.get("delta_aurc_confirmed_u220")
-                if isinstance(delta, bool) or not isinstance(delta, (int, float)):
-                    raise C3Error(f"opportunity label has no numeric U220 AUC delta: {label_path}")
-                row["delta_aurc_confirmed_u220"] = float(delta)
-            rows.append(row)
+            rows.append(_cohort_row(manifest_path, manifest, action_index=action_index, role=role))
     payload = {
         "schema": "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1",
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -498,7 +601,18 @@ def execute(root: Path) -> int:
     bundle_path = _latest_bundle(root)
     bundle = _require_current_bundle(bundle_path)
     g0_jobs = _bundle_jobs(bundle, "G0T1")
-    _discover_or_replay(root, bundle, g0_jobs)
+    g0_screen_failure = _discover_or_replay(root, bundle, g0_jobs, "G0T1")
+    if g0_screen_failure is not None:
+        family, screen = g0_screen_failure
+        record = _terminal_record(
+            root,
+            bundle_path=bundle_path,
+            g0_audit=screen,
+            outcome=f"valid_g0_{family}_family_screen_failure",
+            detail=f"G0 {family} failed its complete predeclared family screen; later descriptor/F9 actions, G1, collection, and training remain closed.",
+        )
+        print(json.dumps({"c3_status": "blocked_valid_g0_scientific_failure", "terminal_record": str(record), "family": family, "g0_screen": screen.get("gate_status")}, sort_keys=True))
+        return EXIT_SCIENTIFIC_FAILURE
     g0_audit = _audit(root, bundle, g0_jobs, "G0T1")
     if g0_audit.get("promotion_allowed") is not True:
         record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g0_audit, outcome="valid_g0_family_headroom_failure", detail="G0 completed with valid retained losses; G1, collection, and training remain closed.")
@@ -507,7 +621,18 @@ def execute(root: Path) -> int:
 
     # G1 is deliberately not launched unless the formal G0 gate passes.
     g1_jobs = _bundle_jobs(bundle, "G1T1")
-    _discover_or_replay(root, bundle, g1_jobs)
+    g1_screen_failure = _discover_or_replay(root, bundle, g1_jobs, "G1T1")
+    if g1_screen_failure is not None:
+        family, screen = g1_screen_failure
+        record = _terminal_record(
+            root,
+            bundle_path=bundle_path,
+            g0_audit=screen,
+            outcome=f"valid_g1_{family}_family_screen_failure",
+            detail=f"G1 {family} failed its complete predeclared family screen; later descriptor/F9 actions, collection, and training remain closed.",
+        )
+        print(json.dumps({"c3_status": "blocked_valid_g1_scientific_failure", "terminal_record": str(record), "family": family, "g1_screen": screen.get("gate_status")}, sort_keys=True))
+        return EXIT_SCIENTIFIC_FAILURE
     g1_audit = _audit(root, bundle, g1_jobs, "G1T1")
     if g1_audit.get("promotion_allowed") is not True:
         record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="valid_g1_family_headroom_failure", detail="G1 completed with valid retained losses; collection and training remain closed.")
