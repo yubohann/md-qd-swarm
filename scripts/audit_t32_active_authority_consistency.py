@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import derive_t32_rivermark_city_lite as city_lite
+import build_t32_city_lite_c3_forced_diffusion_canary_dispatch as canary_dispatch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,7 +195,9 @@ def _audit_route_regret_staged_family_revision(
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     registry_active = dict(registry.get("active_c3_execution") or {})
     physical_record = "c3_route_regret_same_contract_physical_smoke_20260716"
+    canary_record = "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716"
     physical_stage_active = active.get("record") == physical_record
+    canary_stage_active = active.get("record") == canary_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -256,12 +259,16 @@ def _audit_route_regret_staged_family_revision(
     )
 
     expected_record = (
-        physical_record if physical_stage_active else "c3_staged_family_execution_source_revision_20260716"
+        canary_record if canary_stage_active else
+        physical_record if physical_stage_active else
+        "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
+        "route_regret_forced_diffusion_canary_cpu_verified_one_discovery_action_open"
+        if canary_stage_active else
         "route_regret_source_revision_and_same_contract_physical_smoke_passed_canary_builder_pending"
-        if physical_stage_active
-        else "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
+        if physical_stage_active else
+        "g0_diffusion_gate_failed_current_cohort_retired_route_and_staged_family_contract_cpu_verified"
     )
     check(
         "status_and_registry_name_same_current_stage",
@@ -286,7 +293,7 @@ def _audit_route_regret_staged_family_revision(
         "safety", "hidden_leakage_false", "durable_completion", "cancellation_behavior",
     }
     physical_ok = (
-        physical_stage_active
+        (physical_stage_active or canary_stage_active)
         and not physical_error
         and physical_binding.get("sha256") == _sha(physical_path)
         and physical_stage.get("schema") == "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
@@ -305,8 +312,51 @@ def _audit_route_regret_staged_family_revision(
     )
     check(
         "same_contract_physical_smoke_current_or_not_required",
-        physical_ok if physical_stage_active else True,
-        {"active": physical_stage_active, "error": physical_error, "path": str(physical_path)},
+        physical_ok if (physical_stage_active or canary_stage_active) else True,
+        {
+            "active": physical_stage_active,
+            "required_by_canary": canary_stage_active,
+            "error": physical_error,
+            "path": str(physical_path),
+        },
+    )
+    canary_binding = dict(active.get("forced_diffusion_canary_input_bundle") or {})
+    canary_dispatch_binding = dict(active.get("forced_diffusion_canary_dispatch") or {})
+    canary_smoke_binding = dict(active.get("forced_diffusion_canary_cpu_smoke") or {})
+    canary_bundle_path = _resolve(str(canary_binding.get("path") or ""))
+    canary_dispatch_path = _resolve(str(canary_dispatch_binding.get("path") or ""))
+    canary_smoke_path = _resolve(str(canary_smoke_binding.get("path") or ""))
+    canary_error = ""
+    try:
+        canary_bundle = _read(canary_bundle_path)
+        canary_smoke = _read(canary_smoke_path)
+        canary_manifest = canary_dispatch.validate(canary_dispatch_path)
+    except (OSError, ValueError, json.JSONDecodeError, canary_dispatch.CanaryDispatchError) as exc:
+        canary_error = f"{type(exc).__name__}: {exc}"
+        canary_bundle, canary_smoke, canary_manifest = {}, {}, {}
+    canary_ok = (
+        canary_stage_active
+        and not canary_error
+        and str(canary_binding.get("sha256") or "") == _sha(canary_bundle_path)
+        and str(canary_dispatch_binding.get("sha256") or "") == _sha(canary_dispatch_path)
+        and str(canary_smoke_binding.get("sha256") or "") == _sha(canary_smoke_path)
+        and canary_bundle.get("schema") == "md_qd_swarm_t32_city_lite_forced_diffusion_canary_input_bundle_v1"
+        and canary_manifest.get("schema") == canary_dispatch.SCHEMA
+        and canary_smoke.get("schema") == "md_qd_swarm_t32_c3_forced_diffusion_canary_cpu_smoke_v1"
+        and canary_smoke.get("gate_status") == "pass_c3_forced_diffusion_canary_cpu_smoke"
+        and all(dict(canary_smoke.get("checks") or {}).values())
+        and int(canary_bundle.get("canary_seed", -1)) == int(
+            dict(canary_manifest.get("canary") or {}).get("seed", -2)
+        )
+        and dict(canary_manifest.get("canary") or {}).get("formal_paired_cohort") is False
+        and dict(canary_manifest.get("command_plan") or {}).get("execution_order")
+        == ["candidate_discovery", "heuristic_default", "diffusion_opportunity"]
+        and dict(canary_manifest.get("command_plan") or {}).get("forbidden_action_indices") == [2, 3]
+    )
+    check(
+        "isolated_forced_diffusion_canary_cpu_contract_current_or_not_required",
+        canary_ok if canary_stage_active else True,
+        {"active": canary_stage_active, "error": canary_error, "bundle": str(canary_bundle_path)},
     )
     check(
         "city_lite_scene_and_runtime_admission_retained",
@@ -328,17 +378,14 @@ def _audit_route_regret_staged_family_revision(
 
     active_permissions = dict(active.get("permissions") or {})
     revision_permissions = dict(revision.get("permissions") or {})
-    active_permissions_closed = active_permissions == {
-            "g0_live": False,
-            "g1_live": False,
-            "collection": False,
-            "c3_training": False,
-            "c4": False,
-            "c5": False,
-            "validation": False,
-            "sealed_final": False,
-            "blind": False,
-        }
+    closed_live_keys = (
+        "g0_live", "g1_live", "collection", "c3_training", "c4", "c5",
+        "validation", "sealed_final", "blind",
+    )
+    active_permissions_closed = (
+        set(active_permissions).issubset(set(closed_live_keys) | {"targeted_forced_diffusion_canary"})
+        and all(active_permissions.get(key) is False for key in closed_live_keys)
+    )
     source_builder_permissions = (
         revision_permissions.get("fresh_cohort_build") is True
         and all(revision_permissions.get(key) is False for key in (
@@ -354,15 +401,26 @@ def _audit_route_regret_staged_family_revision(
             "c4", "c5", "validation", "sealed_final", "blind",
         ))
     )
+    canary_permissions = (
+        active_permissions_closed
+        and active_permissions.get("targeted_forced_diffusion_canary") is True
+        and dict(physical_revision.get("permissions") or {}).get(
+            "targeted_forced_diffusion_canary"
+        ) is False
+    )
     check(
         "fresh_builder_only_live_permissions_closed",
-        active_permissions_closed and (
-            physical_builder_permissions if physical_stage_active else source_builder_permissions
+        (
+            canary_permissions if canary_stage_active else
+            active_permissions_closed and (
+                physical_builder_permissions if physical_stage_active else source_builder_permissions
+            )
         ),
         {
             "active_permissions": active_permissions,
             "revision_permissions": revision_permissions,
             "physical_permissions": physical_permissions,
+            "canary_active": canary_stage_active,
         },
     )
 
@@ -376,11 +434,15 @@ def _audit_route_regret_staged_family_revision(
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
         "active_branch": (
+            "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_cpu_verified"
+            if canary_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_same_contract_physical_smoke_canary_builder_only"
             if physical_stage_active else
             "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
         ),
         "claim_boundary": (
+            "City-Lite isolated forced-diffusion canary is CPU-verified and authorizes only one separate discovery action with a one-time authorization. The default and diffusion actions remain closed until their predecessors complete validly; no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
+            if canary_stage_active else
             "City-Lite generic physical safety/control prerequisite plus source revision. It preserves the retired scientific losses and permits only isolated forced-diffusion canary construction and CPU validation; no semantic-canary rollout, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
             if physical_stage_active else
             "City-Lite source-only revision. It preserves the retired scientific losses and permits only fresh paired-input construction; no physical canary, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
@@ -396,6 +458,7 @@ def _audit_city_lite(
     if dict(status.get("active_c3_execution") or {}).get("record") in {
         "c3_staged_family_execution_source_revision_20260716",
         "c3_route_regret_same_contract_physical_smoke_20260716",
+        "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716",
     }:
         return _audit_route_regret_staged_family_revision(
             authority=authority, plan_audit=plan_audit, registry=registry, status=status

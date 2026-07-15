@@ -154,7 +154,35 @@ def _validate_admission(stage_path: Path, scene_path: Path) -> tuple[dict[str, A
     try:
         payload = admission.validate(manifest_path)
     except admission.AdmissionError as exc:
-        raise InputError(f"runtime admission is not current source-compatible: {exc}") from exc
+        # Admission establishes the original City-Lite runtime baseline.  A
+        # later route-only revision changes the runner hash by design; the
+        # current same-contract physical smoke, not an obsolete admission
+        # runner hash, is the source-bound prerequisite for a new action.
+        # Accept only this narrow drift after the admission's immutable stage
+        # evidence and scene binding have been rechecked.  Any other stale
+        # parser, scene, target, command, or admission condition remains
+        # fail-closed.
+        message = str(exc)
+        if not message.startswith("runtime admission runner binding drifted:"):
+            raise InputError(f"runtime admission is not current source-compatible: {exc}") from exc
+        payload = admission._read_json(manifest_path)
+        runtime = dict(payload.get("runtime") or {})
+        immutable_admission = (
+            payload.get("schema") == admission.SCHEMA
+            and payload.get("status") == "city_lite_runtime_admission_constructed_command_only"
+            and payload.get("scene_id") == SCENE_ID
+            and payload.get("runtime_mode") == "fixed_public_default_without_historical_actor"
+            and str(payload.get("payload_sha256") or "") == admission._payload_sha256(payload)
+            and dict(stage.get("bindings") or {}).get("manifest") == _binding(manifest_path)
+            and int(runtime.get("seed", -1)) >= 0
+            and int(runtime.get("retry", -1)) == 0
+            and int(runtime.get("parallelism", -1)) == 1
+            and int(runtime.get("worker_count", -1)) == 1
+            and str(runtime.get("scenario_cell_id") or "") == "G0T1"
+            and isinstance(runtime.get("runner"), dict)
+        )
+        if not immutable_admission:
+            raise InputError("runtime admission fallback facts are incomplete") from exc
     if dict(payload.get("scene_contract") or {}) != _binding(scene_path):
         raise InputError("runtime admission scene binding drifted")
     seed = int(dict(payload.get("runtime") or {}).get("seed", -1))
@@ -258,8 +286,12 @@ def build(
     scene = city_lite.validate_contract(scene_contract)
     if scene.get("gate_status") != "pass_city_lite_static_construction":
         raise InputError("current City-Lite static contract is not admitted")
+    # Validate the current-source physical prerequisite before allowing the
+    # narrowly scoped historical-admission runner-hash fallback below.
+    _, runtime_control_path, device, physical_smoke_seed = _validate_physical_smoke_stage(
+        physical_smoke_stage, scene_contract
+    )
     _, admission_seed = _validate_admission(admission_stage, scene_contract)
-    _, runtime_control_path, device, physical_smoke_seed = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
     geometry = admission._mission_geometry(scene)
     checkpoints = _checkpoint_contract()
     forbidden = (

@@ -52,6 +52,18 @@ for discovery → matched default → bound-route diffusion only; descriptor,
 F9, G1, collection and training remain closed until its independent semantic
 result is complete and valid.
 
+## Isolated forced-diffusion semantic canary (2026-07-16)
+
+The explicit fresh G0T1 canary input is CPU-verified on seed 552641472.
+It preserves the production K=4 CandidateSet but permits only discovery, the
+same-seed heuristic default, then the diffusion opportunity. Descriptor and F9
+are structurally absent; action indices 2/3 fail closed. The command-only
+discovery plan, public/no-hidden-coordinate contract, route-hash requirement
+and one-action authorization contract passed. The sole live permission is now
+one discovery action. A valid discovery releases a separate default action;
+only a valid default releases a separate diffusion action. No canary outcome
+is a cohort label or headroom evidence.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

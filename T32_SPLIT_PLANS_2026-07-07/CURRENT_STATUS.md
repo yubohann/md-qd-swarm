@@ -50,3 +50,13 @@ execute a bound diffusion proposal route. It is therefore not the forced-
 diffusion semantic canary and releases only construction plus CPU validation
 of an isolated canary; G0, G1, collection, training, C4/C5, validation,
 sealed-final and blind remain closed.
+
+An isolated fresh canary is now CPU-verified: seed 552641472, G0T1,
+CandidateSet K=4, and the immutable action order is discovery → same-seed
+fixed default → diffusion only. Descriptor and F9 are fail-closed. Its input
+bundle, canary dispatch and command-only discovery preflight are hash-bound;
+the smoke also rejects action indices 2/3 and verifies that the public manifest
+contains no target coordinates. Exactly one independently authorized discovery
+action is now open. Default remains closed until discovery has a valid durable
+result; diffusion remains closed until the matched default does. This is not a
+paired headroom result or selector label.
