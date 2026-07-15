@@ -1,0 +1,437 @@
+"""One-command, source-driven City-Lite C3 executor.
+
+Run from the repository root:
+
+    C:\\Users\\Administrator\\anaconda3\\envs\\env_isaaclab\\python.exe RUN_C3_UNTIL_TERMINAL.py
+
+This file intentionally does not read plans, handoffs, registries, or copied
+commands.  It derives every runnable command from the current paired-input
+bundle and dispatch manifests, executes independent actions in waves of at
+most four processes, and records immutable evidence before opening a later
+gate.  A valid family-headroom failure is a terminal scientific result, not a
+reason to delete a loss, reuse a seed, or silently try another cohort.
+
+The executor may be rerun.  Completed immutable action results are inspected,
+never overwritten; only missing, authorized actions are started.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any, Iterable
+
+
+SCENE = "RIVERMARK_CITY_LITE_v1"
+FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
+ROLES = ("heuristic_default", *FAMILIES, "f9_hard_negative")
+MAX_LIVE_PROCESSES = 4
+EXIT_C3_COMPLETE = 0
+EXIT_SCIENTIFIC_FAILURE = 20
+EXIT_INTEGRITY_FAILURE = 21
+EXIT_SOURCE_GAP = 22
+
+
+class C3Error(RuntimeError):
+    """A source, binding, or execution failure that must stop the pipeline."""
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _binding(path: Path) -> dict[str, Any]:
+    path = path.resolve()
+    if not path.is_file():
+        raise C3Error(f"missing bound file: {path}")
+    return {"path": str(path), "sha256": _sha(path), "size_bytes": path.stat().st_size}
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise C3Error(f"cannot read JSON {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise C3Error(f"expected JSON object: {path}")
+    return value
+
+
+def _atomic(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        raise C3Error(f"immutable output already exists: {path}")
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(value, stream, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _latest_bundle(root: Path) -> Path:
+    bundles = sorted(root.glob("debug/t32_city_lite_c3_paired_inputs_*/paired_input_bundle.json"), key=lambda p: p.stat().st_mtime)
+    if not bundles:
+        raise C3Error("no City-Lite paired-input bundle exists")
+    return bundles[-1].resolve()
+
+
+def _require_current_bundle(bundle_path: Path) -> dict[str, Any]:
+    bundle = _read(bundle_path)
+    if bundle.get("schema") != "md_qd_swarm_t32_city_lite_paired_input_bundle_v1":
+        raise C3Error("latest bundle has an unexpected schema")
+    if bundle.get("scene_id") != SCENE:
+        raise C3Error("latest bundle is not bound to RIVERMARK_CITY_LITE_v1")
+    seeds = [int(seed) for seed in bundle.get("paired_gate_seeds") or []]
+    if not seeds or len(seeds) != len(set(seeds)):
+        raise C3Error("paired gate seeds are absent or non-unique")
+    return bundle
+
+
+def _bundle_jobs(bundle: dict[str, Any], cell: str) -> list[dict[str, Any]]:
+    jobs = [dict(row) for row in bundle.get("command_only_dispatch_plan") or [] if isinstance(row, dict) and row.get("scenario_cell") == cell]
+    if not jobs:
+        raise C3Error(f"bundle has no {cell} dispatch plans")
+    expected = [int(seed) for seed in bundle["paired_gate_seeds"]]
+    if sorted(int(job.get("seed", -1)) for job in jobs) != sorted(expected):
+        raise C3Error(f"{cell} dispatch plans do not exactly cover locked paired seeds")
+    return jobs
+
+
+def _check_no_old_runtime(root: Path) -> None:
+    # This is intentionally narrow: it rejects only active Isaac/Kit or this
+    # project Python process, not unrelated Python work on the workstation.
+    script = (
+        "$me=$PID; Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $me -and "
+        "(($_.Name -match 'kit|isaac') -or ($_.CommandLine -match 'md_qd_swarm.*(run_t32_c3|run_s4_s5_e8g)')) } | "
+        "Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"
+    )
+    result = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise C3Error(f"cannot inspect active runtime processes: {result.stderr.strip()}")
+    if result.stdout.strip() not in ("", "null", "[]"):
+        raise C3Error(f"active C3/Isaac process detected; refusing overlap: {result.stdout.strip()}")
+
+
+def _run(command: list[str], *, label: str, cwd: Path) -> None:
+    completed = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True, check=False)
+    if completed.returncode:
+        detail = (completed.stderr or completed.stdout).strip()
+        raise C3Error(f"{label} failed with exit={completed.returncode}: {detail[-2000:]}")
+
+
+def _run_parallel(commands: Iterable[tuple[str, list[str]]], *, cwd: Path) -> None:
+    jobs = list(commands)
+    if not jobs:
+        return
+    failures: list[str] = []
+    with ThreadPoolExecutor(max_workers=MAX_LIVE_PROCESSES) as pool:
+        futures = {pool.submit(subprocess.run, command, cwd=str(cwd), capture_output=True, text=True, check=False): label for label, command in jobs}
+        for future in as_completed(futures):
+            completed = future.result()
+            if completed.returncode:
+                label = futures[future]
+                detail = (completed.stderr or completed.stdout).strip()
+                failures.append(f"{label}: exit={completed.returncode}: {detail[-1000:]}")
+    if failures:
+        raise C3Error("parallel action wave failed; no next wave started:\n" + "\n".join(failures))
+
+
+def _dispatch(job: dict[str, Any]) -> tuple[Path, dict[str, Any]]:
+    root = Path(str(job["output_root"])).resolve()
+    manifest_path = root / "city_lite_c3_paired_dispatch_manifest.json"
+    if not manifest_path.is_file():
+        raise C3Error(f"dispatch was not constructed: {manifest_path}")
+    manifest = _read(manifest_path)
+    if manifest.get("schema") != "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1" or manifest.get("scene_id") != SCENE:
+        raise C3Error(f"invalid City-Lite dispatch: {manifest_path}")
+    return manifest_path, manifest
+
+
+def _job_spec(manifest: dict[str, Any]) -> dict[str, Any]:
+    jobs = manifest.get("jobs") or []
+    if not isinstance(jobs, list) or len(jobs) != 1 or not isinstance(jobs[0], dict):
+        raise C3Error("dispatch must contain exactly one job object")
+    return dict(jobs[0])
+
+
+def _launch_plan(manifest: dict[str, Any], key: str, action_index: int | None = None) -> list[str]:
+    command_plan = dict(manifest.get("command_plan") or {})
+    if key == "discovery":
+        command = list(command_plan.get("discovery_command_only") or [])
+    else:
+        rows = [dict(row) for row in command_plan.get("forced_action_order") or [] if int(row.get("action_index", -1)) == action_index]
+        command = list(rows[0].get("command_only") or []) if len(rows) == 1 else []
+    if not command:
+        raise C3Error(f"dispatch lacks current command-only plan: {key} {action_index}")
+    return [str(value) for value in command]
+
+
+def _live_from_command_only(command: list[str], authorization: Path) -> list[str]:
+    live = [token for token in command if token != "--command-only"]
+    if "--action-authorization" in live:
+        raise C3Error("immutable command-only plan unexpectedly carries live authorization")
+    return [*live, "--action-authorization", str(authorization)]
+
+
+def _action_paths(manifest: dict[str, Any], action_index: int | None) -> tuple[Path, Path, Path]:
+    job = _job_spec(manifest)
+    output = Path(str(job.get("output_dir") or "")).resolve()
+    if action_index is None:
+        return output, output / "c3_one_action_authorization.json", output / "c3_candidate_discovery_result.json"
+    action_dir = output / "forced_returns" / f"action_{action_index:02d}"
+    return action_dir, action_dir / "c3_one_action_authorization.json", action_dir / "c3_forced_return_result.json"
+
+
+def _authorize(root: Path, manifest_path: Path, manifest: dict[str, Any], action_index: int | None) -> Path:
+    action_dir, authorization, _ = _action_paths(manifest, action_index)
+    if authorization.is_file():
+        return authorization
+    runtime = dict(manifest.get("runtime") or {})
+    builder = Path(str(dict(runtime.get("dispatch_builder") or {}).get("path") or "")).resolve()
+    isaac_python = Path(str(dict(runtime.get("isaac_python") or {}).get("path") or "")).resolve()
+    smoke = Path(str(dict(manifest.get("physical_smoke_stage") or {}).get("path") or "")).resolve()
+    current_status = root / "T32_SPLIT_PLANS_2026-07-07" / "CURRENT_STATUS.json"
+    if not builder.is_file() or not isaac_python.is_file() or not smoke.is_file() or not current_status.is_file():
+        raise C3Error("current source lacks an authorization prerequisite")
+    job_id = str(manifest.get("job_id") or "")
+    if not job_id:
+        raise C3Error("dispatch has no job_id")
+    command = [str(isaac_python), str(builder), "authorize-action", "--output", str(authorization), "--dispatch", str(manifest_path), "--job-id", job_id]
+    if action_index is None:
+        command.extend(["--action-kind", "candidate_discovery"])
+    else:
+        command.extend(["--action-kind", "forced_return", "--action-index", str(action_index)])
+    command.extend(["--action-output", str(action_dir), "--physical-smoke", str(smoke), "--current-status", str(current_status)])
+    _run(command, label=f"authorize {job_id} action={action_index}", cwd=root)
+    if not authorization.is_file():
+        raise C3Error("authorization command did not create authorization")
+    return authorization
+
+
+def _result_is_valid(result: dict[str, Any], *, expected_role: str | None) -> bool:
+    if result.get("status") != "pass_c3_forced_return" or result.get("execution_returncode") != 0:
+        return False
+    if expected_role is not None and result.get("action_role") != expected_role:
+        return False
+    if result.get("hidden_leakage") is not False:
+        return False
+    metrics = dict(result.get("rollout_metrics") or {})
+    if metrics.get("route_executed") is not True or metrics.get("safety_fail") is not False or metrics.get("hidden_leakage") is not False:
+        return False
+    return all(value is True for value in dict(result.get("activation_checks") or {}).values())
+
+
+def _discover_or_replay(root: Path, jobs: list[dict[str, Any]]) -> None:
+    """Complete a dispatch cell using source-supplied plans, in four-process waves."""
+    dispatches = [_dispatch(job) for job in jobs]
+    discovery_live: list[tuple[str, list[str]]] = []
+    for manifest_path, manifest in dispatches:
+        output, _, result_path = _action_paths(manifest, None)
+        if result_path.is_file():
+            discovery = _read(result_path)
+            if discovery.get("status") != "pass_c3_candidate_discovery":
+                raise C3Error(f"immutable discovery is not valid: {result_path}")
+            continue
+        command_only = _launch_plan(manifest, "discovery")
+        _run(command_only, label=f"discovery preflight {manifest_path.parent.name}", cwd=root)
+        authorization = _authorize(root, manifest_path, manifest, None)
+        discovery_live.append((f"live discovery {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
+    _run_parallel(discovery_live, cwd=root)
+
+    default_live: list[tuple[str, list[str]]] = []
+    for manifest_path, manifest in dispatches:
+        _, _, result_path = _action_paths(manifest, 0)
+        if result_path.is_file():
+            if not _result_is_valid(_read(result_path), expected_role="heuristic_default"):
+                raise C3Error(f"immutable default is not valid: {result_path}")
+            continue
+        command_only = _launch_plan(manifest, "forced", 0)
+        _run(command_only, label=f"default preflight {manifest_path.parent.name}", cwd=root)
+        authorization = _authorize(root, manifest_path, manifest, 0)
+        default_live.append((f"live default {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
+    _run_parallel(default_live, cwd=root)
+
+    nondefault_live: list[tuple[str, list[str]]] = []
+    for manifest_path, manifest in dispatches:
+        for action_index, role in enumerate(ROLES[1:], start=1):
+            _, _, result_path = _action_paths(manifest, action_index)
+            if result_path.is_file():
+                if not _result_is_valid(_read(result_path), expected_role=role):
+                    raise C3Error(f"immutable action is not valid: {result_path}")
+                continue
+            command_only = _launch_plan(manifest, "forced", action_index)
+            _run(command_only, label=f"{role} preflight {manifest_path.parent.name}", cwd=root)
+            authorization = _authorize(root, manifest_path, manifest, action_index)
+            nondefault_live.append((f"live {role} {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
+    for start in range(0, len(nondefault_live), MAX_LIVE_PROCESSES):
+        _run_parallel(nondefault_live[start:start + MAX_LIVE_PROCESSES], cwd=root)
+
+
+def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]], cell: str) -> tuple[Path, Path]:
+    """Create the exact input accepted by the current source-bound auditor."""
+    manifests = [_dispatch(job) for job in jobs]
+    first_path, first = manifests[0]
+    job_spec = _job_spec(first)
+    output_dir = Path(str(job_spec.get("output_dir") or "")).resolve()
+    envelope_path = output_dir / "paired_cohort_result_envelope.json"
+    audit_path = output_dir / "paired_cohort_gate_audit.json"
+    if envelope_path.is_file():
+        return envelope_path, audit_path
+    rows: list[dict[str, Any]] = []
+    for manifest_path, manifest in manifests:
+        spec = _job_spec(manifest)
+        seed = int(spec.get("base_seed", -1))
+        if seed < 0:
+            raise C3Error(f"dispatch has no seed: {manifest_path}")
+        for action_index, role in enumerate(ROLES):
+            action_dir, _, result_path = _action_paths(manifest, action_index)
+            label_path = action_dir / "c3_closed_loop_label.json"
+            if not result_path.is_file() or not label_path.is_file():
+                raise C3Error(f"missing complete forced-return label: {action_dir}")
+            result, label = _read(result_path), _read(label_path)
+            if not _result_is_valid(result, expected_role=role):
+                raise C3Error(f"invalid forced-return result cannot enter cohort: {result_path}")
+            confirmed = dict(label.get("confirmed_by_budget") or {}).get("U500")
+            if isinstance(confirmed, bool) or not isinstance(confirmed, (int, float)):
+                raise C3Error(f"label has no numeric U500 return: {label_path}")
+            execution_valid = bool(label.get("route_executed") is True and label.get("safety_fail") is False and label.get("hidden_leakage") is False)
+            row: dict[str, Any] = {
+                "base_seed": seed,
+                "role": role,
+                "strict_return": float(confirmed),
+                "execution_valid": execution_valid,
+                "hidden_leakage": False,
+                "result": _binding(result_path),
+                "closed_loop_label": _binding(label_path),
+                "candidate_set_hash": result.get("candidate_set_hash"),
+                "public_state_hash": result.get("public_state_hash"),
+                "dispatch": _binding(manifest_path),
+            }
+            if role in FAMILIES:
+                delta = dict(label.get("delta_confirmed_by_budget") or {}).get("U500")
+                if isinstance(delta, bool) or not isinstance(delta, (int, float)):
+                    raise C3Error(f"opportunity label has no numeric U500 delta: {label_path}")
+                row["delta_u500"] = float(delta)
+            rows.append(row)
+    payload = {
+        "schema": "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "cohort_id": str(bundle["paired_cohort_id"]),
+        "scenario_cell_id": cell,
+        "expected_seeds": [int(seed) for seed in bundle["paired_gate_seeds"]],
+        "families": list(FAMILIES),
+        "dispatch": _binding(first_path),
+        "rows": rows,
+        "source": {"executor": _binding(Path(__file__).resolve()), "bundle": _binding(_latest_bundle(root))},
+        "individual_loss_policy": "retain_and_diagnose",
+        "seed_selection_allowed": False,
+        "claim_boundary": "City-Lite paired family-headroom input only; no C3 training, C4, C5, validation, sealed-final, or full-City claim.",
+    }
+    _atomic(envelope_path, payload)
+    return envelope_path, audit_path
+
+
+def _audit(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]], cell: str) -> dict[str, Any]:
+    envelope, audit_path = _cohort_envelope(root, bundle, jobs, cell)
+    if audit_path.is_file():
+        return _read(audit_path)
+    manifest_path, manifest = _dispatch(jobs[0])
+    runtime = dict(manifest.get("runtime") or {})
+    auditor = Path(str(dict(runtime.get("paired_cohort_auditor") or {}).get("path") or "")).resolve()
+    python = Path(str(dict(runtime.get("isaac_python") or {}).get("path") or "")).resolve()
+    if not auditor.is_file() or not python.is_file():
+        raise C3Error("current source lacks paired-cohort auditor")
+    completed = subprocess.run([str(python), str(auditor), "--input", str(envelope), "--output", str(audit_path)], cwd=str(root), capture_output=True, text=True, check=False)
+    if not audit_path.is_file():
+        detail = (completed.stderr or completed.stdout).strip()
+        raise C3Error(f"paired auditor failed to emit immutable output: {detail[-2000:]}")
+    audit = _read(audit_path)
+    # The auditor uses exit 1 for the meaningful, valid negative outcome.
+    if completed.returncode not in (0, 1):
+        raise C3Error(f"paired auditor failed unexpectedly: {(completed.stderr or completed.stdout).strip()[-2000:]}")
+    return audit
+
+
+def _terminal_record(root: Path, *, bundle_path: Path, g0_audit: dict[str, Any], outcome: str, detail: str) -> Path:
+    directory = root / "debug" / "t32_c3_single_command_terminal"
+    path = directory / f"c3_terminal_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    _atomic(path, {
+        "schema": "md_qd_swarm_t32_c3_single_command_terminal_v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "outcome": outcome,
+        "detail": detail,
+        "bundle": _binding(bundle_path),
+        "g0_audit": _binding(Path(str(dict(g0_audit.get("input") or {}).get("path") or "")).resolve()) if g0_audit.get("input") else None,
+        "family_results": g0_audit.get("family_results"),
+        "individual_losses": g0_audit.get("individual_losses"),
+        "claim_boundary": "No C3 PASS claim unless all source-bound gates, collection, selector training, reload verification, and development comparison have completed.",
+    })
+    return path
+
+
+def execute(root: Path) -> int:
+    root = root.resolve()
+    if not (root / "scripts").is_dir():
+        raise C3Error(f"not an MD-QD-Swarm source root: {root}")
+    _check_no_old_runtime(root)
+    bundle_path = _latest_bundle(root)
+    bundle = _require_current_bundle(bundle_path)
+    g0_jobs = _bundle_jobs(bundle, "G0T1")
+    _discover_or_replay(root, g0_jobs)
+    g0_audit = _audit(root, bundle, g0_jobs, "G0T1")
+    if g0_audit.get("promotion_allowed") is not True:
+        record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g0_audit, outcome="valid_g0_family_headroom_failure", detail="G0 completed with valid retained losses; G1, collection, and training remain closed.")
+        print(json.dumps({"c3_status": "blocked_valid_g0_scientific_failure", "terminal_record": str(record), "g0_audit": g0_audit.get("gate_status")}, sort_keys=True))
+        return EXIT_SCIENTIFIC_FAILURE
+
+    # G1 is deliberately not launched unless the formal G0 gate passes.
+    g1_jobs = _bundle_jobs(bundle, "G1T1")
+    _discover_or_replay(root, g1_jobs)
+    g1_audit = _audit(root, bundle, g1_jobs, "G1T1")
+    if g1_audit.get("promotion_allowed") is not True:
+        record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="valid_g1_family_headroom_failure", detail="G1 completed with valid retained losses; collection and training remain closed.")
+        print(json.dumps({"c3_status": "blocked_valid_g1_scientific_failure", "terminal_record": str(record), "g1_audit": g1_audit.get("gate_status")}, sort_keys=True))
+        return EXIT_SCIENTIFIC_FAILURE
+
+    # Current source has no City-Lite collection/training orchestrator.  Do
+    # not borrow City-only scripts or fabricate a C3 PASS claim.
+    record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="current_source_gap_after_paired_headroom", detail="G0/G1 passed, but no current City-Lite collection-to-selector-training pipeline is available in source; no legacy City-only adapter was invoked.")
+    print(json.dumps({"c3_status": "blocked_current_source_gap", "terminal_record": str(record)}, sort_keys=True))
+    return EXIT_SOURCE_GAP
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--audit-only", action="store_true", help="Build/audit the current G0 evidence without starting any missing action.")
+    args = parser.parse_args()
+    root = args.project_root.resolve()
+    try:
+        if args.audit_only:
+            bundle_path = _latest_bundle(root)
+            bundle = _require_current_bundle(bundle_path)
+            audit = _audit(root, bundle, _bundle_jobs(bundle, "G0T1"), "G0T1")
+            print(json.dumps({"gate_status": audit.get("gate_status"), "promotion_allowed": audit.get("promotion_allowed")}, sort_keys=True))
+            return 0 if audit.get("promotion_allowed") else EXIT_SCIENTIFIC_FAILURE
+        return execute(root)
+    except (C3Error, ValueError, TypeError) as exc:
+        print(json.dumps({"c3_status": "blocked_integrity_or_execution", "error": str(exc)}, sort_keys=True), file=sys.stderr)
+        return EXIT_INTEGRITY_FAILURE
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

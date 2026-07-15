@@ -60,6 +60,19 @@
         "hidden_leakage_false"
       ]
     },
+    "g0_paired_family_headroom": {
+      "audit_path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/dispatches/seed401171534/g0t1/runs/seed401171534/g0t1/paired_cohort_gate_audit.json",
+      "audit_sha256": "16e32a5012ebd77d0c960db9e7f6b61d86c58a7481cdd3ef0160d448c9865228",
+      "descriptor_delta_confirmed_u500": [1, 0, 1],
+      "descriptor_family_headroom_pass": true,
+      "diffusion_delta_confirmed_u500": [1, 0, -1],
+      "diffusion_family_headroom_pass": false,
+      "each_seed_has_positive_opportunity_family": false,
+      "failure_class": "valid_scientific_opportunity_headroom_failure_not_execution_or_integrity_failure",
+      "individual_losses_retained": 3,
+      "promotion_allowed": false,
+      "status": "fail_city_lite_paired_family_headroom"
+    },
     "historical_runtime_failure_ledger": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_root_cause_20260715\\findings.md",
       "status": "confirmed_route_clearance_z_guard_band_parent_exit_witness_and_cancellation_checker_owner_repairs"
@@ -108,7 +121,7 @@
         "workers": 4
       }
     },
-    "next_gate": "generate_nondefault_forced_return_command_only_plans_and_single_use_authorizations_then_run_first_four_independent_g0_opportunity_or_f9_replays",
+    "next_gate": "freeze_g0_failure_ledger_then_repair_exactly_one_public_only_candidate_mechanism_and_validate_on_a_new_predeclared_diagnosis_cohort",
     "one_action_authorization": {
       "checks": [
         "dispatch_physical_smoke_and_status_bound",
@@ -128,7 +141,7 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_c3_paired_inputs_20260715_124500\\paired_input_bundle.json",
       "seed_allocation_sha256": "4419f1173af2352a42c492b0c8fc148832bbad68f3e81b2cf40747563bbb748d",
       "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
-      "status": "fresh_predeclared_g0_discovery_and_strict_default_labels_passed_nondefault_forced_labels_pending"
+      "status": "fresh_predeclared_g0_all_four_role_labels_complete_formal_family_headroom_failed"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
     "retired_prelaunch_manifest": {
@@ -178,7 +191,7 @@
       "seed": 866498260,
       "status": "completed_clean_exit_checker_false_negative_quarantined_never_retry"
     },
-    "status": "pass_runtime_admission_four_process_physical_smoke_fresh_g0_discovery_and_strict_default_labels_nondefault_forced_labels_pending"
+    "status": "pass_runtime_admission_and_physical_smoke_g0_complete_valid_family_headroom_failure_blocks_g1_collection_and_training"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {

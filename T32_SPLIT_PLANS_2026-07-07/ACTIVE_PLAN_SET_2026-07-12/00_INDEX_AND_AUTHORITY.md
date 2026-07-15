@@ -98,11 +98,15 @@ four-role slate, hash-bound source-family lineage, and no hidden leakage. Their
 neutral public sweeps confirmed `30`, `30`, and `28` targets by U500. The strict
 episode-start heuristic-default labels now match those totals: `30/32`,
 `30/32`, and `28/32`, leaving endpoint headroom of `2`, `2`, and `4` targets.
-No opportunity claim follows from a default label. The only next action is
-command-only preflight and authorization for independent non-default shards,
-then a four-process-bounded G0 opportunity/F9 wave. Historical R13/R14/V14
-seeds, paths, outputs, manifests, labels, checkpoints, and partial runs remain
-immutable diagnostics and cannot be reused.
+The complete G0 four-role slate is now audited. Descriptor deltas are
+`(+1, 0, +1)` and pass their family gate, but diffusion is `(+1, 0, -1)`, with
+only `1/3` strict positives and mean delta `0`; seed `770488135` has neither
+family strictly positive. This is a valid scientific headroom failure with all
+labels, route lineage, safety, and no-leakage checks intact—not an excuse to
+delete a loss or choose a new seed. G1, collection and training are closed.
+Only one public-only candidate mechanism may now change, followed by a wholly
+new predeclared diagnosis cohort. Historical R13/R14/V14 seeds, paths, outputs,
+manifests, labels, checkpoints, and partial runs remain immutable diagnostics.
 
 ## Ownership
 

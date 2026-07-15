@@ -42,11 +42,13 @@ shards may use the four-process limit. The active physical-smoke envelope is
 `same_contract_physical_smoke_stage_result.json` with SHA-256
 `e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650`.
 
-The three default replays are also complete and strict: confirmed@U500 is
-`30/32`, `30/32`, and `28/32`, with AURC-confirmed `10920`, `11103`, and
-`10562`. Each label is same-CandidateSet, episode-start, route-executed,
-safety-clean, and leakage-free. Endpoint headroom is therefore `+2`, `+2`, and
-`+4`; this does not yet establish opportunity benefit. The next action is
-command-only preflight plus current-status-bound authorization for non-default
-actions, then at most four independent G0 opportunity/F9 replays at a time.
-Collection, C3 training, C4, C5, validation, and sealed-final remain closed.
+All four G0 roles are now complete and strict. The default labels are
+`30/32`, `30/32`, and `28/32` confirmed@U500 (AURC `10920`, `11103`, `10562`).
+The formal paired audit retained all three losses and found descriptor deltas
+`(+1, 0, +1)`—family pass—but diffusion deltas `(+1, 0, -1)`, positive fraction
+`1/3`, mean `0`; seed `770488135` has no strictly positive family. This is a
+valid scientific opportunity-headroom failure, not an execution, route, safety,
+lineage, or hidden-leakage failure. G1, collection, C3 training, C4, C5,
+validation, and sealed-final remain closed. The sole next action is one
+public-only candidate-mechanism revision followed by a new predeclared diagnosis
+cohort; the failed cohort and every loss remain immutable.
