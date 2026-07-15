@@ -65,71 +65,20 @@ no opportunity or automatic follow-up action may start.
 
 ## Current C3 State (2026-07-15)
 
-### Current target-geometry contract override
-
-`city_lite_legal_free_space_stratified_v2` supersedes route interpolation for
-all future target manifests. It derives legal candidate free space from the
-final City-Lite USD's collision and structural AABBs, inflates obstacles with
-the current runner safety/standoff defaults, requires local approach and LOS
-witnesses, fixes XY-sector × height-band quotas and minimum 3D separation, and
-keeps coordinates evaluator-only. ReferenceRoute is not an input to sampling;
-it is audited only to reject an all-on-route collapse. G0 is balanced legal
-free space; G1 is the preregistered F1 altitude/F3 far-sector profile. F4/F5
-parameters and runtime mechanisms are unchanged.
-
-This is a target/geometry contract change. The old route-interpolated runtime
-admission, physical smoke, paired cohort and their losses are immutable history
-only and cannot launch under current source. CPU validation passed: geometry
-16/16, physical-builder 15/15, pipeline 37/37; no Isaac/Kit process started.
-The sole next live action is a fresh four-process physical smoke, followed by a
-fresh G0 default U500 admission and then a fresh paired cohort. No opportunity,
-G1, collection, selector training, C4/C5, validation, or sealed-final action is
-released.
-
-City-Lite runtime admission has passed and seed `763441267` is consumed permanently.
+City-Lite runtime admission has passed and seed `803501962` is consumed permanently.
 The passed G0T1 fixed-public-default U500 replay recorded all nine admission
 checks, no hidden leakage, one Isaac process, retry zero, and a parent-witnessed
-clean exit after final payload. It discovered 28 of 32 targets and confirmed 27
-by U500. It is runtime admission only, not an
+clean exit after final payload. It is runtime admission only, not an
 opportunity label, paired headroom result, collection, selector result, RL, QD,
 development, validation, sealed-final, or full-Rivermark result.
 
-The 09:30 paired-input bundle and its reserved seeds `639983569`, `689051400`,
-and `724921301` are unexecuted but retired: the runner parser ABI changed, so
-that bundle, its dispatches, and its seeds cannot be run or reused. The current
-City-Lite command/lineage CPU smoke passed 35 checks and the same-contract
-physical-smoke builder plus paired-control bridge CPU smoke passed 12 checks,
-both with
-`no_isaac_started=true`. C3 now explicitly selects City-Lite candidate mode and
-scene contract, rejects legacy E8G/E8J gates, binds an explicit CUDA ordinal,
-and keeps zero actor residual;
-C1b is bound only for later selector training. Runners now require an
-immutable one-action authorization bound to dispatch, output shard, current
-status, runner hash, and a matching physical-smoke envelope; it is consumed
-before launch and cannot be retried. The paired-input builder must reference the
-passed physical-smoke `runtime_control_contract.json` directly; it may never
-copy equivalent JSON to a new path. A new physical smoke is required only when
-a runtime binding changes (runner/parser, scene, target/geometry, controller,
-route/safety, resources, retry, or cancellation boundary). Documentation,
-registry, audit, and other non-runtime metadata edits do not retire an otherwise
-valid smoke or paired cohort. Physical seed `866498260` remains quarantined for
-a checker-ownership false negative. The active fresh paired bundle is
-`debug/t32_city_lite_c3_paired_inputs_20260715_124500`, cohort
-`city_lite_paired_cohort_2cc43936aa1f6f83`, with G0 seeds `401171534`,
-`770488135`, and `518702322`. All three actor-off discoveries passed with a
-four-role slate, hash-bound source-family lineage, and no hidden leakage. Their
-neutral public sweeps confirmed `30`, `30`, and `28` targets by U500. The strict
-episode-start heuristic-default labels now match those totals: `30/32`,
-`30/32`, and `28/32`, leaving endpoint headroom of `2`, `2`, and `4` targets.
-The complete G0 four-role slate is now audited. Descriptor deltas are
-`(+1, 0, +1)` and pass their family gate, but diffusion is `(+1, 0, -1)`, with
-only `1/3` strict positives and mean delta `0`; seed `770488135` has neither
-family strictly positive. This is a valid scientific headroom failure with all
-labels, route lineage, safety, and no-leakage checks intact—not an excuse to
-delete a loss or choose a new seed. G1, collection and training are closed.
-Only one public-only candidate mechanism may now change, followed by a wholly
-new predeclared diagnosis cohort. Historical R13/R14/V14 seeds, paths, outputs,
-manifests, labels, checkpoints, and partial runs remain immutable diagnostics.
+The sole allowed next action is source-bound construction and CPU validation of
+a fresh City-Lite paired-input bundle: a locked cohort, public/evaluator-hidden
+target manifests, explicit G0/G1 geometry contracts, current checkpoint
+bindings, and command-only dispatch shards. No paired live action is open until
+that bundle has passed its own machine contract. Historical R13/R14/V14 seeds,
+paths, outputs, manifests, labels, checkpoints, and partial runs remain
+immutable diagnostics and cannot be reused.
 
 ## Ownership
 

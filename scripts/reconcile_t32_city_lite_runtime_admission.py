@@ -184,6 +184,7 @@ def reconcile(stage_path: Path) -> dict[str, Any]:
         "city_lite_runtime_admission_preflight_allowed": False,
         "city_lite_runtime_rollout_allowed": False,
         "city_lite_paired_input_construction_allowed": True,
+        "city_lite_same_contract_physical_smoke_allowed": False,
         "city_lite_paired_g0t1_allowed": False,
         "c3_collection_allowed": False,
         "formal_training_allowed": False,
