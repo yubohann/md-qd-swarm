@@ -424,6 +424,74 @@ def main() -> int:
             completed=clean_exit,
         )
 
+        job = dict(manifest["jobs"][0])
+        discovery_output = Path(str(job["output_dir"])).resolve()
+        discovery_output.mkdir(parents=True, exist_ok=True)
+        physical_smoke = work / "same_contract_physical_smoke.json"
+        _write(
+            physical_smoke,
+            {
+                "schema": builder.PHYSICAL_SMOKE_SCHEMA,
+                "scene_id": builder.SCENE_ID,
+                "gate_status": "pass_city_lite_same_contract_physical_smoke",
+                "checks": {name: True for name in sorted(builder.PHYSICAL_SMOKE_CHECKS)},
+                "hidden_leakage": False,
+                "resource_usage": {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0},
+                "same_contract": builder._physical_smoke_contract(manifest),
+                "one_long_process_authorized": True,
+            },
+        )
+        smoke_status = work / "current_status.json"
+        _write(
+            smoke_status,
+            {
+                "current_permission": {
+                    "city_lite_paired_g0t1_allowed": False,
+                    "city_lite_same_contract_physical_smoke_allowed": False,
+                }
+            },
+        )
+        authorization_path = discovery_output / "c3_one_action_authorization.json"
+        authorization = builder.authorize_action(
+            output_path=authorization_path,
+            manifest_path=dispatch,
+            job_id=str(job["job_id"]),
+            action_kind="candidate_discovery",
+            action_index=None,
+            action_output=discovery_output,
+            physical_smoke_path=physical_smoke,
+            current_status_path=smoke_status,
+        )
+        authorization_wrong_runner_rejected = _expect_rejected(
+            lambda: builder.validate_action_authorization(
+                authorization_path,
+                manifest_path=dispatch,
+                manifest=manifest,
+                job=job,
+                action_kind="candidate_discovery",
+                action_index=None,
+                output_dir=discovery_output,
+                entrypoint=builder.FORCED,
+            )
+        )
+        consumption = builder.consume_action_authorization(
+            authorization,
+            authorization_path=authorization_path,
+            output_dir=discovery_output,
+        )
+        authorization_reuse_rejected = _expect_rejected(
+            lambda: builder.validate_action_authorization(
+                authorization_path,
+                manifest_path=dispatch,
+                manifest=manifest,
+                job=job,
+                action_kind="candidate_discovery",
+                action_index=None,
+                output_dir=discovery_output,
+                entrypoint=builder.DISCOVERY,
+            )
+        )
+
         checks = {
             "real_city_lite_static_contract_valid": scene.get("gate_status") == "pass_city_lite_static_construction",
             "real_city_lite_zero_active_unresolved": int(dict(scene.get("stage_probe") or {}).get("unresolved_diagnostic_count", -1)) == 0,
@@ -502,6 +570,14 @@ def main() -> int:
                 899169874,
                 763441267,
             }.issubset(runtime_admission.FORBIDDEN_RUNTIME_SEEDS),
+            "one_action_authorization_binds_dispatch_physical_smoke_and_status": (
+                authorization.get("dispatch_payload_sha256") == manifest.get("payload_sha256")
+                and authorization.get("physical_smoke") == _bind(physical_smoke)
+                and authorization.get("current_status") == _bind(smoke_status)
+                and consumption.get("path") == str(discovery_output / "c3_one_action_authorization_consumed.json")
+            ),
+            "one_action_authorization_rejects_wrong_runner": authorization_wrong_runner_rejected,
+            "one_action_authorization_is_single_use": authorization_reuse_rejected,
             "no_isaac_started": True,
         }
     payload = {

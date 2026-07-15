@@ -1,12 +1,12 @@
 {
   "active_c3_execution": {
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_paired_inputs_built_action_authorization_and_physical_smoke_required",
+    "id": "city_lite_v1_one_action_authorization_passed_new_physical_smoke_and_paired_inputs_required",
     "mandatory_same_contract_smoke": {
       "cpu_smoke": {
         "gate_status": "pass_city_lite_pipeline_cpu_smoke",
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_admission_bridge_20260715_093500.json",
-        "sha256": "3d0fe8859be7735520aca56979e4629dd027452d77369cdfccc4727e85404d9b",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_one_action_auth_20260715_020000.json",
+        "sha256": "60d5b9467021f6e0911f3961af10c8bdd1204be7cc438c080e38611c36bc6a20",
         "started_isaac": false
       },
       "physical_smoke": {
@@ -32,7 +32,16 @@
         "status": "not_generated_no_long_process_authorized"
       }
     },
-    "next_gate": "implement_and_cpu_validate_one_action_authorization_then_generate_same_contract_physical_smoke",
+    "next_gate": "generate_and_cpu_validate_new_noncohort_physical_smoke_contract_then_new_fresh_paired_inputs",
+    "one_action_authorization": {
+      "checks": [
+        "dispatch_physical_smoke_and_status_bound",
+        "wrong_runner_rejected",
+        "consumption_prevents_reuse"
+      ],
+      "gate_status": "pass_cpu_only",
+      "status": "current_runners_require_authorization_and_no_authorization_exists"
+    },
     "paired_input_bundle": {
       "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
       "paired_gate_seeds": [
@@ -42,7 +51,7 @@
       ],
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_c3_paired_inputs_20260715_093000\\paired_input_bundle.json",
       "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
-      "status": "command_only_dispatches_built_all_live_permissions_closed"
+      "status": "retired_unexecuted_parser_abi_changed_seeds_never_reuse"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
     "runtime_admission": {
@@ -56,10 +65,13 @@
       "seed": 763441267,
       "stage_result_path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_stage_result.json",
       "stage_result_sha256": "0b9f292edea00824f6d0a13487dad43432dde1b93067f2b3900fa97824fad2ab",
+      "target_completion_ratio": 0.84375,
       "target_count": 32,
+      "targets_confirmed": 27,
+      "targets_found": 28,
       "uav_count": 8
     },
-    "status": "pass_runtime_admission_paired_inputs_built_action_authorization_and_physical_smoke_block_live_actions"
+    "status": "pass_runtime_admission_one_action_authorization_cpu_pass_new_physical_smoke_and_paired_inputs_block_live_actions"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -1087,7 +1099,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "5555263c039e92a15e3c3189074b8578c1428081599f407c9b062e209a6c5404",
+    "registry_sha256": "091b6a348fdaa82ff8895eaed4cba770530856fa0cd9fabbf9f20964a6c70f4d",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -1262,13 +1274,13 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "8344798c2431e187cf08fb0ac30cac094b92be043a26e8bec3384d80bb25ca20",
+      "sha256": "a7a3b443842c561f599d5e27199686fc29ed50939db94a0ba364b02a9240f007",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "5bbdf83c920e3f7fc4148afd912e6d22ec0c0787f0aa2b50b115f781d7146024",
-      "size_bytes": 7262
+      "sha256": "e68c0f29f8503b097d4b593eecdd7fae1fe67ef660423ba23843312e49147214",
+      "size_bytes": 7405
     },
     "behavior_pressure_contract": {
       "exists": true,
@@ -2627,8 +2639,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "5555263c039e92a15e3c3189074b8578c1428081599f407c9b062e209a6c5404",
-      "size_bytes": 268851
+      "sha256": "091b6a348fdaa82ff8895eaed4cba770530856fa0cd9fabbf9f20964a6c70f4d",
+      "size_bytes": 269573
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -2945,8 +2957,8 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "reason": "Fresh paired inputs and command-only G0T1/G1T1 dispatches exist. CPU smoke passed without Isaac. Runners do not yet require hash-bound one-action authorization and no same-contract physical-smoke envelope exists, so all paired actions and C3 training remain closed.",
-      "status": "paired_inputs_built_action_authorization_and_physical_smoke_required"
+      "reason": "One-action authorization now hash-binds the dispatch, action shard, runner, current status, and physical-smoke envelope; CPU smoke passed 33 checks without Isaac. The prior paired bundle is retired after the parser ABI change and no physical-smoke envelope or replacement paired bundle exists, so all paired actions and C3 training remain closed.",
+      "status": "one_action_authorization_cpu_pass_new_physical_smoke_and_paired_inputs_required"
     },
     "rivermark_city_recovery": {
       "reason": "G0T1 and G1T1 both passed strict discovery, runtime-opportunity and four-action forced-return lineage. The completed pilot is within-city train-side evidence; the next allowed action is CPU-only scale review.",
@@ -2969,5 +2981,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T01:48:00.000000+00:00"
+  "updated_utc": "2026-07-15T02:00:00.000000+00:00"
 }

@@ -34,6 +34,8 @@ SEED_SCHEMA = "md_qd_swarm_t32_city_lite_seed_allocation_v1"
 ADMISSION_SCHEMA = "md_qd_swarm_t32_city_lite_runtime_admission_v1"
 SCENE_ID = city_lite.SCENE_ID
 COHORT_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
+ACTION_AUTHORIZATION_SCHEMA = "md_qd_swarm_t32_city_lite_c3_one_action_authorization_v1"
+PHYSICAL_SMOKE_SCHEMA = "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
 OPPORTUNITY_FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
 DISCOVERY = ROOT / "scripts" / "run_t32_c3_candidate_discovery.py"
 FORCED = ROOT / "scripts" / "run_t32_c3_forced_return_label.py"
@@ -56,6 +58,20 @@ FORBIDDEN_VERSION_TOKENS = ("r13", "r14", "cityslate", "resume", "restore", "con
 
 class DispatchError(ValueError):
     """Raised when a dispatch input is stale, historical, or over-permissive."""
+
+
+PHYSICAL_SMOKE_CHECKS = frozenset({
+    "scene_load",
+    "spawn",
+    "lidar_visibility",
+    "route_execution",
+    "collision_clearance",
+    "safety",
+    "hidden_leakage_false",
+    "durable_completion",
+    "cancellation_behavior",
+})
+ACTION_KINDS = frozenset({"candidate_discovery", "forced_return"})
 
 
 def _sha256(path: Path) -> str:
@@ -102,6 +118,210 @@ def _same(binding: dict[str, Any], path: Path) -> bool:
         )
     except OSError:
         return False
+
+
+def _same_complete_binding(binding: dict[str, Any], path: Path) -> bool:
+    return _same(binding, path) and int(binding.get("size_bytes", -1)) == path.stat().st_size
+
+
+def _action_role(*, action_kind: str, action_index: int | None) -> str:
+    if action_kind == "candidate_discovery" and action_index is None:
+        return "candidate_discovery"
+    if action_kind == "forced_return" and action_index is not None and 0 <= action_index < 4:
+        return ("heuristic_default", *OPPORTUNITY_FAMILIES, "f9_hard_negative")[action_index]
+    raise DispatchError("authorization action kind/index is invalid")
+
+
+def _physical_smoke_contract(manifest: dict[str, Any]) -> dict[str, Any]:
+    runtime = dict(manifest.get("runtime") or {})
+    return {
+        "scene_contract": dict(manifest.get("scene_contract") or {}),
+        "runtime_control_source": dict(manifest.get("runtime_control_source") or {}),
+        "e8g_runner": dict(runtime.get("e8g_runner") or {}),
+        "target_adapter_schema": TARGET_SCHEMA,
+        "target_count": 32,
+    }
+
+
+def _validate_physical_smoke(path: Path, *, manifest: dict[str, Any]) -> dict[str, Any]:
+    path = _reject_path(path, "same-contract physical smoke", project_local=True)
+    payload = _read(path)
+    checks = dict(payload.get("checks") or {})
+    resources = dict(payload.get("resource_usage") or {})
+    if (
+        payload.get("schema") != PHYSICAL_SMOKE_SCHEMA
+        or payload.get("scene_id") != SCENE_ID
+        or payload.get("gate_status") != "pass_city_lite_same_contract_physical_smoke"
+        or set(checks) != PHYSICAL_SMOKE_CHECKS
+        or not all(value is True for value in checks.values())
+        or payload.get("hidden_leakage") is not False
+        or resources != {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0}
+        or dict(payload.get("same_contract") or {}) != _physical_smoke_contract(manifest)
+        or payload.get("one_long_process_authorized") is not True
+    ):
+        raise DispatchError("same-contract physical smoke is missing, incomplete, or bound to another contract")
+    return payload
+
+
+def validate_action_authorization(
+    authorization_path: Path,
+    *,
+    manifest_path: Path,
+    manifest: dict[str, Any],
+    job: dict[str, Any],
+    action_kind: str,
+    action_index: int | None,
+    output_dir: Path,
+    entrypoint: Path,
+) -> dict[str, Any]:
+    """Validate one consumed-never-retried City-Lite action permission."""
+
+    authorization_path = _reject_path(authorization_path, "action authorization", project_local=True)
+    output_dir = _reject_path(output_dir, "authorized action output", project_local=True)
+    entrypoint = _reject_path(entrypoint, "authorized runner", project_local=True)
+    if authorization_path != output_dir / "c3_one_action_authorization.json":
+        raise DispatchError("one-action authorization must reside in its immutable action shard")
+    if dict(manifest.get("permissions") or {}).get("paired_block_rollout") is not False:
+        raise DispatchError("only a command-only paired dispatch may receive a one-action authorization")
+    expected_action = {
+        "kind": action_kind,
+        "index": action_index,
+        "role": _action_role(action_kind=action_kind, action_index=action_index),
+        "output_dir": str(output_dir),
+    }
+    payload = _read(authorization_path)
+    if (
+        payload.get("schema") != ACTION_AUTHORIZATION_SCHEMA
+        or payload.get("status") != "pass_city_lite_c3_one_action_authorization"
+        or not _same_complete_binding(dict(payload.get("dispatch_manifest") or {}), manifest_path)
+        or payload.get("dispatch_payload_sha256") != manifest.get("payload_sha256")
+        or payload.get("job_id") != job.get("job_id")
+        or dict(payload.get("action") or {}) != expected_action
+        or not _same_complete_binding(dict(payload.get("entrypoint") or {}), entrypoint)
+        or dict(payload.get("authorization_scope") or {})
+        != {"one_isaac_process": True, "retry": 0, "automatic_follow_up": False}
+    ):
+        raise DispatchError("one-action authorization does not match the current dispatch/action/runner")
+    status_binding = dict(payload.get("current_status") or {})
+    status_path = _reject_path(Path(str(status_binding.get("path") or "")), "authorization current status", project_local=True)
+    if not _same_complete_binding(status_binding, status_path):
+        raise DispatchError("one-action authorization status binding is stale")
+    status = _read(status_path)
+    current_permission = dict(status.get("current_permission") or {})
+    if (
+        current_permission.get("city_lite_paired_g0t1_allowed") is not False
+        or current_permission.get("city_lite_same_contract_physical_smoke_allowed") is not False
+    ):
+        raise DispatchError("broad live permission is forbidden; authorization must remain one-action only")
+    smoke_binding = dict(payload.get("physical_smoke") or {})
+    smoke_path = _reject_path(Path(str(smoke_binding.get("path") or "")), "authorization physical smoke", project_local=True)
+    if not _same_complete_binding(smoke_binding, smoke_path):
+        raise DispatchError("one-action authorization physical-smoke binding is stale")
+    _validate_physical_smoke(smoke_path, manifest=manifest)
+    consumption = output_dir / "c3_one_action_authorization_consumed.json"
+    if consumption.exists():
+        raise DispatchError("one-action authorization is already consumed; retry and automatic follow-up are forbidden")
+    return payload
+
+
+def consume_action_authorization(
+    authorization: dict[str, Any], *, authorization_path: Path, output_dir: Path
+) -> dict[str, Any]:
+    """Atomically consume authorization before the only permitted Isaac launch."""
+
+    output_dir = _reject_path(output_dir, "authorized action output", project_local=True)
+    receipt = output_dir / "c3_one_action_authorization_consumed.json"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(str(receipt), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+    except FileExistsError as exc:
+        raise DispatchError("one-action authorization is already consumed") from exc
+    payload = {
+        "schema": "md_qd_swarm_t32_city_lite_c3_one_action_authorization_consumption_v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "authorization": _binding(authorization_path),
+        "action": dict(authorization.get("action") or {}),
+        "status": "consumed_before_isaac_launch_no_retry",
+    }
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        try:
+            receipt.unlink()
+        except OSError:
+            pass
+        raise
+    return _binding(receipt)
+
+
+def authorize_action(
+    *,
+    output_path: Path,
+    manifest_path: Path,
+    job_id: str,
+    action_kind: str,
+    action_index: int | None,
+    action_output: Path,
+    physical_smoke_path: Path,
+    current_status_path: Path,
+) -> dict[str, Any]:
+    """Create an immutable authorization for exactly one already-smoked action."""
+
+    manifest_path = _reject_path(manifest_path, "action authorization dispatch", project_local=True)
+    manifest = validate(manifest_path)
+    job = next((dict(row) for row in manifest.get("jobs") or [] if row.get("job_id") == job_id), None)
+    if job is None:
+        raise DispatchError("action authorization dispatch job is missing or ambiguous")
+    role = _action_role(action_kind=action_kind, action_index=action_index)
+    action_output = _reject_path(action_output, "action authorization output", project_local=True)
+    expected_output = (
+        Path(str(job["output_dir"])).resolve()
+        if action_kind == "candidate_discovery"
+        else Path(str(job["output_dir"])).resolve() / "forced_returns" / f"action_{int(action_index):02d}"
+    )
+    if action_output != expected_output:
+        raise DispatchError("action authorization output differs from immutable job/action shard")
+    entrypoint = DISCOVERY if action_kind == "candidate_discovery" else FORCED
+    status_path = _reject_path(current_status_path, "action authorization current status", project_local=True)
+    smoke_path = _reject_path(physical_smoke_path, "action authorization physical smoke", project_local=True)
+    _validate_physical_smoke(smoke_path, manifest=manifest)
+    output_path = _reject_path(output_path, "action authorization artifact", project_local=True)
+    if output_path != action_output / "c3_one_action_authorization.json" or output_path.exists():
+        raise DispatchError("authorization must be a new c3_one_action_authorization.json in its action shard")
+    payload = {
+        "schema": ACTION_AUTHORIZATION_SCHEMA,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "status": "pass_city_lite_c3_one_action_authorization",
+        "dispatch_manifest": _binding(manifest_path),
+        "dispatch_payload_sha256": str(manifest.get("payload_sha256") or ""),
+        "job_id": str(job["job_id"]),
+        "action": {
+            "kind": action_kind,
+            "index": action_index,
+            "role": role,
+            "output_dir": str(action_output),
+        },
+        "entrypoint": _binding(entrypoint),
+        "physical_smoke": _binding(smoke_path),
+        "current_status": _binding(status_path),
+        "authorization_scope": {"one_isaac_process": True, "retry": 0, "automatic_follow_up": False},
+        "claim_boundary": "One City-Lite action only; no retry, automatic follow-up, collection, training, C4, C5, validation, sealed-final, or full-City claim.",
+    }
+    _atomic_json(output_path, payload)
+    return validate_action_authorization(
+        output_path,
+        manifest_path=manifest_path,
+        manifest=manifest,
+        job=job,
+        action_kind=action_kind,
+        action_index=action_index,
+        output_dir=action_output,
+        entrypoint=entrypoint,
+    )
 
 
 def _require_city_lite_version(value: Any, label: str) -> str:
@@ -204,7 +424,9 @@ def _runner_cli_contract() -> dict[str, Any]:
     forced_runner = importlib.import_module("run_t32_c3_forced_return_label")
     discovery_options = _parser_options(discovery_runner.build_parser())
     forced_options = _parser_options(forced_runner.build_parser())
-    expected_discovery = {"--job-manifest", "--job-id", "--output-dir", "--command-only"}
+    expected_discovery = {
+        "--job-manifest", "--job-id", "--output-dir", "--action-authorization", "--command-only"
+    }
     expected_forced = {
         "--job-manifest",
         "--discovery-result",
@@ -212,6 +434,7 @@ def _runner_cli_contract() -> dict[str, Any]:
         "--output-dir",
         "--baseline-result",
         "--replay-binding",
+        "--action-authorization",
         "--command-only",
     }
     if set(discovery_options) != expected_discovery or set(forced_options) != expected_forced:
@@ -731,6 +954,15 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--e8g-gate", required=True, type=Path)
     validate_parser = sub.add_parser("validate")
     validate_parser.add_argument("--dispatch", required=True, type=Path)
+    authorize_parser = sub.add_parser("authorize-action")
+    authorize_parser.add_argument("--output", required=True, type=Path)
+    authorize_parser.add_argument("--dispatch", required=True, type=Path)
+    authorize_parser.add_argument("--job-id", required=True)
+    authorize_parser.add_argument("--action-kind", required=True, choices=sorted(ACTION_KINDS))
+    authorize_parser.add_argument("--action-index", type=int, default=None)
+    authorize_parser.add_argument("--action-output", required=True, type=Path)
+    authorize_parser.add_argument("--physical-smoke", required=True, type=Path)
+    authorize_parser.add_argument("--current-status", required=True, type=Path)
     return parser
 
 
@@ -740,6 +972,17 @@ def main() -> int:
     try:
         if args.command == "validate":
             payload = validate(args.dispatch)
+        elif args.command == "authorize-action":
+            payload = authorize_action(
+                output_path=args.output,
+                manifest_path=args.dispatch,
+                job_id=args.job_id,
+                action_kind=args.action_kind,
+                action_index=args.action_index,
+                action_output=args.action_output,
+                physical_smoke_path=args.physical_smoke,
+                current_status_path=args.current_status,
+            )
         else:
             payload = build(
                 output_root=args.output_root,

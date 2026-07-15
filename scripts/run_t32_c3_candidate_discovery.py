@@ -549,6 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--job-manifest", required=True, type=Path)
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--action-authorization", type=Path, default=None)
     parser.add_argument("--command-only", action="store_true")
     return parser
 
@@ -588,6 +589,8 @@ def main() -> int:
     command_only_plan_path = output / "c3_candidate_discovery_plan.json"
     execution_plan_path = output / "c3_candidate_discovery_execution_plan.json"
     if args.command_only:
+        if args.action_authorization is not None:
+            raise DiscoveryError("command-only discovery must not receive a live action authorization")
         _write(command_only_plan_path, plan)
     else:
         if not command_only_plan_path.is_file():
@@ -604,6 +607,26 @@ def main() -> int:
             != _sha(Path(__file__).resolve())
         ):
             raise DiscoveryError("command-only plan is stale or differs from the executable discovery contract")
+        if args.action_authorization is None:
+            raise DiscoveryError("actual discovery requires a same-contract one-action authorization")
+        authorization_path = args.action_authorization.resolve()
+        authorization = dispatch_contract.validate_action_authorization(
+            authorization_path,
+            manifest_path=manifest_path,
+            manifest=manifest,
+            job=job,
+            action_kind="candidate_discovery",
+            action_index=None,
+            output_dir=output,
+            entrypoint=Path(__file__).resolve(),
+        )
+        consumption = dispatch_contract.consume_action_authorization(
+            authorization,
+            authorization_path=authorization_path,
+            output_dir=output,
+        )
+        plan["action_authorization"] = {"path": str(authorization_path), "sha256": _sha(authorization_path)}
+        plan["authorization_consumption"] = consumption
         plan["command_only_smoke"] = {
             "path": str(command_only_plan_path),
             "sha256": _sha(command_only_plan_path),

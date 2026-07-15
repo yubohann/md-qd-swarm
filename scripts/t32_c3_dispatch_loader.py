@@ -20,3 +20,15 @@ def validate(path: Path) -> dict:
             f"dispatch schema is retired or unknown; current loader accepts only {city_lite.SCHEMA}: {schema or '<missing>'}"
         )
     return city_lite.validate(path)
+
+
+def validate_action_authorization(*args, **kwargs) -> dict:
+    """Delegate strict one-action authorization validation to the City-Lite contract."""
+
+    return city_lite.validate_action_authorization(*args, **kwargs)
+
+
+def consume_action_authorization(*args, **kwargs) -> dict:
+    """Consume a validated authorization once, immediately before Isaac launch."""
+
+    return city_lite.consume_action_authorization(*args, **kwargs)

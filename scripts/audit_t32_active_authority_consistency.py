@@ -217,8 +217,8 @@ def _audit_city_lite(
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     runtime_stage = (
-        "pass_runtime_admission_paired_inputs_built_"
-        "action_authorization_and_physical_smoke_block_live_actions"
+        "pass_runtime_admission_one_action_authorization_cpu_pass_"
+        "new_physical_smoke_and_paired_inputs_block_live_actions"
     )
     check(
         "registry_city_lite_branch_current",
@@ -276,13 +276,19 @@ def _audit_city_lite(
         "runtime_partial_completion_rejected",
         "consumed_admission_seeds_rejected",
     )
+    authorization_smoke_checks = (
+        "one_action_authorization_binds_dispatch_physical_smoke_and_status",
+        "one_action_authorization_rejects_wrong_runner",
+        "one_action_authorization_is_single_use",
+    )
     check(
         "city_lite_cpu_pipeline_smoke",
         smoke.get("gate_status") == "pass_city_lite_pipeline_cpu_smoke"
-        and len(smoke_checks) == 30
+        and len(smoke_checks) == 33
         and all(value is True for value in smoke_checks.values())
         and all(smoke_checks.get(key) is True for key in lineage_smoke_checks)
         and all(smoke_checks.get(key) is True for key in completion_smoke_checks)
+        and all(smoke_checks.get(key) is True for key in authorization_smoke_checks)
         and smoke.get("isaac_started") is False
         and smoke.get("simulation_app_started") is False,
         {
@@ -290,6 +296,7 @@ def _audit_city_lite(
             "check_count": len(smoke_checks),
             "lineage_checks": {key: smoke_checks.get(key) for key in lineage_smoke_checks},
             "completion_checks": {key: smoke_checks.get(key) for key in completion_smoke_checks},
+            "authorization_checks": {key: smoke_checks.get(key) for key in authorization_smoke_checks},
             "failed": [key for key, value in smoke_checks.items() if value is not True],
         },
     )
@@ -395,7 +402,7 @@ def _audit_city_lite(
         paired_bundle_path.is_file()
         and str(paired_bundle.get("sha256") or "") == _sha(paired_bundle_path)
         and list(paired_bundle.get("paired_gate_seeds") or []) == expected_paired_seeds
-        and str(paired_bundle.get("status") or "") == "command_only_dispatches_built_all_live_permissions_closed"
+        and str(paired_bundle.get("status") or "") == "retired_unexecuted_parser_abi_changed_seeds_never_reuse"
     )
     check(
         "fresh_paired_input_bundle_bound_and_live_closed",
@@ -414,6 +421,20 @@ def _audit_city_lite(
         "same_contract_physical_smoke_required_and_not_misrepresented_as_complete",
         physical_smoke_gate_ok,
         {"physical_smoke": physical_smoke},
+    )
+    one_action_authorization = dict(active.get("one_action_authorization") or {})
+    check(
+        "one_action_authorization_cpu_gate_current",
+        one_action_authorization == {
+            "gate_status": "pass_cpu_only",
+            "checks": [
+                "dispatch_physical_smoke_and_status_bound",
+                "wrong_runner_rejected",
+                "consumption_prevents_reuse",
+            ],
+            "status": "current_runners_require_authorization_and_no_authorization_exists",
+        },
+        one_action_authorization,
     )
     check(
         "status_paired_inputs_built_action_authorization_and_physical_smoke_required",
@@ -447,8 +468,8 @@ def _audit_city_lite(
         "check_count": len(checks),
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
-        "active_branch": "RIVERMARK_CITY_LITE_v1_paired_inputs_built_action_authorization_and_physical_smoke_required",
-        "claim_boundary": "City-Lite runtime admission is complete and consumed. The paired inputs are command-only; a one-action authorization and matching physical smoke are required before a long Isaac process. Paired actions, C3, RL, QD, validation, and blind remain closed.",
+        "active_branch": "RIVERMARK_CITY_LITE_v1_one_action_authorization_passed_new_physical_smoke_and_paired_inputs_required",
+        "claim_boundary": "City-Lite runtime admission is complete and consumed. One-action authorization is CPU-validated, but no physical smoke or current paired bundle exists. Paired actions, C3, RL, QD, validation, and blind remain closed.",
     }
 
     admission = dict(city.get("runtime_admission_preflight") or {})

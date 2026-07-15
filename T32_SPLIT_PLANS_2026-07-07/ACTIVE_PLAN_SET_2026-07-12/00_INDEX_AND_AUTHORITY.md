@@ -62,16 +62,18 @@ by U500. It is runtime admission only, not an
 opportunity label, paired headroom result, collection, selector result, RL, QD,
 development, validation, sealed-final, or full-Rivermark result.
 
-Fresh paired inputs and command-only G0T1/G1T1 dispatch shards now exist in
-`debug/t32_city_lite_c3_paired_inputs_20260715_093000`; the locked paired seeds
-are `639983569`, `689051400`, and `724921301`. The current CPU smoke passed all
-30 checks with `no_isaac_started=true`. That is not a physical smoke and grants
-no live permission. The runners still need action-level authorization that
-binds one action to its dispatch, output shard, status, parser/source hashes,
-and a matching physical-smoke envelope. Until that repair and its CPU smoke
-pass, paired live actions remain closed. Historical R13/R14/V14 seeds, paths,
-outputs, manifests, labels, checkpoints, and partial runs remain immutable
-diagnostics and cannot be reused.
+The 09:30 paired-input bundle and its reserved seeds `639983569`, `689051400`,
+and `724921301` are unexecuted but retired: the runner parser ABI changed, so
+that bundle, its dispatches, and its seeds cannot be run or reused. The current
+CPU smoke passed 33 checks with `no_isaac_started=true`. Runners now require an
+immutable one-action authorization bound to dispatch, output shard, current
+status, runner hash, and a matching physical-smoke envelope; it is consumed
+before launch and cannot be retried. No physical smoke is yet generated, so all
+paired live actions remain closed. The only next action is to generate a new
+non-cohort physical-smoke contract and a new fresh paired-input bundle from the
+current parser/source. Historical R13/R14/V14 seeds, paths, outputs, manifests,
+labels, checkpoints, and partial runs remain immutable diagnostics and cannot
+be reused.
 
 ## Ownership
 

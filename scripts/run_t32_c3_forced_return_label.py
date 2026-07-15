@@ -198,6 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--baseline-result", type=Path, default=None)
     parser.add_argument("--replay-binding", type=Path, default=None)
+    parser.add_argument("--action-authorization", type=Path, default=None)
     parser.add_argument("--command-only", action="store_true")
     return parser
 
@@ -243,6 +244,8 @@ def _validate_selected_action_role(
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
+    if args.command_only and args.action_authorization is not None:
+        raise SystemExit("command-only forced replay must not receive a live action authorization")
     manifest_path = args.job_manifest.resolve()
     discovery_path = args.discovery_result.resolve()
     recovery_output: tuple[Path, int] | None = None
@@ -294,14 +297,6 @@ def main() -> int:
         if int(args.action_index) != 0:
             frozen_baseline = dict(frozen_plan.get("baseline_result") or {})
             supplied_baseline = args.baseline_result.resolve() if args.baseline_result is not None else None
-        _write_live_launch_record(
-            launch_record_path,
-            command_plan_path=command_plan_path,
-            action_index=int(args.action_index),
-            output_dir=output,
-            supplied_baseline_path=supplied_baseline,
-            expected_baseline=frozen_baseline,
-        )
         if int(args.action_index) != 0:
             if supplied_baseline is None:
                 raise SystemExit("immutable command-only plan requires a baseline result")
@@ -407,6 +402,35 @@ def main() -> int:
         or command_plan.get("baseline_result") != plan["baseline_result"]
     ):
         raise SystemExit("immutable command-only plan does not match this forced execution")
+    if args.action_authorization is None:
+        raise SystemExit("actual forced replay requires a same-contract one-action authorization")
+    authorization_path = args.action_authorization.resolve()
+    authorization = dispatch_contract.validate_action_authorization(
+        authorization_path,
+        manifest_path=manifest_path,
+        manifest=manifest,
+        job=next(
+            dict(row) for row in manifest.get("jobs") or []
+            if str(row.get("job_id") or "") == str(discovery.get("job_id") or "")
+        ),
+        action_kind="forced_return",
+        action_index=int(args.action_index),
+        output_dir=output,
+        entrypoint=Path(__file__).resolve(),
+    )
+    consumption = dispatch_contract.consume_action_authorization(
+        authorization,
+        authorization_path=authorization_path,
+        output_dir=output,
+    )
+    _write_live_launch_record(
+        launch_record_path,
+        command_plan_path=command_plan_path,
+        action_index=int(args.action_index),
+        output_dir=output,
+        supplied_baseline_path=baseline_path,
+        expected_baseline=baseline_binding,
+    )
     runtime_log_path = output / "c3_forced_return_runtime_stdout_stderr.log"
     execution_plan_path = output / "c3_forced_return_execution_plan.json"
     execution_plan = {
@@ -415,6 +439,8 @@ def main() -> int:
         "plan_role": "execution_launch",
         "gate_status": "constructed_c3_forced_return_execution_launch",
         "command_plan": {"path": str(command_plan_path), "sha256": _sha(command_plan_path)},
+        "action_authorization": {"path": str(authorization_path), "sha256": _sha(authorization_path)},
+        "authorization_consumption": consumption,
         "launch_record": _binding(launch_record_path),
         "runtime_stdout_stderr_log": {"path": str(runtime_log_path)},
         "isaac_started": True,
@@ -477,6 +503,8 @@ def main() -> int:
         "dispatch_manifest": {"path": str(manifest_path), "sha256": _sha(manifest_path)},
         "discovery_result": {"path": str(discovery_path), "sha256": _sha(discovery_path)},
         "command_plan": {"path": str(command_plan_path), "sha256": _sha(command_plan_path)},
+        "action_authorization": {"path": str(authorization_path), "sha256": _sha(authorization_path)},
+        "authorization_consumption": consumption,
         "execution_plan": {"path": str(execution_plan_path), "sha256": _sha(execution_plan_path)},
         "runtime_stdout_stderr_log": {"path": str(runtime_log_path), "sha256": _sha(runtime_log_path)},
         "source_gate": {"path": str(gate_path), "sha256": _sha(gate_path)} if gate_path.is_file() else {},
