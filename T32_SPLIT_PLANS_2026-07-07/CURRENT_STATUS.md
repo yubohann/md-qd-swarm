@@ -80,3 +80,11 @@ CandidateSet contract, public-manifest target hiding, discovery command-only
 preflight, action-2 rejection and discovery/default/diffusion-only order all
 pass. Exactly one detached discovery authorization is the sole open action;
 default and diffusion remain closed until their predecessors complete durably.
+
+That discovery is now complete and valid at U500 with no stderr, no hidden
+leakage and one Isaac process. The immutable K=4 slate binds diffusion action
+`RIVERMARK_CITY_LITE_v1|d0|a1|p290|diffusion_route_proposal` to public route
+hash `161525f5b740dbf2` over eight graph cells; it is not endpoint-only. The
+only next action is its same-seed fixed default, independently authorized and
+detached. Diffusion remains closed until that default has a durable valid
+result.

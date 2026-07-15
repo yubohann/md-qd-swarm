@@ -89,6 +89,13 @@ CPU OpenUSD load failure without changing the scene or runtime contract. The
 only released action is one detached discovery; discovery/default/diffusion
 retain their strict order, and descriptor/F9 remain fail-closed.
 
+The recovery discovery has completed validly. Its K=4 CandidateSet is bound to
+public-state hash `2856e354e6d5d1f4`; the selected diffusion family action is
+the eight-cell public graph route `161525f5b740dbf2`, not an endpoint-only
+substitution. The sole next action is the same-seed fixed default under a new
+one-time authorization; diffusion remains closed until that durable default
+result passes all integrity checks.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

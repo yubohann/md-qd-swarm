@@ -13,6 +13,7 @@ from typing import Any
 
 import derive_t32_rivermark_city_lite as city_lite
 import build_t32_city_lite_c3_forced_diffusion_canary_dispatch as canary_dispatch
+import run_t32_c3_candidate_discovery as discovery_runner
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -202,8 +203,12 @@ def _audit_route_regret_staged_family_revision(
         "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716": (
             "route_regret_forced_diffusion_canary_recovery_cpu_verified_one_discovery_action_open"
         ),
+        "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716": (
+            "route_regret_forced_diffusion_canary_recovery_discovery_pass_one_default_action_open"
+        ),
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
+    discovery_record = "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716"
     physical_stage_active = active.get("record") == physical_record
     canary_stage_active = active.get("record") in canary_records
     timeout_stage_active = active.get("record") == timeout_record
@@ -370,6 +375,32 @@ def _audit_route_regret_staged_family_revision(
         canary_ok if canary_stage_active else True,
         {"active": canary_stage_active, "error": canary_error, "bundle": str(canary_bundle_path)},
     )
+    discovery_binding = dict(active.get("canary_discovery_result") or {})
+    discovery_path = _resolve(str(discovery_binding.get("path") or ""))
+    discovery_error = ""
+    try:
+        discovery_payload = _read(discovery_path)
+        discovery_runner.validate_discovery_result(discovery_payload)
+    except (OSError, ValueError, json.JSONDecodeError, discovery_runner.DiscoveryError) as exc:
+        discovery_error = f"{type(exc).__name__}: {exc}"
+        discovery_payload = {}
+    discovery_selection_checks = dict(
+        dict(discovery_payload.get("opportunity_selection_audit") or {}).get("checks") or {}
+    )
+    discovery_ok = (
+        active.get("record") == discovery_record
+        and not discovery_error
+        and str(discovery_binding.get("sha256") or "") == _sha(discovery_path)
+        and discovery_payload.get("execution_returncode") == 0
+        and discovery_payload.get("formal_claim_allowed") is False
+        and discovery_selection_checks.get("diffusion_public_route_contract_complete") is True
+        and discovery_selection_checks.get("family_lineage_bound") is True
+    )
+    check(
+        "recovery_canary_discovery_current_or_not_required",
+        discovery_ok if active.get("record") == discovery_record else True,
+        {"active": active.get("record") == discovery_record, "error": discovery_error, "path": str(discovery_path)},
+    )
     timeout_revision = dict(status.get(timeout_record) or {})
     timeout_binding = dict(active.get("canary_discovery_quarantine") or {})
     timeout_path = _resolve(str(timeout_binding.get("path") or ""))
@@ -524,6 +555,7 @@ def _audit_city_lite(
         "c3_route_regret_same_contract_physical_smoke_20260716",
         "c3_route_regret_forced_diffusion_canary_cpu_verified_20260716",
         "c3_route_regret_forced_diffusion_canary_recovery_cpu_verified_20260716",
+        "c3_route_regret_forced_diffusion_canary_recovery_discovery_pass_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
     }:
         return _audit_route_regret_staged_family_revision(
