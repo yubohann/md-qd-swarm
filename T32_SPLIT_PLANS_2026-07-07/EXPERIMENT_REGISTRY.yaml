@@ -4649,6 +4649,17 @@
     "maximum_codesign_rounds": 2,
     "validation64_use_count": 0
   },
+  "c3_early_efficiency_protocol_20260715": {
+    "status": "active_fresh_eight_seed_cohort_dispatches_constructed_no_live_action_started",
+    "primary_estimand": "paired_delta_auc_confirmed_u220",
+    "terminal_guard": "per_opportunity_confirmed_u500_non_regression",
+    "pilot_cohort_retired": "city_lite_paired_cohort_79e6396bf37db5a6",
+    "fresh_cohort": "city_lite_paired_cohort_fbbab2698e0530b0",
+    "bundle": "debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000/paired_input_bundle.json",
+    "paired_seed_count": 8,
+    "g0_g1_dispatch_count": 16,
+    "runtime_claim": "none"
+  },
   "target_geometry_v2_current_override": {
     "contract": "city_lite_legal_free_space_stratified_v2",
     "status": "cpu_geometry_physical_builder_and_pipeline_smokes_passed_no_live_claim",
@@ -4656,5 +4667,5 @@
     "next_live_action": "fresh_four_process_physical_smoke_then_g0_default_u500_admission_then_fresh_paired_cohort",
     "c4_c5_validation_blind": "closed"
   },
-  "updated_utc": "2026-07-15T11:58:00+00:00"
+  "updated_utc": "2026-07-15T14:15:00+00:00"
 }

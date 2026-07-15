@@ -2,6 +2,24 @@
 
 Status: active
 
+## Current C3 protocol override — early efficiency (2026-07-15)
+
+The former literal-U500 paired gate is retired for future execution because
+the completed legal-free-space pilot has two 32/32 defaults and thus cannot
+produce the required majority of strict positive endpoint deltas. Its labels,
+losses and cancelled shards remain immutable diagnostics and may not be reused.
+
+For the fresh source-bound cohort `city_lite_paired_cohort_fbbab2698e0530b0`,
+the sole headroom primary is `delta AUC-confirmed[0,U220]` versus the same-seed
+fixed default. Each opportunity must still have `confirmed@U500 >= default`,
+plus existing route, safety, lineage and no-leakage checks. Families require a
+strict-positive majority and strictly positive paired mean; deterministic
+paired-bootstrap intervals are reported, not tuned. F9 is retained for every
+seed but excluded from selector ranking and family aggregation. This changes
+only the return/gate estimand: target geometry, scene, controller, reward,
+candidate lineage, route and safety are unchanged. The prepared eight-seed
+G0/G1 dispatches are CPU-validated; no new Isaac action has started.
+
 ## Publication-First Supreme Execution Directive (2026-07-15)
 
 C3 is one gate in the complete QD+RL mainline, not its endpoint.

@@ -1,10 +1,10 @@
-"""Audit a locked City-Lite C3 opportunity cohort.
+"""Audit a locked City-Lite C3 early-efficiency opportunity cohort.
 
-The promotion unit is an opportunity family over the complete predeclared
-paired cohort. Individual stochastic losses remain in the output and are
-diagnostic evidence; they never trigger seed deletion or an implicit retry.
-This auditor accepts only a result envelope and grants no rollout or training
-permission.
+The promotion unit is an opportunity family on a complete predeclared paired
+cohort.  The primary estimand is the same evaluator-side realized-return
+component used for C3 ranking: area under the confirmed-target curve through
+U220.  Literal U500 coverage remains a per-seed hard non-regression guard,
+not an impossible strict-improvement requirement after terminal saturation.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 from statistics import fmean
 import tempfile
 from typing import Any
@@ -23,13 +24,16 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
-AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v2"
+AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v3"
 DISPATCH_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1"
 SCENE_ID = "RIVERMARK_CITY_LITE_v1"
 FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
 DEFAULT_ROLE = "heuristic_default"
 F9_ROLE = "f9_hard_negative"
-PRIMARY_DELTA_METRIC = "delta_confirmed_u500_vs_same_seed_default"
+PRIMARY_DELTA_METRIC = "delta_aurc_confirmed_u220_vs_same_seed_default"
+PRIMARY_HORIZON_UPDATES = 220
+MIN_COHORT_SIZE = 8
+RETURN_CONTRACT = "t32_c3_primary_early_efficiency_u220_return_v1"
 
 
 class CohortAuditError(ValueError):
@@ -81,40 +85,66 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
             os.unlink(temporary)
 
 
+def _bootstrap_mean(values: list[float], *, cohort_id: str, family: str) -> dict[str, Any]:
+    """Deterministic paired-bootstrap summary; it is reported, never tuned."""
+
+    if not values:
+        return {"resamples": 0, "mean": None, "ci95": None, "probability_mean_gt_zero": None}
+    seed = int(hashlib.sha256(f"{cohort_id}|{family}|u220".encode("utf-8")).hexdigest()[:16], 16)
+    rng = random.Random(seed)
+    resamples = 4096
+    means = sorted(
+        fmean(values[rng.randrange(len(values))] for _ in range(len(values)))
+        for _ in range(resamples)
+    )
+    return {
+        "resamples": resamples,
+        "mean": fmean(values),
+        "ci95": [means[int(0.025 * (resamples - 1))], means[int(0.975 * (resamples - 1))]],
+        "probability_mean_gt_zero": sum(value > 0.0 for value in means) / float(resamples),
+    }
+
+
 def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
     input_path = input_path.resolve()
     envelope = _read(input_path)
     expected = [int(value) for value in envelope.get("expected_seeds") or []]
-    expected_unique = len(expected) == len(set(expected)) and bool(expected)
     cohort_id = str(envelope.get("cohort_id") or "").strip()
     rows = [dict(row) for row in envelope.get("rows") or [] if isinstance(row, dict)]
     errors: list[str] = []
     if envelope.get("schema") != SCHEMA:
         errors.append("wrong cohort schema")
     if envelope.get("primary_delta_metric") != PRIMARY_DELTA_METRIC:
-        errors.append("cohort must declare literal U500 confirmation as its primary delta")
+        errors.append("cohort primary delta must be evaluator AUC-confirmed through U220")
+    if int(envelope.get("primary_horizon_updates", -1)) != PRIMARY_HORIZON_UPDATES:
+        errors.append("cohort has an unexpected early-efficiency horizon")
     if not cohort_id:
         errors.append("missing cohort_id")
-    if not expected_unique:
-        errors.append("expected_seeds must be nonempty and unique")
-    if tuple(envelope.get("families") or FAMILIES) != FAMILIES:
+    if len(expected) < MIN_COHORT_SIZE or len(expected) != len(set(expected)):
+        errors.append("expected_seeds must contain at least eight unique fresh paired seeds")
+    if tuple(envelope.get("families") or ()) != FAMILIES:
         errors.append("families must be exactly diffusion and descriptor opportunity")
+
     dispatch = dict(envelope.get("dispatch") or {})
     dispatch_path = Path(str(dispatch.get("path") or "")).resolve()
-    dispatch_payload: dict[str, Any] = {}
     if not dispatch_path.is_relative_to(ROOT) or not dispatch_path.is_file() or str(dispatch.get("sha256") or "") != _sha256(dispatch_path):
         errors.append("cohort envelope is not bound to an existing dispatch manifest")
     else:
         dispatch_payload = _read(dispatch_path)
-        if dispatch_payload.get("schema") != DISPATCH_SCHEMA or dispatch_payload.get("scene_id") != SCENE_ID:
-            errors.append("cohort envelope is bound to a non-current City-Lite dispatch")
-    core_row_count = len(expected) * (1 + len(FAMILIES))
-    if len(rows) < core_row_count:
-        errors.append("rows are missing default or opportunity-family members of the locked cohort")
+        return_contract = dict(dispatch_payload.get("return_contract") or {})
+        if (
+            dispatch_payload.get("schema") != DISPATCH_SCHEMA
+            or dispatch_payload.get("scene_id") != SCENE_ID
+            or return_contract.get("name") != RETURN_CONTRACT
+            or return_contract.get("primary_metric") != "auc_confirmed_u220"
+            or int(return_contract.get("primary_horizon_updates", -1)) != PRIMARY_HORIZON_UPDATES
+            or return_contract.get("terminal_u500_policy") != "hard_non_regression_only"
+        ):
+            errors.append("cohort is bound to a non-current City-Lite early-efficiency dispatch")
 
-    normalized: list[dict[str, Any]] = []
-    individual_losses: list[dict[str, Any]] = []
-    family_results: dict[str, dict[str, Any]] = {}
+    expected_roles = (DEFAULT_ROLE, *FAMILIES, F9_ROLE)
+    if len(rows) != len(expected) * len(expected_roles):
+        errors.append("locked cohort must retain exactly default, two opportunities, and F9 for every seed")
     seen_keys: set[tuple[int, str]] = set()
     for row in rows:
         seed = int(row.get("base_seed", -1))
@@ -125,95 +155,88 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         seen_keys.add(key)
         if seed not in expected:
             errors.append(f"row uses seed outside locked cohort: {seed}")
-        if role not in (DEFAULT_ROLE, *FAMILIES, F9_ROLE):
+        if role not in expected_roles:
             errors.append(f"unknown role: {role}")
         if row.get("execution_valid") is not True:
             errors.append(f"execution_valid is not true for seed={seed}, role={role}")
         if row.get("hidden_leakage") is not False:
             errors.append(f"hidden_leakage is not false for seed={seed}, role={role}")
-        normalized.append(dict(row))
+        try:
+            _finite(row.get("confirmed_u500"), f"confirmed_u500 seed={seed}, role={role}")
+            _finite(row.get("aurc_confirmed_u220"), f"aurc_confirmed_u220 seed={seed}, role={role}")
+        except CohortAuditError as exc:
+            errors.append(str(exc))
 
+    family_results: dict[str, dict[str, Any]] = {}
+    individual_losses: list[dict[str, Any]] = []
     for seed in expected:
-        defaults = _rows_for(rows, seed=seed, role=DEFAULT_ROLE)
-        if len(defaults) != 1:
+        if len(_rows_for(rows, seed=seed, role=DEFAULT_ROLE)) != 1:
             errors.append(f"expected exactly one default row for seed={seed}")
             continue
-        default_u500 = _finite(
-            defaults[0].get("confirmed_u500"),
-            f"default confirmed_u500 seed={seed}",
-        )
+        if len(_rows_for(rows, seed=seed, role=F9_ROLE)) != 1:
+            errors.append(f"expected exactly one F9 row for seed={seed}")
+        default = _rows_for(rows, seed=seed, role=DEFAULT_ROLE)[0]
+        default_u500 = _finite(default.get("confirmed_u500"), f"default confirmed_u500 seed={seed}")
+        default_auc = _finite(default.get("aurc_confirmed_u220"), f"default aurc_confirmed_u220 seed={seed}")
         for family in FAMILIES:
             family_rows = _rows_for(rows, seed=seed, role=family)
             if len(family_rows) != 1:
                 errors.append(f"expected exactly one {family} row for seed={seed}")
                 continue
             row = family_rows[0]
-            opportunity_u500 = _finite(
-                row.get("confirmed_u500"),
-                f"{family} confirmed_u500 seed={seed}",
-            )
-            delta = opportunity_u500 - default_u500
-            declared_delta = _finite(
-                row.get("delta_confirmed_u500"),
-                f"{family} declared delta_confirmed_u500 seed={seed}",
-            )
-            if not math.isclose(delta, declared_delta, rel_tol=0.0, abs_tol=1.0e-9):
-                errors.append(
-                    f"{family} literal U500 delta is inconsistent with same-seed default seed={seed}"
-                )
-            c3_return_delta = _finite(
-                row.get("c3_return_delta_vs_default"),
-                f"{family} C3 return diagnostic seed={seed}",
-            )
-            normalized_row = {
+            opportunity_u500 = _finite(row.get("confirmed_u500"), f"{family} confirmed_u500 seed={seed}")
+            opportunity_auc = _finite(row.get("aurc_confirmed_u220"), f"{family} aurc_confirmed_u220 seed={seed}")
+            delta_auc = opportunity_auc - default_auc
+            declared_delta = _finite(row.get("delta_aurc_confirmed_u220"), f"{family} declared U220 AUC delta seed={seed}")
+            if not math.isclose(delta_auc, declared_delta, rel_tol=0.0, abs_tol=1.0e-9):
+                errors.append(f"{family} U220 AUC delta is inconsistent with same-seed default seed={seed}")
+            terminal_non_regression = opportunity_u500 >= default_u500
+            normalized = {
                 "base_seed": seed,
                 "role": family,
+                "aurc_confirmed_u220": opportunity_auc,
+                "default_aurc_confirmed_u220": default_auc,
+                "delta_aurc_confirmed_u220": delta_auc,
                 "confirmed_u500": opportunity_u500,
                 "default_confirmed_u500": default_u500,
-                "delta_confirmed_u500": delta,
-                "c3_return_delta_vs_default": c3_return_delta,
+                "terminal_u500_non_regression": terminal_non_regression,
+                "c3_return_delta_vs_default": _finite(row.get("c3_return_delta_vs_default"), f"{family} C3 return delta seed={seed}"),
                 "execution_valid": row.get("execution_valid"),
             }
-            if delta <= 0.0:
-                individual_losses.append(normalized_row)
+            if delta_auc <= 0.0 or not terminal_non_regression:
+                individual_losses.append(normalized)
             family_results.setdefault(family, {"deltas": [], "rows": []})
-            family_results[family]["deltas"].append(delta)
-            family_results[family]["rows"].append(normalized_row)
-
-    if any(str(row.get("role") or "") == F9_ROLE for row in rows):
-        # F9 is allowed as a retained diagnostic row, but never as a gate input.
-        f9_rows = [row for row in rows if str(row.get("role") or "") == F9_ROLE]
-        if any(len(_rows_for(rows, seed=seed, role=F9_ROLE)) > 1 for seed in expected):
-            errors.append("more than one F9 diagnostic row for a locked seed")
-    else:
-        f9_rows = []
+            family_results[family]["deltas"].append(delta_auc)
+            family_results[family]["rows"].append(normalized)
 
     for family, result in family_results.items():
         deltas = [float(value) for value in result["deltas"]]
-        c3_return_deltas = [
-            float(row["c3_return_delta_vs_default"])
-            for row in result["rows"]
-        ]
         positive_count = sum(value > 0.0 for value in deltas)
+        terminal_non_regression_all = bool(result["rows"]) and all(
+            bool(row["terminal_u500_non_regression"]) for row in result["rows"]
+        )
         result.update(
             {
                 "cohort_size": len(deltas),
                 "positive_count": positive_count,
                 "positive_fraction": positive_count / len(deltas) if deltas else 0.0,
-                "mean_delta_confirmed_u500": fmean(deltas) if deltas else None,
-                "mean_c3_return_delta_vs_default": fmean(c3_return_deltas) if c3_return_deltas else None,
+                "mean_delta_aurc_confirmed_u220": fmean(deltas) if deltas else None,
+                "paired_bootstrap": _bootstrap_mean(deltas, cohort_id=cohort_id, family=family),
                 "strictly_greater_than_half_positive": bool(deltas) and 2 * positive_count > len(deltas),
+                "terminal_u500_non_regression_all": terminal_non_regression_all,
                 "family_headroom_pass": bool(deltas)
                 and 2 * positive_count > len(deltas)
-                and fmean(deltas) > 0.0,
+                and fmean(deltas) > 0.0
+                and terminal_non_regression_all,
             }
         )
 
     per_seed_support = {
         str(seed): any(
             any(
-                int(row.get("base_seed", -1)) == seed
-                and float(row.get("delta_confirmed_u500", 0.0)) > 0.0
+                int(row["base_seed"]) == seed
+                and float(row["delta_aurc_confirmed_u220"]) > 0.0
+                and bool(row["terminal_u500_non_regression"])
                 for row in family_results.get(family, {}).get("rows", [])
             )
             for family in FAMILIES
@@ -234,8 +257,9 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "expected_seeds": expected,
         "families": list(FAMILIES),
         "primary_delta_metric": PRIMARY_DELTA_METRIC,
-        "rows": normalized,
-        "f9_diagnostic_rows": f9_rows,
+        "primary_horizon_updates": PRIMARY_HORIZON_UPDATES,
+        "terminal_u500_policy": "hard_non_regression_only",
+        "rows": rows,
         "individual_losses": individual_losses,
         "family_results": family_results,
         "per_seed_support": per_seed_support,
@@ -250,7 +274,7 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "individual_loss_policy": "retain_and_diagnose",
         "seed_selection_allowed": False,
         "training_permission": False,
-        "claim_boundary": "Paired City-Lite family-headroom gate only. Promotion requires a literal, same-seed confirmed@U500 improvement; C3 early-return/AURC is retained as a diagnostic and cannot be relabelled as U500. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim.",
+        "claim_boundary": "Paired City-Lite early-efficiency family-headroom gate only. Promotion requires a strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression. F9 is retained but excluded from selector ranking and headroom aggregation. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim.",
     }
     output_path = output_path.resolve()
     if output_path.exists():

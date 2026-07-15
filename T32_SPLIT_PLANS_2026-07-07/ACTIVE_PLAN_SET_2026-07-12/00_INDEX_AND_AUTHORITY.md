@@ -2,6 +2,20 @@
 
 Status: active
 
+## Current C3 protocol override (2026-07-15)
+
+The completed three-seed U500 experiment is an immutable horizon-calibration
+pilot, not a promotable headroom cohort. Two same-contract defaults saturated
+at 32/32, so literal strict U500 improvement cannot satisfy a majority-family
+gate. C3 therefore has one current source-bound protocol: paired
+`AUC-confirmed[0,U220]` is the primary realized-return estimand; every
+opportunity must also preserve same-seed `confirmed@U500`. The target sampler,
+scene, controller, reward, route and safety contracts are unchanged. The fresh
+eight-seed cohort is `city_lite_paired_cohort_fbbab2698e0530b0` in
+`debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000`.
+Only G0 discovery may start next, in source-bound four-process waves. C4, C5,
+collection, selector training, validation and sealed-final remain closed.
+
 ## Publication-First Supreme Execution Directive (2026-07-15)
 
 The paper mainline is the complete QD+RL MD-QD-Swarm method: C3 return-supervised

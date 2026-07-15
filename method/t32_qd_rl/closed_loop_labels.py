@@ -78,6 +78,7 @@ class ReturnWeights:
     confirmed_u440: float = 2.0
     confirmed_u500: float = 0.0
     aurc_confirmed: float = 0.02
+    aurc_confirmed_u220: float = 0.0
     qd_score: float = 0.01
     duplicate_coverage: float = 1.0
     missed_target: float = 2.0
@@ -86,8 +87,14 @@ class ReturnWeights:
     hidden_leakage: float = 1000.0
 
 
-C3_RETURN_WEIGHT_CONTRACT = "t32_c3_primary_task_return_v1"
+C3_RETURN_WEIGHT_CONTRACT = "t32_c3_primary_early_efficiency_u220_return_v1"
 C3_RETURN_WEIGHTS = ReturnWeights(
+    confirmed_u120=0.0,
+    confirmed_u220=0.0,
+    confirmed_u440=0.0,
+    confirmed_u500=0.0,
+    aurc_confirmed=0.0,
+    aurc_confirmed_u220=0.02,
     qd_score=0.0,
     duplicate_coverage=0.0,
 )
@@ -108,6 +115,9 @@ class CandidateReturnLabel:
     aurc_confirmed: float
     baseline_aurc_confirmed: float
     delta_aurc_confirmed: float
+    aurc_confirmed_u220: float
+    baseline_aurc_confirmed_u220: float
+    delta_aurc_confirmed_u220: float
     qd_score: float
     baseline_qd_score: float
     delta_qd_score: float
@@ -127,6 +137,7 @@ class CandidateReturnLabel:
                 "score": self.score,
                 "delta_confirmed_by_budget": dict(self.delta_confirmed_by_budget),
                 "delta_aurc_confirmed": self.delta_aurc_confirmed,
+                "delta_aurc_confirmed_u220": self.delta_aurc_confirmed_u220,
                 "route_executed": self.route_executed,
                 "safety_fail": self.safety_fail,
                 "hidden_leakage": self.hidden_leakage,
@@ -157,6 +168,7 @@ def score_closed_loop_return(
     safety_fail: bool,
     hidden_leakage: bool,
     weights: ReturnWeights,
+    delta_aurc_confirmed_u220: float = 0.0,
 ) -> float:
     score = 0.0
     score += weights.confirmed_u120 * float(delta_confirmed_by_budget.get("U120", 0.0))
@@ -164,6 +176,7 @@ def score_closed_loop_return(
     score += weights.confirmed_u440 * float(delta_confirmed_by_budget.get("U440", 0.0))
     score += weights.confirmed_u500 * float(delta_confirmed_by_budget.get("U500", 0.0))
     score += weights.aurc_confirmed * float(delta_aurc_confirmed)
+    score += weights.aurc_confirmed_u220 * float(delta_aurc_confirmed_u220)
     score += weights.qd_score * float(delta_qd_score)
     score -= weights.duplicate_coverage * max(0.0, float(duplicate_coverage_delta))
     score -= weights.missed_target * max(0.0, float(missed_target_delta))
@@ -209,6 +222,16 @@ def build_candidate_return_label(
     }
     aurc = _metric(rollout_metrics, "AURC-confirmed", "aurc_confirmed")
     baseline_aurc = _metric(baseline_metrics, "AURC-confirmed", "aurc_confirmed")
+    aurc_u220 = _metric(
+        rollout_metrics,
+        "AUC-confirmed@U220",
+        "aurc_confirmed_u220",
+    )
+    baseline_aurc_u220 = _metric(
+        baseline_metrics,
+        "AUC-confirmed@U220",
+        "aurc_confirmed_u220",
+    )
     qd = _metric(rollout_metrics, "QD-score", "qd_score")
     baseline_qd = _metric(baseline_metrics, "QD-score", "qd_score")
     route_executed = bool(rollout_metrics.get("route_executed", False))
@@ -226,6 +249,7 @@ def build_candidate_return_label(
         safety_fail=safety_fail,
         hidden_leakage=hidden_leakage,
         weights=weights,
+        delta_aurc_confirmed_u220=float(aurc_u220 - baseline_aurc_u220),
     )
     return CandidateReturnLabel(
         candidate_action_id=candidate_action_id,
@@ -241,6 +265,9 @@ def build_candidate_return_label(
         aurc_confirmed=aurc,
         baseline_aurc_confirmed=baseline_aurc,
         delta_aurc_confirmed=float(aurc - baseline_aurc),
+        aurc_confirmed_u220=aurc_u220,
+        baseline_aurc_confirmed_u220=baseline_aurc_u220,
+        delta_aurc_confirmed_u220=float(aurc_u220 - baseline_aurc_u220),
         qd_score=qd,
         baseline_qd_score=baseline_qd,
         delta_qd_score=float(qd - baseline_qd),

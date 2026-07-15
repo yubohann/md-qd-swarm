@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
 import importlib
@@ -29,6 +30,7 @@ if str(ROOT) not in sys.path:
 
 import derive_t32_rivermark_city_lite as city_lite
 import t32_city_lite_legal_free_space_targets as target_geometry
+from method.t32_qd_rl.closed_loop_labels import C3_RETURN_WEIGHT_CONTRACT, C3_RETURN_WEIGHTS
 
 
 SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1"
@@ -40,6 +42,15 @@ COHORT_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
 ACTION_AUTHORIZATION_SCHEMA = "md_qd_swarm_t32_city_lite_c3_one_action_authorization_v1"
 PHYSICAL_SMOKE_SCHEMA = "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
 OPPORTUNITY_FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
+EARLY_EFFICIENCY_HORIZON_UPDATES = 220
+MIN_PAIRED_GATE_SEEDS = 8
+EARLY_EFFICIENCY_PROTOCOL = {
+    "protocol_version": "city_lite_c3_early_efficiency_u220_v1",
+    "primary_delta_metric": "delta_aurc_confirmed_u220_vs_same_seed_default",
+    "primary_horizon_updates": EARLY_EFFICIENCY_HORIZON_UPDATES,
+    "terminal_u500_policy": "hard_non_regression_only",
+    "minimum_paired_gate_seeds": MIN_PAIRED_GATE_SEEDS,
+}
 DISCOVERY = ROOT / "scripts" / "run_t32_c3_candidate_discovery.py"
 FORCED = ROOT / "scripts" / "run_t32_c3_forced_return_label.py"
 COHORT_AUDITOR = ROOT / "scripts" / "audit_t32_city_lite_c3_paired_cohort.py"
@@ -547,8 +558,9 @@ def _validate_seed_allocation(path: Path, seed: int) -> dict[str, Any]:
     if (
         payload.get("schema") != SEED_SCHEMA
         or not _require_city_lite_version(payload.get("allocation_version"), "seed allocation version")
+        or dict(payload.get("c3_protocol") or {}) != EARLY_EFFICIENCY_PROTOCOL
         or not cohort_id
-        or not paired
+        or len(paired) < MIN_PAIRED_GATE_SEEDS
         or len(paired) != len(set(paired))
         or seed not in paired
         or seed in consumed
@@ -690,9 +702,11 @@ def _command_plan(
             "expected_seed_count": len(paired_cohort_seeds),
             "expected_seeds": list(paired_cohort_seeds),
             "families": list(OPPORTUNITY_FAMILIES),
-            "primary_delta": "delta_confirmed_u500_vs_same_seed_default",
+            "primary_delta": "delta_aurc_confirmed_u220_vs_same_seed_default",
+            "primary_horizon_updates": EARLY_EFFICIENCY_HORIZON_UPDATES,
             "positive_fraction_gate": "strictly_greater_than_half_per_family",
             "per_seed_support_gate": "each_seed_has_at_least_one_positive_opportunity_family",
+            "terminal_non_regression_gate": "confirmed_u500_not_less_than_same_seed_default_for_every_opportunity",
             "f9_excluded": True,
             "individual_loss_policy": "retain_and_diagnose",
             "seed_selection_allowed": False,
@@ -817,20 +831,11 @@ def build(
                 "maximum_forced_actions_per_decision": 4,
             },
             "return_contract": {
-                "name": "t32_c3_primary_long_horizon_u500_return_v1",
-                "weights": {
-                    "confirmed_u120": 0.0,
-                    "confirmed_u220": 0.0,
-                    "confirmed_u440": 0.0,
-                    "confirmed_u500": 2.0,
-                    "aurc_confirmed": 0.02,
-                    "qd_score": 0.0,
-                    "duplicate_coverage": 0.0,
-                    "missed_target": 2.0,
-                    "route_not_executed": 5.0,
-                    "safety_failure": 100.0,
-                    "hidden_leakage": 1000.0,
-                },
+                "name": C3_RETURN_WEIGHT_CONTRACT,
+                "weights": asdict(C3_RETURN_WEIGHTS),
+                "primary_metric": "auc_confirmed_u220",
+                "primary_horizon_updates": EARLY_EFFICIENCY_HORIZON_UPDATES,
+                "terminal_u500_policy": "hard_non_regression_only",
             },
             "runtime_control_contract": runtime_control,
             "jobs": [
@@ -967,6 +972,7 @@ def validate(path: Path) -> dict[str, Any]:
     budget = dict(manifest.get("budget") or {})
     permissions = dict(manifest.get("permissions") or {})
     weights = dict(dict(manifest.get("return_contract") or {}).get("weights") or {})
+    return_contract = dict(manifest.get("return_contract") or {})
     command = dict(manifest.get("command_plan") or {})
     expected_permissions = {
         "command_only_preflight": True,
@@ -1009,6 +1015,11 @@ def validate(path: Path) -> dict[str, Any]:
         or int(budget.get("maximum_parallel_isaac_processes", -1)) != 4
         or int(budget.get("maximum_parallel_per_block", -1)) != 4
         or int(budget.get("maximum_retries_per_row", -1)) != 0
+        or str(return_contract.get("name") or "") != C3_RETURN_WEIGHT_CONTRACT
+        or weights != asdict(C3_RETURN_WEIGHTS)
+        or return_contract.get("primary_metric") != "auc_confirmed_u220"
+        or int(return_contract.get("primary_horizon_updates", -1)) != EARLY_EFFICIENCY_HORIZON_UPDATES
+        or return_contract.get("terminal_u500_policy") != "hard_non_regression_only"
         or float(weights.get("qd_score", -1)) != 0.0
         or float(weights.get("duplicate_coverage", -1)) != 0.0
         or dict(manifest.get("paired_cohort") or {}) != expected_cohort

@@ -3101,6 +3101,47 @@
       "status": "sealed_one_shot"
     }
   },
+  "c3_early_efficiency_protocol_20260715": {
+    "status": "fresh_eight_seed_paired_bundle_constructed_dispatches_validated_cpu_smokes_passed_live_not_started",
+    "pilot_retirement": {
+      "cohort_id": "city_lite_paired_cohort_79e6396bf37db5a6",
+      "seeds": [390398795, 460803331, 811140056],
+      "reason": "literal_strict_u500_gate_is_mathematically_saturated_and_cannot_measure_selector_headroom",
+      "reuse_allowed": false
+    },
+    "primary_estimand": {
+      "metric": "delta_aurc_confirmed_u220_vs_same_seed_default",
+      "horizon_updates": 220,
+      "family_gate": "positive_fraction_strictly_greater_than_half_and_mean_strictly_positive",
+      "bootstrap": "paired_deterministic_4096_resample_ci_reported"
+    },
+    "terminal_guard": "confirmed_u500_must_not_be_less_than_same_seed_default_for_every_opportunity",
+    "bundle": {
+      "path": "debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000/paired_input_bundle.json",
+      "sha256": "8ffb607bc5790f1c3210c5912b4d7c7156afbb9ca92950d6834939c06ee23895",
+      "cohort_id": "city_lite_paired_cohort_fbbab2698e0530b0",
+      "paired_gate_seed_count": 8,
+      "dispatch_count": 16,
+      "dispatch_build_parallelism": 4
+    },
+    "cpu_smokes": {
+      "early_efficiency_contract": "debug/t32_c3_early_efficiency_cpu_smoke_20260715_220500.json",
+      "pipeline": "debug/t32_city_lite_pipeline_cpu_smoke_early_efficiency_20260715_220700.json",
+      "isaac_started": false
+    },
+    "next_allowed_action": "source_bound_g0t1_command_only_preflight_then_four_process_live_discovery_wave",
+    "permissions": {
+      "g0_live": false,
+      "g1_live": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false
+    },
+    "claim_boundary": "City-Lite protocol revision and CPU/dispatch evidence only; no new Isaac opportunity result, collection, selector, RL, QD, development, validation, sealed-final, or full-City claim."
+  },
   "target_geometry_v2_current_override": {
     "contract": "city_lite_legal_free_space_stratified_v2",
     "cpu_validation": {
@@ -3123,5 +3164,5 @@
       "sealed_final": false
     }
   },
-  "updated_utc": "2026-07-15T11:58:00+00:00"
+  "updated_utc": "2026-07-15T14:15:00+00:00"
 }

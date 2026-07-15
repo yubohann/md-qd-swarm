@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import tempfile
@@ -31,7 +32,7 @@ SCHEMA = "md_qd_swarm_t32_city_lite_paired_input_bundle_v1"
 TARGET_SCHEMA = dispatch.TARGET_SCHEMA
 SEED_SCHEMA = dispatch.SEED_SCHEMA
 FORBIDDEN_TOKENS = ("r13", "r14", "v14", "cityslate", "resume", "restore", "continue_v14", "validation64", "blind128")
-PAIRED_COUNT, TRAIN_COUNT, DEVELOPMENT_COUNT, SEALED_COUNT = 3, 32, 8, 8
+PAIRED_COUNT, TRAIN_COUNT, DEVELOPMENT_COUNT, SEALED_COUNT = 8, 32, 8, 8
 
 
 class InputError(ValueError):
@@ -92,6 +93,43 @@ def _fresh_seeds(count: int, forbidden: set[int]) -> list[int]:
         candidate = 300000000 + secrets.randbelow(600000000)
         if candidate not in forbidden and candidate not in values:
             values.append(candidate)
+    return values
+
+
+def _prior_project_seeds() -> set[int]:
+    """Retire every previously allocated or runtime-addressed seed.
+
+    This deliberately errs on the side of retiring a seed.  It prevents a
+    metric-calibration pilot, cancelled shard, admission run, smoke run, or
+    earlier paired split from being repackaged as fresh evidence.
+    """
+
+    values: set[int] = set()
+    allocation_fields = (
+        "paired_gate_seeds",
+        "train_seeds",
+        "development_seeds",
+        "sealed_final_test_seeds",
+        "consumed_or_historical_seeds",
+    )
+    for path in (ROOT / "debug").glob("**/seed_allocation.json"):
+        try:
+            payload = _read(path)
+        except InputError:
+            continue
+        for field in allocation_fields:
+            for value in payload.get(field) or []:
+                try:
+                    values.add(int(value))
+                except (TypeError, ValueError):
+                    continue
+    seed_directory = re.compile(r"^seed([0-9]{6,10})$", re.IGNORECASE)
+    for path in (ROOT / "debug").glob("**/*"):
+        if not path.is_dir():
+            continue
+        match = seed_directory.fullmatch(path.name)
+        if match:
+            values.add(int(match.group(1)))
     return values
 
 
@@ -228,6 +266,7 @@ def build(
         set(admission.FORBIDDEN_RUNTIME_SEEDS)
         | set(dispatch.KNOWN_HISTORICAL_SEEDS)
         | set(physical_smoke._consumed_smoke_seeds())
+        | _prior_project_seeds()
         | {admission_seed, physical_smoke_seed}
     )
     allocation = _fresh_seeds(PAIRED_COUNT + TRAIN_COUNT + DEVELOPMENT_COUNT + SEALED_COUNT, forbidden)
@@ -285,7 +324,8 @@ def build(
                 })
         seed_path = staging / "seed_allocation.json"
         _atomic(seed_path, {
-            "schema": SEED_SCHEMA, "allocation_version": "city_lite_c3_fresh_split_v1", "paired_cohort_id": cohort_id,
+            "schema": SEED_SCHEMA, "allocation_version": "city_lite_c3_early_efficiency_u220_split_v1", "paired_cohort_id": cohort_id,
+            "c3_protocol": dict(dispatch.EARLY_EFFICIENCY_PROTOCOL),
             "paired_gate_seeds": paired, "train_seeds": train, "development_seeds": development,
             "sealed_final_test_seeds": sealed, "consumed_or_historical_seeds": sorted(forbidden),
             "split_hash_sha256": hashlib.sha256(json.dumps({"paired": paired, "train": train, "development": development, "sealed": sealed}, sort_keys=True).encode("utf-8")).hexdigest(),
@@ -314,8 +354,9 @@ def build(
             "runtime_device": device,
             "checkpoint_contract": _binding(checkpoint_path, final_path=output_root / checkpoint_path.relative_to(staging)),
             "paired_cohort_id": cohort_id, "paired_gate_seeds": paired, "command_only_dispatch_plan": command_plan,
+            "c3_protocol": dict(dispatch.EARLY_EFFICIENCY_PROTOCOL),
             "permissions": {"input_construction": True, "dispatch_construction": True, "paired_live_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False, "validation": False, "sealed_final": False},
-            "claim_boundary": "Fresh City-Lite C3 paired-input construction bound to one completed physical smoke. No paired dispatch has been built, no paired Isaac process has started, and no opportunity, collection, selector, RL, QD, validation, sealed-final, or full-City claim is released.",
+            "claim_boundary": "Fresh City-Lite C3 early-efficiency paired-input construction. AUC-confirmed through U220 is the only headroom primary; confirmed@U500 remains a hard non-regression constraint. No paired dispatch has been built, no paired Isaac process has started, and no opportunity, collection, selector, RL, QD, validation, sealed-final, or full-City claim is released.",
         }
         _atomic(staging / "paired_input_bundle.json", bundle)
         os.replace(staging, output_root)

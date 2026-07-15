@@ -1,5 +1,20 @@
 # MD-QD-Swarm Current Status
 
+## Active C3 override — early efficiency (2026-07-15)
+
+The three completed G0 defaults `390398795`, `460803331`, and `811140056`
+are an immutable horizon-calibration pilot, not a C3 gate cohort: two reached
+32/32 at U500, making a strict-positive-U500 majority gate impossible. C3 now
+uses the frozen primary `AUC-confirmed[0,U220]` delta on an eight-seed fresh
+paired cohort, with `confirmed@U500 >= same-seed default` retained as a hard
+per-opportunity non-regression constraint. Target geometry, controller,
+reward, route and safety are unchanged. The fresh bundle is
+`debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000`;
+its 16 G0/G1 dispatches validated under the current parser, and both relevant
+CPU smokes passed without Isaac. The only next live action is the G0 command-
+only preflight followed by the authorized four-process discovery wave. C4, C5,
+collection, training, validation and sealed-final remain closed.
+
 Updated: 2026-07-15 Asia/Shanghai
 
 ## Current target-geometry override — 2026-07-15

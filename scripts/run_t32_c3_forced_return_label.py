@@ -31,6 +31,7 @@ from run_t32_c3_candidate_discovery import validate_discovery_result
 
 RESULT_SCHEMA = "md_qd_swarm_t32_c3_forced_return_result_v1"
 LABEL_SCHEMA = "md_qd_swarm_t32_c3_strict_closed_loop_label_v1"
+EARLY_EFFICIENCY_HORIZON_UPDATES = 220
 
 
 class ForcedReturnError(ValueError):
@@ -135,6 +136,43 @@ def _report_for(gate: dict[str, Any], *, context: str, update: int) -> dict[str,
     return None
 
 
+def _confirmed_auc(gate: dict[str, Any], *, horizon_update: int) -> float:
+    """Area under the unique confirmed-target count through a fixed horizon.
+
+    This is computed from evaluator-owned confirmation events after the live
+    rollout has ended.  It never exposes target coordinates to candidate
+    generation, route selection, or selector features.
+    """
+
+    if int(horizon_update) <= 0:
+        raise ForcedReturnError("early-efficiency horizon must be positive")
+    earliest: dict[int, int] = {}
+    for raw in gate.get("target_state_events") or []:
+        if not isinstance(raw, dict) or raw.get("event") != "target_confirmed_release_agents":
+            continue
+        try:
+            target_index = int(raw.get("target_index"))
+            update_index = int(raw.get("policy_update_index"))
+        except (TypeError, ValueError) as exc:
+            raise ForcedReturnError("confirmation event lacks integer target/update identity") from exc
+        previous = earliest.get(target_index)
+        if previous is None or update_index < previous:
+            earliest[target_index] = update_index
+    area = 0.0
+    previous_update = 0
+    confirmed = 0
+    for update_index in sorted(earliest.values()):
+        clipped = max(0, min(int(update_index), int(horizon_update)))
+        if clipped > previous_update:
+            area += float(confirmed) * float(clipped - previous_update)
+            previous_update = clipped
+        if update_index <= int(horizon_update):
+            confirmed += 1
+    if int(horizon_update) > previous_update:
+        area += float(confirmed) * float(int(horizon_update) - previous_update)
+    return float(area)
+
+
 def _quality_metrics(gate: dict[str, Any], *, route_executed: bool, safety_fail: bool) -> dict[str, Any]:
     confirmed = dict(gate.get("confirmed_by_budget") or {})
     return {
@@ -143,6 +181,10 @@ def _quality_metrics(gate: dict[str, Any], *, route_executed: bool, safety_fail:
         "confirmed@U440": float(confirmed.get("U440", 0.0)),
         "confirmed@U500": float(confirmed.get("U500", 0.0)),
         "AURC-confirmed": float(gate.get("aurc_confirmed", 0.0) or 0.0),
+        "AUC-confirmed@U220": _confirmed_auc(
+            gate,
+            horizon_update=EARLY_EFFICIENCY_HORIZON_UPDATES,
+        ),
         "QD-score": float(gate.get("corrected_qd_score", gate.get("qd_score", 0.0)) or 0.0),
         "route_executed": bool(route_executed),
         "safety_fail": bool(safety_fail),
@@ -169,7 +211,11 @@ def validate_label_payload(payload: dict[str, Any], *, expected_return_contract:
         raise ForcedReturnError("C3 label lacks route/executed-route or leakage evidence")
     if not str(payload.get("candidate_set_hash") or "") or not str(payload.get("candidate_action_id") or ""):
         raise ForcedReturnError("C3 label lacks CandidateSet/action identity")
-    allowed_contracts = {C3_RETURN_WEIGHT_CONTRACT, "t32_c3_primary_long_horizon_u500_return_v1"}
+    allowed_contracts = {
+        C3_RETURN_WEIGHT_CONTRACT,
+        "t32_c3_primary_long_horizon_u500_return_v1",
+        "t32_c3_primary_task_return_v1",
+    }
     if payload.get("return_weight_contract") not in allowed_contracts:
         raise ForcedReturnError("C3 label has wrong return-weight contract")
     if expected_return_contract is not None and payload.get("return_weight_contract") != expected_return_contract:
@@ -177,6 +223,11 @@ def validate_label_payload(payload: dict[str, Any], *, expected_return_contract:
     weights = dict(payload.get("return_weights") or {})
     if float(weights.get("qd_score", -1)) != 0.0 or float(weights.get("duplicate_coverage", -1)) != 0.0:
         raise ForcedReturnError("C3 label gives QD/F6 nonzero return weight")
+    if payload.get("return_weight_contract") == C3_RETURN_WEIGHT_CONTRACT:
+        if float(weights.get("aurc_confirmed_u220", -1.0)) <= 0.0:
+            raise ForcedReturnError("early-efficiency C3 label lacks positive U220 AUC weight")
+        if float(weights.get("confirmed_u500", -1.0)) != 0.0:
+            raise ForcedReturnError("early-efficiency C3 label must keep U500 outside the ranking return")
     if payload.get("snapshot_clone") is not False or payload.get("formal_oracle_claim") is not False:
         raise ForcedReturnError("C3 label overstates replay semantics")
 

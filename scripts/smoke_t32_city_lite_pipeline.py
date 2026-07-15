@@ -140,10 +140,11 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
             "schema": builder.SEED_SCHEMA,
             "allocation_version": "city_lite_smoke_v1",
             "paired_cohort_id": "city_lite_smoke_paired_cohort_v1",
-            "paired_gate_seeds": [seed],
+            "paired_gate_seeds": [seed + offset for offset in range(builder.MIN_PAIRED_GATE_SEEDS)],
             "train_seeds": [],
             "development_seeds": [],
             "consumed_or_historical_seeds": sorted(builder.KNOWN_HISTORICAL_SEEDS),
+            "c3_protocol": dict(builder.EARLY_EFFICIENCY_PROTOCOL),
         },
     )
     runtime = root / "runtime_control.json"
@@ -557,6 +558,14 @@ def main() -> int:
             "forced_order_is_default_diffusion_descriptor_f9": [
                 row["expected_role"] for row in dict(manifest["command_plan"])["forced_action_order"]
             ] == ["heuristic_default", "diffusion_opportunity", "descriptor_opportunity", "f9_hard_negative"],
+            "early_efficiency_primary_and_terminal_u500_nonregression_are_frozen": (
+                dict(manifest["return_contract"]).get("name") == builder.C3_RETURN_WEIGHT_CONTRACT
+                and dict(manifest["return_contract"]).get("primary_metric") == "auc_confirmed_u220"
+                and int(dict(manifest["return_contract"]).get("primary_horizon_updates", -1)) == 220
+                and dict(manifest["return_contract"]).get("terminal_u500_policy") == "hard_non_regression_only"
+                and dict(dict(manifest["command_plan"])["opportunity_gate"]).get("primary_delta")
+                == "delta_aurc_confirmed_u220_vs_same_seed_default"
+            ),
             "discovery_command_is_explicit_city_lite_and_legacy_gate_free": (
                 "--city-lite-c3-candidate-mode" in city_lite_discovery_command
                 and "--city-lite-scene-contract" in city_lite_discovery_command
@@ -670,6 +679,7 @@ def main() -> int:
                     "run_t32_c3_forced_return_label.py",
                     "t32_c3_dispatch_loader.py",
                     "audit_t32_city_lite_c3_paired_cohort.py",
+                    "build_t32_city_lite_c3_paired_inputs.py",
                     "smoke_t32_city_lite_pipeline.py",
                     "smoke_t32_city_lite_same_contract_physical_smoke.py",
                 )
