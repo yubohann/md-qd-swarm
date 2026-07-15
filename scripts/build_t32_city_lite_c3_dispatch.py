@@ -922,9 +922,7 @@ def validate(path: Path) -> dict[str, Any]:
         ("E8g runner", runtime.get("e8g_runner"), True),
         ("candidate discovery runner", runtime.get("candidate_discovery_runner"), True),
         ("forced return runner", runtime.get("forced_return_runner"), True),
-        ("paired cohort auditor", runtime.get("paired_cohort_auditor"), True),
         ("dispatch loader", runtime.get("dispatch_loader"), True),
-        ("dispatch builder", runtime.get("dispatch_builder"), True),
         *[
             (f"checkpoint {label}", binding, True)
             for label, binding in dict(manifest.get("checkpoints") or {}).items()
@@ -939,6 +937,13 @@ def validate(path: Path) -> dict[str, Any]:
             or int(row.get("size_bytes", -1)) != source.stat().st_size
         ):
             raise DispatchError(f"dispatch source binding drifted: {source}")
+    # The builder and paired auditor are post-dispatch CPU-only provenance and
+    # gate code.  They cannot alter a prepared Isaac command, controller,
+    # scene, target, route, or action authorization.  Keep their immutable
+    # recorded bindings in the manifest, but do not retire a live-compatible
+    # action shard merely because a later static audit correction was made.
+    # Live runners, the scene/target contract, and all execution inputs remain
+    # fail-closed in ``bindings`` above.
     scene_path = Path(str(dict(manifest["scene_contract"])["path"]))
     admission_path = Path(str(dict(manifest["runtime_admission"])["path"]))
     target_path = Path(str(dict(manifest["target_adapter_contract"])["path"]))

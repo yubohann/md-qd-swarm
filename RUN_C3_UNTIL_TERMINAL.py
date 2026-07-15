@@ -308,11 +308,15 @@ def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, An
             confirmed = dict(label.get("confirmed_by_budget") or {}).get("U500")
             if isinstance(confirmed, bool) or not isinstance(confirmed, (int, float)):
                 raise C3Error(f"label has no numeric U500 return: {label_path}")
+            c3_return_delta = label.get("score")
+            if isinstance(c3_return_delta, bool) or not isinstance(c3_return_delta, (int, float)):
+                raise C3Error(f"label has no numeric C3 return diagnostic: {label_path}")
             execution_valid = bool(label.get("route_executed") is True and label.get("safety_fail") is False and label.get("hidden_leakage") is False)
             row: dict[str, Any] = {
                 "base_seed": seed,
                 "role": role,
-                "strict_return": float(confirmed),
+                "confirmed_u500": float(confirmed),
+                "c3_return_delta_vs_default": float(c3_return_delta),
                 "execution_valid": execution_valid,
                 "hidden_leakage": False,
                 "result": _binding(result_path),
@@ -325,7 +329,7 @@ def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, An
                 delta = dict(label.get("delta_confirmed_by_budget") or {}).get("U500")
                 if isinstance(delta, bool) or not isinstance(delta, (int, float)):
                     raise C3Error(f"opportunity label has no numeric U500 delta: {label_path}")
-                row["delta_u500"] = float(delta)
+                row["delta_confirmed_u500"] = float(delta)
             rows.append(row)
     payload = {
         "schema": "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1",
@@ -334,6 +338,7 @@ def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, An
         "scenario_cell_id": cell,
         "expected_seeds": [int(seed) for seed in bundle["paired_gate_seeds"]],
         "families": list(FAMILIES),
+        "primary_delta_metric": "delta_confirmed_u500_vs_same_seed_default",
         "dispatch": _binding(first_path),
         "rows": rows,
         "source": {"executor": _binding(Path(__file__).resolve()), "bundle": _binding(_latest_bundle(root))},

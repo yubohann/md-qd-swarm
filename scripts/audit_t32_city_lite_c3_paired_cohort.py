@@ -23,12 +23,13 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
-AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v1"
+AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v2"
 DISPATCH_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1"
 SCENE_ID = "RIVERMARK_CITY_LITE_v1"
 FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
 DEFAULT_ROLE = "heuristic_default"
 F9_ROLE = "f9_hard_negative"
+PRIMARY_DELTA_METRIC = "delta_confirmed_u500_vs_same_seed_default"
 
 
 class CohortAuditError(ValueError):
@@ -90,6 +91,8 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
     errors: list[str] = []
     if envelope.get("schema") != SCHEMA:
         errors.append("wrong cohort schema")
+    if envelope.get("primary_delta_metric") != PRIMARY_DELTA_METRIC:
+        errors.append("cohort must declare literal U500 confirmation as its primary delta")
     if not cohort_id:
         errors.append("missing cohort_id")
     if not expected_unique:
@@ -135,23 +138,40 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         if len(defaults) != 1:
             errors.append(f"expected exactly one default row for seed={seed}")
             continue
-        default_return = _finite(defaults[0].get("strict_return"), f"default strict_return seed={seed}")
+        default_u500 = _finite(
+            defaults[0].get("confirmed_u500"),
+            f"default confirmed_u500 seed={seed}",
+        )
         for family in FAMILIES:
             family_rows = _rows_for(rows, seed=seed, role=family)
             if len(family_rows) != 1:
                 errors.append(f"expected exactly one {family} row for seed={seed}")
                 continue
             row = family_rows[0]
-            if "delta_u500" in row:
-                delta = _finite(row.get("delta_u500"), f"{family} delta_u500 seed={seed}")
-            else:
-                delta = _finite(row.get("strict_return"), f"{family} strict_return seed={seed}") - default_return
+            opportunity_u500 = _finite(
+                row.get("confirmed_u500"),
+                f"{family} confirmed_u500 seed={seed}",
+            )
+            delta = opportunity_u500 - default_u500
+            declared_delta = _finite(
+                row.get("delta_confirmed_u500"),
+                f"{family} declared delta_confirmed_u500 seed={seed}",
+            )
+            if not math.isclose(delta, declared_delta, rel_tol=0.0, abs_tol=1.0e-9):
+                errors.append(
+                    f"{family} literal U500 delta is inconsistent with same-seed default seed={seed}"
+                )
+            c3_return_delta = _finite(
+                row.get("c3_return_delta_vs_default"),
+                f"{family} C3 return diagnostic seed={seed}",
+            )
             normalized_row = {
                 "base_seed": seed,
                 "role": family,
-                "delta_u500": delta,
-                "strict_return": row.get("strict_return"),
-                "default_strict_return": default_return,
+                "confirmed_u500": opportunity_u500,
+                "default_confirmed_u500": default_u500,
+                "delta_confirmed_u500": delta,
+                "c3_return_delta_vs_default": c3_return_delta,
                 "execution_valid": row.get("execution_valid"),
             }
             if delta <= 0.0:
@@ -170,13 +190,18 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
 
     for family, result in family_results.items():
         deltas = [float(value) for value in result["deltas"]]
+        c3_return_deltas = [
+            float(row["c3_return_delta_vs_default"])
+            for row in result["rows"]
+        ]
         positive_count = sum(value > 0.0 for value in deltas)
         result.update(
             {
                 "cohort_size": len(deltas),
                 "positive_count": positive_count,
                 "positive_fraction": positive_count / len(deltas) if deltas else 0.0,
-                "mean_delta_u500": fmean(deltas) if deltas else None,
+                "mean_delta_confirmed_u500": fmean(deltas) if deltas else None,
+                "mean_c3_return_delta_vs_default": fmean(c3_return_deltas) if c3_return_deltas else None,
                 "strictly_greater_than_half_positive": bool(deltas) and 2 * positive_count > len(deltas),
                 "family_headroom_pass": bool(deltas)
                 and 2 * positive_count > len(deltas)
@@ -187,7 +212,8 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
     per_seed_support = {
         str(seed): any(
             any(
-                int(row.get("base_seed", -1)) == seed and float(row.get("delta_u500", 0.0)) > 0.0
+                int(row.get("base_seed", -1)) == seed
+                and float(row.get("delta_confirmed_u500", 0.0)) > 0.0
                 for row in family_results.get(family, {}).get("rows", [])
             )
             for family in FAMILIES
@@ -207,6 +233,7 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "dispatch": dispatch,
         "expected_seeds": expected,
         "families": list(FAMILIES),
+        "primary_delta_metric": PRIMARY_DELTA_METRIC,
         "rows": normalized,
         "f9_diagnostic_rows": f9_rows,
         "individual_losses": individual_losses,
@@ -223,7 +250,7 @@ def audit(input_path: Path, output_path: Path) -> dict[str, Any]:
         "individual_loss_policy": "retain_and_diagnose",
         "seed_selection_allowed": False,
         "training_permission": False,
-        "claim_boundary": "Paired City-Lite family-headroom gate only; no C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim.",
+        "claim_boundary": "Paired City-Lite family-headroom gate only. Promotion requires a literal, same-seed confirmed@U500 improvement; C3 early-return/AURC is retained as a diagnostic and cannot be relabelled as U500. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim.",
     }
     output_path = output_path.resolve()
     if output_path.exists():
