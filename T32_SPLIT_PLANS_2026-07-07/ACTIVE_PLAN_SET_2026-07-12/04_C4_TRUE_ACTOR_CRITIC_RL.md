@@ -63,17 +63,14 @@ copy equivalent JSON to a new path. A new physical smoke is required only when
 a runtime binding changes (runner/parser, scene, target/geometry, controller,
 route/safety, resources, retry, or cancellation boundary). Documentation,
 registry, audit, and other non-runtime metadata edits do not retire an otherwise
-valid smoke or paired cohort. Physical seed `866498260` completed its 24-update
-smoke cleanly but is quarantined: a checker read cancellation ownership from
-`gate_decision` instead of `live_run_status`. The new 12/12 CPU regression proves
-that exact repair and rejects a follow-up action. No valid physical-smoke pass
-exists, so paired live actions remain closed. Before a runtime/safety repair,
-consult the historical admission ledger: route clearance, physical Z overshoot,
-and durable completion have distinct prior fixes. Generate one
-new physical-smoke manifest, execute it once, then generate a fresh paired-input
-bundle directly bound to that smoke's runtime-control source. The only next action is to generate a new
-non-cohort physical-smoke contract from the
-current parser/source. Historical R13/R14/V14 seeds, paths, outputs, manifests,
+valid smoke or paired cohort. Physical seed `866498260` remains quarantined for
+a checker-ownership false negative. Fresh non-cohort physical seed `738190045`
+passed all nine checks, 24 updates, zero retries, and parent-witnessed clean
+exit. It authorizes exactly one C3 process only after a fresh paired-input bundle
+and an immutable action authorization directly bind its runtime-control source.
+No action authorization exists, so default and opportunity replays remain closed.
+The only next action is to generate and validate that fresh paired-input bundle
+from the current parser/source. Historical R13/R14/V14 seeds, paths, outputs, manifests,
 labels, checkpoints, and partial runs remain immutable diagnostics and cannot
 be reused.
 

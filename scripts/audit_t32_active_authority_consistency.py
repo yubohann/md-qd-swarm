@@ -216,16 +216,24 @@ def _audit_city_lite(
     )
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
-    runtime_stage = (
+    runtime_admission_stage = (
         "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_"
         "block_live_actions"
+    )
+    physical_smoke_stage = (
+        "pass_runtime_admission_and_single_use_physical_smoke_"
+        "fresh_paired_inputs_block_live_actions"
+    )
+    physical_smoke_active_status = (
+        "pass_runtime_admission_and_single_use_physical_smoke_"
+        "fresh_paired_inputs_required_live_actions_closed"
     )
     check(
         "registry_city_lite_branch_current",
         registry.get("schema") == "md_qd_swarm_t32_experiment_registry_v1"
         and city.get("scene_id") == city_lite.SCENE_ID
         and city.get("active_artifact_revision") == "r2"
-        and city.get("status") == runtime_stage,
+        and city.get("status") in {runtime_admission_stage, physical_smoke_stage},
         {"scene_id": city.get("scene_id"), "revision": city.get("active_artifact_revision"), "status": city.get("status")},
     )
 
@@ -435,16 +443,34 @@ def _audit_city_lite(
     physical_smoke = dict(smoke_gate.get("physical_smoke") or {})
     physical_smoke_status = str(physical_smoke.get("status") or "")
     physical_smoke_quarantine = dict(active.get("same_contract_physical_smoke_quarantine") or {})
+    physical_stage_path = _resolve(str(physical_smoke.get("stage_result_path") or ""))
+    physical_stage = _read(physical_stage_path) if physical_stage_path.is_file() else {}
+    physical_pass_bound = (
+        physical_stage_path.is_file()
+        and physical_smoke.get("stage_result_sha256") == _sha(physical_stage_path)
+        and physical_stage.get("gate_status") == "pass_city_lite_same_contract_physical_smoke"
+        and physical_stage.get("one_long_process_authorized") is True
+        and physical_stage.get("hidden_leakage") is False
+        and len(dict(physical_stage.get("checks") or {})) == 9
+        and all(value is True for value in dict(physical_stage.get("checks") or {}).values())
+        and int(dict(physical_stage.get("resource_usage") or {}).get("retry", -1)) == 0
+    )
     physical_smoke_gate_ok = (
         dict(smoke_gate.get("cpu_smoke") or {}).get("started_isaac") is False
         and physical_smoke.get("required_before_each_long_isaac_or_kit_process") is True
         and physical_smoke_status in {
             "cpu_validated_not_generated_no_long_process_authorized",
             "cpu_validated_previous_physical_smoke_quarantined_checker_owner_false_negative_no_long_process_authorized",
+            "pass_single_use_authorizes_one_c3_process_after_paired_input_and_action_authorization",
         }
         and len(list(physical_smoke.get("required_checks") or [])) == 9
         and (
             physical_smoke_status == "cpu_validated_not_generated_no_long_process_authorized"
+            or (
+                physical_smoke_status
+                == "pass_single_use_authorizes_one_c3_process_after_paired_input_and_action_authorization"
+                and physical_pass_bound
+            )
             or (
                 physical_smoke_quarantine.get("seed") == 866498260
                 and physical_smoke_quarantine.get("failure_class")
@@ -461,6 +487,7 @@ def _audit_city_lite(
         {
             "physical_smoke": physical_smoke,
             "physical_smoke_quarantine": physical_smoke_quarantine,
+            "physical_pass_bound": physical_pass_bound,
         },
     )
     one_action_authorization = dict(active.get("one_action_authorization") or {})
@@ -494,7 +521,7 @@ def _audit_city_lite(
     )
     check(
         "status_paired_inputs_built_action_authorization_and_physical_smoke_required",
-        active.get("status") == runtime_stage and permission == expected_permissions,
+        active.get("status") == physical_smoke_active_status and permission == expected_permissions,
         {"active_status": active.get("status"), "permissions": permission},
     )
     registry_permissions = dict(city.get("permissions") or {})
@@ -658,7 +685,7 @@ def _audit_city_lite(
     )
     check(
         "status_city_lite_current_and_exact_default_live_open",
-        active.get("status") == runtime_stage
+        active.get("status") == runtime_admission_stage
         and permission.get("city_lite_runtime_admission_preflight_allowed") is True
         and permission.get("city_lite_runtime_rollout_allowed") is True
         and dict(active.get("runtime_admission_preflight") or {}).get("manifest") == _binding(manifest_path)

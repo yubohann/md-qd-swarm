@@ -18,13 +18,14 @@ paired-control bridge checks; neither started Isaac. The unexecuted physical
 manifest on seed `829023456` is retired because it lacked an explicit GPU
 binding and must never be run or reused.
 
-Physical-smoke seed `866498260` cleanly exited after its 24-update, one-process
-run and passed scene, route, clearance, safety, leakage, and durable-completion
-checks. It remains quarantined and cannot be retried because cancellation was
-incorrectly read from `gate_decision`; its owner is `live_run_status`. The
-current 12/12 physical-builder CPU regression verifies that corrected ownership
-and rejects a follow-up action. This is a checker repair, not C3 evidence and
-not a valid physical-smoke pass.
+Physical-smoke seed `866498260` remains quarantined: it cleanly exited, but the
+old checker read cancellation from `gate_decision` rather than
+`live_run_status`. The current 12/12 CPU regression fixes that ownership.
+Fresh non-cohort seed `738190045` then passed all nine physical checks in
+39.014 seconds: 24/24 updates, retry zero, `cuda:0`, no hidden leakage, no
+safety regression, and parent-witnessed clean exit. It found five targets and
+confirmed four in the short smoke; this is neither a C3 label nor performance
+evidence.
 
 The paired-input builder now references the physical smoke's original
 `runtime_control_contract.json` directly and cannot copy equivalent content to
@@ -41,8 +42,8 @@ hidden leakage, durable completion, and cancellation behavior. Its hash-bound
 pass authorizes one long process only. A failure, partial result, or runtime
 contract change closes permission.
 
-No paired live action is open. The next allowed action is to build, validate,
-then execute exactly one new non-cohort physical smoke from current source.
-Only a pass may create the fresh paired-input bundle, directly bound to that
-smoke's runtime-control source. Collection, C3 training, C4, C5, validation,
-and sealed-final remain closed.
+No paired live action is open. The passed smoke authorizes exactly one C3
+process only after a fresh paired-input bundle directly binds its original
+`runtime_control_contract.json`, then a single-use default-only authorization
+is created. Collection, C3 training, C4, C5, validation, and sealed-final
+remain closed.
