@@ -116,6 +116,12 @@ def main() -> int:
                         for command in [list(row["command"])]
                     )
                 ),
+                "paired_allocation_excludes_consumed_physical_smoke_seeds": (
+                    SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("paired_gate_seeds") or [])
+                    and SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("train_seeds") or [])
+                    and SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("development_seeds") or [])
+                    and SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("sealed_final_test_seeds") or [])
+                ),
                 "resource_contract_is_single_process_no_retry": dict(preflight["resource_contract"]) == {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0, "device": "cuda:0", "cancellation_boundary": physical.CANCELLATION_BOUNDARY},
                 "cancellation_guard_uses_status_owner_and_rejects_followup": (
                     physical._cancellation_behavior(

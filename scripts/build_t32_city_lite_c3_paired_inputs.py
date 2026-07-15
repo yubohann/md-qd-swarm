@@ -155,7 +155,7 @@ def _targets(seed: int, owner: str, route: list[list[float]]) -> list[dict[str, 
     return rows
 
 
-def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path, str]:
+def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path, str, int]:
     """Return the exact runtime-control source proven by the physical smoke.
 
     The paired bundle must reference this file directly.  Re-emitting identical
@@ -194,7 +194,10 @@ def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[
     device = dispatch._cuda_device(str(dict(manifest.get("runtime") or {}).get("device") or ""))
     if dict(manifest.get("same_contract") or {}).get("device") != device:
         raise InputError("physical-smoke GPU binding is incomplete or drifted")
-    return stage, control_path, device
+    seed = int(dict(manifest.get("runtime") or {}).get("seed", -1))
+    if seed < 0:
+        raise InputError("physical-smoke seed is missing")
+    return stage, control_path, device, seed
 
 
 def build(
@@ -216,10 +219,15 @@ def build(
     if scene.get("gate_status") != "pass_city_lite_static_construction":
         raise InputError("current City-Lite static contract is not admitted")
     _, admission_seed = _validate_admission(admission_stage, scene_contract)
-    _, runtime_control_path, device = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
+    _, runtime_control_path, device, physical_smoke_seed = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
     geometry = admission._mission_geometry(scene)
     checkpoints = _checkpoint_contract()
-    forbidden = set(admission.FORBIDDEN_RUNTIME_SEEDS) | set(dispatch.KNOWN_HISTORICAL_SEEDS) | {admission_seed}
+    forbidden = (
+        set(admission.FORBIDDEN_RUNTIME_SEEDS)
+        | set(dispatch.KNOWN_HISTORICAL_SEEDS)
+        | set(physical_smoke._consumed_smoke_seeds())
+        | {admission_seed, physical_smoke_seed}
+    )
     allocation = _fresh_seeds(PAIRED_COUNT + TRAIN_COUNT + DEVELOPMENT_COUNT + SEALED_COUNT, forbidden)
     paired, train, development, sealed = (
         allocation[:PAIRED_COUNT],
