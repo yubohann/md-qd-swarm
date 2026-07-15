@@ -4649,5 +4649,12 @@
     "maximum_codesign_rounds": 2,
     "validation64_use_count": 0
   },
-  "updated_utc": "2026-07-15T01:48:00.000000+00:00"
+  "target_geometry_v2_current_override": {
+    "contract": "city_lite_legal_free_space_stratified_v2",
+    "status": "cpu_geometry_physical_builder_and_pipeline_smokes_passed_no_live_claim",
+    "legacy_route_interpolation_inputs": "retired_runtime_inputs_diagnosis_history_only",
+    "next_live_action": "fresh_four_process_physical_smoke_then_g0_default_u500_admission_then_fresh_paired_cohort",
+    "c4_c5_validation_blind": "closed"
+  },
+  "updated_utc": "2026-07-15T11:58:00+00:00"
 }

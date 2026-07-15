@@ -2,6 +2,25 @@
 
 Updated: 2026-07-15 Asia/Shanghai
 
+## Current target-geometry override — 2026-07-15
+
+The current source is `city_lite_legal_free_space_stratified_v2`: it samples
+the final City-Lite USD's collision/structural free space with current safety
+defaults, evaluator-only approach/visibility witnesses, fixed XY-sector ×
+height quotas, 3D separation, and sealed seeds. The ReferenceRoute is now an
+after-the-fact non-collapse audit only; it cannot select targets. G0 is
+balanced; G1 is the preregistered F1 height-layer/F3 far-sector variation.
+F4/F5 runtime mechanisms are unchanged.
+
+The old route-interpolated runtime admission, physical smoke and paired cohort
+remain immutable diagnosis history, but are not source-compatible inputs and
+cannot launch. CPU checks passed: target geometry 16/16, physical builder
+15/15, pipeline 37/37, all with no Isaac/Kit. The only next live action is a
+fresh four-process physical smoke from the new target contract; after it
+passes, run a fresh G0 default U500 runtime admission, then create a fresh
+paired cohort. C3, G1, collection, training, C4/C5, validation and sealed-final
+remain closed.
+
 `RIVERMARK_CITY_LITE_v1` runtime admission passed on consumed seed `763441267`.
 The replay completed U500 with all nine admission checks, no hidden leakage,
 one Isaac process, retry zero, and durable parent-witnessed clean-exit evidence.

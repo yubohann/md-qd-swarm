@@ -47,6 +47,27 @@ no opportunity or automatic follow-up action may start.
 
 ## Current C3 State (2026-07-15)
 
+### Current target-geometry contract override
+
+`city_lite_legal_free_space_stratified_v2` supersedes route interpolation for
+all future target manifests. It derives legal candidate free space from the
+final City-Lite USD's collision and structural AABBs, inflates obstacles with
+the current runner safety/standoff defaults, requires local approach and LOS
+witnesses, fixes XY-sector × height-band quotas and minimum 3D separation, and
+keeps coordinates evaluator-only. ReferenceRoute is not an input to sampling;
+it is audited only to reject an all-on-route collapse. G0 is balanced legal
+free space; G1 is the preregistered F1 altitude/F3 far-sector profile. F4/F5
+parameters and runtime mechanisms are unchanged.
+
+This is a target/geometry contract change. The old route-interpolated runtime
+admission, physical smoke, paired cohort and their losses are immutable history
+only and cannot launch under current source. CPU validation passed: geometry
+16/16, physical-builder 15/15, pipeline 37/37; no Isaac/Kit process started.
+The sole next live action is a fresh four-process physical smoke, followed by a
+fresh G0 default U500 admission and then a fresh paired cohort. No opportunity,
+G1, collection, selector training, C4/C5, validation, or sealed-final action is
+released.
+
 City-Lite runtime admission has passed and seed `763441267` is consumed permanently.
 The passed G0T1 fixed-public-default U500 replay recorded all nine admission
 checks, no hidden leakage, one Isaac process, retry zero, and a parent-witnessed

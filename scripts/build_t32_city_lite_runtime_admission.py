@@ -278,10 +278,38 @@ def _mission_geometry(scene: dict[str, Any]) -> dict[str, Any]:
 
 
 def _fresh_seed() -> int:
+    forbidden = _consumed_runtime_seeds()
     while True:
         candidate = 300000000 + secrets.randbelow(600000000)
-        if candidate not in FORBIDDEN_RUNTIME_SEEDS:
+        if candidate not in forbidden:
             return candidate
+
+
+def _consumed_runtime_seeds() -> frozenset[int]:
+    """Read immutable admission stage results so fresh seeds are never hard-coded.
+
+    The stage result is the consumption authority.  The small historical set
+    remains a migration guard; every newly completed admission is discovered
+    from its own immutable result rather than requiring a source edit.
+    """
+
+    consumed = set(FORBIDDEN_RUNTIME_SEEDS)
+    debug_root = ROOT / "debug"
+    if not debug_root.is_dir():
+        return frozenset(consumed)
+    for stage_path in debug_root.rglob("runtime_admission_stage_result.json"):
+        try:
+            stage = _read_json(stage_path)
+            if stage.get("schema") != ADMISSION_SCHEMA or stage.get("gate_status") != "pass_city_lite_runtime_admission":
+                continue
+            manifest_path = Path(str(dict(dict(stage.get("bindings") or {}).get("manifest") or {}).get("path") or "")).resolve()
+            manifest = _read_json(manifest_path)
+            seed = int(dict(manifest.get("runtime") or {}).get("seed", -1))
+            if seed >= 0:
+                consumed.add(seed)
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            continue
+    return frozenset(consumed)
 
 
 def _hidden_targets(
@@ -520,7 +548,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "final_city_lite_usd": _binding(final_usd),
             "mission_geometry": geometry,
             "population_contract": {"uav_count": 8, "target_count": 32, "u500": 500},
-            "consumed_or_historical_seeds": sorted(FORBIDDEN_RUNTIME_SEEDS),
+            "consumed_or_historical_seeds": sorted(_consumed_runtime_seeds()),
             "target_legality": _target_legality_payload(targets=targets, target_ids=target_ids, public=public, audit=target_audit, final_usd=final_usd, profile="G0"),
             "target_geometry_audit": target_audit,
             "low_prop_collision_decisions": low_props,
@@ -680,7 +708,7 @@ def validate(path: Path) -> dict[str, Any]:
         or hidden.get("audit_only") is not True
         or len(list(hidden.get("targets") or [])) != 32
         or int(public.get("target_count", -1)) != 32
-        or int(runtime.get("seed", -1)) in FORBIDDEN_RUNTIME_SEEDS
+        or int(runtime.get("seed", -1)) in KNOWN_HISTORICAL_SEEDS
         or int(runtime.get("retry", -1)) != 0
         or int(runtime.get("parallelism", -1)) != 1
         or int(runtime.get("worker_count", -1)) != 1
@@ -690,7 +718,7 @@ def validate(path: Path) -> dict[str, Any]:
         raise AdmissionError("runtime admission target geometry audit is stale or source-unbound")
     if not _target_legality_passes(dict(preflight.get("target_legality") or {})):
         raise AdmissionError("runtime admission target legality preflight failed")
-    if list(preflight.get("consumed_or_historical_seeds") or []) != sorted(FORBIDDEN_RUNTIME_SEEDS):
+    if not set(preflight.get("consumed_or_historical_seeds") or []).issuperset(FORBIDDEN_RUNTIME_SEEDS):
         raise AdmissionError("runtime admission consumed-seed ledger drifted")
     decisions = list(preflight.get("low_prop_collision_decisions") or [])
     if len(decisions) != 5 or any(row.get("decision") != "explicit_non_collision" for row in decisions):

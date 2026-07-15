@@ -3101,5 +3101,27 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T05:13:00.9361166+00:00"
+  "target_geometry_v2_current_override": {
+    "contract": "city_lite_legal_free_space_stratified_v2",
+    "cpu_validation": {
+      "geometry_smoke": "pass_16_of_16_no_isaac_or_kit",
+      "physical_builder_smoke": "pass_15_of_15_no_isaac_or_kit",
+      "pipeline_smoke": "pass_37_of_37_no_isaac_or_kit"
+    },
+    "f1_f3": "G0 balanced fixed legal-free-space quotas; G1 preregistered height-layer and far-sector profile.",
+    "f4_f5": "unchanged runtime mechanisms and parameters",
+    "legacy_route_interpolation": "immutable diagnosis only; old admission, physical-smoke and paired manifests are source-incompatible and may not launch",
+    "next_live_action": "fresh four-process physical smoke; then fresh G0 default U500 admission; then fresh paired cohort",
+    "permissions": {
+      "opportunity": false,
+      "g1": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false
+    }
+  },
+  "updated_utc": "2026-07-15T11:58:00+00:00"
 }

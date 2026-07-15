@@ -113,12 +113,15 @@ def _validate_admission(stage_path: Path, scene_path: Path) -> tuple[dict[str, A
         or not manifest_path.is_file()
     ):
         raise InputError("passed City-Lite runtime admission is required")
-    payload = _read(manifest_path)
+    try:
+        payload = admission.validate(manifest_path)
+    except admission.AdmissionError as exc:
+        raise InputError(f"runtime admission is not current source-compatible: {exc}") from exc
     if dict(payload.get("scene_contract") or {}) != _binding(scene_path):
         raise InputError("runtime admission scene binding drifted")
     seed = int(dict(payload.get("runtime") or {}).get("seed", -1))
-    if seed not in admission.CONSUMED_ADMISSION_SEEDS:
-        raise InputError("runtime admission seed has not been consumed by current source")
+    if seed in admission.KNOWN_HISTORICAL_SEEDS:
+        raise InputError("runtime admission uses a historical seed")
     return payload, seed
 
 

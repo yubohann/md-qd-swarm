@@ -18,6 +18,7 @@ if str(SCRIPTS) not in sys.path:
 import build_t32_city_lite_c3_dispatch as dispatch
 import build_t32_city_lite_c3_paired_inputs as paired_inputs
 import build_t32_city_lite_same_contract_physical_smoke as physical
+import build_t32_city_lite_runtime_admission as admission
 import derive_t32_rivermark_city_lite as city_lite
 
 
@@ -35,6 +36,7 @@ RUNTIME_ADMISSION_STAGE = (
 )
 ISAAC_PYTHON = Path(r"C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe")
 SYNTHETIC_CPU_FIXTURE_SEED = 777777771
+SYNTHETIC_CPU_ADMISSION_SEED = 777777772
 
 
 def _write(path: Path, payload: dict) -> None:
@@ -42,6 +44,44 @@ def _write(path: Path, payload: dict) -> None:
         raise ValueError(f"refusing to overwrite CPU-smoke output: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _current_admission_stage(*, root: Path) -> Path:
+    """Make an ephemeral command-only current-source fixture; never execute it."""
+
+    manifest = admission.build(output_root=root / "admission", scene_contract_path=SCENE_CONTRACT, isaac_python=ISAAC_PYTHON)
+    manifest_path = root / "admission" / "runtime_admission_manifest.json"
+    admission.validate(manifest_path)
+    stage_path = root / "admission" / "runtime_admission_stage_result.json"
+    stage_path.write_text(
+        json.dumps(
+            {
+                "schema": admission.ADMISSION_SCHEMA,
+                "scene_id": admission.SCENE_ID,
+                "gate_status": "pass_city_lite_runtime_admission",
+                "checks": {name: True for name in sorted(admission.REQUIRED_ADMISSION_CHECKS)},
+                "hidden_leakage": False,
+                "bindings": {"manifest": admission._binding(manifest_path)},
+                "fixture_only": False,
+                "long_rollout_started": False,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return stage_path
+
+
+def _stale_admission_rejected() -> bool:
+    if not RUNTIME_ADMISSION_STAGE.is_file():
+        return True
+    try:
+        paired_inputs._validate_admission(RUNTIME_ADMISSION_STAGE, SCENE_CONTRACT)
+    except paired_inputs.InputError:
+        return True
+    return False
 
 
 def main() -> int:
@@ -53,12 +93,15 @@ def main() -> int:
         parser.error("output must be a new project-local path outside F:")
     started = datetime.now(timezone.utc).isoformat()
     original_fresh_seed = physical._fresh_seed
+    original_admission_fresh_seed = admission._fresh_seed
     try:
         # This source-bound fixture never launches Isaac and is deleted before
         # exit, so it cannot consume or reserve an experimental seed.
         physical._fresh_seed = lambda: SYNTHETIC_CPU_FIXTURE_SEED
+        admission._fresh_seed = lambda: SYNTHETIC_CPU_ADMISSION_SEED
         with tempfile.TemporaryDirectory(prefix="t32_city_lite_physical_smoke_cpu_", dir=ROOT) as temporary:
             root = Path(temporary)
+            admission_stage = _current_admission_stage(root=root)
             manifest = physical.build(output_root=root / "smoke", scene_contract_path=SCENE_CONTRACT, device="cuda:0")
             manifest_path = root / "smoke" / "same_contract_physical_smoke_manifest.json"
             validated = physical.validate(manifest_path)
@@ -87,7 +130,7 @@ def main() -> int:
             paired_bundle = paired_inputs.build(
                 output_root=root / "paired",
                 scene_contract=SCENE_CONTRACT,
-                admission_stage=RUNTIME_ADMISSION_STAGE,
+                admission_stage=admission_stage,
                 physical_smoke_stage=stage_path,
                 isaac_python=ISAAC_PYTHON,
             )
@@ -123,6 +166,7 @@ def main() -> int:
                     and SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("development_seeds") or [])
                     and SYNTHETIC_CPU_FIXTURE_SEED not in set(dict(paired_bundle["seed_allocation"]).get("sealed_final_test_seeds") or [])
                 ),
+                "stale_route_interpolation_admission_rejected": _stale_admission_rejected(),
                 "resource_contract_is_four_process_no_retry": dict(preflight["resource_contract"]) == {**dispatch.PARALLEL_RESOURCE_CONTRACT, "device": "cuda:0", "cancellation_boundary": physical.CANCELLATION_BOUNDARY},
                 "cancellation_guard_uses_status_owner_and_rejects_followup": (
                     physical._cancellation_behavior(
@@ -142,6 +186,7 @@ def main() -> int:
             }
     finally:
         physical._fresh_seed = original_fresh_seed
+        admission._fresh_seed = original_admission_fresh_seed
     payload = {
         "schema": "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_cpu_v1",
         "created_utc": datetime.now(timezone.utc).isoformat(),
