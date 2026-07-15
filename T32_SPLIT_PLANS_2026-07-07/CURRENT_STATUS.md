@@ -9,23 +9,20 @@ It found 28 of 32 targets and confirmed 27 by U500. This is admission only, not
 opportunity headroom, C3 selector evidence, C4, C5, validation, sealed-final,
 or a claim about full official Rivermark City.
 
-The prior paired-input bundle at
-`debug/t32_city_lite_c3_paired_inputs_20260715_093000` is unexecuted but
-retired after a runner parser ABI change. Its reserved seeds `639983569`,
-`689051400`, and `724921301` must never be run or reused. Current-source CPU
-evidence is `35/35` command/lineage checks and `12/12` physical-builder plus
-paired-control bridge checks; neither started Isaac. The unexecuted physical
-manifest on seed `829023456` is retired because it lacked an explicit GPU
-binding and must never be run or reused.
+The former paired-input bundles and their seeds are retired history. Current
+source has a predeclared fresh cohort
+`city_lite_paired_cohort_2cc43936aa1f6f83`: G0 paired seeds
+`401171534`, `770488135`, and `518702322`, plus disjoint 32-train,
+8-development, and 8-sealed-final splits. All three G0 dispatches passed
+command-only discovery preflight; no C3 Isaac discovery or label has started.
 
-Physical-smoke seed `866498260` remains quarantined: it cleanly exited, but the
-old checker read cancellation from `gate_decision` rather than
-`live_run_status`. The current 12/12 CPU regression fixes that ownership.
-Fresh non-cohort seed `738190045` then passed all nine physical checks in
-39.014 seconds: 24/24 updates, retry zero, `cuda:0`, no hidden leakage, no
-safety regression, and parent-witnessed clean exit. It found five targets and
-confirmed four in the short smoke; this is neither a C3 label nor performance
-evidence.
+Physical-smoke seed `866498260` remains quarantined because its old checker
+read cancellation from the wrong owner. The active non-cohort four-process
+physical smoke used consumed seed `684383137`: four independent Isaac
+processes, one worker each, 24 updates each, `cuda:0`, retry zero, all nine
+checks passed for all four workers, no hidden leakage, clean parent-witnessed
+completion, and 86 seconds wall time. It is runtime admission only, never a
+C3 label or performance result.
 
 The paired-input builder now references the physical smoke's original
 `runtime_control_contract.json` directly and cannot copy equivalent content to
@@ -35,15 +32,14 @@ changes: runner/parser, scene, target/geometry, controller, route/safety,
 resources, retry, or cancellation boundary. Documentation, registry, audit, and
 other non-runtime metadata edits do not retire a valid smoke or cohort.
 
-Every long Isaac/Kit process requires a preceding fresh-process physical smoke
-on a distinct non-cohort seed, with the exact runtime contract. It records scene
-load, spawn, LiDAR/visibility, route execution, collision/clearance, safety, no
-hidden leakage, durable completion, and cancellation behavior. Its hash-bound
-pass authorizes one long process only. A failure, partial result, or runtime
-contract change closes permission.
+Every live block uses four independent Isaac processes, one worker per process,
+and retry zero. Default remains ordered before post-default actions; independent
+shards may use the four-process limit. The active physical-smoke envelope is
+`debug/t32_city_lite_four_process_physical_smoke_20260715_124000/`
+`same_contract_physical_smoke_stage_result.json` with SHA-256
+`e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650`.
 
-No paired live action is open. The passed smoke authorizes exactly one C3
-process only after a fresh paired-input bundle directly binds its original
-`runtime_control_contract.json`, then a single-use default-only authorization
-is created. Collection, C3 training, C4, C5, validation, and sealed-final
-remain closed.
+No paired live action has started. The only next action is to issue the three
+single-use candidate-discovery authorizations bound to the current status and
+then run the three G0 discoveries concurrently. Collection, C3 training, C4,
+C5, validation, and sealed-final remain closed.

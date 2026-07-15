@@ -1,22 +1,23 @@
 {
   "active_c3_execution": {
     "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_same_contract_physical_smoke_passed_fresh_paired_inputs_required",
-    "next_gate": "build_and_validate_fresh_paired_input_bundle_directly_bound_to_physical_smoke_738190045_then_authorize_default_only",
+    "id": "city_lite_v1_four_process_physical_smoke_passed_fresh_paired_bundle_ready",
+    "next_gate": "generate_three_single_use_g0t1_candidate_discovery_authorizations_bound_to_current_status_then_run_three_fresh_discoveries_concurrently",
     "one_action_authorization": {
       "cpu_smoke_passed": true,
       "status": "dispatch_status_runner_and_physical_smoke_bound_single_use"
     },
     "paired_input_bundle": {
-      "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
+      "paired_cohort_id": "city_lite_paired_cohort_2cc43936aa1f6f83",
       "paired_gate_seeds": [
-        639983569,
-        689051400,
-        724921301
+        401171534,
+        770488135,
+        518702322
       ],
-      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_093000/paired_input_bundle.json",
-      "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
-      "status": "retired_unexecuted_parser_abi_changed_seeds_never_reuse"
+      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/paired_input_bundle.json",
+      "seed_allocation_sha256": "4419f1173af2352a42c492b0c8fc148832bbad68f3e81b2cf40747563bbb748d",
+      "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
+      "status": "fresh_predeclared_g0_dispatches_and_command_only_discovery_preflight_passed_live_authorizations_not_yet_generated"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
     "runtime_admission": {
@@ -41,13 +42,15 @@
       "cpu_smoke_started_isaac": false,
       "physical_smoke_required_before_long_isaac": true,
       "physical_smoke_stage_result": {
-        "path": "debug/t32_city_lite_same_contract_physical_smoke_20260715_104700/same_contract_physical_smoke_stage_result.json",
-        "seed": 738190045,
-        "sha256": "ac5ae747e5cc623e5e6624f5b1cf0c62ada104a938c45a0f224b4d4f14d09340"
+        "parallelism": 4,
+        "path": "debug/t32_city_lite_four_process_physical_smoke_20260715_124000/same_contract_physical_smoke_stage_result.json",
+        "seed": 684383137,
+        "sha256": "e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650",
+        "workers": 4
       },
-      "physical_smoke_status": "pass_seed_738190045_single_use_fresh_paired_inputs_and_action_authorization_required"
+      "physical_smoke_status": "pass_seed_684383137_four_process_fresh_paired_bundle_and_action_authorization_required"
     },
-    "status": "pass_runtime_admission_and_single_use_physical_smoke_fresh_paired_inputs_block_live_actions"
+    "status": "pass_runtime_admission_four_process_physical_smoke_and_fresh_paired_bundle_live_discovery_authorization_pending"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -431,13 +434,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "d19b965af2d069088ada23ac838331c60ae38bc5fb8b7bcfa3e74f12633603be",
-      "size_bytes": 17098
+      "sha256": "eed6f4e0013a6c88d69e61d4e1bb56b147a168a29b58b9e61643cd3d15f0f743",
+      "size_bytes": 17099
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "427934133d9777d862f9712ee3404aca7e097731543772826b72ee9d5dabeb4d",
-      "size_bytes": 8549
+      "sha256": "c385ec7595b75c6fc2f7819f20b5387552015965d809dfbb0376c894e002ee76",
+      "size_bytes": 9017
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -4258,9 +4261,9 @@
         "cancellation_behavior"
       ],
       "physical_smoke_uses_distinct_non_cohort_seed": true,
-      "status": "pass_seed_738190045_single_use_authorizes_one_c3_process_after_paired_input_and_action_authorization"
+      "status": "pass_seed_684383137_four_process_authorizes_matching_parallel_g0_discovery_block_after_action_authorizations"
     },
-    "next_gate": "build_validate_then_execute_exactly_one_new_noncohort_physical_smoke_from_current_source",
+    "next_gate": "issue_three_current-status-bound_g0t1_candidate-discovery_authorizations_then_run_three_discoveries_concurrently",
     "one_action_authorization": {
       "cpu_smoke_checks": [
         "one_action_authorization_binds_dispatch_physical_smoke_and_status",
@@ -4271,16 +4274,16 @@
     },
     "paired_input_bundle": {
       "dispatches": "command_only",
-      "paired_cohort_id": "city_lite_paired_cohort_fea7c0b4f789e9fd",
+      "paired_cohort_id": "city_lite_paired_cohort_2cc43936aa1f6f83",
       "paired_gate_seeds": [
-        639983569,
-        689051400,
-        724921301
+        401171534,
+        770488135,
+        518702322
       ],
-      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_093000/paired_input_bundle.json",
-      "sha256": "9cd65570dbedcded48eec57b6d881beb8f1544519dcd5a9ba568d2c5f3263c41",
-      "size_bytes": 21636,
-      "status": "retired_unexecuted_parser_abi_changed_seeds_never_reuse"
+      "path": "debug/t32_city_lite_c3_paired_inputs_20260715_124500/paired_input_bundle.json",
+      "sha256": "bc2805439048a7d06b88d0abde922d15109d7e78c48b68224f3f3ceb453552b6",
+      "size_bytes": 18195,
+      "status": "fresh_predeclared_g0_dispatches_and_command_only_discovery_preflight_passed_live_authorizations_not_yet_generated"
     },
     "permissions": {
       "blind128": false,
@@ -4374,14 +4377,17 @@
       ],
       "claim_boundary": "One non-cohort City-Lite physical smoke only. It authorizes exactly one separately bound C3 process, not admission, opportunity, collection, C3 training, C4/C5, or full-City evidence.",
       "device": "cuda:0",
-      "duration_seconds": 39.014,
-      "manifest_path": "debug/t32_city_lite_same_contract_physical_smoke_20260715_104700/same_contract_physical_smoke_manifest.json",
-      "manifest_sha256": "709dc2f06c97913f87ac5ce7f6c841f68e5b5b4c3490eb66f153a4b7c2a5b978",
-      "seed": 738190045,
-      "stage_result_path": "debug/t32_city_lite_same_contract_physical_smoke_20260715_104700/same_contract_physical_smoke_stage_result.json",
-      "stage_result_sha256": "ac5ae747e5cc623e5e6624f5b1cf0c62ada104a938c45a0f224b4d4f14d09340",
-      "status": "pass_single_use_paired_input_and_action_authorization_required",
-      "target_count": 32
+      "duration_seconds": 86,
+      "isaac_processes": 4,
+      "manifest_path": "debug/t32_city_lite_four_process_physical_smoke_20260715_124000/same_contract_physical_smoke_manifest.json",
+      "manifest_sha256": "a0d8c7e0c3458fca790e018f2dee3bce5072eb0895d50b487881ade3b1b20e89",
+      "parallelism": 4,
+      "seed": 684383137,
+      "stage_result_path": "debug/t32_city_lite_four_process_physical_smoke_20260715_124000/same_contract_physical_smoke_stage_result.json",
+      "stage_result_sha256": "e28b3d1b04bd6a4827e857ce6baa637eb55f7e00cc10abd7cd17b0bc1ace5650",
+      "status": "pass_four_process_fresh_paired_bundle_and_action_authorization_required",
+      "target_count": 32,
+      "workers": 4
     },
     "same_contract_physical_smoke_quarantine": {
       "failure_class": "checker_ownership_false_negative_not_runtime_or_safety_failure",
@@ -4429,7 +4435,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_runtime_admission_and_single_use_physical_smoke_fresh_paired_inputs_block_live_actions",
+    "status": "pass_runtime_admission_four_process_physical_smoke_and_fresh_paired_bundle_live_discovery_authorization_pending",
     "third_runtime_admission_quarantine": {
       "failure_class": "durable_completion_evidence_contract",
       "result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_stage_result.json",

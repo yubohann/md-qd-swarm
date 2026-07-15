@@ -36,15 +36,12 @@ Invariant wording: Generate the complete CLI/JobManifest from the current entryp
 
 ## Mandatory Multi-Process Execution (2026-07-15)
 
-The already-running G0T1 discovery is grandfathered under its immutable
-single-process authorization and must finish unchanged. No new live stage may
-use that single-process execution shape. Starting with the next live stage,
-the current source must generate a resource contract with four independent
-Isaac processes, one worker per process, retry zero, and explicit
-parallelism. Dependent actions still respect ordering: default must complete
-before opportunity actions, while independent opportunity/action shards may
-run concurrently. A new multi-process physical smoke is required before that
-contract is used; its pass authorizes only the matching multi-process block.
+All new live C3 blocks use four independent Isaac processes, one worker per
+process, retry zero, and explicit parallelism. The matching four-process
+physical smoke passed on consumed seed `684383137` with all nine runtime checks
+for each worker. Discovery runs may use three concurrent processes for the
+three predeclared G0 seeds; default remains ordered before post-default actions,
+while independent shards may use the four-process limit.
 
 Before every long Isaac/Kit process, including an admission replay, paired
 action, collection block, training rollout, evaluation rollout, or a smoke that
@@ -93,15 +90,15 @@ a runtime binding changes (runner/parser, scene, target/geometry, controller,
 route/safety, resources, retry, or cancellation boundary). Documentation,
 registry, audit, and other non-runtime metadata edits do not retire an otherwise
 valid smoke or paired cohort. Physical seed `866498260` remains quarantined for
-a checker-ownership false negative. Fresh non-cohort physical seed `738190045`
-passed all nine checks, 24 updates, zero retries, and parent-witnessed clean
-exit. It authorizes exactly one C3 process only after a fresh paired-input bundle
-and an immutable action authorization directly bind its runtime-control source.
-No action authorization exists, so default and opportunity replays remain closed.
-The only next action is to generate and validate that fresh paired-input bundle
-from the current parser/source. Historical R13/R14/V14 seeds, paths, outputs, manifests,
-labels, checkpoints, and partial runs remain immutable diagnostics and cannot
-be reused.
+a checker-ownership false negative. The active fresh paired bundle is
+`debug/t32_city_lite_c3_paired_inputs_20260715_124500`, cohort
+`city_lite_paired_cohort_2cc43936aa1f6f83`, with G0 seeds `401171534`,
+`770488135`, and `518702322`. Its three G0 dispatches passed current-parser
+command-only discovery preflight. No live authorization exists: the only next
+action is to issue three current-status-bound candidate-discovery
+authorizations and launch the three discoveries concurrently. Historical
+R13/R14/V14 seeds, paths, outputs, manifests, labels, checkpoints, and partial
+runs remain immutable diagnostics and cannot be reused.
 
 ## Ownership
 
