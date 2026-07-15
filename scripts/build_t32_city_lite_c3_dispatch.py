@@ -337,6 +337,14 @@ def authorize_action(
     output_path = _reject_path(output_path, "action authorization artifact", project_local=True)
     if output_path != action_output / "c3_one_action_authorization.json" or output_path.exists():
         raise DispatchError("authorization must be a new c3_one_action_authorization.json in its action shard")
+    current_permission = dict(_read(status_path).get("current_permission") or {})
+    if (
+        current_permission.get("city_lite_paired_g0t1_allowed") is not False
+        or current_permission.get("city_lite_same_contract_physical_smoke_allowed") is not False
+    ):
+        raise DispatchError("broad live permission is forbidden; authorization must remain one-action only")
+    if (action_output / "c3_one_action_authorization_consumed.json").exists():
+        raise DispatchError("one-action authorization is already consumed; retry and automatic follow-up are forbidden")
     payload = {
         "schema": ACTION_AUTHORIZATION_SCHEMA,
         "created_utc": datetime.now(timezone.utc).isoformat(),
