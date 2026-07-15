@@ -263,6 +263,29 @@ def _result_is_valid(result: dict[str, Any], *, expected_role: str | None) -> bo
     return all(value is True for value in dict(result.get("activation_checks") or {}).values())
 
 
+def _require_wave_results(
+    wave: Iterable[tuple[Path, dict[str, Any], int | None, str | None]],
+) -> None:
+    """Fail closed before the orchestrator can dispatch a later live wave."""
+    invalid: list[str] = []
+    for manifest_path, manifest, action_index, expected_role in wave:
+        _, _, result_path = _action_paths(manifest, action_index)
+        if not result_path.is_file():
+            invalid.append(f"missing result: {manifest_path.parent.name} action={action_index}")
+            continue
+        result = _read(result_path)
+        if action_index is None:
+            valid = result.get("status") == "pass_c3_candidate_discovery"
+        else:
+            valid = _result_is_valid(result, expected_role=expected_role)
+        if not valid:
+            invalid.append(
+                f"invalid result: {result_path} status={result.get('status')!r}"
+            )
+    if invalid:
+        raise C3Error("completed live wave contains invalid evidence; no next wave started:\n" + "\n".join(invalid))
+
+
 def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]]) -> None:
     """Complete a dispatch cell using source-supplied plans, in four-process waves."""
     dispatches = [_dispatch(job) for job in jobs]
@@ -279,6 +302,9 @@ def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str,
         authorization = _authorize(root, bundle, manifest_path, manifest, None)
         discovery_live.append((f"live discovery {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
     _run_parallel(discovery_live, cwd=root)
+    _require_wave_results(
+        [(manifest_path, manifest, None, None) for manifest_path, manifest in dispatches]
+    )
 
     default_live: list[tuple[str, list[str]]] = []
     for manifest_path, manifest in dispatches:
@@ -292,8 +318,11 @@ def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str,
         authorization = _authorize(root, bundle, manifest_path, manifest, 0)
         default_live.append((f"live default {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
     _run_parallel(default_live, cwd=root)
+    _require_wave_results(
+        [(manifest_path, manifest, 0, "heuristic_default") for manifest_path, manifest in dispatches]
+    )
 
-    nondefault_live: list[tuple[str, list[str]]] = []
+    nondefault_live: list[tuple[str, list[str], Path, dict[str, Any], int, str]] = []
     for manifest_path, manifest in dispatches:
         for action_index, role in enumerate(ROLES[1:], start=1):
             _, _, result_path = _action_paths(manifest, action_index)
@@ -304,9 +333,21 @@ def _discover_or_replay(root: Path, bundle: dict[str, Any], jobs: list[dict[str,
             command_only = _launch_plan(manifest, "forced", action_index)
             _run(command_only, label=f"{role} preflight {manifest_path.parent.name}", cwd=root)
             authorization = _authorize(root, bundle, manifest_path, manifest, action_index)
-            nondefault_live.append((f"live {role} {manifest_path.parent.name}", _live_from_command_only(command_only, authorization)))
+            nondefault_live.append((
+                f"live {role} {manifest_path.parent.name}",
+                _live_from_command_only(command_only, authorization),
+                manifest_path,
+                manifest,
+                action_index,
+                role,
+            ))
     for start in range(0, len(nondefault_live), MAX_LIVE_PROCESSES):
-        _run_parallel(nondefault_live[start:start + MAX_LIVE_PROCESSES], cwd=root)
+        wave = nondefault_live[start:start + MAX_LIVE_PROCESSES]
+        _run_parallel([(label, command) for label, command, *_ in wave], cwd=root)
+        _require_wave_results([
+            (manifest_path, manifest, action_index, role)
+            for _, _, manifest_path, manifest, action_index, role in wave
+        ])
 
 
 def _cohort_envelope(root: Path, bundle: dict[str, Any], jobs: list[dict[str, Any]], cell: str) -> tuple[Path, Path]:
