@@ -13,8 +13,10 @@ import sys
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SCRIPT_DIR = Path(__file__).resolve().parent
+for path in (ROOT, SCRIPT_DIR):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
 
 import t32_c3_dispatch_loader as dispatch_contract
 from method.t32_qd_rl.closed_loop_labels import (
@@ -24,6 +26,7 @@ from method.t32_qd_rl.closed_loop_labels import (
     is_opportunity_candidate,
 )
 from method.t32_qd_rl.contracts import CandidateSet
+from method.t32_qd_rl.public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
 
 
 SCHEMA = "md_qd_swarm_t32_c3_candidate_discovery_result_v1"
@@ -268,6 +271,14 @@ def _opportunity_diversity_audit(
         if _is_opportunity_role(str(row.get("role") or ""))
     ]
     opportunities = [dict(row.get("action") or {}) for row in opportunity_rows]
+    selected_default_action_id = next(
+        (
+            str(dict(row.get("action") or {}).get("action_id") or "")
+            for row in selected
+            if str(row.get("role") or "") == DEFAULT_ROLE
+        ),
+        "",
+    )
     cells = [int(action.get("public_cell_index", -1)) for action in opportunities]
     signatures = [tuple(sorted(str(value) for value in action.get("candidate_sources") or [])) for action in opportunities]
     primary_sources = [str(action.get("primary_source") or "") for action in opportunities]
@@ -301,6 +312,62 @@ def _opportunity_diversity_audit(
         return value if math.isfinite(value) else None
 
     opportunity_source_sets = [{str(value) for value in action.get("candidate_sources") or []} for action in opportunities]
+    route_rows: list[dict[str, Any]] = []
+    for action in opportunities:
+        sources = {str(value) for value in action.get("candidate_sources") or []}
+        contract = dict(dict(action.get("metadata") or {}).get("public_route_contract") or {})
+        route_rows.append(
+            {
+                "action_id": str(action.get("action_id") or ""),
+                "diffusion_family": "diffusion_route_proposal" in sources,
+                "route_contract_owner_source": str(
+                    contract.get("route_contract_owner_source") or ""
+                ),
+                "public_route_contract_schema": contract.get("public_route_contract_schema"),
+                "public_only": contract.get("public_only"),
+                "evaluator_hidden_state_used": contract.get("evaluator_hidden_state_used"),
+                "route_executable": contract.get("route_executable"),
+                "endpoint_only_route_semantics": contract.get("endpoint_only_route_semantics"),
+                "proposal_route_cells": list(contract.get("proposal_route_cells") or []),
+                "source_sampled_route_cells": list(
+                    contract.get("source_sampled_route_cells") or []
+                ),
+                "proposal_route_hash": str(contract.get("proposal_route_hash") or ""),
+                "proposal_route_report_semantic": dict(
+                    contract.get("proposal_route_report_semantic") or {}
+                ),
+                "proposal_route_mode": str(
+                    dict(contract.get("proposal_route_report_semantic") or {}).get("route_mode")
+                    or ""
+                ),
+                "route_length_m": contract.get("route_length_m"),
+                "expected_travel_updates": contract.get("expected_travel_updates"),
+                "counterfactual_default_action_id": str(
+                    contract.get("counterfactual_default_action_id") or ""
+                ),
+                "counterfactual_default_team_route_hash": str(
+                    contract.get("counterfactual_default_team_route_hash") or ""
+                ),
+                "abandoned_unobserved_route_debt_cells": dict(
+                    contract.get("public_route_regret_components") or {}
+                ).get("abandoned_unobserved_route_debt_cells"),
+                "rejoin_route_length_m": contract.get("rejoin_route_length_m"),
+                "candidate_team_overlap_cells": contract.get("candidate_team_overlap_cells"),
+                "candidate_team_workload_imbalance_m": contract.get(
+                    "candidate_team_workload_imbalance_m"
+                ),
+                "projected_team_unique_coverage_u220": contract.get(
+                    "projected_team_unique_coverage_u220"
+                ),
+                "projected_team_unique_coverage_u500": contract.get(
+                    "projected_team_unique_coverage_u500"
+                ),
+                "terminal_public_coverage_non_regression": contract.get(
+                    "terminal_public_coverage_non_regression"
+                ),
+                "public_route_regret": contract.get("public_route_regret"),
+            }
+        )
     cost_rows = [
         {
             "action_id": str(action.get("action_id") or ""),
@@ -339,6 +406,27 @@ def _opportunity_diversity_audit(
             dict(row.get("opportunity_family_lineage") or {}).get("role") == str(row.get("role") or "")
             for row in opportunity_rows
         ),
+        "diffusion_public_route_contract_complete": all(
+            not row["diffusion_family"]
+            or (
+                row["public_route_contract_schema"] == PUBLIC_ROUTE_REGRET_SCHEMA
+                and row["public_only"] is True
+                and row["evaluator_hidden_state_used"] is False
+                and row["route_executable"] is True
+                and row["endpoint_only_route_semantics"] is False
+                and row["route_contract_owner_source"] == "diffusion_route_proposal"
+                and row["proposal_route_mode"] == "diffusion_sampled_waypoints_stitched_on_public_graph"
+                and bool(row["proposal_route_cells"])
+                and bool(row["source_sampled_route_cells"])
+                and bool(row["proposal_route_hash"])
+                and bool(row["proposal_route_report_semantic"])
+                and bool(row["counterfactual_default_action_id"])
+                and row["counterfactual_default_action_id"] == selected_default_action_id
+                and bool(row["counterfactual_default_team_route_hash"])
+                and row["terminal_public_coverage_non_regression"] is True
+            )
+            for row in route_rows
+        ),
     }
     return {
         "selection_policy": str(sampling.get("selection_policy") or "legacy_proxy_ranked_v1"),
@@ -356,6 +444,7 @@ def _opportunity_diversity_audit(
         "require_opportunity_source_group_coverage": require_source_groups,
         "opportunity_excluded_sources": sorted(excluded_sources),
         "public_cost_rows": cost_rows,
+        "public_route_regret_rows": route_rows,
         "maximum_opportunity_candidate_start_distance_norm": start_limit,
         "maximum_opportunity_base_to_candidate_xy_norm": base_limit,
         "minimum_opportunity_heuristic_default_score_gap": minimum_gap,

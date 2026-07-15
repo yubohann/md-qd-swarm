@@ -241,7 +241,11 @@ def _row_metrics(row: dict[str, Any]) -> dict[str, Any]:
             row.get("policy_receives_hidden_target_coordinates", False)
             or row.get("policy_receives_pre_detection_hidden_target_coordinates", False)
         ),
-        "duplicate_coverage_delta": 0.0,
+        "duplicate_coverage_delta": (
+            None
+            if row.get("duplicate_coverage_delta") is None
+            else _safe_float(row.get("duplicate_coverage_delta"))
+        ),
         "missed_target_delta": 0.0,
         "time_to_k_updates": dict(row.get("time_to_k_updates") or {}),
         "_observed_confirmed_budget_keys": sorted(observed_budget_keys),

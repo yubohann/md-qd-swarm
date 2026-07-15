@@ -5,10 +5,11 @@ Run from the repository root:
     C:\\Users\\Administrator\\anaconda3\\envs\\env_isaaclab\\python.exe RUN_C3_UNTIL_TERMINAL.py
 
 This file intentionally does not read plans, handoffs, registries, or copied
-commands.  It derives every runnable command from the current paired-input
-bundle and dispatch manifests, executes independent actions in waves of at
-most four processes, and records immutable evidence before opening a later
-gate.  A valid family-headroom failure is a terminal scientific result, not a
+commands. It accepts only the exact paired-input bundle that CURRENT_STATUS
+marks as live-authorized, then derives every runnable command from that bundle
+and its dispatch manifests. It executes independent actions in waves of at
+most four processes and records immutable evidence before opening a later
+gate. A valid family-headroom failure is a terminal scientific result, not a
 reason to delete a loss, reuse a seed, or silently try another cohort.
 
 The executor may be rerun.  Completed immutable action results are inspected,
@@ -86,13 +87,40 @@ def _atomic(path: Path, value: dict[str, Any]) -> None:
 
 
 def _latest_bundle(root: Path) -> Path:
-    bundles = sorted(
-        root.glob("debug/t32_city_lite_early_efficiency_c3_paired_inputs_*/paired_input_bundle.json"),
-        key=lambda p: p.stat().st_mtime,
-    )
-    if not bundles:
-        raise C3Error("no City-Lite paired-input bundle exists")
-    return bundles[-1].resolve()
+    """Return the single bundle explicitly authorized by current dynamic state.
+
+    Filesystem modification time is not an execution authority: after a failed
+    cohort it would select a retired bundle and could consume seeds belonging to
+    a diagnostic history. A builder must publish both this binding and the
+    `g0_live` permission before this one-command executor can start Isaac.
+    """
+
+    status_path = root / "T32_SPLIT_PLANS_2026-07-07" / "CURRENT_STATUS.json"
+    if not status_path.is_file():
+        raise C3Error("CURRENT_STATUS.json is required to authorize a C3 paired bundle")
+    status = _read(status_path)
+    active = dict(status.get("active_c3_execution") or {})
+    permissions = dict(active.get("permissions") or {})
+    binding = dict(active.get("paired_input_bundle") or {})
+    if permissions.get("g0_live") is not True or not str(binding.get("path") or ""):
+        raise C3Error(
+            "CURRENT_STATUS does not authorize a fresh C3 G0 paired bundle; "
+            "retired or source-revision cohorts must not be selected by timestamp"
+        )
+    candidate = Path(str(binding["path"]))
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    candidate = candidate.resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError as exc:
+        raise C3Error("authorized paired bundle is outside the project root") from exc
+    if not candidate.is_file():
+        raise C3Error(f"authorized paired bundle is missing: {candidate}")
+    expected_sha = str(binding.get("sha256") or "")
+    if not expected_sha or _sha(candidate) != expected_sha:
+        raise C3Error("authorized paired bundle no longer matches its CURRENT_STATUS binding")
+    return candidate
 
 
 def _require_current_bundle(bundle_path: Path) -> dict[str, Any]:

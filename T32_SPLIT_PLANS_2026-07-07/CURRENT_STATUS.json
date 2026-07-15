@@ -1,9 +1,9 @@
 {
   "active_c3_execution": {
-    "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_runtime_admission_passed_paired_input_construction_open",
-    "next_gate": "construct_and_validate_fresh_city_lite_paired_input_bundle",
-    "record": "city_lite_v1_runtime_admission_20260715",
+    "claim_boundary": "Four execution-valid City-Lite G0 diffusion losses identify a public route-selection semantic failure. They do not establish repaired opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
+    "id": "c3_diffusion_public_team_route_regret_source_revision_only",
+    "next_gate": "fresh_cohort_builder_and_forced_default_physical_canary_after_cpu_verified_route_contract_revision",
+    "record": "c3_diffusion_route_regret_revision_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -18,9 +18,62 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "pass_city_lite_runtime_admission_paired_input_construction_open"
+    "status": "g0_diffusion_gate_failed_current_cohort_retired_cpu_verified_source_revision"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
+  "c3_diffusion_route_regret_revision_20260716": {
+    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
+    "failure_class": "scientific_candidate_route_semantics_and_team_coverage_regret",
+    "single_allowed_mechanism": "public_counterfactual_team_route_regret_v1",
+    "evidence": [
+      {"seed": 428946363, "default_route_m": 31.64, "diffusion_route_m": 99.23, "delta_auc_u220": 59, "delta_u500": -3},
+      {"seed": 587199437, "default_route_m": 10.69, "diffusion_route_m": 102.23, "delta_auc_u220": -101, "delta_u500": 0},
+      {"seed": 670231824, "default_route_m": 10.52, "diffusion_route_m": 87.8, "delta_auc_u220": -168, "delta_u500": 2},
+      {"seed": 789394741, "default_route_m": 12.04, "diffusion_route_m": 100.0, "delta_auc_u220": 77, "delta_u500": -3}
+    ],
+    "diagnosis": "diffusion scored public information-rich distant endpoints but discarded its sampled route, omitted abandoned-route debt, rejoin cost, seven-agent overlap and workload imbalance, and the executor replanned only to the endpoint",
+    "retired_cohort": {
+      "cohort_id": "city_lite_paired_cohort_688b303f0d39df21",
+      "reuse_allowed": false,
+      "seeds": [587199437, 789394741, 428946363, 670231824, 527593461, 406435418, 314716440, 728630683],
+      "completed_diffusion_negative_seeds": [428946363, 587199437, 670231824, 789394741],
+      "remaining_actions_allowed": false
+    },
+    "implementation_boundary": {
+      "target_geometry_changed": false,
+      "scene_changed": false,
+      "controller_changed": false,
+      "reward_changed": false,
+      "metric_changed": false,
+      "seed_gate_changed": false,
+      "candidate_route_contract_changed": true,
+      "feature_abi_106_changed": false,
+      "unknown_duplicate_coverage_preserved_as_null": true
+    },
+    "permissions": {
+      "cpu_smoke_next": true,
+      "isaac_rollout": false,
+      "descriptor_or_f9_followup": false,
+      "g1": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false,
+      "blind": false
+    },
+    "cpu_contract_verification": {
+      "early_efficiency_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/early_efficiency_contract_smoke_r3.json",
+      "entrypoint_parsers_loaded": true,
+      "isaac_started": false,
+      "public_route_regret_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/public_route_regret_contract_smoke_r10.json",
+      "retired_bundle_guard": "RUN_C3_UNTIL_TERMINAL.py --audit-only exited 21 before any action authorization or Isaac launch",
+      "source_route_quota_smoke": "paper_notes/t32_plan19_c3_development_collection_20260712/candidate_source_route_quota_smoke_v1.json"
+    },
+    "tests_not_run_by_user_instruction": false,
+    "revision_plan": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md"
+  },
   "behavior_pressure_combinations": {
     "frozen_v2b_control": {
       "actoroff_micro_probe_allowed": false,
@@ -89,7 +142,7 @@
       "isaac_started": false,
       "pipeline": "debug/t32_city_lite_pipeline_cpu_smoke_early_efficiency_20260715_220700.json"
     },
-    "next_allowed_action": "source_bound_g0t1_command_only_preflight_then_four_process_live_discovery_wave",
+    "next_allowed_action": "retired_after_diffusion_route_semantics_failure_no_live_action",
     "permissions": {
       "c3_training": false,
       "c4": false,
@@ -116,7 +169,7 @@
       "horizon_updates": 220,
       "metric": "delta_aurc_confirmed_u220_vs_same_seed_default"
     },
-    "status": "fresh_eight_seed_paired_bundle_constructed_dispatches_validated_cpu_smokes_passed_live_not_started",
+    "status": "superseded_and_retired_by_20260716_diffusion_route_semantics_failure",
     "terminal_guard": "confirmed_u500_must_not_be_less_than_same_seed_default_for_every_opportunity"
   },
   "c3_source_binding": {
@@ -1126,7 +1179,7 @@
     "c4_allowed": false,
     "c5_allowed": false,
     "city_lite_paired_g0t1_allowed": false,
-    "city_lite_paired_input_construction_allowed": true,
+    "city_lite_paired_input_construction_allowed": false,
     "city_lite_runtime_admission_preflight_allowed": false,
     "city_lite_runtime_rollout_allowed": false,
     "city_lite_same_contract_physical_smoke_allowed": false,
@@ -2983,7 +3036,7 @@
     "f1_f3": "G0 balanced fixed legal-free-space quotas; G1 preregistered height-layer and far-sector profile.",
     "f4_f5": "unchanged runtime mechanisms and parameters",
     "legacy_route_interpolation": "immutable diagnosis only; old admission, physical-smoke and paired manifests are source-incompatible and may not launch",
-    "next_live_action": "fresh four-process physical smoke; then fresh G0 default U500 admission; then fresh paired cohort",
+    "next_live_action": "closed pending public counterfactual team-route regret CPU and physical contract gates",
     "permissions": {
       "c3_training": false,
       "c4": false,
@@ -2995,5 +3048,5 @@
       "validation": false
     }
   },
-  "updated_utc": "2026-07-15T16:25:57.326149+00:00"
+  "updated_utc": "2026-07-16T12:00:00+00:00"
 }

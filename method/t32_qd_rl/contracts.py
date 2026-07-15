@@ -28,6 +28,47 @@ FORBIDDEN_POLICY_KEYS = (
     "evaluator_hidden_targets",
 )
 
+PUBLIC_ROUTE_CONTRACT_METADATA_KEYS = (
+    "public_route_contract_schema",
+    "public_only",
+    "evaluator_hidden_state_used",
+    "route_contract_owner_source",
+    "route_executable",
+    "endpoint_only_route_semantics",
+    "proposal_route_cells",
+    "proposal_route_hash",
+    "proposal_route_report_semantic",
+    "source_sampled_route_cells",
+    "route_length_m",
+    "route_cost_m",
+    "expected_travel_updates",
+    "counterfactual_default_route_cells",
+    "counterfactual_default_action_id",
+    "counterfactual_default_route_hash",
+    "counterfactual_default_team_route_hash",
+    "counterfactual_default_route_length_m",
+    "rejoin_route_cells",
+    "projected_rejoined_route_cells",
+    "rejoin_route_cost_m",
+    "rejoin_route_length_m",
+    "candidate_unique_public_coverage_cells",
+    "candidate_gain_per_expected_update",
+    "projected_team_unique_coverage_u220",
+    "counterfactual_default_team_unique_coverage_u220",
+    "projected_team_unique_coverage_delta_u220",
+    "projected_team_unique_coverage_u500",
+    "counterfactual_default_team_unique_coverage_u500",
+    "projected_team_unique_coverage_delta_u500",
+    "terminal_public_coverage_non_regression",
+    "candidate_team_overlap_cells",
+    "counterfactual_default_team_overlap_cells",
+    "candidate_team_workload_imbalance_m",
+    "counterfactual_default_team_workload_imbalance_m",
+    "public_route_regret_components",
+    "public_route_regret",
+    "ranking_policy",
+)
+
 
 def hash_json(value: Any, *, length: int = 16) -> str:
     text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
@@ -116,7 +157,7 @@ class CandidateAction:
         )
 
     def public_hash_payload(self) -> dict[str, Any]:
-        return {
+        payload = {
             "action_id": self.action_id,
             "action_type": self.action_type,
             "agent_id": self.agent_id,
@@ -133,6 +174,16 @@ class CandidateAction:
             "hard_negative_candidate": self.hard_negative_candidate,
             "features": list(self.features),
         }
+        route_contract = self.metadata.get("public_route_contract")
+        if isinstance(route_contract, Mapping):
+            public_route_contract = {
+                key: route_contract[key]
+                for key in PUBLIC_ROUTE_CONTRACT_METADATA_KEYS
+                if key in route_contract
+            }
+            _assert_no_forbidden_keys(public_route_contract, path="$.public_route_contract")
+            payload["public_route_contract"] = public_route_contract
+        return payload
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

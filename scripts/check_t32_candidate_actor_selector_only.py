@@ -33,7 +33,7 @@ from build_t32_candidate_action_dataset import (  # noqa: E402
     _resolve,
     build_live_candidate_action_pool,
 )
-from train_s4_s5_e8_city_descriptor_conditioned_mappo import (  # noqa: E402
+from method.t32_qd_rl.e8g_active_helpers import (  # noqa: E402
     COVERAGE_DESC,
     _feasible_descriptor_tokens,
 )

@@ -14,6 +14,7 @@ import random
 from typing import Any, Mapping, Sequence
 
 from .contracts import CandidateAction, CandidateSet, hash_json
+from .public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
 
 
 LABEL_SCHEMA = "md_qd_swarm_t32_topk_closed_loop_return_label_v1"
@@ -121,7 +122,7 @@ class CandidateReturnLabel:
     qd_score: float
     baseline_qd_score: float
     delta_qd_score: float
-    duplicate_coverage_delta: float = 0.0
+    duplicate_coverage_delta: float | None = None
     missed_target_delta: float = 0.0
     time_to_k_updates: Mapping[str, int | None] = field(default_factory=dict)
     time_to_k_censored: Mapping[str, bool] = field(default_factory=dict)
@@ -162,7 +163,7 @@ def score_closed_loop_return(
     delta_confirmed_by_budget: Mapping[str, float],
     delta_aurc_confirmed: float,
     delta_qd_score: float,
-    duplicate_coverage_delta: float,
+    duplicate_coverage_delta: float | None,
     missed_target_delta: float,
     route_executed: bool,
     safety_fail: bool,
@@ -178,7 +179,8 @@ def score_closed_loop_return(
     score += weights.aurc_confirmed * float(delta_aurc_confirmed)
     score += weights.aurc_confirmed_u220 * float(delta_aurc_confirmed_u220)
     score += weights.qd_score * float(delta_qd_score)
-    score -= weights.duplicate_coverage * max(0.0, float(duplicate_coverage_delta))
+    if duplicate_coverage_delta is not None:
+        score -= weights.duplicate_coverage * max(0.0, float(duplicate_coverage_delta))
     score -= weights.missed_target * max(0.0, float(missed_target_delta))
     if not route_executed:
         score -= weights.route_not_executed
@@ -237,7 +239,12 @@ def build_candidate_return_label(
     route_executed = bool(rollout_metrics.get("route_executed", False))
     safety_fail = bool(rollout_metrics.get("safety_fail", False))
     hidden_leakage = bool(rollout_metrics.get("hidden_leakage", False))
-    duplicate_delta = _metric(rollout_metrics, "duplicate_coverage_delta")
+    duplicate_raw = rollout_metrics.get("duplicate_coverage_delta")
+    duplicate_delta = (
+        None
+        if duplicate_raw is None
+        else _metric(rollout_metrics, "duplicate_coverage_delta")
+    )
     missed_delta = _metric(rollout_metrics, "missed_target_delta")
     score = score_closed_loop_return(
         delta_confirmed_by_budget=delta_confirmed,
@@ -295,6 +302,16 @@ def choose_topk_for_closed_loop_labeling(
     k = int(cfg.k if config is not None else k)
     if k <= 0:
         raise ValueError("k must be positive")
+    minimum_required_slots = (
+        int(bool(cfg.include_heuristic_default))
+        + max(0, int(cfg.min_opportunity_candidates))
+        + max(0, int(cfg.min_hard_negative_candidates))
+    )
+    if k < minimum_required_slots:
+        raise ValueError(
+            f"k={k} cannot contain the required default/opportunity/hard-negative slate "
+            f"({minimum_required_slots} actions)"
+        )
     by_id = {candidate.action_id: candidate for candidate in candidates}
     selected: list[CandidateAction] = []
     if cfg.include_heuristic_default and heuristic_default_action_id in by_id:
@@ -381,6 +398,11 @@ def choose_topk_for_closed_loop_labeling(
         if len(selected) >= k:
             return selected[:k]
 
+    if len(selected_opportunities) < max(0, int(cfg.min_opportunity_candidates)):
+        raise ValueError(
+            "required opportunity candidates are absent after public-contract and diversity filters"
+        )
+
     hard_negative_candidates = [
         candidate
         for candidate in ranked
@@ -394,6 +416,12 @@ def choose_topk_for_closed_loop_labeling(
         selected_ids.add(candidate.action_id)
         if len(selected) >= k:
             return selected[:k]
+
+    selected_hard_negative_count = sum(
+        1 for item in selected if is_hard_negative_candidate(item)
+    )
+    if selected_hard_negative_count < max(0, int(cfg.min_hard_negative_candidates)):
+        raise ValueError("required hard-negative candidates are absent after public-contract filters")
 
     opportunity_sources = sorted(source for source in by_source if source in OPPORTUNITY_SOURCE_NAMES)
     hard_negative_sources = sorted(source for source in by_source if source in HARD_NEGATIVE_SOURCE_NAMES)
@@ -458,6 +486,59 @@ def _opportunity_passes_public_contract(candidate: CandidateAction, config: TopK
         float(config.maximum_opportunity_candidate_start_distance_norm) < 1.0
         or float(config.maximum_opportunity_base_to_candidate_xy_norm) < 1.0
     )
+    if "diffusion_route_proposal" in sources:
+        route_contract = candidate.metadata.get("public_route_contract")
+        if not isinstance(route_contract, Mapping):
+            return False
+        required_values = (
+            "proposal_route_cells",
+            "proposal_route_hash",
+            "proposal_route_report_semantic",
+            "source_sampled_route_cells",
+            "counterfactual_default_action_id",
+            "counterfactual_default_team_route_hash",
+            "route_length_m",
+            "expected_travel_updates",
+            "projected_team_unique_coverage_u220",
+            "projected_team_unique_coverage_u500",
+            "public_route_regret",
+        )
+        if (
+            route_contract.get("public_route_contract_schema") != PUBLIC_ROUTE_REGRET_SCHEMA
+            or route_contract.get("public_only") is not True
+            or route_contract.get("evaluator_hidden_state_used") is not False
+            or route_contract.get("route_executable") is not True
+            or route_contract.get("endpoint_only_route_semantics") is not False
+            or route_contract.get("terminal_public_coverage_non_regression") is not True
+            or str(route_contract.get("route_contract_owner_source") or "")
+            != "diffusion_route_proposal"
+            or str(
+                dict(route_contract.get("proposal_route_report_semantic") or {}).get("route_mode")
+                or ""
+            )
+            != "diffusion_sampled_waypoints_stitched_on_public_graph"
+            or any(key not in route_contract for key in required_values)
+            or not list(route_contract.get("proposal_route_cells") or [])
+            or not list(route_contract.get("source_sampled_route_cells") or [])
+            or not str(route_contract.get("proposal_route_hash") or "")
+            or not str(route_contract.get("counterfactual_default_action_id") or "")
+            or not str(route_contract.get("counterfactual_default_team_route_hash") or "")
+            or not dict(route_contract.get("proposal_route_report_semantic") or {})
+        ):
+            return False
+        candidate_position = candidate.metadata.get("public_cell_list_position")
+        if candidate_position is not None and int(list(route_contract["proposal_route_cells"])[-1]) != int(candidate_position):
+            return False
+        for key in (
+            "route_length_m",
+            "expected_travel_updates",
+            "projected_team_unique_coverage_u220",
+            "projected_team_unique_coverage_u500",
+            "public_route_regret",
+        ):
+            value = route_contract.get(key)
+            if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                return False
     if not requires_public_distance_features:
         return True
     start_distance = _public_feature(candidate, "candidate_start_distance_norm")
@@ -468,7 +549,7 @@ def _opportunity_passes_public_contract(candidate: CandidateAction, config: TopK
     )
 
 
-def _opportunity_public_priority(candidate: CandidateAction, config: TopKSelectionConfig) -> float:
+def _opportunity_public_priority(candidate: CandidateAction, config: TopKSelectionConfig) -> tuple[float, ...]:
     """Rank only public geometry/cost features, never target outcomes."""
 
     score = float(candidate.heuristic_score)
@@ -478,7 +559,22 @@ def _opportunity_public_priority(candidate: CandidateAction, config: TopKSelecti
         score -= start_weight * _public_feature(candidate, "candidate_start_distance_norm")
     if base_weight:
         score -= base_weight * _public_feature(candidate, "base_to_candidate_xy_norm")
-    return score
+    sources = {str(source) for source in candidate.candidate_sources}
+    if "diffusion_route_proposal" not in sources:
+        return (1.0, 1.0, 0.0, 0.0, float(score), 0.0, 0.0, float(candidate.heuristic_score))
+    route_contract = candidate.metadata.get("public_route_contract")
+    if not isinstance(route_contract, Mapping):
+        return (0.0,) * 8
+    return (
+        float(bool(route_contract.get("route_executable", False))),
+        float(bool(route_contract.get("terminal_public_coverage_non_regression", False))),
+        float(route_contract.get("projected_team_unique_coverage_delta_u220", float("-inf"))),
+        float(route_contract.get("projected_team_unique_coverage_u220", float("-inf"))),
+        float(route_contract.get("candidate_gain_per_expected_update", float("-inf"))),
+        -float(route_contract.get("public_route_regret", float("inf"))),
+        -float(route_contract.get("route_length_m", float("inf"))),
+        float(candidate.heuristic_score),
+    )
 
 
 def is_opportunity_candidate(candidate: CandidateAction) -> bool:

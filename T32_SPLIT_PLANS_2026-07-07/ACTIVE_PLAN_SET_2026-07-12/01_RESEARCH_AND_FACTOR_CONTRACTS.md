@@ -2,6 +2,19 @@
 
 Status: active
 
+## Verified diffusion mechanism failure (2026-07-16)
+
+The four valid G0 losses are retained evidence that local public information
+gain was not coupled to an executable global team route. Diffusion averaged
+about 97.3 m versus 16.2 m for default and omitted abandoned coverage debt,
+graph rejoin cost, seven-agent overlap and workload balance. In accordance with
+TARE, FUEL, RACER, NBV and Active Neural SLAM, the single permitted repair is
+`public_counterfactual_team_route_regret_v1`. It uses public state only and
+changes neither F1/F3 target geometry nor F4/F5 semantics, controller, reward,
+U220/U500 gates, split, or the 106-value ABI. The observed cohort is retired;
+fresh evidence may be generated only after the minimum source/CPU contract gate.
+This section supersedes the older live-next-action wording below.
+
 ## Publication-First Supreme Execution Directive (2026-07-15)
 
 The complete QD+RL paper mainline is MD-QD-Swarm, while

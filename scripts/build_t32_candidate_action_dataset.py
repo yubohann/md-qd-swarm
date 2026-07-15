@@ -58,6 +58,12 @@ from method.t32_qd_rl.contracts import (  # noqa: E402
     F9_LEGACY_ARTIFACT_VERSIONS,
     F9_PUBLIC_STATE_DETECTOR_VERSION,
 )
+from method.t32_qd_rl.public_route_regret import (  # noqa: E402
+    PUBLIC_ROUTE_REGRET_SCHEMA,
+    build_public_route_contract,
+    route_length_m,
+    shortest_graph_route,
+)
 
 
 DEFAULT_GEOMETRY_DIR = ROOT / "paper_notes" / "opening_aware_city_geometry_20260704_seed0108_liveartifact_v2"
@@ -542,6 +548,7 @@ def _diffusion_route_positions(
     desc: list[float],
     top_k: int,
     volume: list[float],
+    proposal_chains_by_endpoint: dict[int, list[int]] | None = None,
 ) -> list[tuple[int, float]]:
     xmin, xmax, ymin, ymax, zmin, zmax = volume[:6]
     diag = max(1.0e-6, _distance3((xmin, ymin, zmin), (xmax, ymax, zmax)))
@@ -552,12 +559,14 @@ def _diffusion_route_positions(
     seed_text = f"{layout_id}|{descriptor_pool_index}|{decision_context}|{agent_id}|{desc_hash}|diffusion"
     rng = random.Random(int(_sha256_text(seed_text)[:8], 16))
     endpoint_scores: dict[int, float] = {}
+    endpoint_chains: dict[int, list[int]] = {}
     rollout_count = max(6, int(top_k) * 3)
     rollout_horizon = 4
     for _ in range(rollout_count):
         current = int(base_pos)
         path_score = 0.0
         visited = {int(current)}
+        sampled_chain = [int(current)]
         for step in range(rollout_horizon):
             current_xyz = tuple(float(value) for value in cells[int(current)].xyz[:3])
             options: list[tuple[int, float]] = []
@@ -581,7 +590,7 @@ def _diffusion_route_positions(
                     0.35 * sector_match
                     + 0.30 * (float(info_gain[int(pos)]) / max_gain)
                     + 0.20 * (float(unobserved_info_gain[int(pos)]) / max_unobs)
-                    + 0.15 * min(1.0, dist / max(1.0, diag))
+                    + 0.15 * (1.0 - min(1.0, dist / max(1.0, diag)))
                 )
                 options.append((int(pos), float(step_score)))
             if not options:
@@ -592,12 +601,15 @@ def _diffusion_route_positions(
             choice_index = rng.choices(list(range(len(limited))), weights=weights, k=1)[0]
             current, chosen_score = limited[int(choice_index)]
             visited.add(int(current))
+            sampled_chain.append(int(current))
             path_score += float(chosen_score)
-        end_xyz = tuple(float(value) for value in cells[int(current)].xyz[:3])
-        start_xyz = tuple(float(value) for value in starts[int(agent_id)][:3])
-        far_bias = min(1.0, _distance3(start_xyz, end_xyz) / max(1.0, diag))
-        final_score = float(path_score / max(1, rollout_horizon) + 0.20 * far_bias)
-        endpoint_scores[int(current)] = max(float(endpoint_scores.get(int(current), -1.0e9)), final_score)
+        actual_steps = max(1, len(sampled_chain) - 1)
+        final_score = float(path_score / actual_steps)
+        if final_score > float(endpoint_scores.get(int(current), -1.0e9)):
+            endpoint_scores[int(current)] = final_score
+            endpoint_chains[int(current)] = list(sampled_chain)
+    if proposal_chains_by_endpoint is not None:
+        proposal_chains_by_endpoint.update(endpoint_chains)
     ranked = sorted(endpoint_scores.items(), key=lambda item: (item[1], -item[0]), reverse=True)
     return [(int(pos), float(score)) for pos, score in ranked[: max(1, int(top_k))]]
 
@@ -1138,18 +1150,33 @@ def build_live_candidate_action_pool(
     decision_context: str = "initial_route_start",
     heuristic_default_policy: str = "fixed_strong_default",
     candidate_route_feasible: Callable[[int, int], bool] | None = None,
+    candidate_route_details: Callable[[int, int], dict[str, Any]] | None = None,
+    public_route_graph: dict[int, list[tuple[Any, ...]]] | None = None,
+    current_route_chains: list[list[int]] | None = None,
+    policy_update_index: int = -1,
+    max_distance_per_policy_update_m: float = 0.0,
+    sensor_radius_m: float = 8.0,
+    primary_horizon_update: int = 220,
+    terminal_horizon_update: int = 500,
 ) -> dict[str, Any]:
     """Build a public CandidateSet, optionally filling each source from reachable cells.
 
     Route feasibility is evaluated before the per-source quota is truncated.  The
     caller supplies only a public-state route predicate; hidden targets and
-    evaluator scores are deliberately not part of this interface.
+    evaluator scores are deliberately not part of this interface.  When route
+    details are supplied, every candidate is hash-bound to the exact public
+    route chain that the physical executor must later consume.
     """
-    candidates_by_key: dict[tuple[int, int], dict[str, Any]] = {}
+    # Diffusion proposals bind a waypoint chain, whereas other proposal sources
+    # bind an endpoint route.  They must remain separate actions even when they
+    # land on the same public endpoint; coalescing them loses one route meaning.
+    candidates_by_key: dict[tuple[int, int, str], dict[str, Any]] = {}
     top_k = max(1, int(candidate_top_k_per_source))
     max_source_rank = max(1, top_k - 1)
     source_rank_pool_size = max(top_k, len(public_cells))
     route_feasibility_by_source_agent: dict[str, dict[str, Any]] = {}
+    route_details_by_pair: dict[tuple[int, int], dict[str, Any]] = {}
+    diffusion_source_chains: dict[tuple[int, int], list[int]] = {}
     agent_count = len(starts)
     if allowed_agent_ids is None:
         agent_ids = list(range(agent_count))
@@ -1219,6 +1246,12 @@ def build_live_candidate_action_pool(
         }
         return reachable[:requested]
 
+    def _route_details(agent_id: int, pos: int) -> dict[str, Any]:
+        key = (int(agent_id), int(pos))
+        if key not in route_details_by_pair and candidate_route_details is not None:
+            route_details_by_pair[key] = dict(candidate_route_details(int(agent_id), int(pos)))
+        return dict(route_details_by_pair.get(key) or {})
+
     def add_candidate(
         agent_id: int,
         pos: int,
@@ -1232,7 +1265,12 @@ def build_live_candidate_action_pool(
             return
         base_pos = int(base_assignments[int(agent_id)])
         action_type = _action_type_for_source(source, candidate_pos=int(pos), base_pos=base_pos)
-        key = (int(agent_id), int(pos))
+        route_semantics = (
+            "diffusion_bound_route"
+            if source == "diffusion_route_proposal"
+            else "endpoint_action"
+        )
+        key = (int(agent_id), int(pos), route_semantics)
         normalized_score = max(0.0, min(1.0, float(heuristic_score)))
         candidate_observed = int(pos) in observed_positions
         if source != "continue_current_route":
@@ -1315,6 +1353,7 @@ def build_live_candidate_action_pool(
                 "candidate_source_ranks": {},
                 "source_rank": int(source_rank),
                 "target_coordinates_used": False,
+                "metadata": {},
             }
             candidates_by_key[key] = payload
         else:
@@ -1322,6 +1361,111 @@ def build_live_candidate_action_pool(
             payload["hard_negative_pressure"] = float(risk_metrics["hard_negative_pressure"])
         if source not in payload["candidate_sources"]:
             payload["candidate_sources"].append(source)
+        existing_metadata = dict(payload.get("metadata") or {})
+        existing_route_owner = str(existing_metadata.get("route_contract_owner_source") or "")
+        # A single endpoint can be proposed by more than one source.  Once the
+        # diffusion source has installed its stitched public route, subsequent
+        # source annotations must not replace that route with a direct endpoint
+        # route.  Otherwise the CandidateSet would still claim diffusion lineage
+        # while forced replay executes a different route semantic.
+        preserve_diffusion_route = bool(
+            source != "diffusion_route_proposal"
+            and existing_route_owner == "diffusion_route_proposal"
+        )
+        route_details = _route_details(int(agent_id), int(pos))
+        if route_details and not preserve_diffusion_route:
+            route_cells = [int(value) for value in list(route_details.get("route_cells") or [])]
+            route_report = dict(route_details.get("route_report") or {})
+            sampled_diffusion_chain = (
+                diffusion_source_chains.get((int(agent_id), int(pos)))
+                if source == "diffusion_route_proposal"
+                else None
+            )
+            if source == "diffusion_route_proposal" and sampled_diffusion_chain:
+                sampled = [int(value) for value in sampled_diffusion_chain]
+                stitched_route: list[int] = []
+                stitched_cost = 0.0
+                first_details = _route_details(int(agent_id), int(sampled[0]))
+                first_route = [int(value) for value in list(first_details.get("route_cells") or [])]
+                first_report = dict(first_details.get("route_report") or {})
+                stitch_valid = bool(first_report.get("route_found", False)) and bool(first_route)
+                if stitch_valid:
+                    stitched_route.extend(first_route)
+                    stitched_cost += float(
+                        first_report.get("route_cost_m", first_report.get("route_length_m", 0.0))
+                        or 0.0
+                    )
+                for left, right in zip(sampled, sampled[1:]):
+                    segment, segment_cost = shortest_graph_route(
+                        public_route_graph or {},
+                        start_cell=int(left),
+                        goal_cells=[int(right)],
+                    )
+                    if not segment or not math.isfinite(float(segment_cost)):
+                        stitch_valid = False
+                        break
+                    if stitched_route and int(stitched_route[-1]) == int(segment[0]):
+                        stitched_route.extend(int(value) for value in segment[1:])
+                    else:
+                        stitched_route.extend(int(value) for value in segment)
+                    stitched_cost += float(segment_cost)
+                if stitch_valid and stitched_route and int(stitched_route[-1]) == int(pos):
+                    stitched_length = route_length_m(
+                        stitched_route,
+                        public_cell_xyz=cell_xyz,
+                        start_xyz=starts[int(agent_id)],
+                    )
+                    route_cells = stitched_route
+                    route_report = {
+                        "route_found": True,
+                        "route_mode": "diffusion_sampled_waypoints_stitched_on_public_graph",
+                        "route_start_cell_index": int(stitched_route[0]),
+                        "route_goal_cell_index": int(pos),
+                        "route_edge_count": int(max(1, len(stitched_route) - 1)),
+                        "route_length_m": float(stitched_length),
+                        "route_cost_m": float(stitched_cost),
+                        "route_geometry_source": "current_public_route_graph",
+                        "fallback_used": False,
+                        "failure_reason": "",
+                        "public_route_inputs_only": True,
+                    }
+                else:
+                    route_cells = []
+                    route_report = {
+                        "route_found": False,
+                        "route_mode": "diffusion_sampled_waypoints_stitch_failed",
+                        "route_goal_cell_index": int(pos),
+                        "route_length_m": 0.0,
+                        "route_cost_m": 0.0,
+                        "fallback_used": False,
+                        "failure_reason": "diffusion_sampled_route_not_executable_on_public_graph",
+                        "public_route_inputs_only": True,
+                    }
+            route_contract = build_public_route_contract(
+                agent_id=int(agent_id),
+                candidate_route_cells=route_cells,
+                candidate_route_report=route_report,
+                current_route_chains=(
+                    [list(route) for route in current_route_chains]
+                    if current_route_chains is not None
+                    else [[int(value)] for value in base_assignments]
+                ),
+                starts=starts,
+                public_cell_xyz=cell_xyz,
+                public_route_graph=public_route_graph or {},
+                observed_cell_positions=set(observed_positions),
+                sensor_radius_m=float(sensor_radius_m),
+                max_distance_per_policy_update_m=max(1.0e-6, float(max_distance_per_policy_update_m)),
+                decision_update_index=int(policy_update_index),
+                primary_horizon_update=int(primary_horizon_update),
+                terminal_horizon_update=int(terminal_horizon_update),
+                source_sampled_route_cells=sampled_diffusion_chain,
+            )
+            metadata = dict(payload.get("metadata") or {})
+            route_contract["route_contract_owner_source"] = str(source)
+            metadata["public_route_contract"] = route_contract
+            metadata["route_contract_owner_source"] = str(source)
+            payload["metadata"] = metadata
         payload["candidate_source_scores"][str(source)] = float(normalized_score)
         payload["candidate_source_raw_scores"][str(source)] = float(raw_value)
         payload["candidate_source_ranks"][str(source)] = min(
@@ -1417,6 +1561,7 @@ def build_live_candidate_action_pool(
                     raw_score=float(normalized_raw_score if math.isfinite(normalized_raw_score) else raw_score),
                 )
                 break
+        diffusion_chains_for_agent: dict[int, list[int]] = {}
         diffusion_positions = _diffusion_route_positions(
             layout_id=layout_id,
             descriptor_pool_index=int(descriptor_pool_index),
@@ -1430,7 +1575,10 @@ def build_live_candidate_action_pool(
             desc=desc,
             top_k=source_rank_pool_size,
             volume=volume,
+            proposal_chains_by_endpoint=diffusion_chains_for_agent,
         )
+        for endpoint, chain in diffusion_chains_for_agent.items():
+            diffusion_source_chains[(int(agent_id), int(endpoint))] = list(chain)
         diffusion_positions = _route_feasible_ranked_positions(
             "diffusion_route_proposal",
             int(agent_id),
@@ -1477,13 +1625,21 @@ def build_live_candidate_action_pool(
         reverse=True,
     )
     max_candidates = max(1, int(max_candidates_per_decision))
-    selected_keys: set[tuple[int, int]] = set()
+    selected_keys: set[tuple[int, int, str]] = set()
     candidates: list[dict[str, Any]] = []
 
     def keep_candidate(candidate: dict[str, Any]) -> None:
         if len(candidates) >= max_candidates:
             return
-        key = (int(candidate["agent_id"]), int(candidate["public_cell_list_position"]))
+        metadata = dict(candidate.get("metadata") or {})
+        key = (
+            int(candidate["agent_id"]),
+            int(candidate["public_cell_list_position"]),
+            "diffusion_bound_route"
+            if str(metadata.get("route_contract_owner_source") or "")
+            == "diffusion_route_proposal"
+            else "endpoint_action",
+        )
         if key in selected_keys:
             return
         selected_keys.add(key)
@@ -1526,15 +1682,52 @@ def build_live_candidate_action_pool(
             source_buckets[str(source)].append(candidate)
     for source in non_continue_sources:
         bucket = source_buckets.get(source, [])
-        bucket.sort(
-            key=lambda item: (
-                -int(item["source_rank"]),
-                float(item["heuristic_score"]),
-                -int(item["agent_id"]),
-                -int(item["public_cell_list_position"]),
-            ),
-            reverse=True,
-        )
+        if source == "diffusion_route_proposal":
+            bucket.sort(
+                key=lambda item: (
+                    float(
+                        bool(
+                            dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
+                                "route_executable", False
+                            )
+                        )
+                    ),
+                    float(
+                        bool(
+                            dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
+                                "terminal_public_coverage_non_regression", False
+                            )
+                        )
+                    ),
+                    float(
+                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
+                            "projected_team_unique_coverage_delta_u220", float("-inf")
+                        )
+                    ),
+                    float(
+                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
+                            "candidate_gain_per_expected_update", float("-inf")
+                        )
+                    ),
+                    -float(
+                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
+                            "public_route_regret", float("inf")
+                        )
+                    ),
+                    float(item["heuristic_score"]),
+                ),
+                reverse=True,
+            )
+        else:
+            bucket.sort(
+                key=lambda item: (
+                    -int(item["source_rank"]),
+                    float(item["heuristic_score"]),
+                    -int(item["agent_id"]),
+                    -int(item["public_cell_list_position"]),
+                ),
+                reverse=True,
+            )
         for candidate in bucket[:per_source_budget]:
             keep_candidate(candidate)
     for candidate in ranked_candidates:
@@ -1605,6 +1798,61 @@ def build_live_candidate_action_pool(
             -int(item[0]),
         ),
     )
+    heuristic_route_contract = dict(
+        dict(heuristic_candidate.get("metadata") or {}).get("public_route_contract") or {}
+    )
+    predecision_routes = (
+        [list(route) for route in current_route_chains]
+        if current_route_chains is not None
+        else [[int(value)] for value in base_assignments]
+    )
+    while len(predecision_routes) < len(starts):
+        predecision_routes.append([])
+    counterfactual_default_routes = [list(route) for route in predecision_routes]
+    heuristic_agent = int(heuristic_candidate.get("agent_id", -1))
+    heuristic_route_cells = [
+        int(value) for value in list(heuristic_route_contract.get("proposal_route_cells") or [])
+    ]
+    if 0 <= heuristic_agent < len(counterfactual_default_routes) and heuristic_route_cells:
+        counterfactual_default_routes[heuristic_agent] = heuristic_route_cells
+    # Recompute diffusion regret against the exact same-state heuristic-default
+    # team route, not merely against the selected drone's pre-decision endpoint.
+    for candidate in candidates:
+        if "diffusion_route_proposal" not in set(str(value) for value in candidate.get("candidate_sources", [])):
+            continue
+        metadata = dict(candidate.get("metadata") or {})
+        prior_contract = dict(metadata.get("public_route_contract") or {})
+        proposal_route_cells = [
+            int(value) for value in list(prior_contract.get("proposal_route_cells") or [])
+        ]
+        proposal_route_report = dict(prior_contract.get("proposal_route_report") or {})
+        if not proposal_route_cells or not proposal_route_report:
+            continue
+        metadata["public_route_contract"] = build_public_route_contract(
+            agent_id=int(candidate.get("agent_id", -1)),
+            candidate_route_cells=proposal_route_cells,
+            candidate_route_report=proposal_route_report,
+            current_route_chains=predecision_routes,
+            counterfactual_default_route_chains=counterfactual_default_routes,
+            starts=starts,
+            public_cell_xyz=cell_xyz,
+            public_route_graph=public_route_graph or {},
+            observed_cell_positions=set(observed_positions),
+            sensor_radius_m=float(sensor_radius_m),
+            max_distance_per_policy_update_m=max(1.0e-6, float(max_distance_per_policy_update_m)),
+            decision_update_index=int(policy_update_index),
+            primary_horizon_update=int(primary_horizon_update),
+            terminal_horizon_update=int(terminal_horizon_update),
+            source_sampled_route_cells=list(prior_contract.get("source_sampled_route_cells") or []),
+        )
+        metadata["public_route_contract"]["counterfactual_default_action_id"] = str(
+            heuristic_candidate.get("action_id") or ""
+        )
+        metadata["public_route_contract"]["route_contract_owner_source"] = (
+            "diffusion_route_proposal"
+        )
+        metadata["route_contract_owner_source"] = "diffusion_route_proposal"
+        candidate["metadata"] = metadata
     diagnostics = _candidate_pool_diagnostics(
         candidates,
         heuristic_index=int(heuristic_index),
@@ -1677,6 +1925,8 @@ def build_live_candidate_action_pool(
             "schema": "md_qd_swarm_t32_candidate_source_route_feasibility_v1",
             "policy": "rank_all_public_positions_then_route_filter_then_fill_source_quota",
             "route_feasibility_predicate_supplied": bool(candidate_route_feasible is not None),
+            "route_detail_contract_supplied": bool(candidate_route_details is not None),
+            "public_route_regret_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
             "source_rank_pool_size": int(source_rank_pool_size),
             "by_source": dict(sorted(route_feasibility_by_source.items())),
             "by_source_agent": dict(sorted(route_feasibility_by_source_agent.items())),

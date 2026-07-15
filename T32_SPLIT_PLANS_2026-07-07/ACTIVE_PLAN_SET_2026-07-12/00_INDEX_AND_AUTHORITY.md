@@ -2,6 +2,24 @@
 
 Status: active
 
+## Current C3 route-semantics override (2026-07-16)
+
+G0 diffusion failed on four execution-valid replays because sampled public
+routes were reduced to distant endpoints and ranked without team route
+opportunity cost. The complete cohort
+`city_lite_paired_cohort_688b303f0d39df21` is retired; no remaining
+descriptor/F9/G1/collection/training action is authorized. The sole active code
+revision is `public_counterfactual_team_route_regret_v1`: hash-bind the actual
+public route chain and semantic report, compare it with the same-state heuristic
+default using eight-drone coverage debt/rejoin/overlap/workload evidence, and
+force physical replay to consume the bound chain. Targets, scene, controller,
+reward, return horizons, split and feature ABI remain frozen. This turn ran no
+experiment. The minimum CPU contract smoke, source-route quota smoke,
+early-efficiency contract smoke and parser checks pass without Isaac; a fresh
+cohort plus a matching forced-default physical canary is required before any
+new live action.
+This section supersedes every 2026-07-15 paragraph below that opens G0 live work.
+
 ## Current C3 protocol override (2026-07-15)
 
 The completed three-seed U500 experiment is an immutable horizon-calibration

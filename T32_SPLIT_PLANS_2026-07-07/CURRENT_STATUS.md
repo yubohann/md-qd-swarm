@@ -1,15 +1,37 @@
 # MD-QD-Swarm Current Status
 
-Updated: 2026-07-15 Asia/Shanghai
+Updated: 2026-07-16 Asia/Shanghai
 
-`RIVERMARK_CITY_LITE_v1` runtime admission passed on consumed seed `803501962`.
-The replay completed U500 with all nine admission checks, no hidden leakage,
-one Isaac process, retry zero, and durable parent-witnessed clean-exit evidence.
-This is admission only, not opportunity headroom, C3 selector evidence, C4,
-C5, validation, sealed-final, or a claim about full official Rivermark City.
+The current G0 diffusion family gate failed on four execution-valid City-Lite
+replays. Diffusion routes averaged about 97.3 m versus 16.2 m for the matched
+defaults. The observed `(delta AUC@U220, delta U500)` values were `(+59,-3)`,
+`(-101,0)`, `(-168,+2)`, and `(+77,-3)`. These are retained scientific
+negative results, not physical, safety, leakage, or cancellation failures.
 
-Only fresh paired-input construction is currently open. The next source-bound
-artifact must lock a new paired cohort and generate public/evaluator-hidden
-targets, executable G0/G1 geometry contracts, current checkpoint bindings, and
-command-only dispatch shards. No paired live action, collection, training, C4,
-C5, validation, or sealed-final execution is permitted yet.
+The root cause is a route-semantics mismatch: diffusion sampled a multi-step
+public route but retained only its distant endpoint; selection omitted the
+abandoned default-route debt, rejoin cost, overlap with the other seven drones,
+and team workload imbalance; the executor then replanned only to that endpoint.
+
+The complete cohort `city_lite_paired_cohort_688b303f0d39df21` is retired,
+including its four unrun seeds. Descriptor, F9, remaining G0 actions, G1,
+collection, selector training, C4, C5, validation, sealed-final and blind are
+closed. The only implemented revision is
+`public_counterfactual_team_route_regret_v1`: CandidateSet now hash-binds the
+public proposal route chain and semantic route report; diffusion ranking uses
+projected team-unique U220 coverage, U500 public non-regression, gain per
+expected update and route regret; forced replay must consume the same bound
+route; unknown duplicate coverage remains `null`, not a fabricated zero.
+
+The route-contract revision is now CPU-verified: syntax checks, source-route
+quota smoke, early-efficiency contract smoke, parser loading and the dedicated
+public-route-regret smoke all pass. That smoke proves hash binding, altered
+route rejection, same-endpoint diffusion/descriptor separation, source-owner
+validation, required F9 rejection and `duplicate_coverage_delta=null`; it did
+not launch Isaac. `RUN_C3_UNTIL_TERMINAL.py` also now refuses to choose a
+retired paired bundle merely because it has the newest timestamp.
+
+No Isaac process, training, or experiment was run. The next allowed live work,
+after a fresh cohort is constructed and explicitly authorized, is a forced-
+default physical canary for this changed route contract—not reuse of the
+retired cohort.

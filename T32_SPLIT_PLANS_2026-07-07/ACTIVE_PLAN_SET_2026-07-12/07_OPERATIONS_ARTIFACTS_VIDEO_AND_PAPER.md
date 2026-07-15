@@ -2,6 +2,20 @@
 
 Status: active
 
+## Current operational lock (2026-07-16)
+
+No live execution is authorized after the G0 diffusion route-semantics failure.
+The eight-seed cohort `city_lite_paired_cohort_688b303f0d39df21` is immutable
+and retired. The code-only revision binds proposal routes into CandidateSet and
+requires physical replay to reuse the same chain. A route hash mismatch,
+endpoint substitution, missing public team-regret fields, or fabricated zero
+duplicate telemetry is an execution-contract failure. The CPU route-contract,
+source-route quota, early-efficiency and parser checks now pass without Isaac.
+The next operation is fresh-cohort construction followed by a matching
+forced-default physical canary; four-process live work remains closed until
+that canary passes.
+This section supersedes older paragraphs below that describe a live stage as open.
+
 ## Publication-First Supreme Execution Directive (2026-07-15)
 
 Operations serve the complete QD+RL paper; `RIVERMARK_CITY_LITE_v1` is the

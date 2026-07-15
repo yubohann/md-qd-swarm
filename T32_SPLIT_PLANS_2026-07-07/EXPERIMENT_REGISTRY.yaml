@@ -1,9 +1,9 @@
 {
   "active_c3_execution": {
-    "claim_boundary": "City-Lite fixed-default runtime admission passed. It does not establish opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
-    "id": "city_lite_v1_runtime_admission_passed_paired_input_construction_open",
-    "next_gate": "construct_and_validate_fresh_city_lite_paired_input_bundle",
-    "record": "city_lite_v1_runtime_admission_20260715",
+    "claim_boundary": "Four execution-valid City-Lite G0 diffusion losses identify a public route-selection semantic failure. They do not establish repaired opportunity headroom, C3 training, RL, QD, development, sealed-final, or full official Rivermark City performance.",
+    "id": "c3_diffusion_public_team_route_regret_source_revision_only",
+    "next_gate": "minimum_cpu_contract_smoke_for_public_counterfactual_team_route_regret_v1",
+    "record": "c3_diffusion_route_regret_revision_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -18,7 +18,52 @@
       "target_count": 32,
       "uav_count": 8
     },
-    "status": "pass_city_lite_runtime_admission_paired_input_construction_open"
+    "status": "g0_diffusion_gate_failed_current_cohort_retired_cpu_verified_source_revision"
+  },
+  "c3_diffusion_route_regret_revision_20260716": {
+    "status": "source_and_contract_revision_cpu_verified_no_live_rollout",
+    "failure_class": "scientific_candidate_route_semantics_and_team_coverage_regret",
+    "single_allowed_mechanism": "public_counterfactual_team_route_regret_v1",
+    "retired_cohort_id": "city_lite_paired_cohort_688b303f0d39df21",
+    "retired_cohort_seeds": [587199437, 789394741, 428946363, 670231824, 527593461, 406435418, 314716440, 728630683],
+    "evidence": [
+      {"seed": 428946363, "default_route_m": 31.64, "diffusion_route_m": 99.23, "delta_auc_u220": 59, "delta_u500": -3},
+      {"seed": 587199437, "default_route_m": 10.69, "diffusion_route_m": 102.23, "delta_auc_u220": -101, "delta_u500": 0},
+      {"seed": 670231824, "default_route_m": 10.52, "diffusion_route_m": 87.8, "delta_auc_u220": -168, "delta_u500": 2},
+      {"seed": 789394741, "default_route_m": 12.04, "diffusion_route_m": 100.0, "delta_auc_u220": 77, "delta_u500": -3}
+    ],
+    "implementation": {
+      "candidate_set_hash_binds_public_route_chain": true,
+      "candidate_set_hash_binds_semantic_route_report": true,
+      "forced_replay_reuses_bound_route_chain": true,
+      "ranking": "lexicographic_public_team_coverage_and_route_regret",
+      "duplicate_coverage_unknown_is_null": true,
+      "feature_abi_106_unchanged": true
+    },
+    "unchanged": ["target_geometry", "scene", "controller", "reward", "u220_primary", "u500_non_regression", "seed_gate"],
+    "permissions": {
+      "minimum_cpu_smoke": true,
+      "live": false,
+      "descriptor_f9_g1_collection_training_c4_c5_validation_sealed_final_blind": false
+    },
+    "research_basis": [
+      "TARE_RSS_2021_and_Science_Robotics_2023",
+      "FUEL_RA-L_ICRA_2021",
+      "RACER_TRO_2023",
+      "Next_Best_View_ICRA_2016",
+      "Active_Neural_SLAM_ICLR_2020",
+      "Agarwal_NeurIPS_2021"
+    ],
+    "cpu_contract_verification": {
+      "early_efficiency_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/early_efficiency_contract_smoke_r3.json",
+      "entrypoint_parsers_loaded": true,
+      "isaac_started": false,
+      "public_route_regret_contract_smoke": "debug/c3_public_route_regret_bug_hunt_20260716/public_route_regret_contract_smoke_r10.json",
+      "retired_bundle_guard": "RUN_C3_UNTIL_TERMINAL.py --audit-only exited 21 before any action authorization or Isaac launch",
+      "source_route_quota_smoke": "paper_notes/t32_plan19_c3_development_collection_20260712/candidate_source_route_quota_smoke_v1.json"
+    },
+    "tests_not_run_by_user_instruction": false,
+    "plan_path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/03_C3_RETURN_SUPERVISED_SELECTOR.md"
   },
   "active_train_side_artifacts": {
     "c3_collection_executor_contract": {
@@ -3639,7 +3684,7 @@
     "c4_allowed": false,
     "c5_allowed": false,
     "city_lite_paired_g0t1_allowed": false,
-    "city_lite_paired_input_construction_allowed": true,
+    "city_lite_paired_input_construction_allowed": false,
     "city_lite_runtime_admission_preflight_allowed": false,
     "city_lite_runtime_rollout_allowed": false,
     "city_lite_same_contract_physical_smoke_allowed": false,
@@ -4590,8 +4635,8 @@
     "c4_c5_validation_blind": "closed",
     "contract": "city_lite_legal_free_space_stratified_v2",
     "legacy_route_interpolation_inputs": "retired_runtime_inputs_diagnosis_history_only",
-    "next_live_action": "fresh_four_process_physical_smoke_then_g0_default_u500_admission_then_fresh_paired_cohort",
+    "next_live_action": "closed_pending_public_counterfactual_team_route_regret_cpu_and_physical_contract_gates",
     "status": "cpu_geometry_physical_builder_and_pipeline_smokes_passed_no_live_claim"
   },
-  "updated_utc": "2026-07-15T16:25:57.335149+00:00"
+  "updated_utc": "2026-07-16T12:00:00+00:00"
 }

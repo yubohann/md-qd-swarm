@@ -1,0 +1,475 @@
+"""Public-only counterfactual team-route regret for C3 candidate actions.
+
+This module deliberately consumes only the public route graph, public cells,
+public observation state, and the eight current route chains.  Evaluator-hidden
+targets and realized outcomes are not part of the interface.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import math
+from typing import Any, Mapping, Sequence
+
+
+PUBLIC_ROUTE_REGRET_SCHEMA = "md_qd_swarm_t32_public_counterfactual_team_route_regret_v1"
+
+
+def _hash_payload(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _xyz_distance(left: Sequence[float], right: Sequence[float]) -> float:
+    return math.sqrt(sum((float(left[index]) - float(right[index])) ** 2 for index in range(3)))
+
+
+def _clean_route(route: Sequence[int] | None, cell_count: int) -> list[int]:
+    cleaned: list[int] = []
+    for raw in route or ():
+        value = int(raw)
+        if not 0 <= value < int(cell_count):
+            continue
+        if not cleaned or cleaned[-1] != value:
+            cleaned.append(value)
+    return cleaned
+
+
+def route_length_m(
+    route_cells: Sequence[int],
+    *,
+    public_cell_xyz: Sequence[Sequence[float]],
+    start_xyz: Sequence[float] | None = None,
+) -> float:
+    route = _clean_route(route_cells, len(public_cell_xyz))
+    if not route:
+        return 0.0
+    total = 0.0
+    previous = tuple(float(value) for value in start_xyz[:3]) if start_xyz is not None else None
+    for cell in route:
+        current = public_cell_xyz[int(cell)]
+        if previous is not None:
+            total += _xyz_distance(previous, current)
+        previous = current
+    return float(total)
+
+
+def route_hash(
+    *,
+    agent_id: int,
+    route_cells: Sequence[int],
+    route_length: float,
+    route_cost: float,
+    goal_cell: int,
+) -> str:
+    return _hash_payload(
+        {
+            "schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+            "agent_id": int(agent_id),
+            "proposal_route_cells": [int(value) for value in route_cells],
+            "route_length_m": round(float(route_length), 6),
+            "route_cost_m": round(float(route_cost), 6),
+            "goal_cell": int(goal_cell),
+            "public_only": True,
+        }
+    )
+
+
+def bound_candidate_public_route(
+    authority_report: Mapping[str, Any],
+    *,
+    selected_agent: int,
+    selected_goal: int,
+) -> tuple[list[int], dict[str, Any]]:
+    """Recover a CandidateSet-bound route and reject endpoint substitution.
+
+    This pure helper intentionally lives outside the Isaac runner so CPU tests
+    can prove the route-hash bridge without launching Kit.
+    """
+
+    contract = dict(authority_report.get("actor_selected_public_route_contract") or {})
+    route_cells = [int(value) for value in list(contract.get("proposal_route_cells") or [])]
+    route_report = dict(contract.get("proposal_route_report") or {})
+    if (
+        contract.get("public_route_contract_schema") != PUBLIC_ROUTE_REGRET_SCHEMA
+        or contract.get("public_only") is not True
+        or contract.get("evaluator_hidden_state_used") is not False
+        or contract.get("route_executable") is not True
+        or not route_cells
+        or int(route_cells[-1]) != int(selected_goal)
+    ):
+        raise ValueError("Selected candidate lacks a complete executable public route contract")
+    expected_hash = route_hash(
+        agent_id=int(selected_agent),
+        route_cells=route_cells,
+        route_length=float(contract.get("route_length_m", 0.0) or 0.0),
+        route_cost=float(contract.get("route_cost_m", contract.get("route_length_m", 0.0)) or 0.0),
+        goal_cell=int(selected_goal),
+    )
+    if expected_hash != str(contract.get("proposal_route_hash") or ""):
+        raise ValueError("Selected candidate public route hash does not match its bound route chain")
+    route_report.update(
+        {
+            "route_found": True,
+            "route_length_m": float(contract.get("route_length_m", 0.0) or 0.0),
+            "route_cost_m": float(contract.get("route_cost_m", contract.get("route_length_m", 0.0)) or 0.0),
+            "route_mode": "candidate_set_bound_public_route_chain",
+            "candidate_set_bound_proposal_route_hash": expected_hash,
+            "candidate_set_bound_route_reused_without_replanning": True,
+            "target_coordinates_used": False,
+        }
+    )
+    return route_cells, route_report
+
+
+def shortest_graph_route(
+    graph: Mapping[int, Sequence[Sequence[Any]]],
+    *,
+    start_cell: int,
+    goal_cells: Sequence[int],
+) -> tuple[list[int], float]:
+    goals = {int(value) for value in goal_cells}
+    if int(start_cell) in goals:
+        return [int(start_cell)], 0.0
+    frontier: list[tuple[float, int]] = [(0.0, int(start_cell))]
+    cost: dict[int, float] = {int(start_cell): 0.0}
+    parent: dict[int, int | None] = {int(start_cell): None}
+    reached: int | None = None
+    while frontier:
+        current_cost, current = heapq.heappop(frontier)
+        if current_cost > cost.get(current, float("inf")):
+            continue
+        if current in goals:
+            reached = int(current)
+            break
+        for edge in graph.get(int(current), ()):
+            if not edge:
+                continue
+            neighbor = int(edge[0])
+            edge_cost = float(edge[2]) if len(edge) > 2 else float(edge[1])
+            proposed = float(current_cost + edge_cost)
+            if proposed + 1.0e-12 >= cost.get(neighbor, float("inf")):
+                continue
+            cost[neighbor] = proposed
+            parent[neighbor] = int(current)
+            heapq.heappush(frontier, (proposed, neighbor))
+    if reached is None:
+        return [], float("inf")
+    path: list[int] = []
+    cursor: int | None = int(reached)
+    while cursor is not None:
+        path.append(int(cursor))
+        cursor = parent.get(int(cursor))
+    path.reverse()
+    return path, float(cost[int(reached)])
+
+
+def _route_prefix_for_distance(
+    route_cells: Sequence[int],
+    *,
+    public_cell_xyz: Sequence[Sequence[float]],
+    distance_budget_m: float,
+    start_xyz: Sequence[float] | None = None,
+) -> list[int]:
+    route = _clean_route(route_cells, len(public_cell_xyz))
+    if not route or float(distance_budget_m) <= 0.0:
+        return []
+    prefix: list[int] = []
+    consumed = 0.0
+    previous = tuple(float(value) for value in start_xyz[:3]) if start_xyz is not None else None
+    for cell in route:
+        current = public_cell_xyz[int(cell)]
+        edge = 0.0 if previous is None else _xyz_distance(previous, current)
+        if prefix and consumed + edge > float(distance_budget_m):
+            break
+        if not prefix and edge > float(distance_budget_m):
+            break
+        consumed += edge
+        prefix.append(int(cell))
+        previous = current
+    return prefix
+
+
+def _coverage_cells(
+    route_cells: Sequence[int],
+    *,
+    public_cell_xyz: Sequence[Sequence[float]],
+    sensor_radius_m: float,
+) -> set[int]:
+    route = _clean_route(route_cells, len(public_cell_xyz))
+    if not route:
+        return set()
+    radius = max(0.0, float(sensor_radius_m))
+    covered: set[int] = set()
+    for position, xyz in enumerate(public_cell_xyz):
+        if any(_xyz_distance(xyz, public_cell_xyz[int(route_cell)]) <= radius for route_cell in route):
+            covered.add(int(position))
+    return covered
+
+
+def build_public_route_contract(
+    *,
+    agent_id: int,
+    candidate_route_cells: Sequence[int],
+    candidate_route_report: Mapping[str, Any],
+    current_route_chains: Sequence[Sequence[int]],
+    counterfactual_default_route_chains: Sequence[Sequence[int]] | None = None,
+    starts: Sequence[Sequence[float]],
+    public_cell_xyz: Sequence[Sequence[float]],
+    public_route_graph: Mapping[int, Sequence[Sequence[Any]]],
+    observed_cell_positions: set[int],
+    sensor_radius_m: float,
+    max_distance_per_policy_update_m: float,
+    decision_update_index: int,
+    primary_horizon_update: int = 220,
+    terminal_horizon_update: int = 500,
+    source_sampled_route_cells: Sequence[int] | None = None,
+) -> dict[str, Any]:
+    """Build the hash-bound route and public counterfactual team audit."""
+
+    cell_count = len(public_cell_xyz)
+    selected_agent = int(agent_id)
+    candidate_route = _clean_route(candidate_route_cells, cell_count)
+    base_routes = [
+        _clean_route(route, cell_count)
+        for route in current_route_chains
+    ]
+    while len(base_routes) < len(starts):
+        base_routes.append([])
+    default_routes = [
+        _clean_route(route, cell_count)
+        for route in (
+            counterfactual_default_route_chains
+            if counterfactual_default_route_chains is not None
+            else base_routes
+        )
+    ]
+    while len(default_routes) < len(starts):
+        default_routes.append([])
+    default_route = list(default_routes[selected_agent]) if 0 <= selected_agent < len(default_routes) else []
+    start_xyz = starts[selected_agent] if 0 <= selected_agent < len(starts) else None
+    candidate_length = float(
+        candidate_route_report.get(
+            "route_length_m",
+            route_length_m(candidate_route, public_cell_xyz=public_cell_xyz, start_xyz=start_xyz),
+        )
+        or 0.0
+    )
+    candidate_cost = float(candidate_route_report.get("route_cost_m", candidate_length) or candidate_length)
+    default_length = route_length_m(default_route, public_cell_xyz=public_cell_xyz, start_xyz=start_xyz)
+    executable = bool(candidate_route_report.get("route_found", False)) and bool(candidate_route)
+    endpoint_only = bool(len(candidate_route) <= 1 and candidate_length > max(0.5, float(max_distance_per_policy_update_m)))
+
+    rejoin_route: list[int] = []
+    rejoin_cost = 0.0
+    if candidate_route and default_route and candidate_route[-1] not in set(default_route):
+        rejoin_route, rejoin_cost = shortest_graph_route(
+            public_route_graph,
+            start_cell=int(candidate_route[-1]),
+            goal_cells=default_route,
+        )
+    elif candidate_route and default_route:
+        rejoin_route = [int(candidate_route[-1])]
+    if not math.isfinite(float(rejoin_cost)):
+        rejoin_route = []
+
+    speed = max(1.0e-6, float(max_distance_per_policy_update_m))
+    candidate_updates = int(math.ceil(candidate_length / speed))
+    default_updates = int(math.ceil(default_length / speed))
+    rejoin_length = route_length_m(rejoin_route, public_cell_xyz=public_cell_xyz)
+    rejoin_updates = int(math.ceil(rejoin_length / speed))
+    projected_rejoined_route = list(candidate_route)
+    if rejoin_route:
+        rejoin_start_index = int(
+            bool(projected_rejoined_route and projected_rejoined_route[-1] == rejoin_route[0])
+        )
+        projected_rejoined_route.extend(
+            int(value)
+            for value in rejoin_route[rejoin_start_index:]
+        )
+        rejoin_cell = int(rejoin_route[-1])
+        if rejoin_cell in default_route:
+            rejoin_index = default_route.index(rejoin_cell)
+            projected_rejoined_route.extend(int(value) for value in default_route[rejoin_index + 1 :])
+
+    observed = {int(value) for value in observed_cell_positions if 0 <= int(value) < cell_count}
+    default_selected_coverage = _coverage_cells(
+        default_route,
+        public_cell_xyz=public_cell_xyz,
+        sensor_radius_m=sensor_radius_m,
+    ).difference(observed)
+    candidate_other_coverages = [
+        _coverage_cells(route, public_cell_xyz=public_cell_xyz, sensor_radius_m=sensor_radius_m).difference(observed)
+        for index, route in enumerate(base_routes)
+        if int(index) != selected_agent
+    ]
+    default_other_coverages = [
+        _coverage_cells(route, public_cell_xyz=public_cell_xyz, sensor_radius_m=sensor_radius_m).difference(observed)
+        for index, route in enumerate(default_routes)
+        if int(index) != selected_agent
+    ]
+    candidate_other_union: set[int] = (
+        set().union(*candidate_other_coverages) if candidate_other_coverages else set()
+    )
+    default_other_union: set[int] = (
+        set().union(*default_other_coverages) if default_other_coverages else set()
+    )
+    candidate_coverage = _coverage_cells(
+        candidate_route,
+        public_cell_xyz=public_cell_xyz,
+        sensor_radius_m=sensor_radius_m,
+    ).difference(observed)
+    abandoned_unique = default_selected_coverage.difference(default_other_union).difference(candidate_coverage)
+    candidate_overlap = candidate_coverage.intersection(candidate_other_union)
+    default_overlap = default_selected_coverage.intersection(default_other_union)
+
+    def projected_team(horizon: int, team_routes: Sequence[Sequence[int]]) -> int:
+        remaining_updates = max(0, int(horizon) - max(0, int(decision_update_index)))
+        distance_budget = float(remaining_updates) * speed
+        team_coverage: set[int] = set()
+        for index, route in enumerate(team_routes):
+            route_start = starts[index] if index < len(starts) else None
+            route_prefix = _route_prefix_for_distance(
+                route,
+                public_cell_xyz=public_cell_xyz,
+                distance_budget_m=distance_budget,
+                start_xyz=route_start,
+            )
+            team_coverage.update(
+                _coverage_cells(
+                    route_prefix,
+                    public_cell_xyz=public_cell_xyz,
+                    sensor_radius_m=sensor_radius_m,
+                ).difference(observed)
+            )
+        return int(len(team_coverage))
+
+    candidate_routes = [list(route) for route in base_routes]
+    if 0 <= selected_agent < len(candidate_routes):
+        candidate_routes[selected_agent] = list(projected_rejoined_route)
+    default_u220 = projected_team(int(primary_horizon_update), default_routes)
+    candidate_u220 = projected_team(int(primary_horizon_update), candidate_routes)
+    default_u500 = projected_team(int(terminal_horizon_update), default_routes)
+    candidate_u500 = projected_team(int(terminal_horizon_update), candidate_routes)
+
+    default_workloads = [
+        route_length_m(route, public_cell_xyz=public_cell_xyz, start_xyz=starts[index] if index < len(starts) else None)
+        for index, route in enumerate(default_routes)
+    ]
+    candidate_workloads = [
+        route_length_m(route, public_cell_xyz=public_cell_xyz, start_xyz=starts[index] if index < len(starts) else None)
+        for index, route in enumerate(base_routes)
+    ]
+    if 0 <= selected_agent < len(candidate_workloads):
+        candidate_workloads[selected_agent] = float(candidate_length + rejoin_length)
+
+    def imbalance(values: Sequence[float]) -> float:
+        if not values:
+            return 0.0
+        mean = sum(float(value) for value in values) / len(values)
+        return math.sqrt(sum((float(value) - mean) ** 2 for value in values) / len(values))
+
+    default_imbalance = imbalance(default_workloads)
+    candidate_imbalance = imbalance(candidate_workloads)
+    unique_gain = int(len(candidate_coverage.difference(candidate_other_union)))
+    gain_per_update = float(unique_gain / max(1, candidate_updates))
+    regret_components = {
+        "extra_travel_updates": int(max(0, candidate_updates - default_updates)),
+        "abandoned_unobserved_route_debt_cells": int(len(abandoned_unique)),
+        "rejoin_updates": int(rejoin_updates),
+        "team_route_overlap_delta_cells": int(len(candidate_overlap) - len(default_overlap)),
+        "team_workload_imbalance_delta_m": float(candidate_imbalance - default_imbalance),
+    }
+    regret_scalar = (
+        float(regret_components["extra_travel_updates"])
+        + float(regret_components["abandoned_unobserved_route_debt_cells"])
+        + float(regret_components["rejoin_updates"])
+        + float(max(0, regret_components["team_route_overlap_delta_cells"]))
+        + float(max(0.0, regret_components["team_workload_imbalance_delta_m"])) / speed
+    )
+    goal = int(candidate_route[-1]) if candidate_route else -1
+    proposal_hash = route_hash(
+        agent_id=selected_agent,
+        route_cells=candidate_route,
+        route_length=candidate_length,
+        route_cost=candidate_cost,
+        goal_cell=goal,
+    )
+    default_hash = route_hash(
+        agent_id=selected_agent,
+        route_cells=default_route,
+        route_length=default_length,
+        route_cost=default_length,
+        goal_cell=int(default_route[-1]) if default_route else -1,
+    )
+    default_team_hash = _hash_payload(
+        {
+            "schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+            "team_routes": [[int(value) for value in route] for route in default_routes],
+            "public_only": True,
+        }
+    )
+    semantic_report_keys = (
+        "route_found",
+        "route_mode",
+        "route_start_cell_index",
+        "route_goal_cell_index",
+        "route_edge_count",
+        "route_length_m",
+        "route_cost_m",
+        "route_inflation_cost_m",
+        "route_opening_cost_m",
+        "route_unknown_cost_m",
+        "route_narrow_passage_cost_m",
+        "route_min_clearance_m",
+        "route_geometry_source",
+        "route_edge_report_hash",
+        "fallback_used",
+        "failure_reason",
+    )
+    semantic_route_report = {
+        key: candidate_route_report[key]
+        for key in semantic_report_keys
+        if key in candidate_route_report
+    }
+    return {
+        "public_route_contract_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+        "public_only": True,
+        "evaluator_hidden_state_used": False,
+        "route_executable": bool(executable),
+        "endpoint_only_route_semantics": bool(endpoint_only),
+        "proposal_route_cells": candidate_route,
+        "proposal_route_hash": proposal_hash,
+        "proposal_route_report": semantic_route_report,
+        "proposal_route_report_semantic": semantic_route_report,
+        "source_sampled_route_cells": _clean_route(source_sampled_route_cells, cell_count),
+        "route_length_m": float(candidate_length),
+        "route_cost_m": float(candidate_cost),
+        "expected_travel_updates": int(candidate_updates),
+        "counterfactual_default_route_cells": default_route,
+        "counterfactual_default_route_hash": default_hash,
+        "counterfactual_default_team_route_hash": default_team_hash,
+        "counterfactual_default_route_length_m": float(default_length),
+        "rejoin_route_cells": rejoin_route,
+        "projected_rejoined_route_cells": projected_rejoined_route,
+        "rejoin_route_cost_m": float(rejoin_cost if math.isfinite(float(rejoin_cost)) else 0.0),
+        "rejoin_route_length_m": float(rejoin_length),
+        "candidate_unique_public_coverage_cells": int(unique_gain),
+        "candidate_gain_per_expected_update": float(gain_per_update),
+        "projected_team_unique_coverage_u220": int(candidate_u220),
+        "counterfactual_default_team_unique_coverage_u220": int(default_u220),
+        "projected_team_unique_coverage_delta_u220": int(candidate_u220 - default_u220),
+        "projected_team_unique_coverage_u500": int(candidate_u500),
+        "counterfactual_default_team_unique_coverage_u500": int(default_u500),
+        "projected_team_unique_coverage_delta_u500": int(candidate_u500 - default_u500),
+        "terminal_public_coverage_non_regression": bool(candidate_u500 >= default_u500),
+        "candidate_team_overlap_cells": int(len(candidate_overlap)),
+        "counterfactual_default_team_overlap_cells": int(len(default_overlap)),
+        "candidate_team_workload_imbalance_m": float(candidate_imbalance),
+        "counterfactual_default_team_workload_imbalance_m": float(default_imbalance),
+        "public_route_regret_components": regret_components,
+        "public_route_regret": float(regret_scalar),
+        "ranking_policy": "executable_then_u500_non_regression_then_u220_unique_coverage_then_gain_per_update_then_min_regret",
+    }

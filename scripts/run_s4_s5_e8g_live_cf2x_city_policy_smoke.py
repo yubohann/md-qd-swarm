@@ -68,6 +68,9 @@ from method.t32_qd_rl.route_chain_handoff import (  # noqa: E402
 from method.t32_qd_rl.closed_loop_labels import (  # noqa: E402
     build_candidate_return_label,
 )
+from method.t32_qd_rl.public_route_regret import (  # noqa: E402
+    bound_candidate_public_route as _bound_candidate_public_route,
+)
 from method.t32_qd_rl.theory_contracts import (  # noqa: E402
     blend_candidate_logits,
     theory_assets_report,
@@ -1896,7 +1899,7 @@ def _actor_frontier_route_starts(
                     "agent_id": int(agent_id),
                     "fallback": True,
                     "public_cell_list_position": int(fallback),
-                    "target_coordinates_used": False,
+                    "evaluator_hidden_state_used": False,
                 }
             )
             continue
@@ -2412,7 +2415,11 @@ def _t32_candidate_action_route_start_selection(
     forced_decision_update_index: int = -1,
     forced_all_decisions: bool = False,
     candidate_route_feasible: Callable[[int, int], bool] | None = None,
+    candidate_route_details: Callable[[int, int], dict[str, Any]] | None = None,
     route_reachability_audit: dict[str, Any] | None = None,
+    public_route_graph: dict[int, list[tuple[Any, ...]]] | None = None,
+    current_route_chains: list[list[int]] | None = None,
+    max_distance_per_policy_update_m: float = 0.0,
 ) -> tuple[list[int] | None, dict[str, Any]]:
     """Select one high-level candidate action under the new Phase03 contract."""
 
@@ -2492,6 +2499,12 @@ def _t32_candidate_action_route_start_selection(
         recent_retask_agent_ids=recent_retask_agent_ids,
         decision_context=decision_context,
         candidate_route_feasible=candidate_route_feasible,
+        candidate_route_details=candidate_route_details,
+        public_route_graph=public_route_graph,
+        current_route_chains=current_route_chains,
+        policy_update_index=int(update_index),
+        max_distance_per_policy_update_m=float(max_distance_per_policy_update_m),
+        sensor_radius_m=float(sensor_radius_m),
     )
     base_report["t32_candidate_action_source_route_feasibility_audit"] = dict(
         pool.get("candidate_source_route_feasibility_audit") or {}
@@ -2732,6 +2745,8 @@ def _t32_candidate_action_route_start_selection(
     assignments[selected_agent_id] = selected_position
     selected_cells = [int(value) for value in assignments]
     selected_sources = sorted(str(value) for value in selected.get("candidate_sources", []))
+    selected_metadata = dict(selected.get("metadata") or {})
+    selected_public_route_contract = dict(selected_metadata.get("public_route_contract") or {})
     selected_action_id = str(contract_candidates[int(selected_index)].action_id)
     heuristic_action_id = str(contract_candidates[int(heuristic_index)].action_id)
     selector_decision = SelectorDecision(
@@ -2880,6 +2895,17 @@ def _t32_candidate_action_route_start_selection(
         ],
         "actor_selected_altitude_m": float(selected.get("altitude_m", 0.0)),
         "actor_selected_candidate_sources": selected_sources,
+        "actor_selected_public_route_contract": selected_public_route_contract,
+        "candidate_action_bound_proposal_route_cells": [
+            int(value) for value in list(selected_public_route_contract.get("proposal_route_cells") or [])
+        ],
+        "candidate_action_bound_proposal_route_hash": str(
+            selected_public_route_contract.get("proposal_route_hash") or ""
+        ),
+        "candidate_action_public_route_regret": selected_public_route_contract.get("public_route_regret"),
+        "candidate_action_terminal_public_coverage_non_regression": selected_public_route_contract.get(
+            "terminal_public_coverage_non_regression"
+        ),
         "actor_action_hash": _sha256_text(
             json.dumps(
                 {
@@ -9599,8 +9625,8 @@ def _make_candidate_route_feasibility_checker(
     inflation_sample_count: int,
     soft_cost_boxes: list[dict[str, Any]] | None,
     geometry_source: str,
-) -> tuple[Callable[[int, int], bool], dict[str, Any]]:
-    """Return a cached public-only reachability predicate for CandidateSet build.
+) -> tuple[Callable[[int, int], bool], Callable[[int, int], dict[str, Any]], dict[str, Any]]:
+    """Return cached public-only reachability and exact route-chain details.
 
     A selector must never receive candidates that its route executor cannot
     reach.  This check intentionally uses the exact public RoutePlanner inputs
@@ -9608,7 +9634,7 @@ def _make_candidate_route_feasibility_checker(
     post-selection substitution.
     """
 
-    cache: dict[tuple[int, int], bool] = {}
+    cache: dict[tuple[int, int], dict[str, Any]] = {}
     failures: Counter[str] = Counter()
     audit: dict[str, Any] = {
         "schema": "md_qd_swarm_t32_candidate_route_reachability_v1",
@@ -9619,22 +9645,29 @@ def _make_candidate_route_feasibility_checker(
         "route_feasibility_unreachable_pair_count": 0,
     }
 
-    def is_feasible(agent_id: int, public_cell_position: int) -> bool:
+    def route_details(agent_id: int, public_cell_position: int) -> dict[str, Any]:
         key = (int(agent_id), int(public_cell_position))
         audit["route_feasibility_checked_pair_count"] = int(
             audit["route_feasibility_checked_pair_count"]
         ) + 1
         if key in cache:
-            return bool(cache[key])
+            return dict(cache[key])
         if not (0 <= int(agent_id) < len(starts)) or not (0 <= int(public_cell_position) < len(public_cells)):
-            cache[key] = False
+            cache[key] = {
+                "route_cells": [],
+                "route_report": {
+                    "route_found": False,
+                    "failure_reason": "invalid_agent_or_public_cell_position",
+                    "target_coordinates_used": False,
+                },
+            }
             failures["invalid_agent_or_public_cell_position"] += 1
             audit["route_feasibility_unique_pair_count"] = len(cache)
             audit["route_feasibility_unreachable_pair_count"] = int(
                 audit["route_feasibility_unreachable_pair_count"]
             ) + 1
-            return False
-        _route, route_report = _shortest_public_cell_route(
+            return dict(cache[key])
+        route, route_report = _shortest_public_cell_route(
             start_xyz=tuple(float(value) for value in starts[int(agent_id)][:3]),
             goal_index=int(public_cell_position),
             public_cells=public_cells,
@@ -9650,18 +9683,28 @@ def _make_candidate_route_feasibility_checker(
             geometry_source=str(geometry_source),
         )
         feasible = bool(route_report.get("route_found", False))
-        cache[key] = feasible
+        cache[key] = {
+            "route_cells": [int(value) for value in route],
+            "route_report": {
+                **dict(route_report),
+                "public_route_inputs_only": True,
+            },
+        }
         audit["route_feasibility_unique_pair_count"] = len(cache)
         if not feasible:
             audit["route_feasibility_unreachable_pair_count"] = int(
                 audit["route_feasibility_unreachable_pair_count"]
             ) + 1
             failures[str(route_report.get("failure_reason", "route_not_found") or "route_not_found")] += 1
-        return feasible
+        return dict(cache[key])
+
+    def is_feasible(agent_id: int, public_cell_position: int) -> bool:
+        details = route_details(int(agent_id), int(public_cell_position))
+        return bool(dict(details.get("route_report") or {}).get("route_found", False))
 
     # The closure updates this mutable artifact during CandidateSet generation.
     audit["route_feasibility_failure_counts"] = failures
-    return is_feasible, audit
+    return is_feasible, route_details, audit
 
 
 def _load_opening_aware_geometry_artifacts(geometry_dir: Path) -> dict[str, Any]:
@@ -12511,7 +12554,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     soft_cost_boxes=public_route_soft_cost_boxes,
                     geometry_source=str(public_route_geometry_source),
                 )
-            candidate_route_feasible, candidate_route_reachability_audit = (
+            candidate_route_feasible, candidate_route_details, candidate_route_reachability_audit = (
                 _make_candidate_route_feasibility_checker(
                     starts=starts,
                     public_cells=candidate_public_cells,
@@ -12566,7 +12609,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     forced_decision_update_index=int(args.t32_forced_decision_update_index),
                     forced_all_decisions=bool(args.t32_forced_all_decisions),
                     candidate_route_feasible=candidate_route_feasible,
+                    candidate_route_details=candidate_route_details,
                     route_reachability_audit=candidate_route_reachability_audit,
+                    public_route_graph=initial_candidate_route_graph,
+                    current_route_chains=[[int(value)] for value in assigned_cell_indices],
+                    max_distance_per_policy_update_m=(
+                        float(args.phase0_horizontal_max_speed_m_s)
+                        * float(args.steps_per_update)
+                        * float(args.dt)
+                    ),
                 )
             )
             if candidate_action_route_assignments is not None:
@@ -12938,6 +12989,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     *[int(value) for value in agent_route_cell_indices[selected_agent]],
                 ]
                 selected_goal = int(agent_scan_goal_cell_indices[selected_agent])
+                bound_route, bound_route_report = _bound_candidate_public_route(
+                    candidate_action_authority_report,
+                    selected_agent=int(selected_agent),
+                    selected_goal=int(selected_goal),
+                )
+                if selected_path != bound_route:
+                    raise ValueError(
+                        "Initial physical route planner substituted a route that differs from the CandidateSet-bound chain"
+                    )
                 candidate_action_authority_report["selected_route_goal_hash"] = _sha256_text(
                     json.dumps(
                         {
@@ -12950,6 +13010,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     )
                 )[:16]
                 candidate_action_authority_report["candidate_action_selected_route_cells"] = selected_path
+                candidate_action_authority_report[
+                    "candidate_action_route_matches_bound_proposal"
+                ] = True
                 candidate_action_authority_report["candidate_action_selected_scan_goal_cell_index"] = int(
                     selected_goal
                 )
@@ -12960,10 +13023,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     _build_route_execution_contract(
                         authority_report=candidate_action_authority_report,
                         route_cells=selected_path,
-                        route_report={
-                            "route_found": bool(int(selected_goal) in set(selected_path)),
-                            "route_cost_m": float(len(selected_path)),
-                        },
+                        route_report=bound_route_report,
                         route_planner_enabled=bool(args.enable_public_cell_route_planner),
                     )
                 )
@@ -13386,7 +13446,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     }
                     if allowed_agents and candidate_public_cells:
                         try:
-                            candidate_route_feasible, candidate_route_reachability_audit = (
+                            candidate_route_feasible, candidate_route_details, candidate_route_reachability_audit = (
                                 _make_candidate_route_feasibility_checker(
                                     starts=root_rows_runtime,
                                     public_cells=candidate_public_cells,
@@ -13452,7 +13512,24 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 forced_decision_update_index=int(args.t32_forced_decision_update_index),
                                 forced_all_decisions=bool(args.t32_forced_all_decisions),
                                 candidate_route_feasible=candidate_route_feasible,
+                                candidate_route_details=candidate_route_details,
                                 route_reachability_audit=candidate_route_reachability_audit,
+                                public_route_graph=scheduler_route_graph,
+                                current_route_chains=[
+                                    [
+                                        int(assigned_cell_indices[route_agent_id]),
+                                        *[
+                                            int(value)
+                                            for value in agent_route_cell_indices[route_agent_id]
+                                        ],
+                                    ]
+                                    for route_agent_id in range(len(root_rows_runtime))
+                                ],
+                                max_distance_per_policy_update_m=(
+                                    float(args.phase0_horizontal_max_speed_m_s)
+                                    * float(args.steps_per_update)
+                                    * float(args.dt)
+                                ),
                             )
                         except ValueError as exc:
                             runtime_assignments = None
@@ -13468,20 +13545,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         selected_agent = int(runtime_authority.get("actor_selected_agent_id", -1))
                         if runtime_assignments is not None and 0 <= selected_agent < len(root_rows_runtime):
                             selected_goal = int(runtime_assignments[selected_agent]) % len(candidate_public_cells)
-                            route, route_report = _shortest_public_cell_route(
-                                start_xyz=tuple(float(value) for value in root_rows_runtime[selected_agent][:3]),
-                                goal_index=int(selected_goal),
-                                public_cells=candidate_public_cells,
-                                graph=scheduler_route_graph,
-                                blocking_boxes=blocking_boxes,
-                                clearance_m=float(args.route_graph_clearance_m),
-                                nearest_start_limit=int(args.route_nearest_start_limit),
-                                inflation_radius_m=float(args.route_graph_inflation_radius_m),
-                                inflation_cost_scale=float(args.route_graph_inflation_cost_scale),
-                                inflation_decay=float(args.route_graph_inflation_decay),
-                                inflation_sample_count=int(args.route_graph_inflation_sample_count),
-                                soft_cost_boxes=public_route_soft_cost_boxes,
-                                geometry_source=str(public_route_geometry_source),
+                            route, route_report = _bound_candidate_public_route(
+                                runtime_authority,
+                                selected_agent=int(selected_agent),
+                                selected_goal=int(selected_goal),
                             )
                             if route:
                                 assigned_cell_indices[selected_agent] = int(route[0])
@@ -13523,6 +13590,21 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 )
                             )[:16]
                             runtime_report["candidate_action_selected_route_cells"] = selected_path
+                            runtime_report["candidate_action_route_matches_bound_proposal"] = bool(
+                                selected_path
+                                == [
+                                    int(value)
+                                    for value in list(
+                                        dict(
+                                            runtime_authority.get(
+                                                "actor_selected_public_route_contract"
+                                            )
+                                            or {}
+                                        ).get("proposal_route_cells")
+                                        or []
+                                    )
+                                ]
+                            )
                             runtime_report["candidate_action_selected_scan_goal_cell_index"] = int(selected_goal)
                             runtime_report["candidate_action_selected_route_source"] = str(
                                 agent_route_sources[selected_agent]
@@ -14743,7 +14825,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 "post_confirm_reassignment_latency_updates": 0,
                             }
                             try:
-                                candidate_route_feasible, candidate_route_reachability_audit = (
+                                candidate_route_feasible, candidate_route_details, candidate_route_reachability_audit = (
                                     _make_candidate_route_feasibility_checker(
                                         starts=root_rows_for_confirm,
                                         public_cells=candidate_public_cells,
@@ -14842,7 +14924,24 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                             args.t32_forced_all_decisions
                                         ),
                                         candidate_route_feasible=candidate_route_feasible,
+                                        candidate_route_details=candidate_route_details,
                                         route_reachability_audit=candidate_route_reachability_audit,
+                                        public_route_graph=scheduler_route_graph,
+                                        current_route_chains=[
+                                            [
+                                                int(assigned_cell_indices[route_agent_id]),
+                                                *[
+                                                    int(value)
+                                                    for value in agent_route_cell_indices[route_agent_id]
+                                                ],
+                                            ]
+                                            for route_agent_id in range(len(root_rows_for_confirm))
+                                        ],
+                                        max_distance_per_policy_update_m=(
+                                            float(args.phase0_horizontal_max_speed_m_s)
+                                            * float(args.steps_per_update)
+                                            * float(args.dt)
+                                        ),
                                     )
                                 )
                             except ValueError as exc:
@@ -14904,29 +15003,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 selected_goal = int(
                                     post_confirm_assignments[int(selected_agent)]
                                 ) % len(candidate_public_cells)
-                                route, route_report = _shortest_public_cell_route(
-                                    start_xyz=tuple(
-                                        float(value)
-                                        for value in root_rows_for_confirm[int(selected_agent)][:3]
-                                    ),
-                                    goal_index=int(selected_goal),
-                                    public_cells=candidate_public_cells,
-                                    graph=scheduler_route_graph,
-                                    blocking_boxes=blocking_boxes,
-                                    clearance_m=float(args.route_graph_clearance_m),
-                                    nearest_start_limit=int(args.route_nearest_start_limit),
-                                    inflation_radius_m=float(
-                                        args.route_graph_inflation_radius_m
-                                    ),
-                                    inflation_cost_scale=float(
-                                        args.route_graph_inflation_cost_scale
-                                    ),
-                                    inflation_decay=float(args.route_graph_inflation_decay),
-                                    inflation_sample_count=int(
-                                        args.route_graph_inflation_sample_count
-                                    ),
-                                    soft_cost_boxes=public_route_soft_cost_boxes,
-                                    geometry_source=str(public_route_geometry_source),
+                                route, route_report = _bound_candidate_public_route(
+                                    post_confirm_authority,
+                                    selected_agent=int(selected_agent),
+                                    selected_goal=int(selected_goal),
                                 )
                                 if route:
                                     assigned_cell_indices[int(selected_agent)] = int(route[0])
@@ -14953,6 +15033,23 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 post_confirm_report[
                                     "candidate_action_selected_route_cells"
                                 ] = list(selected_path)
+                                post_confirm_report[
+                                    "candidate_action_route_matches_bound_proposal"
+                                ] = bool(
+                                    selected_path
+                                    == [
+                                        int(value)
+                                        for value in list(
+                                            dict(
+                                                post_confirm_authority.get(
+                                                    "actor_selected_public_route_contract"
+                                                )
+                                                or {}
+                                            ).get("proposal_route_cells")
+                                            or []
+                                        )
+                                    ]
+                                )
                                 post_confirm_report[
                                     "candidate_action_selected_scan_goal_cell_index"
                                 ] = int(selected_goal)

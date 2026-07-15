@@ -2,6 +2,30 @@
 
 Status: active
 
+## Diffusion route-regret repair gate (2026-07-16)
+
+The current G0 diffusion gate is FAIL. The completed results were
+`(+59,-3)`, `(-101,0)`, `(-168,+2)`, and `(+77,-3)` for
+`(delta AUC@U220, delta U500)`, with routes roughly six times the matched
+default length. They are valid negative labels but the entire cohort
+`city_lite_paired_cohort_688b303f0d39df21` is retired after diagnosis.
+
+Candidate discovery must now fail closed unless every diffusion action carries
+a CandidateSet-hash-bound public route chain, route hash, stable semantic route
+report, exact heuristic-default counterfactual, graph rejoin, team overlap,
+workload imbalance, projected unique U220/U500 coverage and route regret.
+Diffusion ranking is lexicographic: executable, U500 public non-regression,
+U220 team-unique coverage, gain per expected update, minimum regret, heuristic
+tie-break. Forced replay must execute the bound route chain; endpoint
+substitution is invalid. Unknown duplicate coverage is `null`, remains
+zero-weight, and cannot be reported as measured zero. Descriptor/F9/G1,
+collection and training remain closed until a fresh preregistered cohort is
+released after source and CPU gates. The source-route quota, early-efficiency,
+parser and dedicated public-route-regret CPU smokes now pass; the latter covers
+same-endpoint source separation, owner/mode rejection and missing-F9
+fail-closed behavior. No live process ran. This section supersedes the
+2026-07-15 prepared-cohort execution permission below.
+
 ## Current C3 protocol override — early efficiency (2026-07-15)
 
 The former literal-U500 paired gate is retired for future execution because

@@ -189,7 +189,10 @@ def _quality_metrics(gate: dict[str, Any], *, route_executed: bool, safety_fail:
         "route_executed": bool(route_executed),
         "safety_fail": bool(safety_fail),
         "hidden_leakage": False,
-        "duplicate_coverage_delta": 0.0,
+        # Team duplicate coverage is not yet a realized-return telemetry field.
+        # Unknown must remain unknown; zero would falsely assert no overlap.
+        "duplicate_coverage_delta": None,
+        "duplicate_coverage_status": "unknown_not_measured",
         "missed_target_delta": 0.0,
         "time_to_k_updates": dict(gate.get("time_to_k_updates") or {}),
     }
@@ -320,6 +323,12 @@ def main() -> int:
     selected_row = dict(selected[int(args.action_index)])
     action = dict(selected_row.get("action") or {})
     action_id = str(action.get("action_id") or "")
+    bound_public_route_contract = dict(
+        dict(action.get("metadata") or {}).get("public_route_contract") or {}
+    )
+    bound_proposal_route_hash = str(
+        bound_public_route_contract.get("proposal_route_hash") or ""
+    )
     decision = dict(discovery["decision"])
     candidate_set = CandidateSet.from_decision_row(dict(decision["candidate_set"]))
     candidate_set.get_action(action_id)
@@ -529,6 +538,13 @@ def main() -> int:
             "forced_hash_match": bool(row.get("forced_candidate_selector_hash_match")),
             "forced_update_match": bool(row.get("forced_candidate_selector_update_match")),
             "selected_action_match": str(row.get("actor_selected_action_id") or "") == action_id,
+            "bound_proposal_route_hash_present": bool(bound_proposal_route_hash),
+            "bound_proposal_route_hash_match": str(
+                row.get("candidate_action_bound_proposal_route_hash") or ""
+            ) == bound_proposal_route_hash,
+            "bound_proposal_route_chain_match": bool(
+                row.get("candidate_action_route_matches_bound_proposal")
+            ),
             "route_execution_ok": bool(row.get("route_execution_ok")),
             "route_hash_present": bool(row.get("route_hash")),
             "executed_route_hash_present": bool(row.get("executed_route_hash")),
@@ -573,6 +589,11 @@ def main() -> int:
         "decision_update_index": int(decision["update_index"]),
         "route_hash": str((row or {}).get("route_hash") or ""),
         "executed_route_hash": str((row or {}).get("executed_route_hash") or ""),
+        "bound_proposal_route_hash": bound_proposal_route_hash,
+        "bound_proposal_route_cells": [
+            int(value)
+            for value in list(bound_public_route_contract.get("proposal_route_cells") or [])
+        ],
         "rollout_metrics": rollout_metrics,
         "f6_telemetry": {
             "duplicate_coverage": gate.get("duplicate_coverage"),
