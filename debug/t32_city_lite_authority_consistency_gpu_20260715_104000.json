@@ -1,0 +1,312 @@
+{
+  "active_branch": "RIVERMARK_CITY_LITE_v1_cpu_bridge_passed_new_physical_smoke_required",
+  "check_count": 18,
+  "checks": [
+    {
+      "evidence": {
+        "active_plan_count": 8,
+        "gate_status": "pass_active_plan_set_authorized"
+      },
+      "id": "active_document_authority",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "authority_sha256": "c88d6287907052adec0de3b489dfb278cc0a8aa53c1f5166d49cd10a3d8e21aa",
+        "gate_status": "pass_active_plan_set_audit"
+      },
+      "id": "active_plan_set_audit",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "active_plan_count": 8,
+        "required_tokens": [
+          "## Publication-First Supreme Execution Directive (2026-07-15)",
+          "## Mandatory Same-Contract Smoke Gate",
+          "Generate the complete CLI/JobManifest from the current entrypoint parser",
+          "Compare every opportunity family with the same-contract default on a predeclared paired cohort",
+          "A historical version must never start by accident",
+          "RIVERMARK_CITY_LITE_v1"
+        ]
+      },
+      "id": "all_active_plans_bind_publication_first_city_lite_stop_rule",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "revision": "r2",
+        "scene_id": "RIVERMARK_CITY_LITE_v1",
+        "status": "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_block_live_actions"
+      },
+      "id": "registry_city_lite_branch_current",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "cpu_pipeline_smoke": {
+          "claim_boundary": "CPU source/parser/manifest guard only; not a physical or runtime smoke.",
+          "passed_check_count": 35,
+          "path": "debug/t32_city_lite_pipeline_cpu_smoke_gpu_20260715_103400.json",
+          "sha256": "6e18debd5b325f3464d498175f6a4dcdc24d3a5f0229bbab0d2068876d2a9f4e",
+          "size_bytes": 7684,
+          "stage_result_envelope": true,
+          "started_isaac": false
+        },
+        "final_usd": {
+          "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/hi_fi_search_rescue_rivermark_city_lite_v1.usda",
+          "sha256": "c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567",
+          "size_bytes": 155218
+        },
+        "physical_builder_cpu_smoke": {
+          "claim_boundary": "CPU-only physical-smoke builder and paired runtime-control bridge guard; not physical/runtime evidence.",
+          "passed_check_count": 11,
+          "path": "debug/t32_city_lite_same_contract_physical_smoke_cpu_gpu_20260715_103300.json",
+          "sha256": "4486da81a608b64cdb5a1a833fe8390ed01bc265acb501929963dd17261f07ba",
+          "size_bytes": 1969,
+          "started_isaac": false
+        },
+        "scene_contract": {
+          "path": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2/rivermark_city_lite_scene_contract_v1.json",
+          "payload_sha256": "1d5838d90c9920a849fd68d4051c81ad519ce0b79fb3cb3ffa2bcb643ac8544d",
+          "sha256": "f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea",
+          "size_bytes": 1352156
+        }
+      },
+      "id": "city_lite_registry_artifact_bindings",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "error": "",
+        "gate_status": "pass_city_lite_static_construction",
+        "stage_probe": {
+          "active_prim_count": 20316,
+          "bootstrap": {
+            "simulation_app_started": false,
+            "source": "isaacsim_extscache_no_app",
+            "usd_root": "C:\\Users\\Administrator\\anaconda3\\envs\\env_isaaclab\\Lib\\site-packages\\isaacsim\\extscache\\omni.usd.libs-1.0.1+69cbf6ad.wx64.r.cp311",
+            "usd_root_sha256": "f048b91a8095ee8c20277ef2614804ddd79be6693ce5818b140764be362a8343"
+          },
+          "checks": {
+            "forbidden_prefixes_absent": true,
+            "probe_process_passed": true,
+            "required_prims_present": true,
+            "stage_has_content": true,
+            "zero_active_unresolved_diagnostics": true
+          },
+          "forbidden_prefix_status": {
+            "/World/City/Rivermark/foliage": true,
+            "/World/City/Rivermark/grass": true,
+            "/World/City/Rivermark/sub_traffic_signs": true
+          },
+          "process_returncode": 0,
+          "required_prim_status": {
+            "/World/City/Rivermark/drivable_surfaces": true,
+            "/World/City/Rivermark/props": true,
+            "/World/CityTaskObstacles": true,
+            "/World/Drones": true
+          },
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "unresolved_diagnostic_count": 0,
+          "unresolved_diagnostics": [],
+          "used_layer_count": 276
+        }
+      },
+      "id": "city_lite_final_location_composition",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "authorization_checks": {
+          "one_action_authorization_binds_dispatch_physical_smoke_and_status": true,
+          "one_action_authorization_is_single_use": true,
+          "one_action_authorization_rejects_wrong_runner": true
+        },
+        "check_count": 35,
+        "completion_checks": {
+          "consumed_admission_seeds_rejected": true,
+          "runtime_parent_clean_exit_completion_accepted": true,
+          "runtime_partial_completion_rejected": true
+        },
+        "failed": [],
+        "gate_status": "pass_city_lite_pipeline_cpu_smoke",
+        "lineage_checks": {
+          "ambiguous_source_family_rejected": true,
+          "discovery_validator_accepts_explicit_family_roles": true,
+          "explicit_family_roles": true,
+          "family_lineage_candidate_set_bound": true,
+          "forced_runner_accepts_bound_family_roles": true,
+          "forced_runner_rejects_manifest_role_mismatch": true
+        }
+      },
+      "id": "city_lite_cpu_pipeline_smoke",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "bridge": true,
+        "check_count": 11,
+        "gate_status": "pass_city_lite_same_contract_physical_smoke_cpu"
+      },
+      "id": "city_lite_physical_builder_and_paired_control_bridge_cpu_smoke",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "candidate_discovery_runner_sha256": "bf7722fbd6a01ae76b353da08892851c27706517cae4dece5c71a10cee5972f2",
+        "cpu_smoke_runner_sha256": "45d9238d0b9911ba0d63b370894a97e15aa2adc75f9f05cba6e7da31fc40d94c",
+        "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
+        "dispatch_builder_sha256": "7fb21b080c395e3c8cb07f03d978503f15106c798197e3bfdd17967247cd71bf",
+        "dispatch_loader_sha256": "a09e02def67b6cb79edb6c9102d328b895dd448fcaf3745ae8fb0b1ffb6e3907",
+        "forced_return_runner_sha256": "866c4d6d0e65eea34f37282854f5cc0232d48a8ff486b709959519e078b040dc",
+        "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
+        "paired_input_builder_sha256": "739172209d2cba7872957d55ef2d45799b866df00cddd22799e9b67bff9f36ab",
+        "physical_smoke_builder_sha256": "51d23a6eec0385b16a6ffd89f582a1a4dcfc4b253a47be7630b5f1da3f3664b2",
+        "physical_smoke_cpu_runner_sha256": "c29cd05708a53a161f5dc88b8383f80e2aaff37e184501b11a9377b9dfa80708",
+        "runtime_admission_builder_sha256": "715308c9cfc1baf378729e88b0c224e33071fa15036fad2031e1b08fe540b431",
+        "runtime_admission_reconciler_sha256": "e9ce823b3810b4dd2e1692f247ed52f86209968a4943f4d5a28a5b1ff4e4bf7b",
+        "runtime_admission_runner_sha256": "0e76ec1148fee46bd236337834d2d620d98994bf783947ddd20de011adeb9eaf"
+      },
+      "id": "city_lite_current_source_hashes",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "forbidden_tokens": []
+      },
+      "id": "current_loader_is_city_lite_only",
+      "passed": true
+    },
+    {
+      "evidence": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\isaaclab_high_fidelity_scenes\\hi_fi_search_rescue_rivermark_city_lite_v1\\rivermark_city_lite_scene_contract_v1.json",
+      "id": "retired_pre_move_city_lite_contract_rejected",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "error": "",
+        "manifest": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_manifest.json",
+        "stage_result": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_parent_exit_witness_20260715_080125\\runtime_admission_stage_result.json"
+      },
+      "id": "city_lite_runtime_admission_completed_and_consumed",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "paired_gate_seeds": [
+          639983569,
+          689051400,
+          724921301
+        ],
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_c3_paired_inputs_20260715_093000\\paired_input_bundle.json"
+      },
+      "id": "fresh_paired_input_bundle_bound_and_live_closed",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "physical_smoke": {
+          "required_before_each_long_isaac_or_kit_process": true,
+          "required_bindings": [
+            "current_source_and_parser_abi",
+            "scene_usd",
+            "target_and_geometry_contracts",
+            "controller_route_and_safety_contract",
+            "runner_gpu_worker_retry_and_cancellation_boundary"
+          ],
+          "required_checks": [
+            "scene_load",
+            "spawn",
+            "lidar_visibility",
+            "route_execution",
+            "collision_clearance",
+            "safety",
+            "hidden_leakage_false",
+            "durable_completion",
+            "cancellation_behavior"
+          ],
+          "status": "cpu_validated_not_generated_no_long_process_authorized"
+        }
+      },
+      "id": "same_contract_physical_smoke_required_and_not_misrepresented_as_complete",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "checks": [
+          "dispatch_physical_smoke_and_status_bound",
+          "wrong_runner_rejected",
+          "consumption_prevents_reuse"
+        ],
+        "gate_status": "pass_cpu_only",
+        "status": "current_runners_require_authorization_and_no_authorization_exists"
+      },
+      "id": "one_action_authorization_cpu_gate_current",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "does_not_retire_smoke_or_cohort": [
+          "documentation",
+          "registry",
+          "audit",
+          "other_non_runtime_metadata"
+        ],
+        "paired_runtime_control_policy": "reference_physical_smoke_source_directly_never_copy",
+        "requires_new_physical_smoke": [
+          "runner_or_parser",
+          "scene",
+          "target_or_geometry",
+          "controller",
+          "route_or_safety",
+          "resources_retry_or_cancellation_boundary"
+        ]
+      },
+      "id": "status_runtime_contract_invalidation_is_behavioral_not_documentary",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "active_status": "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_block_live_actions",
+        "permissions": {
+          "blind128_allowed": false,
+          "c3_collection_allowed": false,
+          "c4_allowed": false,
+          "c5_allowed": false,
+          "city_lite_paired_g0t1_allowed": false,
+          "city_lite_paired_input_construction_allowed": false,
+          "city_lite_runtime_admission_preflight_allowed": false,
+          "city_lite_runtime_rollout_allowed": false,
+          "city_lite_same_contract_physical_smoke_allowed": false,
+          "formal_training_allowed": false,
+          "validation64_allowed": false
+        }
+      },
+      "id": "status_paired_inputs_built_action_authorization_and_physical_smoke_required",
+      "passed": true
+    },
+    {
+      "evidence": {
+        "blind128": false,
+        "c3_training": false,
+        "c4": false,
+        "c5": false,
+        "multi_seed_collection": false,
+        "paired_g0t1": false,
+        "paired_input_construction": false,
+        "runtime_admission": false,
+        "same_contract_physical_smoke": false,
+        "validation64": false
+      },
+      "id": "registry_paired_inputs_built_downstream_permissions_closed",
+      "passed": true
+    }
+  ],
+  "claim_boundary": "City-Lite runtime admission is complete and consumed. CPU guards validate the paired-control bridge, but no physical smoke or current paired bundle exists. Paired actions, C3, RL, QD, validation, and blind remain closed.",
+  "error_count": 0,
+  "failed_checks": [],
+  "gate_status": "pass_active_authority_consistency",
+  "passed": true,
+  "schema": "md_qd_swarm_t32_active_authority_consistency_audit_v2"
+}

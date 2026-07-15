@@ -177,6 +177,7 @@ def _build(root: Path, fixtures: dict[str, Path], *, seed: int) -> dict[str, Any
         isaac_python=ISAAC_PYTHON,
         e8g_runner=builder.E8G_DEFAULT,
         descriptor_ranker=fixtures["ranker"],
+        device="cuda:0",
     )
 
 
@@ -515,6 +516,7 @@ def main() -> int:
                 and "--city-lite-scene-contract" in city_lite_discovery_command
                 and "--e8g-gate" not in city_lite_discovery_command
                 and "--e8j-gate" not in city_lite_discovery_command
+                and city_lite_discovery_command[city_lite_discovery_command.index("--device") + 1] == "cuda:0"
                 and city_lite_discovery_command[
                     city_lite_discovery_command.index("--actor-command-residual-gain-m") + 1
                 ]

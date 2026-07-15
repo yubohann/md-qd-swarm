@@ -217,7 +217,7 @@ def _audit_city_lite(
 
     city = dict(registry.get("rivermark_city_lite_v1") or {})
     runtime_stage = (
-        "pass_runtime_admission_cpu_bridge_pass_new_physical_smoke_"
+        "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_"
         "block_live_actions"
     )
     check(
@@ -308,7 +308,7 @@ def _audit_city_lite(
     check(
         "city_lite_physical_builder_and_paired_control_bridge_cpu_smoke",
         physical_builder_smoke.get("gate_status") == "pass_city_lite_same_contract_physical_smoke_cpu"
-        and len(physical_builder_checks) == 10
+        and len(physical_builder_checks) == 11
         and all(value is True for value in physical_builder_checks.values())
         and physical_builder_checks.get("paired_bundle_reuses_physical_smoke_runtime_control_source") is True
         and dict(physical_builder_smoke.get("result") or {}).get("isaac_started") is False,

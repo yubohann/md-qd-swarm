@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -146,6 +147,13 @@ def _fresh_seed() -> int:
             return seed
 
 
+def _device(value: str) -> str:
+    device = str(value).strip()
+    if not re.fullmatch(r"cuda:[0-9]+", device):
+        raise PhysicalSmokeError("physical-smoke device must be an explicit CUDA ordinal")
+    return device
+
+
 def _command(
     *,
     isaac_python: Path,
@@ -155,6 +163,7 @@ def _command(
     output_dir: Path,
     seed: int,
     policy_updates: int,
+    device: str,
 ) -> list[str]:
     return [
         str(isaac_python),
@@ -167,6 +176,7 @@ def _command(
         "--hidden-manifest", str(hidden_manifest),
         "--output-dir", str(output_dir),
         "--smoke-seed", str(seed),
+        "--device", device,
         "--policy-updates", str(policy_updates),
         "--steps-per-update", "80",
         "--settle-steps", "80",
@@ -182,7 +192,7 @@ def _command(
     ]
 
 
-def _assert_command_safe(command: list[str], *, scene_contract: Path, policy_updates: int) -> None:
+def _assert_command_safe(command: list[str], *, scene_contract: Path, policy_updates: int, device: str) -> None:
     lowered = "\n".join(command).replace("/", "\\").lower()
     if any(token in lowered for token in FORBIDDEN_TOKENS) or "--e8g-gate" in command or "--e8j-gate" in command:
         raise PhysicalSmokeError("physical-smoke command contains legacy, sealed, or full-City gate input")
@@ -193,6 +203,8 @@ def _assert_command_safe(command: list[str], *, scene_contract: Path, policy_upd
         raise PhysicalSmokeError("physical-smoke scene-contract binding drifted")
     if command[command.index("--policy-updates") + 1] != str(policy_updates):
         raise PhysicalSmokeError("physical-smoke budget was not generated from the current source contract")
+    if command[command.index("--device") + 1] != device:
+        raise PhysicalSmokeError("physical-smoke GPU device was not explicitly bound")
     if command[command.index("--actor-command-residual-gain-m") + 1] != "0.0":
         raise PhysicalSmokeError("physical-smoke must keep the actor residual at zero")
 
@@ -208,17 +220,18 @@ def _target_legality(payload: dict[str, Any]) -> bool:
     }
 
 
-def _same_contract(*, scene_contract: Path, runtime_control: Path) -> dict[str, Any]:
+def _same_contract(*, scene_contract: Path, runtime_control: Path, device: str) -> dict[str, Any]:
     return {
         "scene_contract": admission._binding(scene_contract),
         "runtime_control_source": admission._binding(runtime_control),
         "e8g_runner": admission._binding(RUNNER),
+        "device": device,
         "target_adapter_schema": dispatch.TARGET_SCHEMA,
         "target_count": 32,
     }
 
 
-def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | None = None) -> dict[str, Any]:
+def build(*, output_root: Path, scene_contract_path: Path, device: str, isaac_python: Path | None = None) -> dict[str, Any]:
     output_root = _reject(output_root, "physical-smoke output root")
     scene_contract_path = _reject(scene_contract_path, "scene contract")
     if output_root.exists():
@@ -231,6 +244,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
         raise PhysicalSmokeError("current City-Lite final USD is missing")
     runner_contract = _runner_contract()
     resolved_python = admission._resolve_isaac_python(isaac_python)
+    device = _device(device)
     geometry = admission._mission_geometry(scene)
     seed = _fresh_seed()
     targets = admission._hidden_targets(seed=seed, route_points=list(geometry["reference_route_points"]))
@@ -291,8 +305,9 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             output_dir=runtime_dir,
             seed=seed,
             policy_updates=policy_updates,
+            device=device,
         )
-        _assert_command_safe(command, scene_contract=scene_contract_path, policy_updates=policy_updates)
+        _assert_command_safe(command, scene_contract=scene_contract_path, policy_updates=policy_updates, device=device)
         preflight = {
             "schema": PREFLIGHT_SCHEMA,
             "created_utc": _utc_now(),
@@ -318,6 +333,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
                 "workers": 1,
                 "parallelism": 1,
                 "retry": 0,
+                "device": device,
                 "cancellation_boundary": CANCELLATION_BOUNDARY,
             },
             "permissions": {"command_only_preflight": True, "physical_smoke_live": False, "c3_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False},
@@ -329,6 +345,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
             "scene_contract": admission._binding(scene_contract_path),
             "runtime_control_source": admission._binding_at(control_path, final_control_path),
             "e8g_runner": admission._binding(RUNNER),
+            "device": device,
             "target_adapter_schema": dispatch.TARGET_SCHEMA,
             "target_count": 32,
         }
@@ -352,6 +369,7 @@ def build(*, output_root: Path, scene_contract_path: Path, isaac_python: Path | 
                 "output_dir": str(runtime_dir),
                 "command": command,
                 "policy_updates": policy_updates,
+                "device": device,
                 "retry": 0,
                 "parallelism": 1,
                 "worker_count": 1,
@@ -379,6 +397,7 @@ def validate(path: Path) -> dict[str, Any]:
     ):
         raise PhysicalSmokeError("physical-smoke manifest schema, status, or hash is invalid")
     runtime = dict(manifest.get("runtime") or {})
+    device = _device(str(runtime.get("device") or ""))
     bindings = (
         ("scene contract", manifest.get("scene_contract")),
         ("final City-Lite USD", manifest.get("final_city_lite_usd")),
@@ -425,9 +444,10 @@ def validate(path: Path) -> dict[str, Any]:
         or str(preflight.get("payload_sha256") or "") != admission._payload_sha256(preflight)
         or not _target_legality(dict(preflight.get("target_legality") or {}))
         or dict(preflight.get("resource_contract") or {}).get("cancellation_boundary") != CANCELLATION_BOUNDARY
+        or dict(preflight.get("resource_contract") or {}).get("device") != device
     ):
         raise PhysicalSmokeError("physical-smoke input, resource, target, or parser contract failed")
-    expected_same_contract = _same_contract(scene_contract=scene_path, runtime_control=control_path)
+    expected_same_contract = _same_contract(scene_contract=scene_path, runtime_control=control_path, device=device)
     if dict(manifest.get("same_contract") or {}) != expected_same_contract:
         raise PhysicalSmokeError("physical-smoke same-contract binding drifted")
     expected_command = _command(
@@ -438,10 +458,11 @@ def validate(path: Path) -> dict[str, Any]:
         output_dir=Path(str(runtime["output_dir"])),
         seed=int(runtime["seed"]),
         policy_updates=int(runner_contract["policy_updates"]),
+        device=device,
     )
     if list(runtime.get("command") or []) != expected_command:
         raise PhysicalSmokeError("physical-smoke command drifted from the current source/parser contract")
-    _assert_command_safe(expected_command, scene_contract=scene_path, policy_updates=int(runner_contract["policy_updates"]))
+    _assert_command_safe(expected_command, scene_contract=scene_path, policy_updates=int(runner_contract["policy_updates"]), device=device)
     return manifest
 
 
@@ -545,6 +566,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser = sub.add_parser("build")
     build_parser.add_argument("--output-root", required=True, type=Path)
     build_parser.add_argument("--scene-contract", required=True, type=Path)
+    build_parser.add_argument("--device", required=True)
     build_parser.add_argument("--isaac-python", type=Path)
     validate_parser = sub.add_parser("validate")
     validate_parser.add_argument("--manifest", required=True, type=Path)
@@ -557,7 +579,7 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         if args.command == "build":
-            payload = build(output_root=args.output_root, scene_contract_path=args.scene_contract, isaac_python=args.isaac_python)
+            payload = build(output_root=args.output_root, scene_contract_path=args.scene_contract, device=args.device, isaac_python=args.isaac_python)
         elif args.command == "validate":
             payload = validate(args.manifest)
         else:

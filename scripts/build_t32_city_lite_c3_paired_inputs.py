@@ -155,7 +155,7 @@ def _targets(seed: int, owner: str, route: list[list[float]]) -> list[dict[str, 
     return rows
 
 
-def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path]:
+def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[dict[str, Any], Path, str]:
     """Return the exact runtime-control source proven by the physical smoke.
 
     The paired bundle must reference this file directly.  Re-emitting identical
@@ -191,7 +191,10 @@ def _validate_physical_smoke_stage(stage_path: Path, scene_path: Path) -> tuple[
     control_path = Path(str(control_binding.get("path") or "")).resolve()
     if control_binding != _binding(control_path) or _read(control_path) != dispatch.expected_runtime_control():
         raise InputError("physical-smoke runtime-control source is missing or drifted")
-    return stage, control_path
+    device = dispatch._cuda_device(str(dict(manifest.get("runtime") or {}).get("device") or ""))
+    if dict(manifest.get("same_contract") or {}).get("device") != device:
+        raise InputError("physical-smoke GPU binding is incomplete or drifted")
+    return stage, control_path, device
 
 
 def build(
@@ -213,7 +216,7 @@ def build(
     if scene.get("gate_status") != "pass_city_lite_static_construction":
         raise InputError("current City-Lite static contract is not admitted")
     _, admission_seed = _validate_admission(admission_stage, scene_contract)
-    _, runtime_control_path = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
+    _, runtime_control_path, device = _validate_physical_smoke_stage(physical_smoke_stage, scene_contract)
     geometry = admission._mission_geometry(scene)
     checkpoints = _checkpoint_contract()
     forbidden = set(admission.FORBIDDEN_RUNTIME_SEEDS) | set(dispatch.KNOWN_HISTORICAL_SEEDS) | {admission_seed}
@@ -283,7 +286,7 @@ def build(
         for cell in ("G0T1", "G1T1"):
             for seed in paired:
                 root = output_root / "dispatches" / f"seed{seed}" / cell.lower()
-                command = [str(isaac_python), str(dispatch.__file__), "build", "--output-root", str(root), "--scene-contract", str(scene_contract), "--runtime-admission", str(admission_stage), "--target-contract", str(output_root / target_path.relative_to(staging)), "--seed-allocation", str(output_root / seed_path.relative_to(staging)), "--runtime-control-contract", str(runtime_control_path), "--seed", str(seed), "--scenario-cell", cell, "--isaac-python", str(isaac_python), "--e8g-runner", str(dispatch.E8G_DEFAULT), "--descriptor-ranker", str(checkpoints["descriptor_cell_ranker"])]
+                command = [str(isaac_python), str(dispatch.__file__), "build", "--output-root", str(root), "--scene-contract", str(scene_contract), "--runtime-admission", str(admission_stage), "--target-contract", str(output_root / target_path.relative_to(staging)), "--seed-allocation", str(output_root / seed_path.relative_to(staging)), "--runtime-control-contract", str(runtime_control_path), "--seed", str(seed), "--scenario-cell", cell, "--isaac-python", str(isaac_python), "--e8g-runner", str(dispatch.E8G_DEFAULT), "--descriptor-ranker", str(checkpoints["descriptor_cell_ranker"]), "--device", device]
                 dispatch.build_parser().parse_args(command[2:])
                 command_plan.append({"seed": seed, "scenario_cell": cell, "command": command, "output_root": str(root)})
         bundle = {
@@ -293,6 +296,7 @@ def build(
             "seed_allocation": _binding(seed_path, final_path=output_root / seed_path.relative_to(staging)),
             "target_adapter_contract": _binding(target_path, final_path=output_root / target_path.relative_to(staging)),
             "runtime_control_contract": _binding(runtime_control_path),
+            "runtime_device": device,
             "checkpoint_contract": _binding(checkpoint_path, final_path=output_root / checkpoint_path.relative_to(staging)),
             "paired_cohort_id": cohort_id, "paired_gate_seeds": paired, "command_only_dispatch_plan": command_plan,
             "permissions": {"input_construction": True, "dispatch_construction": True, "paired_live_action": False, "collection": False, "c3_training": False, "c4": False, "c5": False, "validation": False, "sealed_final": False},

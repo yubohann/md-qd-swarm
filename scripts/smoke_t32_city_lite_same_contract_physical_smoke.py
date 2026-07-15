@@ -59,7 +59,7 @@ def main() -> int:
         physical._fresh_seed = lambda: SYNTHETIC_CPU_FIXTURE_SEED
         with tempfile.TemporaryDirectory(prefix="t32_city_lite_physical_smoke_cpu_", dir=ROOT) as temporary:
             root = Path(temporary)
-            manifest = physical.build(output_root=root / "smoke", scene_contract_path=SCENE_CONTRACT)
+            manifest = physical.build(output_root=root / "smoke", scene_contract_path=SCENE_CONTRACT, device="cuda:0")
             manifest_path = root / "smoke" / "same_contract_physical_smoke_manifest.json"
             validated = physical.validate(manifest_path)
             command = [str(value) for value in dict(validated["runtime"])["command"]]
@@ -102,6 +102,7 @@ def main() -> int:
                     == physical.SMOKE_BUDGET_SYMBOL
                 ),
                 "physical_command_is_explicit_city_lite": physical.SMOKE_MODE_FLAG in command and "--city-lite-scene-contract" in command,
+                "physical_command_binds_explicit_cuda_device": command[command.index("--device") + 1] == "cuda:0" and dict(validated["same_contract"])["device"] == "cuda:0",
                 "physical_command_rejects_legacy_gates": "--e8g-gate" not in command and "--e8j-gate" not in command,
                 "physical_command_preserves_clearance_and_guard_band": "--enable-public-cell-route-planner" in command and command[command.index("--actor-command-residual-gain-m") + 1] == "0.0",
                 "fixture_seed_is_synthetic_not_historical": int(dict(validated["runtime"])["seed"]) == SYNTHETIC_CPU_FIXTURE_SEED and SYNTHETIC_CPU_FIXTURE_SEED not in physical.admission.FORBIDDEN_RUNTIME_SEEDS,
@@ -115,7 +116,7 @@ def main() -> int:
                         for command in [list(row["command"])]
                     )
                 ),
-                "resource_contract_is_single_process_no_retry": dict(preflight["resource_contract"]) == {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0, "cancellation_boundary": physical.CANCELLATION_BOUNDARY},
+                "resource_contract_is_single_process_no_retry": dict(preflight["resource_contract"]) == {"isaac_processes": 1, "workers": 1, "parallelism": 1, "retry": 0, "device": "cuda:0", "cancellation_boundary": physical.CANCELLATION_BOUNDARY},
                 "no_isaac_started": True,
             }
     finally:

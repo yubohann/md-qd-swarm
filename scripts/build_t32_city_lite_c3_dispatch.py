@@ -16,6 +16,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -52,6 +53,7 @@ CITY_LITE_C3_RUNNER_FLAGS = frozenset(
         "--hidden-manifest",
         "--output-dir",
         "--smoke-seed",
+        "--device",
         "--policy-updates",
         "--low-level-controller",
         "--actor-command-residual-gain-m",
@@ -74,6 +76,13 @@ FORBIDDEN_VERSION_TOKENS = ("r13", "r14", "cityslate", "resume", "restore", "con
 
 class DispatchError(ValueError):
     """Raised when a dispatch input is stale, historical, or over-permissive."""
+
+
+def _cuda_device(value: str) -> str:
+    device = str(value).strip()
+    if not re.fullmatch(r"cuda:[0-9]+", device):
+        raise DispatchError("City-Lite dispatch device must be an explicit CUDA ordinal")
+    return device
 
 
 PHYSICAL_SMOKE_CHECKS = frozenset({
@@ -154,6 +163,7 @@ def _physical_smoke_contract(manifest: dict[str, Any]) -> dict[str, Any]:
         "scene_contract": dict(manifest.get("scene_contract") or {}),
         "runtime_control_source": dict(manifest.get("runtime_control_source") or {}),
         "e8g_runner": dict(runtime.get("e8g_runner") or {}),
+        "device": _cuda_device(str(runtime.get("device") or "")),
         "target_adapter_schema": TARGET_SCHEMA,
         "target_count": 32,
     }
@@ -675,6 +685,7 @@ def build(
     isaac_python: Path,
     e8g_runner: Path,
     descriptor_ranker: Path,
+    device: str,
 ) -> dict[str, Any]:
     output_root = _reject_path(output_root, "dispatch output", project_local=True)
     if output_root.exists():
@@ -683,6 +694,7 @@ def build(
         raise DispatchError("scenario cell must be exactly G0T1 or G1T1")
     if seed in KNOWN_HISTORICAL_SEEDS:
         raise DispatchError(f"historical R13/R14 seed is forbidden: {seed}")
+    device = _cuda_device(device)
 
     scene_contract_path = _reject_path(scene_contract_path, "scene contract", project_local=True)
     city_lite.validate_contract(scene_contract_path)
@@ -746,6 +758,7 @@ def build(
             "runtime": {
                 "isaac_python": _binding(explicit_files["isaac_python"]),
                 "e8g_runner": _binding(explicit_files["e8g_runner"]),
+                "device": device,
                 "city_lite_c3_runner_contract": city_lite_runner_contract,
                 "candidate_discovery_runner": _binding(DISCOVERY),
                 "forced_return_runner": _binding(FORCED),
@@ -864,6 +877,7 @@ def validate(path: Path) -> dict[str, Any]:
     ):
         raise DispatchError("City-Lite dispatch schema, hash, scene, candidate, or controller contract failed")
     runtime = dict(manifest.get("runtime") or {})
+    device = _cuda_device(str(runtime.get("device") or ""))
     runner_binding = dict(runtime.get("e8g_runner") or {})
     runner_path = Path(str(runner_binding.get("path") or ""))
     if dict(runtime.get("city_lite_c3_runner_contract") or {}) != _city_lite_c3_runner_contract(runner_path):
@@ -953,6 +967,7 @@ def validate(path: Path) -> dict[str, Any]:
         or job.get("job_id") != job_id
         or seed in KNOWN_HISTORICAL_SEEDS
         or scenario not in {"G0T1", "G1T1"}
+        or device != str(runtime.get("device") or "")
         or int(budget.get("candidate_discovery_policy_updates", -1)) != 500
         or int(budget.get("forced_return_policy_updates", -1)) != 500
         or int(budget.get("steps_per_update", -1)) != 80
@@ -984,6 +999,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--isaac-python", required=True, type=Path)
     build_parser.add_argument("--e8g-runner", required=True, type=Path)
     build_parser.add_argument("--descriptor-ranker", required=True, type=Path)
+    build_parser.add_argument("--device", required=True)
     validate_parser = sub.add_parser("validate")
     validate_parser.add_argument("--dispatch", required=True, type=Path)
     authorize_parser = sub.add_parser("authorize-action")
@@ -1028,6 +1044,7 @@ def main() -> int:
                 isaac_python=args.isaac_python,
                 e8g_runner=args.e8g_runner,
                 descriptor_ranker=args.descriptor_ranker,
+                device=args.device,
             )
     except (DispatchError, city_lite.CityLiteError, OSError, KeyError, TypeError) as exc:
         parser.error(str(exc))

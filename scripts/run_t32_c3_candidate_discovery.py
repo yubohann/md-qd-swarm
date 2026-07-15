@@ -118,6 +118,7 @@ def _command(manifest: dict[str, Any], job: dict[str, Any], output: Path) -> lis
         "--hidden-manifest", hidden,
         "--output-dir", str(output),
         "--smoke-seed", str(job["base_seed"]),
+        "--device", str(runtime["device"]),
         "--policy-updates", str(budget["candidate_discovery_policy_updates"]),
         "--steps-per-update", str(budget["steps_per_update"]),
         "--settle-steps", "80",
@@ -166,6 +167,7 @@ def _assert_city_lite_c3_command(command: list[str], *, scene_contract: str) -> 
         "--city-lite-c3-candidate-mode",
         "--city-lite-scene-contract",
         "--actor-command-residual-gain-m",
+        "--device",
         "--low-level-controller",
         "--reset-public-start-pose-after-sim-reset",
         "--disable-static-presentation-drone-collisions",
@@ -179,6 +181,8 @@ def _assert_city_lite_c3_command(command: list[str], *, scene_contract: str) -> 
         raise DiscoveryError("City-Lite C3 command scene-contract binding drifted")
     if command[command.index("--actor-command-residual-gain-m") + 1] != "0.0":
         raise DiscoveryError("City-Lite C3 command must use zero actor residual")
+    if not str(command[command.index("--device") + 1]).startswith("cuda:"):
+        raise DiscoveryError("City-Lite C3 command must bind an explicit CUDA device")
 
 
 def _context(row: dict[str, Any]) -> str:

@@ -426,13 +426,13 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "e76b999f7f2122f2ecf759af55b299e63bce4b946ad1229c4c0239bfc24a2f9f",
+      "sha256": "c88d6287907052adec0de3b489dfb278cc0a8aa53c1f5166d49cd10a3d8e21aa",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "1927f95b3b83520754ba3519ef4ad49752f548a9dca45085868367c1f6d61d5b",
-      "size_bytes": 8489
+      "sha256": "06d62c2f531881ad191a655f580de8f7575554eeee213474fa4b56715bc62c41",
+      "size_bytes": 8521
     },
     "behavior_pressure_contract": {
       "path": "T32_SPLIT_PLANS_2026-07-07/T32_BEHAVIOR_PRESSURE_CONTRACT_2026-07-11.json",
@@ -4219,8 +4219,8 @@
     "cpu_pipeline_smoke": {
       "claim_boundary": "CPU source/parser/manifest guard only; not a physical or runtime smoke.",
       "passed_check_count": 35,
-      "path": "debug/t32_city_lite_pipeline_cpu_smoke_bridge_20260715_100100.json",
-      "sha256": "3d40c800c89e3ea4e86679fb71bb61e1849971760fa750be6912d2b9bfbd7324",
+      "path": "debug/t32_city_lite_pipeline_cpu_smoke_gpu_20260715_103400.json",
+      "sha256": "6e18debd5b325f3464d498175f6a4dcdc24d3a5f0229bbab0d2068876d2a9f4e",
       "size_bytes": 7684,
       "stage_result_envelope": true,
       "started_isaac": false
@@ -4291,10 +4291,10 @@
     },
     "physical_builder_cpu_smoke": {
       "claim_boundary": "CPU-only physical-smoke builder and paired runtime-control bridge guard; not physical/runtime evidence.",
-      "passed_check_count": 10,
-      "path": "debug/t32_city_lite_same_contract_physical_smoke_cpu_bridge_20260715_100000.json",
-      "sha256": "d7f6ee1214154d85ccc97cd6757da51c254a55c0aeef325bbbb883c4fce83faf",
-      "size_bytes": 1911,
+      "passed_check_count": 11,
+      "path": "debug/t32_city_lite_same_contract_physical_smoke_cpu_gpu_20260715_103300.json",
+      "sha256": "4486da81a608b64cdb5a1a833fe8390ed01bc265acb501929963dd17261f07ba",
+      "size_bytes": 1969,
       "started_isaac": false
     },
     "retired_artifact_revisions": {
@@ -4303,6 +4303,12 @@
         "status": "retired_stale_absolute_staging_arcs",
         "use_allowed": false
       }
+    },
+    "retired_prelaunch_manifest": {
+      "path": "debug/t32_city_lite_same_contract_physical_smoke_20260715_102000/same_contract_physical_smoke_manifest.json",
+      "seed": 829023456,
+      "status": "unexecuted_retired_missing_explicit_gpu_binding",
+      "use_allowed": false
     },
     "runtime_admission": {
       "budget": "U500",
@@ -4365,16 +4371,16 @@
       "status": "completed_invalid_default_label_quarantined"
     },
     "source_bindings": {
-      "candidate_discovery_runner_sha256": "3de2ee310e1cec876a70a7a7b7a0dc710563f1ac10383b83fc63d4196d7a344f",
-      "cpu_smoke_runner_sha256": "2c314d4b9027af70acf67ac3cc6c3311d206dd8edf1e311df391eab1303f34a2",
+      "candidate_discovery_runner_sha256": "bf7722fbd6a01ae76b353da08892851c27706517cae4dece5c71a10cee5972f2",
+      "cpu_smoke_runner_sha256": "45d9238d0b9911ba0d63b370894a97e15aa2adc75f9f05cba6e7da31fc40d94c",
       "derivation_script_sha256": "dd92d0be4c80a59c5b342baf1e05aa3bb5863c70fcaf0b8be3733c369050ad3c",
-      "dispatch_builder_sha256": "620b06267d6df1694f0fdcb286183f83e17ba241bb08f9c573d98e0eb199c324",
+      "dispatch_builder_sha256": "7fb21b080c395e3c8cb07f03d978503f15106c798197e3bfdd17967247cd71bf",
       "dispatch_loader_sha256": "a09e02def67b6cb79edb6c9102d328b895dd448fcaf3745ae8fb0b1ffb6e3907",
       "forced_return_runner_sha256": "866c4d6d0e65eea34f37282854f5cc0232d48a8ff486b709959519e078b040dc",
       "paired_cohort_auditor_sha256": "a63cb2afa1c81c76b6e70dd140d0e6b1d16d6a5424043db70e12c553d6f8f134",
-      "paired_input_builder_sha256": "8aa65c496b695ec60205a3d4406f0032016473985378b0913c34e252e20d2e59",
-      "physical_smoke_builder_sha256": "a40e47948edb527ac66e50b8355f90ef09cc90a9a97026e967942ab2c0859389",
-      "physical_smoke_cpu_runner_sha256": "7a05f9d2311c21e993d432b37f0e1a82f6b295ea6903a1ec985088c8bb6d6fd2",
+      "paired_input_builder_sha256": "739172209d2cba7872957d55ef2d45799b866df00cddd22799e9b67bff9f36ab",
+      "physical_smoke_builder_sha256": "51d23a6eec0385b16a6ffd89f582a1a4dcfc4b253a47be7630b5f1da3f3664b2",
+      "physical_smoke_cpu_runner_sha256": "c29cd05708a53a161f5dc88b8383f80e2aaff37e184501b11a9377b9dfa80708",
       "runtime_admission_builder_sha256": "715308c9cfc1baf378729e88b0c224e33071fa15036fad2031e1b08fe540b431",
       "runtime_admission_reconciler_sha256": "e9ce823b3810b4dd2e1692f247ed52f86209968a4943f4d5a28a5b1ff4e4bf7b",
       "runtime_admission_runner_sha256": "0e76ec1148fee46bd236337834d2d620d98994bf783947ddd20de011adeb9eaf"
@@ -4388,7 +4394,7 @@
       "unresolved_diagnostic_count": 0,
       "used_layer_count": 276
     },
-    "status": "pass_runtime_admission_cpu_bridge_pass_new_physical_smoke_block_live_actions",
+    "status": "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_block_live_actions",
     "third_runtime_admission_quarantine": {
       "failure_class": "durable_completion_evidence_contract",
       "result_path": "debug/t32_city_lite_runtime_admission_physical_guard_band_20260715_073000/runtime_admission_stage_result.json",

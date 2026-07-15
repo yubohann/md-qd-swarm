@@ -5,20 +5,20 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_runtime_admission_root_cause_20260715\\findings.md",
       "status": "confirmed_route_clearance_z_guard_band_and_parent_exit_witness_repairs"
     },
-    "id": "city_lite_v1_cpu_bridge_passed_new_physical_smoke_required",
+    "id": "city_lite_v1_gpu_bound_cpu_pass_new_physical_smoke_required",
     "mandatory_same_contract_smoke": {
       "cpu_smoke": {
         "check_count": 35,
         "gate_status": "pass_city_lite_pipeline_cpu_smoke",
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_bridge_20260715_100100.json",
-        "sha256": "3d40c800c89e3ea4e86679fb71bb61e1849971760fa750be6912d2b9bfbd7324",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_pipeline_cpu_smoke_gpu_20260715_103400.json",
+        "sha256": "6e18debd5b325f3464d498175f6a4dcdc24d3a5f0229bbab0d2068876d2a9f4e",
         "started_isaac": false
       },
       "physical_builder_cpu_smoke": {
-        "check_count": 10,
+        "check_count": 11,
         "gate_status": "pass_city_lite_same_contract_physical_smoke_cpu",
-        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_same_contract_physical_smoke_cpu_bridge_20260715_100000.json",
-        "sha256": "d7f6ee1214154d85ccc97cd6757da51c254a55c0aeef325bbbb883c4fce83faf",
+        "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_same_contract_physical_smoke_cpu_gpu_20260715_103300.json",
+        "sha256": "4486da81a608b64cdb5a1a833fe8390ed01bc265acb501929963dd17261f07ba",
         "started_isaac": false
       },
       "physical_smoke": {
@@ -66,6 +66,12 @@
       "status": "retired_unexecuted_parser_abi_changed_seeds_never_reuse"
     },
     "record": "city_lite_v1_runtime_admission_20260715",
+    "retired_prelaunch_manifest": {
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_city_lite_same_contract_physical_smoke_20260715_102000\\same_contract_physical_smoke_manifest.json",
+      "seed": 829023456,
+      "status": "unexecuted_retired_missing_explicit_gpu_binding",
+      "use_allowed": false
+    },
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -100,7 +106,7 @@
         "resources_retry_or_cancellation_boundary"
       ]
     },
-    "status": "pass_runtime_admission_cpu_bridge_pass_new_physical_smoke_block_live_actions"
+    "status": "pass_runtime_admission_gpu_bound_cpu_pass_new_physical_smoke_block_live_actions"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -1128,7 +1134,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "48570c2819e3dffa5494d0f70e0d3b684c13fe251987c27c98b4a9e1a71f19fd",
+    "registry_sha256": "cd1fa359ce3c3e3af1cbc9a3bea4f6acb1feb786d8b95dfd35b88ba54cb0bef5",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "city_only_c3_target_generation_preflight": {
@@ -1303,13 +1309,13 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "e76b999f7f2122f2ecf759af55b299e63bce4b946ad1229c4c0239bfc24a2f9f",
+      "sha256": "c88d6287907052adec0de3b489dfb278cc0a8aa53c1f5166d49cd10a3d8e21aa",
       "size_bytes": 17098
     },
     "active_execution_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\ACTIVE_PLAN_SET_2026-07-12\\00_INDEX_AND_AUTHORITY.md",
-      "sha256": "1927f95b3b83520754ba3519ef4ad49752f548a9dca45085868367c1f6d61d5b",
-      "size_bytes": 8489
+      "sha256": "06d62c2f531881ad191a655f580de8f7575554eeee213474fa4b56715bc62c41",
+      "size_bytes": 8521
     },
     "behavior_pressure_contract": {
       "exists": true,
@@ -2668,8 +2674,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "48570c2819e3dffa5494d0f70e0d3b684c13fe251987c27c98b4a9e1a71f19fd",
-      "size_bytes": 270706
+      "sha256": "cd1fa359ce3c3e3af1cbc9a3bea4f6acb1feb786d8b95dfd35b88ba54cb0bef5",
+      "size_bytes": 270990
     },
     "external_baseline_interface_smoke": {
       "exists": true,
@@ -2986,8 +2992,8 @@
       "status": "source_adapter_ready_empirical_calibration_pending"
     },
     "return_supervised_training": {
-      "reason": "The current-source command/lineage CPU smoke passed 35 checks and the physical-builder plus paired-control bridge CPU smoke passed 10, both without Isaac. The paired builder now references the passed physical-smoke runtime-control source directly. The prior paired bundle remains retired after its actual runner ABI change. No physical-smoke envelope exists for the current runtime contract, so paired actions and C3 training remain closed.",
-      "status": "cpu_bridge_pass_new_physical_smoke_required"
+      "reason": "The current-source command/lineage CPU smoke passed 35 checks and the physical-builder plus paired-control bridge CPU smoke passed 11, both without Isaac. GPU device is now explicit and hash-bound from physical smoke through paired input, dispatch, and discovery command. The unexecuted seed 829023456 manifest was retired because it lacked that binding. The prior paired bundle remains retired after its actual runner ABI change. No physical-smoke envelope exists for the current runtime contract, so paired actions and C3 training remain closed.",
+      "status": "gpu_bound_cpu_pass_new_physical_smoke_required"
     },
     "rivermark_city_recovery": {
       "reason": "G0T1 and G1T1 both passed strict discovery, runtime-opportunity and four-action forced-return lineage. The completed pilot is within-city train-side evidence; the next allowed action is CPU-only scale review.",
@@ -3010,5 +3016,5 @@
       "status": "sealed_one_shot"
     }
   },
-  "updated_utc": "2026-07-15T02:05:00.000000+00:00"
+  "updated_utc": "2026-07-15T02:35:00.000000+00:00"
 }

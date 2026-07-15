@@ -13,12 +13,15 @@ The prior paired-input bundle at
 `debug/t32_city_lite_c3_paired_inputs_20260715_093000` is unexecuted but
 retired after a runner parser ABI change. Its reserved seeds `639983569`,
 `689051400`, and `724921301` must never be run or reused. Current-source CPU
-evidence is `35/35` command/lineage checks and `10/10` physical-builder plus
-paired-control bridge checks; neither started Isaac.
+evidence is `35/35` command/lineage checks and `11/11` physical-builder plus
+paired-control bridge checks; neither started Isaac. The unexecuted physical
+manifest on seed `829023456` is retired because it lacked an explicit GPU
+binding and must never be run or reused.
 
 The paired-input builder now references the physical smoke's original
 `runtime_control_contract.json` directly and cannot copy equivalent content to
-a different path. A new physical smoke is needed only when runtime behavior
+a different path. GPU is explicitly bound as `cuda:<ordinal>` from physical
+smoke through paired input, dispatch, and discovery command. A new physical smoke is needed only when runtime behavior
 changes: runner/parser, scene, target/geometry, controller, route/safety,
 resources, retry, or cancellation boundary. Documentation, registry, audit, and
 other non-runtime metadata edits do not retire a valid smoke or cohort.

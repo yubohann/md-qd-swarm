@@ -50,10 +50,11 @@ The 09:30 paired-input bundle and its reserved seeds `639983569`, `689051400`,
 and `724921301` are unexecuted but retired: the runner parser ABI changed, so
 that bundle, its dispatches, and its seeds cannot be run or reused. The current
 City-Lite command/lineage CPU smoke passed 35 checks and the same-contract
-physical-smoke builder plus paired-control bridge CPU smoke passed 10 checks,
+physical-smoke builder plus paired-control bridge CPU smoke passed 11 checks,
 both with
 `no_isaac_started=true`. C3 now explicitly selects City-Lite candidate mode and
-scene contract, rejects legacy E8G/E8J gates, and keeps zero actor residual;
+scene contract, rejects legacy E8G/E8J gates, binds an explicit CUDA ordinal,
+and keeps zero actor residual;
 C1b is bound only for later selector training. Runners now require an
 immutable one-action authorization bound to dispatch, output shard, current
 status, runner hash, and a matching physical-smoke envelope; it is consumed
