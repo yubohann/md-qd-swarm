@@ -3,12 +3,14 @@
 This module deliberately has no SimulationApp/Kit dependency.  It composes the
 current final City-Lite USD through the no-app OpenUSD bootstrap, samples only
 from its collision/structural free space, and returns evaluator-only target
-coordinates plus a coordinate-free audit.  The current C3 task intentionally
-excludes targets from the source-bound fixed-default planned sensor tube, not
-from sensing generally.  Each retained target must still have both a
-collision-clear confirmation witness and a non-default public sensor witness.
-This makes discovery, approach, confirmation, and rejoin behaviour observable
-instead of awarding the fixed default for merely passing nearby.
+coordinates plus a coordinate-free audit.  V4 historical artifacts used an
+initial planned default tube.  V5 samples against a source-bound, target-free,
+actual U0..U500 default root-pose trace, because a replanning default is not
+faithfully represented by its first straight-line assignment.  Each retained
+target must still have both a collision-clear confirmation witness and a
+non-default public sensor witness.  This makes discovery, approach,
+confirmation, and rejoin behaviour observable instead of awarding the fixed
+default for merely passing nearby.
 """
 
 from __future__ import annotations
@@ -28,7 +30,12 @@ import derive_t32_rivermark_city_lite as city_lite
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
 TARGET_VISIBILITY_SOURCE = ROOT / "scripts" / "run_s4_s5_e8_city_hidden_target_discovery_smoke.py"
+# Keep V4 readable for immutable historical evidence.  New V5 bundles must
+# explicitly request the actual-default-trace path below and are never silently
+# downgraded to the old planned-line approximation.
 VERSION = "city_lite_opportunity_visibility_pressure_v4"
+ACTUAL_TRACE_VERSION = "city_lite_opportunity_visibility_pressure_v5"
+ACTUAL_TRACE_SCHEMA = "md_qd_swarm_t32_city_lite_target_free_default_reference_trace_v1"
 TARGET_COUNT = 32
 MIN_3D_SEPARATION_M = 3.0
 _OBSTACLE_CACHE: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
@@ -385,6 +392,176 @@ def _route_direct_detection_count(
     return direct_count
 
 
+def _actual_trace_direct_detection_count(
+    point: tuple[float, float, float],
+    *,
+    route: list[list[float]],
+    boxes: list[dict[str, Any]],
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    line_of_sight_clearance_m: float,
+) -> int:
+    """Count exposures at exactly the evaluator's recorded root poses.
+
+    The live target audit evaluates once per policy update.  Interpolating
+    between a target-free reference's roots would invent sensor poses and can
+    silently turn a real 3-D target-condition change into an unexplained
+    extra exclusion.  V5 therefore applies the same discrete pose semantics
+    that the evaluator uses for its actual default-tube audit.
+    """
+
+    if not route:
+        raise TargetGeometryError("actual default reference route is empty")
+    return sum(
+        1
+        for raw_pose in route
+        if _sensor_visible_from_pose(
+            tuple(float(value) for value in raw_pose[:3]),
+            point,
+            boxes=boxes,
+            detection_range_m=float(detection_range_m),
+            vertical_fov_min_deg=float(vertical_fov_min_deg),
+            vertical_fov_max_deg=float(vertical_fov_max_deg),
+            line_of_sight_clearance_m=float(line_of_sight_clearance_m),
+        )
+    )
+
+
+def _read_json_object(path: Path, *, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TargetGeometryError(f"cannot read {label}: {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise TargetGeometryError(f"{label} must be a JSON object: {path}")
+    return value
+
+
+def _bound_json(path: Path, *, label: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    path = path.resolve()
+    if not path.is_file():
+        raise TargetGeometryError(f"{label} is missing: {path}")
+    return _read_json_object(path, label=label), _binding(path)
+
+
+def _same_binding(binding: dict[str, Any], path: Path) -> bool:
+    try:
+        return dict(binding) == _binding(path)
+    except (OSError, TargetGeometryError, TypeError, ValueError):
+        return False
+
+
+def _actual_default_reference_routes(
+    *,
+    reference_result_path: Path,
+    reference_base_seed: int,
+    final_usd: Path,
+    geometry: dict[str, Any],
+) -> tuple[list[list[list[float]]], dict[str, Any]]:
+    """Validate and materialise a target-free U500 default pose trace.
+
+    This routine intentionally consumes only the target-free run's public
+    inputs and root-pose trace.  It never accepts a target-bearing result,
+    evaluator outcome, candidate return, or hidden coordinate.  Any source,
+    seed, scene, trace-length, target-event, or route-hash drift is rejected
+    before random target sampling begins.
+    """
+
+    result, result_binding = _bound_json(reference_result_path, label="target-free default reference result")
+    trace = result.get("target_free_default_reference_trace")
+    if trace is None and result.get("schema") == ACTUAL_TRACE_SCHEMA:
+        trace = result
+    if not isinstance(trace, dict):
+        raise TargetGeometryError("target-free reference result lacks a trace payload")
+    expected_updates = 500
+    if (
+        trace.get("schema") != ACTUAL_TRACE_SCHEMA
+        or trace.get("mode") != "target_free_actual_robot_root_pose_trace"
+        or trace.get("target_free_reference") is not True
+        or int(trace.get("base_seed", -1)) != int(reference_base_seed)
+        or str(trace.get("layout_id") or "") != city_lite.SCENE_ID
+        or int(trace.get("agent_count", -1)) != 8
+        or int(trace.get("policy_update_count", -1)) != expected_updates
+        or int(trace.get("hidden_target_count", -1)) != 0
+        or int(trace.get("discovery_event_count", -1)) != 0
+        or int(trace.get("target_state_event_count", -1)) != 0
+        or trace.get("target_coordinates_emitted") is not False
+        or trace.get("trace_complete") is not True
+        or dict(trace.get("runner") or {}) != _binding(RUNNER)
+    ):
+        raise TargetGeometryError("target-free default reference trace contract is incomplete or stale")
+
+    public_binding = dict(trace.get("public_manifest") or {})
+    hidden_binding = dict(trace.get("hidden_manifest") or {})
+    public_path = Path(str(public_binding.get("path") or "")).resolve()
+    hidden_path = Path(str(hidden_binding.get("path") or "")).resolve()
+    if not _same_binding(public_binding, public_path) or not _same_binding(hidden_binding, hidden_path):
+        raise TargetGeometryError("target-free reference manifest binding drifted")
+    public = _read_json_object(public_path, label="target-free public manifest")
+    hidden = _read_json_object(hidden_path, label="target-free hidden manifest")
+    if (
+        public.get("target_free_default_reference") is not True
+        or int(public.get("target_count", -1)) != 0
+        or list(public.get("target_ids") or [])
+        or public.get("target_coordinates_available_to_policy") is not False
+        or int(public.get("base_seed", -1)) != int(reference_base_seed)
+        or str(public.get("layout_id") or "") != city_lite.SCENE_ID
+        or Path(str(public.get("usd_path") or "")).resolve() != final_usd.resolve()
+        or str(public.get("layout_hash") or "") != _sha(final_usd)
+        or hidden.get("target_free_default_reference") is not True
+        or hidden.get("policy_loadable") is not False
+        or int(hidden.get("base_seed", -1)) != int(reference_base_seed)
+        or list(hidden.get("targets") or [])
+    ):
+        raise TargetGeometryError("target-free reference manifest contains targets or mismatched public state")
+
+    routes_raw = trace.get("root_pose_routes")
+    if not isinstance(routes_raw, list) or len(routes_raw) != 8:
+        raise TargetGeometryError("target-free default reference must contain eight root-pose routes")
+    routes: list[list[list[float]]] = []
+    for expected_agent, row_raw in enumerate(routes_raw):
+        row = dict(row_raw) if isinstance(row_raw, dict) else {}
+        indices = list(row.get("policy_update_indices") or [])
+        poses_raw = list(row.get("root_xyz_m") or [])
+        if int(row.get("agent_id", -1)) != expected_agent or indices != list(range(expected_updates)):
+            raise TargetGeometryError("target-free default reference route indices are incomplete or reordered")
+        route: list[list[float]] = []
+        for pose_raw in poses_raw:
+            if not isinstance(pose_raw, list) or len(pose_raw) != 3:
+                raise TargetGeometryError("target-free default reference pose schema is invalid")
+            pose = [float(value) for value in pose_raw]
+            if not all(math.isfinite(value) for value in pose):
+                raise TargetGeometryError("target-free default reference contains a non-finite pose")
+            route.append(pose)
+        if len(route) != expected_updates:
+            raise TargetGeometryError("target-free default reference route length is invalid")
+        routes.append(route)
+    payload = {"policy_update_count": expected_updates, "agent_count": 8, "root_pose_routes": routes_raw}
+    if str(trace.get("root_pose_route_sha256") or "") != _canonical(payload):
+        raise TargetGeometryError("target-free default reference root-pose hash drifted")
+
+    route_starts = [route[0] for route in routes]
+    expected_starts = [[float(value) for value in row[:3]] for row in list(geometry.get("drone_starts") or [])]
+    if len(expected_starts) != 8 or any(_distance3(tuple(route_starts[index]), tuple(expected_starts[index])) > 8.0 for index in range(8)):
+        # The first record is after one control update, so it is intentionally
+        # not required to equal the spawn exactly.  A generous finite bound
+        # catches a wrong-scene/seed trace without encoding an outcome-tuned
+        # trajectory similarity threshold.
+        raise TargetGeometryError("target-free default reference starts do not match the public fleet")
+    return routes, {
+        "schema": ACTUAL_TRACE_SCHEMA,
+        "mode": "target_free_actual_robot_root_pose_trace",
+        "reference_result": result_binding,
+        "reference_trace_sha256": _canonical(trace),
+        "root_pose_route_sha256": str(trace["root_pose_route_sha256"]),
+        "policy_update_count": expected_updates,
+        "agent_count": 8,
+        "reference_base_seed": int(reference_base_seed),
+        "target_coordinates_or_outcomes_consumed": False,
+    }
+
+
 def _runner_literal_defaults(flags: set[str]) -> dict[str, Any]:
     """Read only literal defaults from the current live parser without Kit."""
 
@@ -545,19 +722,19 @@ def _alternative_public_visibility_witness_count(
     point: tuple[float, float, float],
     *,
     public_sensor_poses: list[tuple[float, float, float]],
-    planned_routes: list[list[list[float]]],
+    reference_routes: list[list[list[float]]],
     boxes: list[dict[str, Any]],
     safety: dict[str, Any],
 ) -> int:
-    planned_pose_keys = {
+    reference_pose_keys = {
         tuple(int(round(float(value) * 1000.0)) for value in pose[:3])
-        for route in planned_routes
-        for pose in route[1:]
+        for route in reference_routes
+        for pose in route
     }
     return sum(
         1
         for pose in public_sensor_poses
-        if tuple(int(round(float(value) * 1000.0)) for value in pose) not in planned_pose_keys
+        if tuple(int(round(float(value) * 1000.0)) for value in pose) not in reference_pose_keys
         and _sensor_visible_from_pose(
             pose,
             point,
@@ -581,58 +758,107 @@ def _quota(profile: str) -> list[list[int]]:
     raise TargetGeometryError(f"unknown pre-registered target geometry profile: {profile}")
 
 
-def _profile_contract(profile: str) -> dict[str, Any]:
+def _profile_contract(profile: str, *, actual_default_trace: bool = False) -> dict[str, Any]:
     quota = _quota(profile)
+    suffix = "actual_default_trace_v5" if actual_default_trace else "fixed_default_tube_v4"
+    visibility_mode = (
+        "balanced_legal_free_space_with_target_free_actual_default_trace_exclusion"
+        if actual_default_trace
+        else "balanced_legal_free_space_with_fixed_default_tube_exclusion"
+    )
+    far_mode = (
+        "balanced_public_xy_with_off_actual_default_trace_visibility"
+        if actual_default_trace
+        else "balanced_public_xy_with_off_fixed_default_tube_visibility"
+    )
     if profile == "G0":
         return {
-            "profile_id": "g0_balanced_off_fixed_default_tube_v4",
-            "target_geometry_contract": "city_lite_g0_opportunity_visibility_pressure_v4",
-            "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "balanced_legal_free_space_with_fixed_default_tube_exclusion"},
-            "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "balanced_public_xy_with_off_fixed_default_tube_visibility"},
+            "profile_id": f"g0_balanced_off_{suffix}",
+            "target_geometry_contract": f"city_lite_g0_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}",
+            "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": visibility_mode},
+            "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": far_mode},
         }
     return {
-        "profile_id": "g1_f1_f3_off_fixed_default_tube_v4",
-        "target_geometry_contract": "city_lite_g1_opportunity_visibility_pressure_v4",
-        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "layer_rebalance_with_fixed_default_tube_exclusion"},
-        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "northeast_sparse_tail_with_off_fixed_default_tube_visibility"},
+        "profile_id": f"g1_f1_f3_off_{suffix}",
+        "target_geometry_contract": f"city_lite_g1_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}",
+        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": visibility_mode.replace("balanced_", "layer_rebalance_")},
+        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": far_mode.replace("balanced_public_xy", "northeast_sparse_tail")},
     }
 
 
-def audit_is_current(audit: dict[str, Any], *, final_usd: Path, profile: str) -> bool:
+def audit_is_current(
+    audit: dict[str, Any],
+    *,
+    final_usd: Path,
+    profile: str,
+    actual_default_reference_result: Path | None = None,
+) -> bool:
     """Fail closed when an evaluator target audit is stale or source-unbound."""
 
     try:
         source = dict(audit.get("target_sampler_source") or {})
         geometry_source = dict(audit.get("geometry_source") or {})
-        return (
-            audit.get("target_generation") == VERSION
+        actual_trace = actual_default_reference_result is not None
+        expected_version = ACTUAL_TRACE_VERSION if actual_trace else VERSION
+        profile_contract = _profile_contract(profile, actual_default_trace=actual_trace)
+        base_checks = (
+            audit.get("target_generation") == expected_version
             and source == _binding(Path(__file__))
             and dict(geometry_source.get("final_usd") or {}) == _binding(final_usd)
-            and dict(audit.get("profile") or {}) == _profile_contract(profile)
+            and dict(audit.get("profile") or {}) == profile_contract
             and dict(audit.get("safety_contract") or {}) == _parser_defaults()
-            and dict(dict(audit.get("planned_default_sensor_tube") or {}).get("runner_parser") or {})
-            == _binding(RUNNER)
             and dict(audit.get("target_visibility_predicate_source") or {})
             == _binding(TARGET_VISIBILITY_SOURCE)
-            and audit.get("planned_default_tube_direct_detection_exclusion_passed") is True
             and audit.get("all_targets_have_nondefault_public_sensor_visibility_witness") is True
             and audit.get("target_detection_model") == "evaluator_range_vertical_fov_line_of_sight_proxy_v1"
             and audit.get("target_detection_model_is_raw_lidar_semantic_classifier") is False
             and audit.get("geometry_audit_source_bound") is True
         )
+        if not base_checks:
+            return False
+        if actual_trace:
+            reference_path = Path(actual_default_reference_result).resolve()
+            return (
+                dict(audit.get("actual_default_reference_trace") or {}).get("reference_result")
+                == _binding(reference_path)
+                and audit.get("actual_default_trace_direct_detection_exclusion_passed") is True
+                and int(audit.get("actual_default_trace_direct_detection_count", -1)) == 0
+                and audit.get("actual_default_trace_used_for_sampling") is True
+            )
+        return (
+            dict(dict(audit.get("planned_default_sensor_tube") or {}).get("runner_parser") or {})
+            == _binding(RUNNER)
+            and audit.get("planned_default_tube_direct_detection_exclusion_passed") is True
+        )
     except (OSError, TargetGeometryError, TypeError, ValueError):
         return False
 
 
-def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Generate 32 deterministic, stratified and independently witnessable targets."""
+def generate(
+    *,
+    seed: int,
+    final_usd: Path,
+    geometry: dict[str, Any],
+    profile: str,
+    actual_default_reference_result: Path | None = None,
+    reference_base_seed: int | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Generate 32 deterministic, stratified and independently witnessable targets.
+
+    ``actual_default_reference_result`` activates the V5 contract.  It is
+    intentionally an explicit file binding rather than a Boolean: omitting it
+    retains V4 only for historical artifact inspection, while every newly
+    constructed V5 target condition must prove the complete target-free
+    default trajectory it excludes.
+    """
 
     final_usd = final_usd.resolve()
     if not final_usd.is_file():
         raise TargetGeometryError(f"final City-Lite USD is missing: {final_usd}")
     safety = _parser_defaults()
     boxes, obstacle_audit = _obstacle_boxes(final_usd=final_usd, geometry=geometry)
-    profile_contract = _profile_contract(profile)
+    actual_trace_mode = actual_default_reference_result is not None
+    profile_contract = _profile_contract(profile, actual_default_trace=actual_trace_mode)
     quota = _quota(profile)
     if sum(sum(row) for row in quota) != TARGET_COUNT:
         raise TargetGeometryError("pre-registered sector/height quota does not total 32")
@@ -658,6 +884,16 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
     planned_routes = list(planned_default["routes"])
     if len(planned_routes) != 8 or any(len(route) < 2 for route in planned_routes):
         raise TargetGeometryError("fixed-default planned sensor tube is incomplete")
+    actual_reference_contract: dict[str, Any] | None = None
+    if actual_trace_mode:
+        reference_routes, actual_reference_contract = _actual_default_reference_routes(
+            reference_result_path=Path(actual_default_reference_result),
+            reference_base_seed=int(seed if reference_base_seed is None else reference_base_seed),
+            final_usd=final_usd,
+            geometry=geometry,
+        )
+    else:
+        reference_routes = planned_routes
     direct_detection_rejections = 0
     missing_alternative_sensor_witness_rejections = 0
     for sector_index, row in enumerate(quota):
@@ -675,19 +911,31 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
                         continue
                     if any(_distance3(point, prior[0]) < MIN_3D_SEPARATION_M for prior in chosen):
                         continue
-                    planned_direct_detections = sum(
-                        _route_direct_detection_count(
-                            point,
-                            route=route,
-                            boxes=boxes,
-                            detection_range_m=float(safety["detection_range_m"]),
-                            vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
-                            vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
-                            line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                    reference_direct_detections = sum(
+                        (
+                            _actual_trace_direct_detection_count(
+                                point,
+                                route=route,
+                                boxes=boxes,
+                                detection_range_m=float(safety["detection_range_m"]),
+                                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                            )
+                            if actual_trace_mode
+                            else _route_direct_detection_count(
+                                point,
+                                route=route,
+                                boxes=boxes,
+                                detection_range_m=float(safety["detection_range_m"]),
+                                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                            )
                         )
-                        for route in planned_routes
+                        for route in reference_routes
                     )
-                    if planned_direct_detections:
+                    if reference_direct_detections:
                         direct_detection_rejections += 1
                         continue
                     witness = _confirmation_witness(
@@ -698,7 +946,7 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
                         if not _alternative_public_visibility_witness_count(
                             point,
                             public_sensor_poses=public_sensor_poses,
-                            planned_routes=planned_routes,
+                            reference_routes=reference_routes,
                             boxes=boxes,
                             safety=safety,
                         ):
@@ -714,21 +962,33 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         for index, (point, _, _, _) in enumerate(chosen)
     ]
     route_distances = [
-        min(_route_distance(point, route) for route in planned_routes)
+        min(_route_distance(point, route) for route in reference_routes)
         for point, _, _, _ in chosen
     ]
     direct_detection_counts = [
         sum(
-            _route_direct_detection_count(
-                point,
-                route=route,
-                boxes=boxes,
-                detection_range_m=float(safety["detection_range_m"]),
-                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
-                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
-                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+            (
+                _actual_trace_direct_detection_count(
+                    point,
+                    route=route,
+                    boxes=boxes,
+                    detection_range_m=float(safety["detection_range_m"]),
+                    vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                    vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                    line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                )
+                if actual_trace_mode
+                else _route_direct_detection_count(
+                    point,
+                    route=route,
+                    boxes=boxes,
+                    detection_range_m=float(safety["detection_range_m"]),
+                    vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                    vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                    line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                )
             )
-            for route in planned_routes
+            for route in reference_routes
         )
         for point, _, _, _ in chosen
     ]
@@ -736,7 +996,7 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         _alternative_public_visibility_witness_count(
             point,
             public_sensor_poses=public_sensor_poses,
-            planned_routes=planned_routes,
+            reference_routes=reference_routes,
             boxes=boxes,
             safety=safety,
         )
@@ -747,8 +1007,8 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
     for _, sector, band, _ in chosen:
         realized[sector][band] += 1
     audit = {
-        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
-        "target_generation": VERSION,
+        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v4" if actual_trace_mode else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
+        "target_generation": ACTUAL_TRACE_VERSION if actual_trace_mode else VERSION,
         "target_sampler_source": _binding(Path(__file__)),
         "profile": profile_contract,
         "seed": int(seed),
@@ -765,18 +1025,6 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         "all_targets_have_visibility_witness": len(chosen) == TARGET_COUNT,
         "minimum_3d_separation_passed": bool(pairwise) and min(pairwise) >= MIN_3D_SEPARATION_M,
         "stratified_quota_passed": realized == quota,
-        "planned_default_sensor_tube": dict(planned_default["contract"]),
-        "planned_default_tube_min_distance_m": min(route_distances),
-        "planned_default_tube_median_distance_m": sorted(route_distances)[len(route_distances) // 2],
-        "planned_default_tube_detection_range_m": float(safety["detection_range_m"]),
-        "planned_default_tube_direct_detection_count_by_target": direct_detection_counts,
-        "planned_default_tube_direct_detection_count": int(sum(direct_detection_counts)),
-        "planned_default_tube_direct_detection_exclusion_passed": all(count == 0 for count in direct_detection_counts),
-        "planned_default_tube_direct_detection_rejections": int(direct_detection_rejections),
-        "planned_default_tube_noncollapse_passed": (
-            sum(distance <= 1.0e-6 for distance in route_distances) == 0
-        ),
-        "planned_default_tube_used_for_sampling": True,
         "nondefault_public_sensor_visibility_witness_count_by_target": alternative_visibility_witness_counts,
         "all_targets_have_nondefault_public_sensor_visibility_witness": all(
             count > 0 for count in alternative_visibility_witness_counts
@@ -787,18 +1035,55 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         "target_detection_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
         "target_detection_model_is_raw_lidar_semantic_classifier": False,
         "target_visibility_predicate_source": _binding(TARGET_VISIBILITY_SOURCE),
-        "target_selection_rule": "legal_free_space_off_fixed_default_planned_sensor_tube_with_nondefault_sensor_and_confirmation_witness",
         "geometry_audit_source_bound": True,
         "target_coordinate_order_sha256": _canonical(targets),
     }
+    if actual_trace_mode:
+        audit.update(
+            {
+                "actual_default_reference_trace": dict(actual_reference_contract or {}),
+                "actual_default_trace_min_distance_m": min(route_distances),
+                "actual_default_trace_median_distance_m": sorted(route_distances)[len(route_distances) // 2],
+                "actual_default_trace_detection_range_m": float(safety["detection_range_m"]),
+                "actual_default_trace_direct_detection_count_by_target": direct_detection_counts,
+                "actual_default_trace_direct_detection_count": int(sum(direct_detection_counts)),
+                "actual_default_trace_direct_detection_exclusion_passed": all(
+                    count == 0 for count in direct_detection_counts
+                ),
+                "actual_default_trace_direct_detection_rejections": int(direct_detection_rejections),
+                "actual_default_trace_noncollapse_passed": sum(
+                    distance <= 1.0e-6 for distance in route_distances
+                ) == 0,
+                "actual_default_trace_used_for_sampling": True,
+                "target_selection_rule": "legal_free_space_off_target_free_actual_default_root_pose_trace_with_nondefault_sensor_and_confirmation_witness",
+            }
+        )
+    else:
+        audit.update(
+            {
+                "planned_default_sensor_tube": dict(planned_default["contract"]),
+                "planned_default_tube_min_distance_m": min(route_distances),
+                "planned_default_tube_median_distance_m": sorted(route_distances)[len(route_distances) // 2],
+                "planned_default_tube_detection_range_m": float(safety["detection_range_m"]),
+                "planned_default_tube_direct_detection_count_by_target": direct_detection_counts,
+                "planned_default_tube_direct_detection_count": int(sum(direct_detection_counts)),
+                "planned_default_tube_direct_detection_exclusion_passed": all(count == 0 for count in direct_detection_counts),
+                "planned_default_tube_direct_detection_rejections": int(direct_detection_rejections),
+                "planned_default_tube_noncollapse_passed": (
+                    sum(distance <= 1.0e-6 for distance in route_distances) == 0
+                ),
+                "planned_default_tube_used_for_sampling": True,
+                "target_selection_rule": "legal_free_space_off_fixed_default_planned_sensor_tube_with_nondefault_sensor_and_confirmation_witness",
+            }
+        )
     required_passes = (
         "all_targets_clear_of_inflated_obstacles",
         "all_targets_have_approach_witness",
         "all_targets_have_visibility_witness",
         "minimum_3d_separation_passed",
         "stratified_quota_passed",
-        "planned_default_tube_noncollapse_passed",
-        "planned_default_tube_direct_detection_exclusion_passed",
+        "actual_default_trace_noncollapse_passed" if actual_trace_mode else "planned_default_tube_noncollapse_passed",
+        "actual_default_trace_direct_detection_exclusion_passed" if actual_trace_mode else "planned_default_tube_direct_detection_exclusion_passed",
         "all_targets_have_nondefault_public_sensor_visibility_witness",
     )
     failed_passes = [key for key in required_passes if audit.get(key) is not True]

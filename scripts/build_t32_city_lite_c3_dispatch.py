@@ -586,12 +586,16 @@ def _validate_target_contract(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     path = _reject_path(path, "target/adapter contract", project_local=True)
     payload = _read(path)
+    target_version = str(payload.get("target_version") or "")
+    actual_default_trace = target_version == "city_lite_c3_opportunity_visibility_targets_v5"
     if (
         payload.get("schema") != TARGET_SCHEMA
         or payload.get("scene_id") != SCENE_ID
         or not _require_city_lite_version(payload.get("target_version"), "target version")
-        or str(payload.get("target_version") or "")
-        != "city_lite_c3_opportunity_visibility_targets_v4"
+        or target_version not in {
+            "city_lite_c3_opportunity_visibility_targets_v4",
+            "city_lite_c3_opportunity_visibility_targets_v5",
+        }
         or not _same(dict(payload.get("scene_contract") or {}), scene_contract_path)
         or not _same(dict(payload.get("runtime_admission") or {}), admission_path)
     ):
@@ -636,13 +640,51 @@ def _validate_target_contract(
         raise DispatchError("target geometry audit binding drifted")
     target_audit = _read(target_audit_path)
     owner = scenario_cell[:2]
-    expected_contract = f"city_lite_{owner.lower()}_opportunity_visibility_pressure_v4"
+    expected_contract = f"city_lite_{owner.lower()}_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}"
+    reference_result_path: Path | None = None
+    if actual_default_trace:
+        reference_binding = dict(pair.get("actual_default_reference_result") or {})
+        reference_result_path = _reject_path(
+            Path(str(reference_binding.get("path") or "")),
+            "target-free actual-default reference result",
+            project_local=True,
+        )
+        if not _same_complete_binding(reference_binding, reference_result_path):
+            raise DispatchError("target-free actual-default reference binding drifted")
+        reference_result = _read(reference_result_path)
+        trace = dict(reference_result.get("target_free_default_reference_trace") or {})
+        expected_curve = {f"U{index}" for index in range(10, 501, 10)}
+        if (
+            reference_result.get("gate_status") != "matrix_row_complete"
+            or reference_result.get("live_run_state") != "process_exit_ready"
+            or reference_result.get("hidden_leakage") is not False
+            or int(reference_result.get("policy_update_count", -1)) != 500
+            or set(dict(reference_result.get("confirmed_return_curve") or {})) != expected_curve
+            or any(float(value) != 0.0 for value in dict(reference_result.get("confirmed_return_curve") or {}).values())
+            or trace.get("target_free_reference") is not True
+            or int(trace.get("base_seed", -1)) != seed
+        ):
+            raise DispatchError("target-free actual-default reference is not a complete empty-target U500 execution")
     if (
-        public.get("target_generation") != target_geometry.VERSION
+        public.get("target_generation")
+        != (target_geometry.ACTUAL_TRACE_VERSION if actual_default_trace else target_geometry.VERSION)
         or public.get("target_geometry_contract") != expected_contract
-        or not target_geometry.audit_is_current(target_audit, final_usd=final_usd, profile=owner)
-        or target_audit.get("planned_default_tube_direct_detection_exclusion_passed") is not True
-        or int(target_audit.get("planned_default_tube_direct_detection_count", -1)) != 0
+        or not target_geometry.audit_is_current(
+            target_audit,
+            final_usd=final_usd,
+            profile=owner,
+            actual_default_reference_result=reference_result_path,
+        )
+        or (
+            target_audit.get("actual_default_trace_direct_detection_exclusion_passed") is not True
+            if actual_default_trace
+            else target_audit.get("planned_default_tube_direct_detection_exclusion_passed") is not True
+        )
+        or (
+            int(target_audit.get("actual_default_trace_direct_detection_count", -1)) != 0
+            if actual_default_trace
+            else int(target_audit.get("planned_default_tube_direct_detection_count", -1)) != 0
+        )
         or target_audit.get("all_targets_have_nondefault_public_sensor_visibility_witness") is not True
         or target_audit.get("target_detection_model") != "evaluator_range_vertical_fov_line_of_sight_proxy_v1"
         or target_audit.get("target_detection_model_is_raw_lidar_semantic_classifier") is not False

@@ -77,6 +77,16 @@ def main() -> int:
         "baseline_confirmed_return_curve_sha256": baseline_binding["sha256"],
     }
     forced_label._validate_label_confirmed_return_curves(label_curve_payload)
+    # Production JSON is written with sorted keys.  Reloading must not make a
+    # complete U10...U500 curve invalid merely because U100 precedes U20 in
+    # lexical object order.
+    sorted_metrics = json.loads(json.dumps(metrics, sort_keys=True))
+    sorted_candidate_binding = forced_label._validated_confirmed_return_curve(
+        sorted_metrics,
+        role="sorted-json candidate",
+    )
+    sorted_label_curve_payload = json.loads(json.dumps(label_curve_payload, sort_keys=True))
+    forced_label._validate_label_confirmed_return_curves(sorted_label_curve_payload)
     dropped_point = copy.deepcopy(label_curve_payload)
     dropped_point["confirmed_return_curve"].pop("U490")
     missing_terminal_summary = copy.deepcopy(metrics)
@@ -90,6 +100,10 @@ def main() -> int:
         "hidden_coordinates_not_consumed": curve["hidden_coordinates_consumed"] is False,
         "curve_payload_has_no_coordinates": "xyz" not in rendered.lower() and "estimate" not in rendered.lower(),
         "run_complete_through_u500": curve["complete_through_curve_horizon"] is True,
+        "sorted_json_metric_curve_is_accepted": (
+            sorted_candidate_binding["curve"]["U500"] == points["U500"]
+        ),
+        "sorted_json_label_curves_are_accepted": True,
         "strict_label_retains_candidate_default_and_delta_curves": True,
         "strict_label_missing_intermediate_point_fails_closed": _expect_curve_contract_failure(dropped_point),
         "missing_u500_summary_fails_closed": _expect_metric_contract_failure(missing_terminal_summary),

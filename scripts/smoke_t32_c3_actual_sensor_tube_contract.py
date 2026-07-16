@@ -86,6 +86,12 @@ def main() -> int:
         and "int(args.action_index) == 0" in forced_source,
         "sampler_binds_live_visibility_predicate": "target_visibility_predicate_source" in target_source,
         "sampler_requires_nondefault_sensor_witness": "all_targets_have_nondefault_public_sensor_visibility_witness" in target_source,
+        "runner_has_explicit_target_free_reference_mode": "--city-lite-target-free-default-reference-mode" in runner_source,
+        "target_free_reference_cannot_early_stop_on_zero_targets": "len(targets) > 0" in runner_source
+        and "target_free_default_reference_mode" in runner_source,
+        "sampler_has_actual_default_trace_v5_contract": "ACTUAL_TRACE_VERSION" in target_source
+        and "_actual_default_reference_routes" in target_source
+        and "actual_default_trace_direct_detection_exclusion_passed" in target_source,
     }
     payload: dict[str, object] = {
         "schema": "md_qd_swarm_t32_c3_actual_sensor_tube_contract_smoke_v1",

@@ -10325,6 +10325,16 @@ def build_argparser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--city-lite-target-free-default-reference-mode",
+        action="store_true",
+        help=(
+            "Run one City-Lite target-free public default reference. The evaluator "
+            "loads an explicitly empty hidden manifest and records only actual robot "
+            "root-pose routes for a later target-visibility exclusion contract. It is "
+            "neither a target-search result nor C3 evidence."
+        ),
+    )
+    parser.add_argument(
         "--city-lite-same-contract-physical-smoke-mode",
         action="store_true",
         help=(
@@ -11659,12 +11669,16 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     city_lite_modes = {
         "runtime_admission": bool(args.city_lite_runtime_admission_mode),
         "c3_candidate": bool(args.city_lite_c3_candidate_mode),
+        "target_free_default_reference": bool(args.city_lite_target_free_default_reference_mode),
         "same_contract_physical_smoke": bool(args.city_lite_same_contract_physical_smoke_mode),
     }
     selected_city_lite_modes = [name for name, enabled in city_lite_modes.items() if enabled]
     if len(selected_city_lite_modes) > 1:
         raise ValueError("City-Lite runtime modes are mutually exclusive")
     city_lite_execution_mode = selected_city_lite_modes[0] if selected_city_lite_modes else "none"
+    target_free_default_reference_mode = (
+        city_lite_execution_mode == "target_free_default_reference"
+    )
     # Retain this local name for the shared physical execution path below.  The
     # emitted report records the precise mode, so C3 cannot be mislabeled as
     # admission evidence.
@@ -11710,12 +11724,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     e8g_gate = _read_json(e8g_gate_path) if e8g_gate_path is not None else {}
     e8j_gate = _read_json(e8j_gate_path) if e8j_gate_path is not None else {}
     starts = _point3_list(public_manifest.get("drone_starts"), name="public.drone_starts")
-    targets = normalize_evaluator_hidden_targets(
-        hidden_manifest,
-        expected_target_ids=[str(value) for value in list(public_manifest.get("target_ids") or [])],
-        expected_layout_id=str(public_manifest.get("layout_id") or ""),
-        expected_geometry_owner=str(public_manifest.get("geometry_owner") or ""),
-    )
+    if target_free_default_reference_mode:
+        targets: list[tuple[float, float, float]] = []
+    else:
+        targets = normalize_evaluator_hidden_targets(
+            hidden_manifest,
+            expected_target_ids=[str(value) for value in list(public_manifest.get("target_ids") or [])],
+            expected_layout_id=str(public_manifest.get("layout_id") or ""),
+            expected_geometry_owner=str(public_manifest.get("geometry_owner") or ""),
+        )
     manifest_target_count = int(public_manifest.get("target_count", len(targets)))
     volume = [float(value) for value in public_manifest.get("formal_scoring_volume_m") or []]
     city_lite_flight_envelope_m: tuple[float, float] | None = None
@@ -11786,6 +11803,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         "hidden_manifest_hash_sha256": _sha256(hidden_manifest_path),
         "hidden_manifest_loaded_by_evaluator_only": True,
         "hidden_manifest_loaded_by_policy": False,
+        "target_free_default_reference_mode": bool(target_free_default_reference_mode),
         "city_lite_runtime_admission_mode": city_lite_execution_mode == "runtime_admission",
         "city_lite_execution_mode": city_lite_execution_mode,
         "city_lite_scene_contract": (
@@ -11803,7 +11821,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         "hidden_target_count": len(targets),
         "public_manifest_target_count": int(manifest_target_count),
         "claim_boundary": (
-            "City-Lite C3 candidate execution; no full-City, RL, QD, selector-training, or "
+            "Target-free City-Lite actual-default reference only; it contains no targets, "
+            "return label, C3, RL, QD, validation, sealed-final, or full-City claim."
+            if target_free_default_reference_mode
+            else "City-Lite C3 candidate execution; no full-City, RL, QD, selector-training, or "
             "formal evaluation claim."
             if city_lite_execution_mode == "c3_candidate"
             else (
@@ -11919,12 +11940,24 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("Public manifest leaks hidden target fields or source manifest path")
         if int(public_manifest.get("agent_count", -1)) != 8 or len(starts) != 8:
             raise ValueError("E8G-live requires exactly 8 public starts")
-        if manifest_target_count <= 0:
-            raise ValueError("public manifest target_count must be positive")
-        if manifest_target_count != len(targets):
-            raise ValueError(
-                f"Public target_count {manifest_target_count} mismatches evaluator-hidden target count {len(targets)}"
-            )
+        if target_free_default_reference_mode:
+            if (
+                manifest_target_count != 0
+                or list(public_manifest.get("target_ids") or [])
+                or public_manifest.get("target_free_default_reference") is not True
+                or hidden_manifest.get("target_free_default_reference") is not True
+                or list(hidden_manifest.get("targets") or [])
+            ):
+                raise ValueError(
+                    "target-free default reference requires explicit empty public/hidden target manifests"
+                )
+        else:
+            if manifest_target_count <= 0:
+                raise ValueError("public manifest target_count must be positive")
+            if manifest_target_count != len(targets):
+                raise ValueError(
+                    f"Public target_count {manifest_target_count} mismatches evaluator-hidden target count {len(targets)}"
+                )
         if len(volume) < 6:
             raise ValueError("public manifest lacks formal_scoring_volume_m")
         if city_lite_runtime_admission_mode:
@@ -16654,7 +16687,17 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         for item in candidate_action_decision_reports
                     ),
                 )
-            if len(confirmed) == len(targets) and not bool(args.disable_early_stop_on_all_confirmed):
+            # An explicitly target-free reference must cover the full declared
+            # horizon.  Treating ``0 == 0`` as success here used to stop the
+            # reference after its first update, producing a deceptively
+            # complete-looking but useless default trajectory.  Only a
+            # non-empty evaluator target set may trigger the normal early
+            # completion optimisation.
+            if (
+                len(targets) > 0
+                and len(confirmed) == len(targets)
+                and not bool(args.disable_early_stop_on_all_confirmed)
+            ):
                 early_success_stop = True
                 target_state_events.append(
                     {
@@ -17162,7 +17205,12 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 {
                     "city_lite_scene_contract_valid": city_lite_scene_contract is not None,
                     "city_lite_execution_mode_valid": city_lite_execution_mode
-                    in {"runtime_admission", "c3_candidate", "same_contract_physical_smoke"},
+                    in {
+                        "runtime_admission",
+                        "c3_candidate",
+                        "target_free_default_reference",
+                        "same_contract_physical_smoke",
+                    },
                     "city_lite_without_legacy_e8g_e8j_or_actor": model is None
                     and e8g_gate_path is None
                     and e8j_gate_path is None
@@ -17230,6 +17278,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             "one_confirmer_per_target_assignment": one_confirmer_per_assignment,
             "broadcast_no_pre_detection_hidden_coordinate_leak": broadcast_no_pre_detection_leak,
             "broadcast_keeps_non_confirming_drones_searching": broadcast_continuing_search_ok,
+            "target_free_reference_has_no_target_events": (
+                not target_free_default_reference_mode
+                or (
+                    len(targets) == 0
+                    and not discovery_events
+                    and not target_state_events
+                    and not actual_target_sensor_tube_events
+                )
+            ),
             "all_targets_confirmed": len(confirmed) == len(targets),
             "all_4_targets_confirmed": len(targets) == 4 and len(confirmed) == 4,
         }
@@ -17320,6 +17377,74 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             ),
         }
 
+        target_free_default_reference_trace: dict[str, Any] | None = None
+        if target_free_default_reference_mode:
+            root_routes: list[dict[str, Any]] = []
+            trace_complete = True
+            for agent_id in range(int(robot.num_instances)):
+                route_rows = [
+                    row
+                    for row in policy_records
+                    if int(row.get("agent_id", -1)) == agent_id
+                ]
+                route_rows.sort(key=lambda row: int(row.get("policy_update_index", -1)))
+                indices = [int(row.get("policy_update_index", -1)) for row in route_rows]
+                points: list[list[float]] = []
+                for row in route_rows:
+                    root_xyz = list(row.get("root_xyz") or [])
+                    if len(root_xyz) != 3 or any(not math.isfinite(float(value)) for value in root_xyz):
+                        trace_complete = False
+                        continue
+                    points.append([round(float(value), 6) for value in root_xyz])
+                if indices != list(range(int(completed_policy_updates))) or len(points) != int(completed_policy_updates):
+                    trace_complete = False
+                root_routes.append(
+                    {
+                        "agent_id": int(agent_id),
+                        "policy_update_indices": indices,
+                        "root_xyz_m": points,
+                    }
+                )
+            route_payload = {
+                "policy_update_count": int(completed_policy_updates),
+                "agent_count": int(robot.num_instances),
+                "root_pose_routes": root_routes,
+            }
+            target_free_default_reference_trace = {
+                "schema": "md_qd_swarm_t32_city_lite_target_free_default_reference_trace_v1",
+                "mode": "target_free_actual_robot_root_pose_trace",
+                "target_free_reference": True,
+                "layout_id": str(public_manifest.get("layout_id") or ""),
+                "geometry_owner": str(public_manifest.get("geometry_owner") or ""),
+                "base_seed": int(public_manifest.get("base_seed", -1)),
+                "runner": {
+                    "path": str(Path(__file__).resolve()),
+                    "sha256": _sha256(Path(__file__).resolve()),
+                    "size_bytes": Path(__file__).resolve().stat().st_size,
+                },
+                "public_manifest": {
+                    "path": str(public_manifest_path),
+                    "sha256": _sha256(public_manifest_path),
+                    "size_bytes": public_manifest_path.stat().st_size,
+                },
+                "hidden_manifest": {
+                    "path": str(hidden_manifest_path),
+                    "sha256": _sha256(hidden_manifest_path),
+                    "size_bytes": hidden_manifest_path.stat().st_size,
+                },
+                "policy_update_count": int(completed_policy_updates),
+                "agent_count": int(robot.num_instances),
+                "hidden_target_count": 0,
+                "discovery_event_count": 0,
+                "target_state_event_count": 0,
+                "target_coordinates_emitted": False,
+                "trace_complete": bool(trace_complete),
+                "root_pose_routes": root_routes,
+                "root_pose_route_sha256": hashlib.sha256(
+                    json.dumps(route_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest(),
+            }
+
         telemetry_path = output_dir / "live_cf2x_city_policy_telemetry.json"
         _write_json(
             telemetry_path,
@@ -17343,6 +17468,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "live_bridge_ok": bool(live_bridge_ok),
                 "all_targets_confirmed": bool(all_targets),
                 "all_4_targets_confirmed": bool(len(targets) == 4 and all_targets),
+                "target_free_default_reference_trace": target_free_default_reference_trace,
                 "target_completion_ratio": float(len(confirmed)) / max(1.0, float(len(targets))),
                 "spawned_cf2x_count": int(robot.num_instances),
                 "policy_update_count": int(completed_policy_updates),

@@ -63,7 +63,12 @@ def _validated_confirmed_return_curve(
 
     curve = dict(metrics.get("confirmed_return_curve") or {})
     contract = dict(metrics.get("confirmed_return_curve_contract") or {})
-    if list(curve) != list(CONFIRMED_RETURN_CURVE_KEYS):
+    # JSON artifacts are emitted with ``sort_keys=True``.  Once reloaded,
+    # their mapping order is lexical (U10, U100, ..., U20), not numerical.
+    # The observation contract constrains the *complete named point set* and
+    # values, not a serializer-specific insertion order.  Iterate in the
+    # canonical numeric order below, while accepting any JSON key ordering.
+    if set(curve) != set(CONFIRMED_RETURN_CURVE_KEYS):
         raise ForcedReturnError(f"{role} lacks the exact U10...U500 confirmed-return curve")
     prior = -1.0
     for key in CONFIRMED_RETURN_CURVE_KEYS:
@@ -118,9 +123,11 @@ def _validate_label_confirmed_return_curves(payload: dict[str, Any]) -> None:
     baseline_curve = dict(payload.get("baseline_confirmed_return_curve") or {})
     delta_curve = dict(payload.get("delta_confirmed_return_curve") or {})
     contract = dict(payload.get("confirmed_return_curve_contract") or {})
-    if list(candidate_curve) != list(CONFIRMED_RETURN_CURVE_KEYS) or list(baseline_curve) != list(
-        CONFIRMED_RETURN_CURVE_KEYS
-    ) or list(delta_curve) != list(CONFIRMED_RETURN_CURVE_KEYS):
+    if (
+        set(candidate_curve) != set(CONFIRMED_RETURN_CURVE_KEYS)
+        or set(baseline_curve) != set(CONFIRMED_RETURN_CURVE_KEYS)
+        or set(delta_curve) != set(CONFIRMED_RETURN_CURVE_KEYS)
+    ):
         raise ForcedReturnError("C3 label lacks the exact U10...U500 candidate/default/delta curves")
     bound_contract = {
         "curve": candidate_curve,
