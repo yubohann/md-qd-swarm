@@ -86,6 +86,15 @@ then stop; do not start a physical screen from a failing result.  A pass proves
 mechanism integrity, not a performance claim, and releases only the next
 pre-registered short method-facing screen.
 
+**After-action record.** Completed with no Isaac process and no source change.
+`debug/t32_c3_effectiveness_screen_20260716/public_route_regret_contract_smoke.json`
+reported `pass_public_route_regret_contract_smoke`: all 13 checks are true,
+including bound-route reuse, altered-route rejection, owner separation,
+same-endpoint source separation, and unknown-telemetry preservation.  The
+current mechanism is executable; its return margin remains unproven.  The
+single next action is C3-S2 source review and pre-registration of a short,
+method-facing paired screen.
+
 ## Current V5 target-free default-reference repair (2026-07-16)
 
 The first V5 target-free reference wave was terminated at U169--170/500 after
