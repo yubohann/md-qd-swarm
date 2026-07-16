@@ -71,6 +71,9 @@ from method.t32_qd_rl.closed_loop_labels import (  # noqa: E402
 from method.t32_qd_rl.public_route_regret import (  # noqa: E402
     bound_candidate_public_route as _bound_candidate_public_route,
 )
+from method.t32_qd_rl.target_confirmation_protocol import (  # noqa: E402
+    audit_queued_confirmation_protocol,
+)
 from method.t32_qd_rl.theory_contracts import (  # noqa: E402
     blend_candidate_logits,
     theory_assets_report,
@@ -17109,9 +17112,6 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         target_found_broadcast_events = [
             event for event in target_state_events if event.get("event") == "team_broadcast_target_found"
         ]
-        target_confirm_assignment_events = [
-            event for event in target_state_events if event.get("event") == "target_detected_assign_confirmers"
-        ]
         oracle_preload_events = [
             event for event in target_state_events if event.get("event") == "oracle_preload_hidden_targets"
         ]
@@ -17126,19 +17126,19 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         accounted_discovered_target_indices = set(broadcast_target_indices)
         if live_method == ORACLE_LIVE_METHOD:
             accounted_discovered_target_indices.update(oracle_preloaded_target_indices)
-        one_confirmer_per_assignment = all(
-            len(event.get("assigned_confirm_agent_ids") or []) == int(args.target_confirmation_agents)
-            for event in target_confirm_assignment_events
+        target_confirmation_protocol = audit_queued_confirmation_protocol(
+            [dict(event) for event in target_state_events],
+            agent_count=int(robot.num_instances),
+            confirmation_agents=int(args.target_confirmation_agents),
+        )
+        one_confirmer_per_assignment = bool(
+            target_confirmation_protocol.get("one_confirmer_per_target_assignment")
         )
         broadcast_no_pre_detection_leak = all(
             not bool(event.get("pre_detection_hidden_coordinate_leak")) for event in target_found_broadcast_events
         )
-        broadcast_continuing_search_ok = all(
-            bool(event.get("search_agents_continue_other_targets"))
-            and len(event.get("continuing_non_confirm_agent_ids") or []) == max(
-                0, int(robot.num_instances) - int(args.target_confirmation_agents)
-            )
-            for event in target_found_broadcast_events
+        broadcast_continuing_search_ok = bool(
+            target_confirmation_protocol.get("broadcast_keeps_non_confirming_drones_searching")
         )
         default_route_sources = [str(row.get("route_source") or "") for row in policy_records]
         initial_route_events = [
@@ -19015,7 +19015,16 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "undiscovered_target_indices": [index for index in range(len(targets)) if index not in discovered],
                 "unconfirmed_target_indices": [index for index in range(len(targets)) if index not in confirmed],
                 "target_found_broadcast_count": len(target_found_broadcast_events),
-                "target_confirm_assignment_count": len(target_confirm_assignment_events),
+                "target_confirm_assignment_count": int(
+                    target_confirmation_protocol.get("initial_assignment_event_count", 0) or 0
+                ),
+                "target_confirmation_protocol": target_confirmation_protocol,
+                "target_confirmation_deferred_assignment_count": int(
+                    target_confirmation_protocol.get("deferred_assignment_event_count", 0) or 0
+                ),
+                "target_confirmation_queued_initial_assignment_count": int(
+                    target_confirmation_protocol.get("queued_initial_assignment_count", 0) or 0
+                ),
                 "one_confirmer_per_target_assignment": bool(one_confirmer_per_assignment),
                 "broadcast_no_pre_detection_hidden_coordinate_leak": bool(broadcast_no_pre_detection_leak),
                 "broadcast_keeps_non_confirming_drones_searching": bool(broadcast_continuing_search_ok),

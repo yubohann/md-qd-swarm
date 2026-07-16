@@ -7,9 +7,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +32,7 @@ from method.t32_qd_rl.public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
 
 
 SCHEMA = "md_qd_swarm_t32_c3_candidate_discovery_result_v1"
+PARENT_SUPERVISION_SCHEMA = "md_qd_swarm_t32_c3_candidate_discovery_parent_supervision_v1"
 FAMILY_LINEAGE_SCHEMA = "md_qd_swarm_t32_c3_opportunity_family_lineage_v1"
 DEFAULT_ROLE = "heuristic_default"
 F9_ROLE = "f9_hard_negative"
@@ -79,6 +82,135 @@ def _write(path: Path, payload: dict[str, Any]) -> None:
     if path.exists():
         raise DiscoveryError(f"refusing to overwrite immutable discovery artifact: {path}")
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _atomic_replace(path: Path, payload: dict[str, Any]) -> None:
+    """Replace a runner payload only after its child exit is observed.
+
+    The runner deliberately stops at ``payload_written_close_pending`` because
+    Isaac can terminate immediately from ``SimulationApp.close``.  Its parent
+    owns the only permitted transition to durable completion.  This helper is
+    intentionally separate from ``_write``: command and result artifacts stay
+    immutable, while these two live runner payloads have an explicit
+    parent-owned finalization transition.
+    """
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _read_json_object(path: Path, *, label: str) -> dict[str, Any]:
+    if not path.is_file():
+        raise DiscoveryError(f"missing {label}: {path}")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise DiscoveryError(f"invalid {label}: {path}") from exc
+    if not isinstance(value, dict):
+        raise DiscoveryError(f"{label} must be a JSON object: {path}")
+    return value
+
+
+def _binding(path: Path) -> dict[str, Any]:
+    path = path.resolve()
+    if not path.is_file():
+        raise DiscoveryError(f"missing source-bound file: {path}")
+    return {"path": str(path), "sha256": _sha(path), "size_bytes": path.stat().st_size}
+
+
+def _promote_after_child_exit(
+    *,
+    output: Path,
+    child_returncode: int,
+    expected_policy_updates: int,
+    runner_path: Path,
+) -> dict[str, Any]:
+    """Promote exactly one complete candidate-discovery child payload.
+
+    This is transport finalization only.  It validates runner-written public
+    payloads and the observed return code; it does not select a CandidateSet,
+    read hidden target coordinates, or transform an execution failure into a
+    discovery result.
+    """
+
+    if int(expected_policy_updates) < 10 or int(expected_policy_updates) > 500:
+        raise DiscoveryError("candidate discovery horizon must be within U10...U500")
+    gate_path = output / "gate_decision.json"
+    status_path = output / "live_run_status.json"
+    gate = _read_json_object(gate_path, label="candidate discovery gate decision")
+    status = _read_json_object(status_path, label="candidate discovery live status")
+    pending = (
+        gate.get("live_run_state") == "payload_written_close_pending"
+        and status.get("live_run_state") == "payload_written_close_pending"
+    )
+    checks = {
+        "child_returncode_zero": int(child_returncode) == 0,
+        "child_payload_was_pending": pending,
+        "matrix_payload_complete": gate.get("gate_status") == "matrix_row_complete"
+        and gate.get("matrix_row_execution_ok") is True
+        and int(gate.get("policy_update_count", -1)) == int(expected_policy_updates)
+        and int(gate.get("planned_policy_update_count", -1)) == int(expected_policy_updates),
+        "hidden_policy_separation": gate.get("hidden_manifest_loaded_by_policy") is False
+        and gate.get("hidden_manifest_loaded_by_evaluator_only") is True,
+        "candidate_reports_present": isinstance(gate.get("candidate_action_decision_reports"), list),
+        "runner_payload_has_no_error": not str(gate.get("error") or "").strip()
+        and not str(gate.get("traceback") or "").strip(),
+    }
+    supervision = {
+        "schema": PARENT_SUPERVISION_SCHEMA,
+        "parent_entrypoint": _binding(Path(__file__)),
+        "runner": _binding(runner_path),
+        "expected_policy_updates": int(expected_policy_updates),
+        "child_returncode": int(child_returncode),
+        "child_exit_observed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "checks": checks,
+        "finalization_owner": "parent_observed_child_exit",
+        "target_coordinates_or_outcomes_consumed": False,
+    }
+    if not all(checks.values()):
+        gate["candidate_discovery_parent_supervision"] = {**supervision, "result": "fail"}
+        _atomic_replace(gate_path, gate)
+        raise DiscoveryError("candidate discovery child exited without a complete promotable payload")
+    completed_at = datetime.now(timezone.utc).isoformat()
+    supervision.update({"result": "pass", "process_exit_ready_at_utc": completed_at})
+    gate["candidate_discovery_parent_supervision"] = supervision
+    gate["live_run_state"] = "process_exit_ready"
+    gate["simulation_app_close_completed_at_utc"] = completed_at
+    _atomic_replace(gate_path, gate)
+    _atomic_replace(
+        status_path,
+        {
+            "schema": str(status.get("schema") or "s4_s5_e8g_live_run_status_v1"),
+            "live_run_state": "process_exit_ready",
+            "progress_phase": "parent_observed_child_exit",
+            "status_updated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "run_started_at_utc": gate.get("run_started_at_utc"),
+            "run_completed_at_utc": gate.get("run_completed_at_utc"),
+            "simulation_app_close_completed_at_utc": completed_at,
+            "run_wall_time_sec": gate.get("run_wall_time_sec"),
+            "gate_status": gate.get("gate_status"),
+            "matrix_row_execution_ok": bool(gate.get("matrix_row_execution_ok")),
+            "live_method": gate.get("live_method"),
+            "smoke_seed": int(gate.get("smoke_seed", -1)),
+            "output_dir": str(output),
+            "policy_update_count": int(gate.get("policy_update_count", 0) or 0),
+            "planned_policy_update_count": int(gate.get("planned_policy_update_count", 0) or 0),
+            "discovered_target_indices_so_far": [int(value) for value in (gate.get("discovered_target_indices") or [])],
+            "confirmed_target_indices_so_far": [int(value) for value in (gate.get("confirmed_target_indices") or [])],
+            "candidate_discovery_parent_supervision": supervision,
+        },
+    )
+    return gate
 
 
 def _replace_or_append(command: list[str], flag: str, value: str) -> list[str]:
@@ -599,6 +731,19 @@ def _assert_e8g_gate_allows_discovery(
     if status in {"", "fail", "error", "not_started"} or error or traceback_text:
         detail = error or (traceback_text.splitlines()[-1] if traceback_text else "missing successful E8g gate status")
         raise DiscoveryError(f"E8g execution gate failed ({status or 'missing'}): {detail}")
+    supervision = dict(gate.get("candidate_discovery_parent_supervision") or {})
+    supervision_checks = dict(supervision.get("checks") or {})
+    if (
+        gate.get("live_run_state") != "process_exit_ready"
+        or supervision.get("schema") != PARENT_SUPERVISION_SCHEMA
+        or supervision.get("result") != "pass"
+        or supervision.get("finalization_owner") != "parent_observed_child_exit"
+        or int(supervision.get("child_returncode", -1)) != 0
+        or not supervision_checks
+        or not all(value is True for value in supervision_checks.values())
+        or supervision.get("target_coordinates_or_outcomes_consumed") is not False
+    ):
+        raise DiscoveryError("E8g discovery child lacks parent-observed durable completion")
     if control_contract is None:
         return
     expected = str(control_contract.get("low_level_controller") or "")
@@ -771,7 +916,6 @@ def main() -> int:
         return 0
     completed = subprocess.run(command, cwd=ROOT)
     gate_path = output / "gate_decision.json"
-    gate = json.loads(gate_path.read_text(encoding="utf-8-sig")) if gate_path.is_file() else {}
     failure_class = "execution_failure"
     try:
         if completed.returncode != 0:
@@ -780,6 +924,12 @@ def main() -> int:
         if not gate_path.is_file():
             failure_class = "execution_failure"
             raise DiscoveryError("E8g discovery did not write gate_decision.json")
+        gate = _promote_after_child_exit(
+            output=output,
+            child_returncode=int(completed.returncode),
+            expected_policy_updates=int(dict(manifest["budget"])["candidate_discovery_policy_updates"]),
+            runner_path=Path(str(dict(manifest["runtime"])["e8g_runner"]["path"])),
+        )
         _assert_e8g_gate_allows_discovery(gate, dict(manifest["runtime_control_contract"]))
         failure_class = "candidate_set_coverage_failure"
         report, candidate_set, selected = select_candidate_decision(
