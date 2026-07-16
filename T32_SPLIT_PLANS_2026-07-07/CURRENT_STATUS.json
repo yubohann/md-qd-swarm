@@ -20,7 +20,7 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
       "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b"
     },
-    "claim_boundary": "City-Lite V5 target-free actual-default reference repair is CPU verified. The cancelled reference wave and its replacement inputs establish neither a C3 label nor paired headroom, collection, training, C4/C5, validation, sealed-final or full-City result.",
+    "claim_boundary": "C3-S3 public range/FOV/LoS route-utility revision is CPU verified. It establishes neither a C3 label nor paired headroom, collection, training, C4/C5, validation, sealed-final or full-City result.",
     "forced_diffusion_canary_cpu_smoke": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
       "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
@@ -38,12 +38,12 @@
       "sha256": "29b1a81d5dbc3cd380b522fe03cff1735cba351900b6331301b4116f7d38c31e",
       "size_bytes": 1266844
     },
-    "id": "c3_v5_target_free_reference_gate_repair",
+    "id": "c3_visibility_utility_revision_s3",
     "lineagefix_forced_diffusion_semantic_stage_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/lineagefix_forced_diffusion_semantic_canary_stage_result.json",
       "sha256": "2882bc6b0ab691fea9fd19e4d98d2efccdcdfb3ee140324899d2f833ffe22a83"
     },
-    "next_gate": "fresh_v5_target_free_reference_command_only_bundle",
+    "next_gate": "c3_s4_fresh_u50_visibility_route_discovery_semantic_smoke",
     "paired_input_bundle": {
       "paired_gate_seeds": [
         767738385,
@@ -96,7 +96,31 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "target_free_reference_wave_cancelled_deterministic_gate_bug_repaired_fresh_bundle_pending",
+    "status": "c3_s3_public_visibility_utility_cpu_pass_fresh_u50_semantic_smoke_pending",
+    "c3_s3_visibility_utility_revision": {
+      "mechanism": "public_range_vertical_fov_line_of_sight_v1",
+      "scope": "public route utility only; target, scene, controller, reward, ABI-106, U220 and U500 are unchanged",
+      "cpu_smoke": "debug/t32_c3_visibility_utility_screen_20260716/public_route_regret_visibility_contract_smoke_v2.json",
+      "legacy_public_headroom_report": "debug/t32_c3_visibility_utility_screen_20260716/u50_legacy_public_headroom_utility_mode.json",
+      "result": "pass_15_of_15_cpu_checks",
+      "visibility_counterexample": {
+        "radius_only_detour_vs_nearby_unique_cells": [5, 4],
+        "range_fov_los_detour_vs_nearby_unique_cells": [1, 3]
+      },
+      "legacy_candidate_set_reinterpretation": "all 19 historical U50 diffusion contracts are radius_only_legacy; their screen-positive count is not visibility-utility evidence",
+      "next_allowed_action": "build_and_run_one_fresh_isolated_u50_visibility_discovery_semantic_smoke",
+      "permissions": {
+        "u50_target_free_prerequisite": false,
+        "u50_discovery_semantic_smoke": false,
+        "paired_live": false,
+        "collection": false,
+        "c3_training": false,
+        "c4": false,
+        "c5": false,
+        "validation": false,
+        "sealed_final": false
+      }
+    },
     "target_observation_contract_revision": {
       "active_observation_contract": "u10_to_u500_unique_confirmation_curve_v1",
       "active_target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
@@ -121,8 +145,8 @@
         "second_wave_seeds": [603879363, 662717046, 424902586, 720253446],
         "stage_result": "debug/t32_c3_v5_target_free_reference_inputs_20260716_063500/target_free_reference_command_only_bundle_stage_result.json"
       },
-      "next_allowed_action": "explicit_four_process_target_free_reference_first_wave",
-      "live_authorization": true
+      "next_allowed_action": "retired_by_c3_s3_source_revision_fresh_u50_smoke_required",
+      "live_authorization": false
     },
     "target_observation_label_curve_contract_revision": {
       "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",

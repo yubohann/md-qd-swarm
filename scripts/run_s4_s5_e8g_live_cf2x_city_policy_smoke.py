@@ -1079,6 +1079,69 @@ def _candidate_unobserved_info_gain_public(
     )
 
 
+def _build_public_cell_visibility_relation(
+    *,
+    public_cells: list[Any],
+    blocking_boxes: list[dict[str, Any]],
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    los_clearance_m: float,
+    cache: dict[str, dict[int, list[int]]] | None = None,
+) -> dict[int, list[int]]:
+    """Cache the evaluator-equivalent public viewpoint visibility relation.
+
+    Both endpoints are public cells.  This deliberately evaluates no target
+    manifest or event, yet it uses the evaluator's range/FOV/LoS predicate so
+    route utility cannot credit an occluded or vertically impossible view.
+    """
+    public_xyz = [tuple(float(value) for value in cell.xyz[:3]) for cell in public_cells]
+    cache_key = _sha256_text(
+        json.dumps(
+            {
+                "public_xyz": public_xyz,
+                "blocking_boxes": [
+                    {
+                        "path": str(box.get("path") or ""),
+                        "min": list(box.get("min") or ()),
+                        "max": list(box.get("max") or ()),
+                    }
+                    for box in blocking_boxes
+                ],
+                "detection_range_m": float(detection_range_m),
+                "vertical_fov_min_deg": float(vertical_fov_min_deg),
+                "vertical_fov_max_deg": float(vertical_fov_max_deg),
+                "los_clearance_m": float(los_clearance_m),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )[:16]
+    if cache is not None and cache_key in cache:
+        return {int(viewpoint): list(values) for viewpoint, values in cache[cache_key].items()}
+    relation: dict[int, list[int]] = {}
+    for viewpoint, sensor_xyz in enumerate(public_xyz):
+        visible: list[int] = []
+        for query, query_xyz in enumerate(public_xyz):
+            is_visible, _ = _visible_from_pose(
+                sensor_xyz,
+                query_xyz,
+                blocking_boxes,
+                detection_range_m=float(detection_range_m),
+                vertical_fov_min_deg=float(vertical_fov_min_deg),
+                vertical_fov_max_deg=float(vertical_fov_max_deg),
+                los_clearance_m=float(los_clearance_m),
+            )
+            if is_visible:
+                visible.append(int(query))
+        relation[int(viewpoint)] = visible
+    if len(relation) != len(public_cells):
+        raise ValueError("incomplete public range/FOV/LoS visibility relation")
+    if cache is not None:
+        cache[cache_key] = {int(viewpoint): list(values) for viewpoint, values in relation.items()}
+    return relation
+
+
 def _observe_public_cells_for_live_contract(
     observed: set[int],
     public_cells: list[Any],
@@ -2424,6 +2487,7 @@ def _t32_candidate_action_route_start_selection(
     public_route_graph: dict[int, list[tuple[Any, ...]]] | None = None,
     current_route_chains: list[list[int]] | None = None,
     max_distance_per_policy_update_m: float = 0.0,
+    public_visibility_relation: dict[int, list[int]] | None = None,
 ) -> tuple[list[int] | None, dict[str, Any]]:
     """Select one high-level candidate action under the new Phase03 contract."""
 
@@ -2454,6 +2518,10 @@ def _t32_candidate_action_route_start_selection(
         raise ValueError("Candidate-action route-start selection requires non-empty public cells")
     if len(starts) <= 0:
         raise ValueError("Candidate-action route-start selection requires at least one agent start")
+    if public_visibility_relation is None:
+        raise ValueError(
+            "Candidate-action route-start selection requires a public range/FOV/LoS visibility relation"
+        )
     selector = str(selector)
     if selector not in {"actor_off", "actor_on", "forced"}:
         raise ValueError(f"Unsupported --t32-candidate-action-selector: {selector}")
@@ -2509,6 +2577,7 @@ def _t32_candidate_action_route_start_selection(
         policy_update_index=int(update_index),
         max_distance_per_policy_update_m=float(max_distance_per_policy_update_m),
         sensor_radius_m=float(sensor_radius_m),
+        public_visibility_relation=public_visibility_relation,
     )
     base_report["t32_candidate_action_source_route_feasibility_audit"] = dict(
         pool.get("candidate_source_route_feasibility_audit") or {}
@@ -12326,6 +12395,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         else:
             los_blocking_boxes = full_city_motion_boxes
             los_geometry_source = "full_city_motion_boxes_v1"
+        public_visibility_relation_cache: dict[str, dict[int, list[int]]] = {}
         desired_desc_cpu = COVERAGE_DESC.to(device="cpu", dtype=torch.float32)
         actor_input_desc_cpu = _desc_for_live_method(
             live_method,
@@ -12624,6 +12694,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             descriptor_pool_index_raw = live_descriptor_report.get("live_descriptor_selected_pool_index")
             descriptor_pool_index = -1 if descriptor_pool_index_raw is None else int(descriptor_pool_index_raw)
             candidate_public_cells = public_cells[: int(descriptor_schedule_cell_count)]
+            candidate_public_visibility_relation = _build_public_cell_visibility_relation(
+                public_cells=candidate_public_cells,
+                blocking_boxes=los_blocking_boxes,
+                detection_range_m=float(args.detection_range_m),
+                vertical_fov_min_deg=float(args.vertical_fov_min_deg),
+                vertical_fov_max_deg=float(args.vertical_fov_max_deg),
+                los_clearance_m=float(args.los_clearance_m),
+                cache=public_visibility_relation_cache,
+            )
             # Route graphs are normally initialized after route-start policy
             # selection.  The CandidateSet feasibility filter intentionally
             # needs the same graph *before* that selection, so construct this
@@ -12708,6 +12787,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         * float(args.steps_per_update)
                         * float(args.dt)
                     ),
+                    public_visibility_relation=candidate_public_visibility_relation,
                 )
             )
             if candidate_action_route_assignments is not None:
@@ -13507,6 +13587,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     else:
                         allowed_agents = raw_allowed_agents
                     candidate_public_cells = public_cells[: int(descriptor_schedule_cell_count)]
+                    runtime_public_visibility_relation = _build_public_cell_visibility_relation(
+                        public_cells=candidate_public_cells,
+                        blocking_boxes=los_blocking_boxes,
+                        detection_range_m=float(args.detection_range_m),
+                        vertical_fov_min_deg=float(args.vertical_fov_min_deg),
+                        vertical_fov_max_deg=float(args.vertical_fov_max_deg),
+                        los_clearance_m=float(args.los_clearance_m),
+                        cache=public_visibility_relation_cache,
+                    )
                     runtime_heuristic_rank_guard_max_rank = int(
                         args.t32_candidate_action_runtime_heuristic_rank_guard_max_rank
                     )
@@ -13620,6 +13709,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                     * float(args.steps_per_update)
                                     * float(args.dt)
                                 ),
+                                public_visibility_relation=runtime_public_visibility_relation,
                             )
                         except ValueError as exc:
                             runtime_assignments = None
@@ -14896,6 +14986,15 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             <= int(effective_policy_updates) - 2 - int(control_response_max_updates)
                         ):
                             candidate_public_cells = public_cells[: int(descriptor_schedule_cell_count)]
+                            post_confirm_public_visibility_relation = _build_public_cell_visibility_relation(
+                                public_cells=candidate_public_cells,
+                                blocking_boxes=los_blocking_boxes,
+                                detection_range_m=float(args.detection_range_m),
+                                vertical_fov_min_deg=float(args.vertical_fov_min_deg),
+                                vertical_fov_max_deg=float(args.vertical_fov_max_deg),
+                                los_clearance_m=float(args.los_clearance_m),
+                                cache=public_visibility_relation_cache,
+                            )
                             post_confirm_report: dict[str, Any] = {
                                 "event": "t32_candidate_action_actor_post_confirm",
                                 "policy_update_index": int(update_index),
@@ -15046,6 +15145,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                             * float(args.steps_per_update)
                                             * float(args.dt)
                                         ),
+                                        public_visibility_relation=post_confirm_public_visibility_relation,
                                     )
                                 )
                             except ValueError as exc:

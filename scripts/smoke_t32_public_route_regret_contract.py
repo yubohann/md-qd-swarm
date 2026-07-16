@@ -25,14 +25,17 @@ from method.t32_qd_rl.closed_loop_labels import (  # noqa: E402
     choose_topk_for_closed_loop_labeling,
 )
 from method.t32_qd_rl.contracts import CandidateAction, CandidateSet  # noqa: E402
-from method.t32_qd_rl.public_route_regret import bound_candidate_public_route  # noqa: E402
+from method.t32_qd_rl.public_route_regret import (  # noqa: E402
+    bound_candidate_public_route,
+    build_public_route_contract,
+)
 from run_t32_c3_candidate_discovery import (  # noqa: E402
     _assert_no_hidden_keys,
     _opportunity_diversity_audit,
 )
 
 
-SCHEMA = "md_qd_swarm_t32_public_route_regret_contract_smoke_v1"
+SCHEMA = "md_qd_swarm_t32_public_route_regret_contract_smoke_v2"
 
 
 def _cells() -> list[SimpleNamespace]:
@@ -87,6 +90,95 @@ def _route_details(cells: list[SimpleNamespace]):
     return detail
 
 
+def _visibility_relation(cells: list[SimpleNamespace]) -> dict[int, list[int]]:
+    """Public-only range/FOV/LoS fixture relation for the ordinary pool."""
+    return {
+        int(left): [
+            int(right)
+            for right, other in enumerate(cells)
+            if _distance(cells[int(left)].xyz, other.xyz) <= 8.0
+        ]
+        for left in range(len(cells))
+    }
+
+
+def _visibility_counterexample() -> dict[str, object]:
+    """Show that radius-only utility over-rates an occluded/FOV detour."""
+    xyz = [
+        (0.0, 0.0, 5.0),   # default viewpoint
+        (10.0, 0.0, 5.0),  # far detour viewpoint
+        (20.0, 0.0, 15.0), # range-valid but outside +20 degree vertical FOV
+        (10.0, 6.0, 5.0),  # range-valid but hidden behind a public collision box
+        (0.0, 6.0, 5.0),   # nearby route with visible unique cells
+    ]
+    graph = {
+        left: [
+            (right, _distance(xyz[left], xyz[right]), _distance(xyz[left], xyz[right]))
+            for right in range(len(xyz))
+            if right != left
+        ]
+        for left in range(len(xyz))
+    }
+    # This relation is constructed from public viewpoints and a synthetic public
+    # geometry: cell 2 is FOV-rejected from 1; cell 3 is LoS-rejected from 1.
+    relation = {0: [0, 4], 1: [1], 2: [2], 3: [3, 4], 4: [0, 3, 4]}
+
+    def contract(route: list[int], relation_value: dict[int, list[int]] | None) -> dict[str, object]:
+        return build_public_route_contract(
+            agent_id=0,
+            candidate_route_cells=route,
+            candidate_route_report={
+                "route_found": True,
+                "route_mode": "synthetic_visibility_fixture",
+                "route_length_m": _distance(xyz[0], xyz[route[0]]),
+                "route_cost_m": _distance(xyz[0], xyz[route[0]]),
+            },
+            current_route_chains=[[0]],
+            counterfactual_default_route_chains=[[0]],
+            starts=[[0.0, 0.0, 5.0]],
+            public_cell_xyz=xyz,
+            public_route_graph=graph,
+            observed_cell_positions=set(),
+            sensor_radius_m=16.0,
+            max_distance_per_policy_update_m=4.0,
+            decision_update_index=24,
+            public_visibility_relation=relation_value,
+        )
+
+    legacy_detour = contract([1], None)
+    legacy_nearby = contract([4], None)
+    visible_detour = contract([1], relation)
+    visible_nearby = contract([4], relation)
+    return {
+        "legacy_detour_unique_cells": legacy_detour["candidate_unique_public_coverage_cells"],
+        "legacy_nearby_unique_cells": legacy_nearby["candidate_unique_public_coverage_cells"],
+        "visibility_detour_unique_cells": visible_detour["candidate_unique_public_coverage_cells"],
+        "visibility_nearby_unique_cells": visible_nearby["candidate_unique_public_coverage_cells"],
+        "detour_vertical_angle_deg": 45.0,
+        "detour_fov_max_deg": 20.0,
+        "detour_occlusion_box": {"min": [9.0, 2.0, 0.0], "max": [11.0, 4.0, 10.0]},
+        "checks": {
+            "radius_proxy_overrates_detour": (
+                int(legacy_detour["candidate_unique_public_coverage_cells"])
+                > int(legacy_nearby["candidate_unique_public_coverage_cells"])
+            ),
+            "visibility_utility_demotes_occluded_fov_detour": (
+                int(visible_detour["candidate_unique_public_coverage_cells"])
+                < int(visible_nearby["candidate_unique_public_coverage_cells"])
+            ),
+            "nearby_visible_candidate_remains_eligible": bool(
+                visible_nearby["route_executable"]
+                and int(visible_nearby["candidate_unique_public_coverage_cells"]) > 0
+            ),
+            "visibility_mode_is_explicit": (
+                visible_detour["public_visibility_utility_mode"]
+                == "public_range_vertical_fov_line_of_sight_v1"
+                and bool(visible_detour["public_visibility_relation_hash"])
+            ),
+        },
+    }
+
+
 class _EndpointRanker(torch.nn.Module):
     """Force a descriptor proposal onto an existing diffusion endpoint."""
 
@@ -107,6 +199,7 @@ class _EndpointRanker(torch.nn.Module):
 
 def run() -> dict[str, object]:
     cells = _cells()
+    visibility_relation = _visibility_relation(cells)
     pool = build_live_candidate_action_pool(
         layout_id="public_route_regret_smoke",
         descriptor_pool_index=0,
@@ -132,6 +225,7 @@ def run() -> dict[str, object]:
         policy_update_index=24,
         max_distance_per_policy_update_m=4.0,
         sensor_radius_m=8.0,
+        public_visibility_relation=visibility_relation,
     )
     actions = [CandidateAction.from_mapping(row) for row in list(pool["candidate_actions"])]
     candidate_set = CandidateSet(
@@ -173,6 +267,7 @@ def run() -> dict[str, object]:
         policy_update_index=24,
         max_distance_per_policy_update_m=4.0,
         sensor_radius_m=8.0,
+        public_visibility_relation=visibility_relation,
     )
     collision_diffusion_candidate = next(
         row
@@ -334,6 +429,7 @@ def run() -> dict[str, object]:
             "AUC-confirmed@U220": 100.0,
         },
     )
+    visibility_counterexample = _visibility_counterexample()
     checks = {
         "feature_abi_unchanged": int(pool["candidate_feature_dim"]) == 106,
         "candidate_set_hash_binds_route_contract": (
@@ -377,6 +473,14 @@ def run() -> dict[str, object]:
         and route_report.get("candidate_set_bound_route_reused_without_replanning") is True,
         "altered_bound_route_rejected": bool(altered_rejected),
         "unknown_duplicate_coverage_is_not_zero": label.duplicate_coverage_delta is None,
+        "candidate_contract_uses_public_range_fov_los_utility": (
+            contract.get("public_visibility_utility_mode")
+            == "public_range_vertical_fov_line_of_sight_v1"
+            and bool(contract.get("public_visibility_relation_hash"))
+        ),
+        "synthetic_occlusion_fov_counterexample_changes_utility_order": bool(
+            all(dict(visibility_counterexample["checks"]).values())
+        ),
         "isaac_not_started": True,
     }
     return {
@@ -387,6 +491,7 @@ def run() -> dict[str, object]:
         "candidate_set_hash": candidate_set.candidate_set_hash,
         "proposal_route_hash": contract["proposal_route_hash"],
         "public_route_regret": contract["public_route_regret"],
+        "visibility_counterexample": visibility_counterexample,
         "claim_boundary": "CPU-only contract smoke; it establishes no Isaac runtime, opportunity headroom, C3 training, RL, QD, or performance result.",
     }
 

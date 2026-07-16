@@ -2,6 +2,30 @@
 
 Updated: 2026-07-16 Asia/Shanghai
 
+## Current C3-S3 visibility-route utility revision
+
+The current source revision replaces radius-only public route coverage with a
+cached public range/vertical-FOV/line-of-sight relation.  This changes only
+route utility: target geometry, scene, controller, reward, ABI-106,
+`AUC-confirmed@U220`, terminal U500 non-regression, baseline and split remain
+unchanged.  A missing live visibility relation now rejects candidate-route
+selection rather than silently using the legacy radius proxy.
+
+The CPU contract smoke passed 15/15.  Its public synthetic counterexample
+shows the intended directional correction: radius-only utility rates the
+occluded/FOV-invalid detour versus nearby route as `5/4` cells; the same
+public range/FOV/LoS relation rates them `1/3`.  The nearby opportunity remains
+eligible.  The historical U50 CandidateSet analysis identifies all 19
+diffusion candidates as `radius_only_legacy`; its historical `18/19` positive
+screen count is not evidence for the revised method.  No target manifest,
+scene rollout or paired action was used for this CPU decision.
+
+The only next action is C3-S4: create a fresh isolated target-free U50
+prerequisite, then one same-seed target-bearing discovery semantic smoke and
+its public-only headroom report.  It must emit U10...U500 with an explicit U50
+completion marker and cannot release a paired wave, label, collection,
+training, C4/C5, validation, sealed-final or blind work.
+
 ## Current V5 target-free reference repair
 
 The first four target-free V5 default-reference shards were stopped at

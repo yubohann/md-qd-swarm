@@ -197,16 +197,69 @@ def _coverage_cells(
     *,
     public_cell_xyz: Sequence[Sequence[float]],
     sensor_radius_m: float,
+    public_visibility_relation: Mapping[int, Sequence[int]] | None = None,
 ) -> set[int]:
+    """Return public query cells visible from a route's public viewpoints.
+
+    The legacy radius proxy is kept only for historical/offline compatibility.
+    A live C3 CandidateSet supplies the explicit public range/FOV/LoS relation
+    produced by the runner, so all coverage, debt and overlap quantities use
+    the same visibility geometry as the evaluator without reading a target.
+    """
     route = _clean_route(route_cells, len(public_cell_xyz))
     if not route:
         return set()
+    if public_visibility_relation is not None:
+        visible: set[int] = set()
+        for route_cell in route:
+            visible.update(int(value) for value in public_visibility_relation[int(route_cell)])
+        return visible
     radius = max(0.0, float(sensor_radius_m))
     covered: set[int] = set()
     for position, xyz in enumerate(public_cell_xyz):
         if any(_xyz_distance(xyz, public_cell_xyz[int(route_cell)]) <= radius for route_cell in route):
             covered.add(int(position))
     return covered
+
+
+def _normalize_public_visibility_relation(
+    public_visibility_relation: Mapping[int, Sequence[int]] | None,
+    *,
+    cell_count: int,
+) -> tuple[dict[int, tuple[int, ...]] | None, str, str]:
+    """Validate/hash a public viewpoint-to-query visibility relation.
+
+    All viewpoint rows are required when a relation is supplied.  An absent row
+    is ambiguous (no visibility versus a partially built cache), so it fails
+    closed rather than silently falling back to the old radius calculation.
+    """
+    if public_visibility_relation is None:
+        return None, "radius_only_legacy", ""
+    normalized: dict[int, tuple[int, ...]] = {}
+    for viewpoint in range(int(cell_count)):
+        if int(viewpoint) not in public_visibility_relation:
+            raise ValueError("public visibility relation is missing a viewpoint row")
+        values: set[int] = set()
+        for raw in public_visibility_relation[int(viewpoint)]:
+            value = int(raw)
+            if not 0 <= value < int(cell_count):
+                raise ValueError("public visibility relation contains an invalid query-cell position")
+            values.add(value)
+        normalized[int(viewpoint)] = tuple(sorted(values))
+    return (
+        normalized,
+        "public_range_vertical_fov_line_of_sight_v1",
+        _hash_payload(
+            {
+                "schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+                "utility_mode": "public_range_vertical_fov_line_of_sight_v1",
+                "visibility_relation": {
+                    str(viewpoint): list(values)
+                    for viewpoint, values in sorted(normalized.items())
+                },
+            }
+        ),
+    )
 
 
 def build_public_route_contract(
@@ -226,10 +279,17 @@ def build_public_route_contract(
     primary_horizon_update: int = 220,
     terminal_horizon_update: int = 500,
     source_sampled_route_cells: Sequence[int] | None = None,
+    public_visibility_relation: Mapping[int, Sequence[int]] | None = None,
 ) -> dict[str, Any]:
     """Build the hash-bound route and public counterfactual team audit."""
 
     cell_count = len(public_cell_xyz)
+    visibility_relation, visibility_utility_mode, visibility_relation_hash = (
+        _normalize_public_visibility_relation(
+            public_visibility_relation,
+            cell_count=cell_count,
+        )
+    )
     selected_agent = int(agent_id)
     candidate_route = _clean_route(candidate_route_cells, cell_count)
     base_routes = [
@@ -299,14 +359,25 @@ def build_public_route_contract(
         default_route,
         public_cell_xyz=public_cell_xyz,
         sensor_radius_m=sensor_radius_m,
+        public_visibility_relation=visibility_relation,
     ).difference(observed)
     candidate_other_coverages = [
-        _coverage_cells(route, public_cell_xyz=public_cell_xyz, sensor_radius_m=sensor_radius_m).difference(observed)
+        _coverage_cells(
+            route,
+            public_cell_xyz=public_cell_xyz,
+            sensor_radius_m=sensor_radius_m,
+            public_visibility_relation=visibility_relation,
+        ).difference(observed)
         for index, route in enumerate(base_routes)
         if int(index) != selected_agent
     ]
     default_other_coverages = [
-        _coverage_cells(route, public_cell_xyz=public_cell_xyz, sensor_radius_m=sensor_radius_m).difference(observed)
+        _coverage_cells(
+            route,
+            public_cell_xyz=public_cell_xyz,
+            sensor_radius_m=sensor_radius_m,
+            public_visibility_relation=visibility_relation,
+        ).difference(observed)
         for index, route in enumerate(default_routes)
         if int(index) != selected_agent
     ]
@@ -320,6 +391,7 @@ def build_public_route_contract(
         candidate_route,
         public_cell_xyz=public_cell_xyz,
         sensor_radius_m=sensor_radius_m,
+        public_visibility_relation=visibility_relation,
     ).difference(observed)
     abandoned_unique = default_selected_coverage.difference(default_other_union).difference(candidate_coverage)
     candidate_overlap = candidate_coverage.intersection(candidate_other_union)
@@ -342,6 +414,7 @@ def build_public_route_contract(
                     route_prefix,
                     public_cell_xyz=public_cell_xyz,
                     sensor_radius_m=sensor_radius_m,
+                    public_visibility_relation=visibility_relation,
                 ).difference(observed)
             )
         return int(len(team_coverage))
@@ -438,6 +511,14 @@ def build_public_route_contract(
         "public_route_contract_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
         "public_only": True,
         "evaluator_hidden_state_used": False,
+        "public_visibility_utility_mode": visibility_utility_mode,
+        "public_visibility_relation_hash": visibility_relation_hash,
+        "public_visibility_relation_viewpoint_count": int(
+            0 if visibility_relation is None else len(visibility_relation)
+        ),
+        "public_visibility_relation_visible_pair_count": int(
+            0 if visibility_relation is None else sum(len(values) for values in visibility_relation.values())
+        ),
         "route_executable": bool(executable),
         "endpoint_only_route_semantics": bool(endpoint_only),
         "proposal_route_cells": candidate_route,

@@ -196,6 +196,77 @@ NO-GO on any failure: fix only the listed route-utility write set once; do not
 alter target placement or manually adjust distance/regret weights.  A pass
 releases one fresh U50 discovery semantic smoke, not a long paired wave.
 
+**After-action record.** Completed CPU-only on source revision
+`70b9082 + C3-S3`.  `py_compile` passed for all five listed Python files.
+`debug/t32_c3_visibility_utility_screen_20260716/public_route_regret_visibility_contract_smoke.json`
+reported `pass_public_route_regret_contract_smoke`; all 15 checks passed.  Its
+public synthetic counterexample measured radius-only detour/nearby utility
+`5/4`, but public range/FOV/LoS utility `1/3`: the far detour loses the
+ordering exactly because its high point violates the +20 degree FOV and its
+side point is public-box occluded.  The nearby visible route remains executable
+and eligible.  The revised analyzer wrote
+`debug/t32_c3_visibility_utility_screen_20260716/u50_legacy_public_headroom_utility_mode.json`;
+it correctly marks all 19 historical U50 candidates
+`radius_only_legacy`, so its old 18/19 screen positives are not new-method
+headroom evidence.  No target manifest was opened and no Isaac scene or
+rollout was started by these planned commands.  This is a mechanism-integrity
+pass only.
+
+### C3-S4 -- fresh U50 visibility-route discovery semantic smoke
+
+**Decision and prediction.** Exercise the revised live CandidateSet path on
+one fresh, isolated U50 semantic smoke before any paired action.  Prediction:
+the generated CandidateSet carries
+`public_range_vertical_fov_line_of_sight_v1` plus a nonempty visibility-relation
+hash for every route contract; U10...U500 is present with an honest U50
+completion marker; route/source/hash/hidden-isolation checks remain valid.
+This does not predict or measure a return advantage.
+
+**Read set.**
+
+- `method/t32_qd_rl/public_route_regret.py`
+- `scripts/build_t32_candidate_action_dataset.py`
+- `scripts/run_s4_s5_e8g_live_cf2x_city_policy_smoke.py`
+- `scripts/build_t32_target_free_reference_u50_smoke.py`
+- `scripts/supervise_t32_target_free_reference.py`
+- `scripts/build_t32_c3_u50_discovery_semantic_smoke.py`
+- `scripts/run_t32_c3_u50_discovery_semantic_smoke.py`
+- current City-Lite scene contract, runtime-admission stage and source-bound
+  seed exclusion ledger selected by the current builders.
+
+**Write set.**
+
+- `debug/t32_c3_v7_visibility_discovery_u50_20260716/target_free_reference_u50_smoke_bundle.json`
+  and its isolated `run/` result files -- one new target-free prerequisite,
+  generated before authorization.
+- `debug/t32_c3_v7_visibility_discovery_u50_20260716/u50_discovery_semantic_smoke_bundle.json`
+  and `u50_discovery_semantic_smoke_result.json` -- one same-seed
+  target-bearing semantic result; neither is a label.
+- `debug/t32_c3_visibility_utility_screen_20260716/u50_v7_visibility_public_headroom.json`
+  -- immutable public-only analysis of the fresh CandidateSet.
+
+**Command/output sequence.** First run command-only builders and parsers,
+record the selected fresh seed and verify it is absent from all consumed,
+retired, partial and historical ledgers.  Then run exactly one detached,
+parent-supervised target-free U50 default prerequisite (`parallelism=1`,
+`retry=0`); wait for durable completion rather than terminating a healthy
+child.  Only if it passes, run exactly one target-bearing U50 discovery
+semantic smoke using that bound trace (`parallelism=1`, `retry=0`), then run
+the revised public-headroom analyzer.  Expected live time is under thirty
+minutes per U50 action; every result must emit U10...U500, with U60...U500
+explicitly incomplete rather than fabricated.  No default/opportunity label,
+descriptor/F9, paired wave, collection or training is permitted.
+
+**Acceptance and stop rule.** GO only if target-free completion, discovery
+completion, public-only isolation, route/source bindings, all curve keys and
+visibility utility hashes pass, and the fresh CandidateSet reports only
+`public_range_vertical_fov_line_of_sight_v1`.  NO-GO on an execution/contract
+failure: retire the new seed, preserve its artifacts, repair only the
+demonstrated execution/visibility mechanism, and do not start a paired wave.
+Regardless of pass, this C3-S4 smoke ends after one CandidateSet and releases
+only a separately registered targeted physical canary or a new diagnosis;
+it never releases performance claims.
+
 ## Current V5 target-free default-reference repair (2026-07-16)
 
 The first V5 target-free reference wave was terminated at U169--170/500 after

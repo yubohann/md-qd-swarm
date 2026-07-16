@@ -873,6 +873,43 @@
       "seed_gate"
     ]
   },
+  "c3_visibility_utility_revision_20260716": {
+    "claim_boundary": "CPU-only public route-utility revision. It establishes no realized return, paired headroom, C3 label, collection, training, C4/C5, validation, sealed-final or full-City result.",
+    "mechanism": "public_range_vertical_fov_line_of_sight_v1",
+    "implementation": [
+      "public_route_regret consumes a hash-bound public viewpoint-to-query visibility relation for coverage, debt and overlap",
+      "live CandidateSet selection builds and caches the relation from public cells, evaluator range/FOV constants and public LoS boxes",
+      "live candidate route selection fails closed when the relation is absent"
+    ],
+    "cpu_artifacts": {
+      "visibility_contract_smoke": "debug/t32_c3_visibility_utility_screen_20260716/public_route_regret_visibility_contract_smoke_v2.json",
+      "legacy_headroom_mode_report": "debug/t32_c3_visibility_utility_screen_20260716/u50_legacy_public_headroom_utility_mode.json"
+    },
+    "checks": {
+      "py_compile": "pass",
+      "route_contract_smoke": "pass_15_of_15",
+      "public_only": true,
+      "feature_abi_106_unchanged": true,
+      "target_scene_controller_reward_unchanged": true
+    },
+    "synthetic_visibility_counterexample": {
+      "radius_only_detour_vs_nearby_unique_cells": [5, 4],
+      "range_fov_los_detour_vs_nearby_unique_cells": [1, 3],
+      "nearby_candidate_retained": true
+    },
+    "historical_reinterpretation": "The prior U50 CandidateSet contains 19 radius_only_legacy diffusion contracts; its 18 screen positives cannot support the revised visibility method.",
+    "next_gate": "c3_s4_fresh_isolated_u50_visibility_discovery_semantic_smoke",
+    "permissions": {
+      "paired_live": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "sealed_final": false
+    },
+    "status": "pass_cpu_only_fresh_u50_semantic_smoke_pending"
+  },
   "c3_early_efficiency_protocol_20260715": {
     "bundle": "debug/t32_city_lite_early_efficiency_c3_paired_inputs_20260715_221000/paired_input_bundle.json",
     "fresh_cohort": "city_lite_paired_cohort_fbbab2698e0530b0",

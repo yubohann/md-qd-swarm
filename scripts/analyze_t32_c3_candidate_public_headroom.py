@@ -23,8 +23,9 @@ if str(ROOT / "scripts") not in sys.path:
 from run_t32_c3_candidate_discovery import _assert_no_hidden_keys
 
 
-SCHEMA = "md_qd_swarm_t32_c3_public_candidate_headroom_screen_v1"
+SCHEMA = "md_qd_swarm_t32_c3_public_candidate_headroom_screen_v2"
 DIFFUSION_SOURCE = "diffusion_route_proposal"
+VISIBILITY_UTILITY_MODE = "public_range_vertical_fov_line_of_sight_v1"
 
 
 class PublicHeadroomError(ValueError):
@@ -92,6 +93,8 @@ def analyze(*, semantic_result: Path) -> dict[str, Any]:
             contract.get("candidate_gain_per_expected_update"), name="gain_per_update"
         )
         regret = _number(contract.get("public_route_regret"), name="public_route_regret")
+        utility_mode = str(contract.get("public_visibility_utility_mode") or "radius_only_legacy")
+        visibility_relation_hash = str(contract.get("public_visibility_relation_hash") or "")
         row = {
             "action_id": str(raw.get("action_id") or ""),
             "agent_id": int(raw.get("agent_id", -1)),
@@ -106,6 +109,8 @@ def analyze(*, semantic_result: Path) -> dict[str, Any]:
             "candidate_unique_public_coverage_cells": unique_cells,
             "candidate_gain_per_expected_update": gain_per_update,
             "public_route_regret": regret,
+            "public_visibility_utility_mode": utility_mode,
+            "public_visibility_relation_hash": visibility_relation_hash,
         }
         row["screen_positive"] = bool(
             executable
@@ -129,6 +134,10 @@ def analyze(*, semantic_result: Path) -> dict[str, Any]:
         )
     )
     positive = [row for row in rows if row["screen_positive"]]
+    utility_mode_counts: dict[str, int] = {}
+    for row in rows:
+        utility_mode = str(row["public_visibility_utility_mode"])
+        utility_mode_counts[utility_mode] = int(utility_mode_counts.get(utility_mode, 0)) + 1
     checks = {
         "candidate_set_is_public_only": True,
         "diffusion_candidates_present": bool(rows),
@@ -136,6 +145,9 @@ def analyze(*, semantic_result: Path) -> dict[str, Any]:
             row["evaluator_hidden_state_used"] is False for row in rows
         ),
         "screen_positive_diffusion_exists": bool(positive),
+        "utility_mode_explicit_for_every_diffusion_candidate": all(
+            bool(str(row["public_visibility_utility_mode"])) for row in rows
+        ),
     }
     return {
         "schema": SCHEMA,
@@ -147,6 +159,11 @@ def analyze(*, semantic_result: Path) -> dict[str, Any]:
         "checks": checks,
         "diffusion_candidate_count": len(rows),
         "screen_positive_action_count": len(positive),
+        "public_visibility_utility_mode_counts": utility_mode_counts,
+        "visibility_utility_is_current": bool(
+            set(utility_mode_counts) == {VISIBILITY_UTILITY_MODE}
+            and all(bool(row["public_visibility_relation_hash"]) for row in rows)
+        ),
         "ranked_diffusion_actions": rows,
         "claim_boundary": (
             "CPU-only public CandidateSet headroom screen. It consumes no hidden target "

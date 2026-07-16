@@ -23,7 +23,7 @@ import math
 from pathlib import Path
 import random
 import sys
-from typing import Any, Callable
+from typing import Any, Callable, Mapping, Sequence
 
 import torch
 
@@ -1158,6 +1158,7 @@ def build_live_candidate_action_pool(
     sensor_radius_m: float = 8.0,
     primary_horizon_update: int = 220,
     terminal_horizon_update: int = 500,
+    public_visibility_relation: Mapping[int, Sequence[int]] | None = None,
 ) -> dict[str, Any]:
     """Build a public CandidateSet, optionally filling each source from reachable cells.
 
@@ -1460,6 +1461,7 @@ def build_live_candidate_action_pool(
                 primary_horizon_update=int(primary_horizon_update),
                 terminal_horizon_update=int(terminal_horizon_update),
                 source_sampled_route_cells=sampled_diffusion_chain,
+                public_visibility_relation=public_visibility_relation,
             )
             metadata = dict(payload.get("metadata") or {})
             route_contract["route_contract_owner_source"] = str(source)
@@ -1844,6 +1846,7 @@ def build_live_candidate_action_pool(
             primary_horizon_update=int(primary_horizon_update),
             terminal_horizon_update=int(terminal_horizon_update),
             source_sampled_route_cells=list(prior_contract.get("source_sampled_route_cells") or []),
+            public_visibility_relation=public_visibility_relation,
         )
         metadata["public_route_contract"]["counterfactual_default_action_id"] = str(
             heuristic_candidate.get("action_id") or ""
