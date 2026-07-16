@@ -15,6 +15,13 @@ from typing import Any, Mapping, Sequence
 
 from .contracts import CandidateAction, CandidateSet, hash_json
 from .public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
+from .route_candidate_selection import (
+    PROPOSAL_GENERATOR_SEMANTICS,
+    ROUTE_RANKING_POLICY_V3,
+    candidate_identifier,
+    pareto_dominance_map,
+    public_route_priority,
+)
 
 
 LABEL_SCHEMA = "md_qd_swarm_t32_topk_closed_loop_return_label_v1"
@@ -332,8 +339,7 @@ def choose_topk_for_closed_loop_labeling(
         for source in sources:
             by_source.setdefault(str(source), []).append(candidate)
 
-    opportunity_candidates = sorted(
-        [
+    eligible_opportunity_candidates = [
         candidate
         for candidate in ranked
         if (
@@ -346,8 +352,15 @@ def choose_topk_for_closed_loop_labeling(
             and not is_hard_negative_candidate(candidate)
             and _opportunity_passes_public_contract(candidate, cfg)
         )
-        ],
-        key=lambda candidate: _opportunity_public_priority(candidate, cfg),
+        ]
+    route_dominance = pareto_dominance_map(eligible_opportunity_candidates)
+    opportunity_candidates = sorted(
+        eligible_opportunity_candidates,
+        key=lambda candidate: _opportunity_public_priority(
+            candidate,
+            cfg,
+            pareto_dominated=bool(route_dominance.get(candidate_identifier(candidate), [])),
+        ),
         reverse=True,
     )
     selected_opportunities: list[CandidateAction] = []
@@ -512,6 +525,9 @@ def _opportunity_passes_public_contract(candidate: CandidateAction, config: TopK
             or route_contract.get("terminal_public_coverage_non_regression") is not True
             or str(route_contract.get("route_contract_owner_source") or "")
             != "diffusion_route_proposal"
+            or route_contract.get("proposal_generator_semantics") != PROPOSAL_GENERATOR_SEMANTICS
+            or route_contract.get("source_name_is_legacy_abi_alias") is not True
+            or route_contract.get("ranking_policy") != ROUTE_RANKING_POLICY_V3
             or str(
                 dict(route_contract.get("proposal_route_report_semantic") or {}).get("route_mode")
                 or ""
@@ -549,7 +565,12 @@ def _opportunity_passes_public_contract(candidate: CandidateAction, config: TopK
     )
 
 
-def _opportunity_public_priority(candidate: CandidateAction, config: TopKSelectionConfig) -> tuple[float, ...]:
+def _opportunity_public_priority(
+    candidate: CandidateAction,
+    config: TopKSelectionConfig,
+    *,
+    pareto_dominated: bool = False,
+) -> tuple[float, ...]:
     """Rank only public geometry/cost features, never target outcomes."""
 
     score = float(candidate.heuristic_score)
@@ -565,16 +586,7 @@ def _opportunity_public_priority(candidate: CandidateAction, config: TopKSelecti
     route_contract = candidate.metadata.get("public_route_contract")
     if not isinstance(route_contract, Mapping):
         return (0.0,) * 8
-    return (
-        float(bool(route_contract.get("route_executable", False))),
-        float(bool(route_contract.get("terminal_public_coverage_non_regression", False))),
-        float(route_contract.get("projected_team_unique_coverage_delta_u220", float("-inf"))),
-        float(route_contract.get("projected_team_unique_coverage_u220", float("-inf"))),
-        float(route_contract.get("candidate_gain_per_expected_update", float("-inf"))),
-        -float(route_contract.get("public_route_regret", float("inf"))),
-        -float(route_contract.get("route_length_m", float("inf"))),
-        float(candidate.heuristic_score),
-    )
+    return public_route_priority(candidate, pareto_dominated=pareto_dominated)
 
 
 def is_opportunity_candidate(candidate: CandidateAction) -> bool:

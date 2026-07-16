@@ -13,6 +13,8 @@ import json
 import math
 from typing import Any, Mapping, Sequence
 
+from .route_candidate_selection import ROUTE_RANKING_POLICY_V3
+
 
 PUBLIC_ROUTE_REGRET_SCHEMA = "md_qd_swarm_t32_public_counterfactual_team_route_regret_v1"
 
@@ -368,7 +370,7 @@ def build_public_route_contract(
             sensor_radius_m=sensor_radius_m,
             public_visibility_relation=visibility_relation,
         ).difference(observed)
-        for index, route in enumerate(base_routes)
+        for index, route in enumerate(default_routes)
         if int(index) != selected_agent
     ]
     default_other_coverages = [
@@ -419,7 +421,7 @@ def build_public_route_contract(
             )
         return int(len(team_coverage))
 
-    candidate_routes = [list(route) for route in base_routes]
+    candidate_routes = [list(route) for route in default_routes]
     if 0 <= selected_agent < len(candidate_routes):
         candidate_routes[selected_agent] = list(projected_rejoined_route)
     default_u220 = projected_team(int(primary_horizon_update), default_routes)
@@ -433,7 +435,7 @@ def build_public_route_contract(
     ]
     candidate_workloads = [
         route_length_m(route, public_cell_xyz=public_cell_xyz, start_xyz=starts[index] if index < len(starts) else None)
-        for index, route in enumerate(base_routes)
+        for index, route in enumerate(default_routes)
     ]
     if 0 <= selected_agent < len(candidate_workloads):
         candidate_workloads[selected_agent] = float(candidate_length + rejoin_length)
@@ -446,8 +448,10 @@ def build_public_route_contract(
 
     default_imbalance = imbalance(default_workloads)
     candidate_imbalance = imbalance(candidate_workloads)
-    unique_gain = int(len(candidate_coverage.difference(candidate_other_union)))
-    gain_per_update = float(unique_gain / max(1, candidate_updates))
+    default_team_coverage = default_selected_coverage.union(default_other_union)
+    incremental_route_coverage = candidate_coverage.difference(default_team_coverage)
+    incremental_u220 = int(max(0, candidate_u220 - default_u220))
+    gain_per_update = float(incremental_u220 / max(1, candidate_updates))
     regret_components = {
         "extra_travel_updates": int(max(0, candidate_updates - default_updates)),
         "abandoned_unobserved_route_debt_cells": int(len(abandoned_unique)),
@@ -461,6 +465,17 @@ def build_public_route_contract(
         + float(regret_components["rejoin_updates"])
         + float(max(0, regret_components["team_route_overlap_delta_cells"]))
         + float(max(0.0, regret_components["team_workload_imbalance_delta_m"])) / speed
+    )
+    effective_opportunity_cost_updates = float(
+        max(
+            1.0,
+            float(candidate_updates)
+            + float(regret_scalar)
+            - float(regret_components["extra_travel_updates"]),
+        )
+    )
+    regret_adjusted_gain_per_update = float(
+        incremental_u220 / effective_opportunity_cost_updates
     )
     goal = int(candidate_route[-1]) if candidate_route else -1
     proposal_hash = route_hash(
@@ -537,8 +552,11 @@ def build_public_route_contract(
         "projected_rejoined_route_cells": projected_rejoined_route,
         "rejoin_route_cost_m": float(rejoin_cost if math.isfinite(float(rejoin_cost)) else 0.0),
         "rejoin_route_length_m": float(rejoin_length),
-        "candidate_unique_public_coverage_cells": int(unique_gain),
+        "candidate_unique_public_coverage_cells": int(len(incremental_route_coverage)),
+        "candidate_incremental_public_coverage_cells_u220": int(incremental_u220),
         "candidate_gain_per_expected_update": float(gain_per_update),
+        "candidate_effective_opportunity_cost_updates": effective_opportunity_cost_updates,
+        "candidate_regret_adjusted_gain_per_update": regret_adjusted_gain_per_update,
         "projected_team_unique_coverage_u220": int(candidate_u220),
         "counterfactual_default_team_unique_coverage_u220": int(default_u220),
         "projected_team_unique_coverage_delta_u220": int(candidate_u220 - default_u220),
@@ -552,5 +570,5 @@ def build_public_route_contract(
         "counterfactual_default_team_workload_imbalance_m": float(default_imbalance),
         "public_route_regret_components": regret_components,
         "public_route_regret": float(regret_scalar),
-        "ranking_policy": "executable_then_u500_non_regression_then_u220_unique_coverage_then_gain_per_update_then_min_regret",
+        "ranking_policy": ROUTE_RANKING_POLICY_V3,
     }

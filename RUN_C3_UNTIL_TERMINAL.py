@@ -386,6 +386,18 @@ def _cohort_row(manifest_path: Path, manifest: dict[str, Any], *, action_index: 
         "candidate_set_hash": result.get("candidate_set_hash"),
         "public_state_hash": result.get("public_state_hash"),
         "dispatch": _binding(manifest_path),
+        "observation_contract": label.get("observation_contract"),
+        "confirmed_return_curve": dict(label.get("confirmed_return_curve") or {}),
+        "baseline_confirmed_return_curve": dict(label.get("baseline_confirmed_return_curve") or {}),
+        "delta_confirmed_return_curve": dict(label.get("delta_confirmed_return_curve") or {}),
+        "confirmed_return_curve_contract": dict(label.get("confirmed_return_curve_contract") or {}),
+        "baseline_confirmed_return_curve_contract": dict(
+            label.get("baseline_confirmed_return_curve_contract") or {}
+        ),
+        "confirmed_return_curve_sha256": label.get("confirmed_return_curve_sha256"),
+        "baseline_confirmed_return_curve_sha256": label.get(
+            "baseline_confirmed_return_curve_sha256"
+        ),
     }
     if role in FAMILIES:
         delta = label.get("delta_aurc_confirmed_u220")
@@ -480,12 +492,12 @@ def _run_staged_action_families(
     dispatches: list[tuple[Path, dict[str, Any]]],
     cell: str,
 ) -> tuple[str, dict[str, Any]] | None:
-    """Release diffusion, descriptor, then F9 only after the prior gate passes."""
+    """Retain every execution-valid family label, including scientific losses."""
 
     for family in FAMILIES:
         _run_forced_role(root, bundle, dispatches, action_index=ROLES.index(family), role=family)
         screen = _family_screen(root, bundle, jobs, cell, family)
-        if screen.get("promotion_allowed") is not True:
+        if screen.get("label_collection_allowed") is not True:
             return family, screen
     _run_forced_role(root, bundle, dispatches, action_index=ROLES.index("f9_hard_negative"), role="f9_hard_negative")
     return None
@@ -497,7 +509,7 @@ def _discover_or_replay(
     jobs: list[dict[str, Any]],
     cell: str,
 ) -> tuple[str, dict[str, Any]] | None:
-    """Complete one cell in staged waves; do not open descriptor/F9 on a failed family."""
+    """Complete one cell; only label-integrity failure closes later roles."""
 
     dispatches = [_dispatch(job) for job in jobs]
     discovery_live: list[tuple[str, list[str]]] = []
@@ -608,18 +620,18 @@ def execute(root: Path) -> int:
             root,
             bundle_path=bundle_path,
             g0_audit=screen,
-            outcome=f"valid_g0_{family}_family_screen_failure",
-            detail=f"G0 {family} failed its complete predeclared family screen; later descriptor/F9 actions, G1, collection, and training remain closed.",
+            outcome=f"invalid_g0_{family}_label_integrity",
+            detail=f"G0 {family} did not produce an execution-valid complete label; later roles remain closed.",
         )
-        print(json.dumps({"c3_status": "blocked_valid_g0_scientific_failure", "terminal_record": str(record), "family": family, "g0_screen": screen.get("gate_status")}, sort_keys=True))
-        return EXIT_SCIENTIFIC_FAILURE
+        print(json.dumps({"c3_status": "blocked_g0_label_integrity", "terminal_record": str(record), "family": family, "g0_screen": screen.get("gate_status")}, sort_keys=True))
+        return EXIT_INTEGRITY_FAILURE
     g0_audit = _audit(root, bundle, g0_jobs, "G0T1")
-    if g0_audit.get("promotion_allowed") is not True:
-        record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g0_audit, outcome="valid_g0_family_headroom_failure", detail="G0 completed with valid retained losses; G1, collection, and training remain closed.")
-        print(json.dumps({"c3_status": "blocked_valid_g0_scientific_failure", "terminal_record": str(record), "g0_audit": g0_audit.get("gate_status")}, sort_keys=True))
-        return EXIT_SCIENTIFIC_FAILURE
+    if g0_audit.get("fresh_train_collection_release") is not True:
+        raise C3Error("execution-valid complete G0 slate did not release fresh train-side collection")
 
-    # G1 is deliberately not launched unless the formal G0 gate passes.
+    # G1 needs complete G0 labels, not a paired-family victory.  The paired
+    # gate remains non-gradient evidence and method headroom is reported after
+    # both cells, without censoring a split-disjoint train collection release.
     g1_jobs = _bundle_jobs(bundle, "G1T1")
     g1_screen_failure = _discover_or_replay(root, bundle, g1_jobs, "G1T1")
     if g1_screen_failure is not None:
@@ -628,21 +640,19 @@ def execute(root: Path) -> int:
             root,
             bundle_path=bundle_path,
             g0_audit=screen,
-            outcome=f"valid_g1_{family}_family_screen_failure",
-            detail=f"G1 {family} failed its complete predeclared family screen; later descriptor/F9 actions, collection, and training remain closed.",
+            outcome=f"invalid_g1_{family}_label_integrity",
+            detail=f"G1 {family} did not produce an execution-valid complete label; later roles remain closed.",
         )
-        print(json.dumps({"c3_status": "blocked_valid_g1_scientific_failure", "terminal_record": str(record), "family": family, "g1_screen": screen.get("gate_status")}, sort_keys=True))
-        return EXIT_SCIENTIFIC_FAILURE
+        print(json.dumps({"c3_status": "blocked_g1_label_integrity", "terminal_record": str(record), "family": family, "g1_screen": screen.get("gate_status")}, sort_keys=True))
+        return EXIT_INTEGRITY_FAILURE
     g1_audit = _audit(root, bundle, g1_jobs, "G1T1")
-    if g1_audit.get("promotion_allowed") is not True:
-        record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="valid_g1_family_headroom_failure", detail="G1 completed with valid retained losses; collection and training remain closed.")
-        print(json.dumps({"c3_status": "blocked_valid_g1_scientific_failure", "terminal_record": str(record), "g1_audit": g1_audit.get("gate_status")}, sort_keys=True))
-        return EXIT_SCIENTIFIC_FAILURE
+    if g1_audit.get("fresh_train_collection_release") is not True:
+        raise C3Error("execution-valid complete G1 slate did not release fresh train-side collection")
 
     # Current source has no City-Lite collection/training orchestrator.  Do
     # not borrow City-only scripts or fabricate a C3 PASS claim.
-    record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="current_source_gap_after_paired_headroom", detail="G0/G1 passed, but no current City-Lite collection-to-selector-training pipeline is available in source; no legacy City-only adapter was invoked.")
-    print(json.dumps({"c3_status": "blocked_current_source_gap", "terminal_record": str(record)}, sort_keys=True))
+    record = _terminal_record(root, bundle_path=bundle_path, g0_audit=g1_audit, outcome="current_source_gap_after_execution_valid_pairs", detail="G0/G1 each produced a complete execution-valid non-gradient paired slate, so a split-disjoint fresh train-side collection is eligible regardless of paired headroom. No current City-Lite collection-to-selector-training pipeline is available in source; no legacy City-only adapter was invoked.")
+    print(json.dumps({"c3_status": "blocked_current_source_gap", "terminal_record": str(record), "g0_method_promotion": g0_audit.get("promotion_allowed"), "g1_method_promotion": g1_audit.get("promotion_allowed"), "fresh_train_collection_release": True}, sort_keys=True))
     return EXIT_SOURCE_GAP
 
 
@@ -657,8 +667,15 @@ def main() -> int:
             bundle_path = _latest_bundle(root)
             bundle = _require_current_bundle(bundle_path)
             audit = _audit(root, bundle, _bundle_jobs(bundle, "G0T1"), "G0T1")
-            print(json.dumps({"gate_status": audit.get("gate_status"), "promotion_allowed": audit.get("promotion_allowed")}, sort_keys=True))
-            return 0 if audit.get("promotion_allowed") else EXIT_SCIENTIFIC_FAILURE
+            print(json.dumps({
+                "gate_status": audit.get("gate_status"),
+                "label_collection_allowed": audit.get("label_collection_allowed"),
+                "fresh_train_collection_release": audit.get("fresh_train_collection_release"),
+                "promotion_allowed": audit.get("promotion_allowed"),
+            }, sort_keys=True))
+            if audit.get("fresh_train_collection_release") is not True:
+                return EXIT_INTEGRITY_FAILURE
+            return 0
         return execute(root)
     except (C3Error, ValueError, TypeError) as exc:
         print(json.dumps({"c3_status": "blocked_integrity_or_execution", "error": str(exc)}, sort_keys=True), file=sys.stderr)

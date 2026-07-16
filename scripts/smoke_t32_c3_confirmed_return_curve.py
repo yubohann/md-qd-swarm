@@ -50,6 +50,13 @@ def main() -> int:
     ]
     curve = build_confirmed_return_curve(target_state_events=events, completed_policy_updates=500)
     points = dict(curve["confirmed_return_curve"])
+    partial = build_confirmed_return_curve(
+        target_state_events=[
+            {"event": "target_confirmed_release_agents", "target_index": 0, "policy_update_index": 10},
+            {"event": "target_confirmed_release_agents", "target_index": 1, "policy_update_index": 50},
+        ],
+        completed_policy_updates=50,
+    )
     rendered = json.dumps(curve, sort_keys=True)
     expected_keys = [f"U{update}" for update in range(10, 501, 10)]
     metrics = {
@@ -100,6 +107,19 @@ def main() -> int:
         "hidden_coordinates_not_consumed": curve["hidden_coordinates_consumed"] is False,
         "curve_payload_has_no_coordinates": "xyz" not in rendered.lower() and "estimate" not in rendered.lower(),
         "run_complete_through_u500": curve["complete_through_curve_horizon"] is True,
+        "prefix_preserves_observed_values_and_nulls_unobserved_horizons": (
+            partial["confirmed_return_curve"]["U10"] == 1.0
+            and partial["confirmed_return_curve"]["U50"] == 2.0
+            and all(partial["confirmed_return_curve"][f"U{update}"] is None for update in range(60, 501, 10))
+            and partial["confirmed_auc_by_horizon"]["U220"] is None
+            and partial["confirmed_auc_by_horizon"]["U500"] is None
+            and partial["complete_through_curve_horizon"] is False
+            and partial["unobserved_horizon_encoding"] == "null"
+        ),
+        "prefix_points_mark_unobserved_horizons": (
+            partial["confirmed_return_curve_points"][4] == {"policy_update": 50, "confirmed": 2.0, "observed": True}
+            and partial["confirmed_return_curve_points"][5] == {"policy_update": 60, "confirmed": None, "observed": False}
+        ),
         "sorted_json_metric_curve_is_accepted": (
             sorted_candidate_binding["curve"]["U500"] == points["U500"]
         ),

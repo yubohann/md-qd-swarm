@@ -1,10 +1,11 @@
-"""Audit a locked City-Lite C3 early-efficiency opportunity cohort.
+"""Audit locked City-Lite C3 labels and report family headroom separately.
 
-The promotion unit is an opportunity family on a complete predeclared paired
-cohort.  The primary estimand is the same evaluator-side realized-return
-component used for C3 ranking: area under the confirmed-target curve through
-U220.  Literal U500 coverage remains a per-seed hard non-regression guard,
-not an impossible strict-improvement requirement after terminal saturation.
+Execution validity, completeness, and hidden isolation control whether an
+episode is retained as a supervised observation.  Scientific losses remain
+valid negative observations.  A separate paired-headroom gate controls whether
+the C3 stage may release selector training: a cohort containing only losses
+must be preserved for diagnosis, but cannot be used to claim or advance a
+selector that has no demonstrated opportunity headroom.
 """
 
 from __future__ import annotations
@@ -24,9 +25,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_cohort_v1"
-AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v3"
+AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_cohort_audit_v4"
 FAMILY_SCREEN_SCHEMA = "md_qd_swarm_t32_city_lite_paired_opportunity_family_screen_v1"
-FAMILY_SCREEN_AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_family_screen_audit_v1"
+FAMILY_SCREEN_AUDIT_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_family_screen_audit_v2"
 DISPATCH_SCHEMA = "md_qd_swarm_t32_city_lite_c3_paired_dispatch_v1"
 SCENE_ID = "RIVERMARK_CITY_LITE_v1"
 FAMILIES = ("diffusion_opportunity", "descriptor_opportunity")
@@ -36,6 +37,9 @@ PRIMARY_DELTA_METRIC = "delta_aurc_confirmed_u220_vs_same_seed_default"
 PRIMARY_HORIZON_UPDATES = 220
 MIN_COHORT_SIZE = 8
 RETURN_CONTRACT = "t32_c3_primary_early_efficiency_u220_return_v1"
+CONFIRMED_RETURN_CURVE_SCHEMA = "md_qd_swarm_t32_confirmed_return_curve_v1"
+CONFIRMED_RETURN_CURVE_CONTRACT = "u10_to_u500_unique_confirmation_curve_v1"
+CONFIRMED_RETURN_CURVE_KEYS = tuple(f"U{update}" for update in range(10, 501, 10))
 
 
 class CohortAuditError(ValueError):
@@ -44,6 +48,12 @@ class CohortAuditError(ValueError):
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _canonical_hash(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -70,6 +80,87 @@ def _finite(value: Any, label: str) -> float:
 
 def _rows_for(rows: list[dict[str, Any]], *, seed: int, role: str) -> list[dict[str, Any]]:
     return [row for row in rows if int(row.get("base_seed", -1)) == seed and str(row.get("role") or "") == role]
+
+
+def _validate_curve_contract(contract: dict[str, Any], *, label: str) -> list[str]:
+    errors: list[str] = []
+    try:
+        interval = int(contract.get("curve_interval_updates", -1))
+        horizon = int(contract.get("curve_horizon_updates", -1))
+        completed = int(contract.get("completed_policy_updates", -1))
+    except (TypeError, ValueError):
+        return [f"{label} has noninteger curve bounds"]
+    if contract.get("schema") != CONFIRMED_RETURN_CURVE_SCHEMA:
+        errors.append(f"{label} has wrong curve schema")
+    if contract.get("event_source") != "target_confirmed_release_agents":
+        errors.append(f"{label} has wrong confirmation event source")
+    if list(contract.get("event_fields_consumed") or []) != [
+        "event",
+        "target_index",
+        "policy_update_index",
+    ]:
+        errors.append(f"{label} has wrong confirmation event fields")
+    if contract.get("hidden_coordinates_consumed") is not False:
+        errors.append(f"{label} does not prove hidden-coordinate isolation")
+    if contract.get("unique_confirmation_rule") != "earliest_confirmation_per_target_index":
+        errors.append(f"{label} has wrong unique-confirmation rule")
+    if interval != 10 or horizon != 500:
+        errors.append(f"{label} is not the exact U10...U500 curve contract")
+    if completed < 500 or contract.get("complete_through_curve_horizon") is not True:
+        errors.append(f"{label} is incomplete through U500")
+    return errors
+
+
+def _validate_curve_row(row: dict[str, Any], *, seed: int, role: str) -> list[str]:
+    prefix = f"seed={seed}, role={role}"
+    errors: list[str] = []
+    if row.get("observation_contract") != CONFIRMED_RETURN_CURVE_CONTRACT:
+        errors.append(f"{prefix} lacks the active U10...U500 observation contract")
+    candidate = dict(row.get("confirmed_return_curve") or {})
+    baseline = dict(row.get("baseline_confirmed_return_curve") or {})
+    delta = dict(row.get("delta_confirmed_return_curve") or {})
+    candidate_contract = dict(row.get("confirmed_return_curve_contract") or {})
+    baseline_contract = dict(row.get("baseline_confirmed_return_curve_contract") or {})
+    for name, curve in (("candidate", candidate), ("baseline", baseline), ("delta", delta)):
+        if set(curve) != set(CONFIRMED_RETURN_CURVE_KEYS):
+            errors.append(f"{prefix} {name} curve lacks the exact U10...U500 key set")
+    errors.extend(_validate_curve_contract(candidate_contract, label=f"{prefix} candidate curve"))
+    errors.extend(_validate_curve_contract(baseline_contract, label=f"{prefix} baseline curve"))
+    if errors:
+        return errors
+    prior_candidate = -1.0
+    prior_baseline = -1.0
+    for key in CONFIRMED_RETURN_CURVE_KEYS:
+        try:
+            candidate_value = _finite(candidate.get(key), f"{prefix} candidate curve {key}")
+            baseline_value = _finite(baseline.get(key), f"{prefix} baseline curve {key}")
+            delta_value = _finite(delta.get(key), f"{prefix} delta curve {key}")
+        except CohortAuditError as exc:
+            errors.append(str(exc))
+            continue
+        if candidate_value < prior_candidate:
+            errors.append(f"{prefix} candidate curve decreases at {key}")
+        if baseline_value < prior_baseline:
+            errors.append(f"{prefix} baseline curve decreases at {key}")
+        if not math.isclose(delta_value, candidate_value - baseline_value, rel_tol=0.0, abs_tol=1.0e-9):
+            errors.append(f"{prefix} delta curve disagrees at {key}")
+        prior_candidate = candidate_value
+        prior_baseline = baseline_value
+    if str(row.get("confirmed_return_curve_sha256") or "") != _canonical_hash(
+        {"curve": candidate, "contract": candidate_contract}
+    ):
+        errors.append(f"{prefix} candidate curve hash mismatch")
+    if str(row.get("baseline_confirmed_return_curve_sha256") or "") != _canonical_hash(
+        {"curve": baseline, "contract": baseline_contract}
+    ):
+        errors.append(f"{prefix} baseline curve hash mismatch")
+    try:
+        terminal = _finite(row.get("confirmed_u500"), f"{prefix} confirmed_u500")
+        if not math.isclose(terminal, float(candidate["U500"]), rel_tol=0.0, abs_tol=1.0e-9):
+            errors.append(f"{prefix} confirmed_u500 disagrees with candidate curve U500")
+    except (CohortAuditError, KeyError, TypeError, ValueError):
+        errors.append(f"{prefix} cannot bind confirmed_u500 to candidate curve U500")
+    return errors
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -189,6 +280,7 @@ def audit(
             _finite(row.get("aurc_confirmed_u220"), f"aurc_confirmed_u220 seed={seed}, role={role}")
         except CohortAuditError as exc:
             errors.append(str(exc))
+        errors.extend(_validate_curve_row(row, seed=seed, role=role))
 
     family_results: dict[str, dict[str, Any]] = {}
     individual_losses: list[dict[str, Any]] = []
@@ -201,12 +293,18 @@ def audit(
         default = _rows_for(rows, seed=seed, role=DEFAULT_ROLE)[0]
         default_u500 = _finite(default.get("confirmed_u500"), f"default confirmed_u500 seed={seed}")
         default_auc = _finite(default.get("aurc_confirmed_u220"), f"default aurc_confirmed_u220 seed={seed}")
+        default_curve = dict(default.get("confirmed_return_curve") or {})
+        default_curve_hash = str(default.get("confirmed_return_curve_sha256") or "")
         for family in required_families:
             family_rows = _rows_for(rows, seed=seed, role=family)
             if len(family_rows) != 1:
                 errors.append(f"expected exactly one {family} row for seed={seed}")
                 continue
             row = family_rows[0]
+            if dict(row.get("baseline_confirmed_return_curve") or {}) != default_curve:
+                errors.append(f"{family} baseline curve differs from same-seed default seed={seed}")
+            if str(row.get("baseline_confirmed_return_curve_sha256") or "") != default_curve_hash:
+                errors.append(f"{family} baseline curve hash differs from same-seed default seed={seed}")
             opportunity_u500 = _finite(row.get("confirmed_u500"), f"{family} confirmed_u500 seed={seed}")
             opportunity_auc = _finite(row.get("aurc_confirmed_u220"), f"{family} aurc_confirmed_u220 seed={seed}")
             delta_auc = opportunity_auc - default_auc
@@ -267,7 +365,15 @@ def audit(
         for seed in expected
     }
     each_seed_has_positive_family = bool(per_seed_support) and all(per_seed_support.values())
-    complete = not errors and all(
+    execution_admission_pass = not errors and all(
+        len(family_results.get(family, {}).get("deltas", [])) == len(expected)
+        for family in required_families
+    )
+    # Paired gate seeds are explicitly non-gradient evidence.  A complete,
+    # execution-valid *full* slate can release a separate fresh train-side
+    # collection, but it can never itself enter selector training.
+    fresh_train_collection_release = execution_admission_pass and not is_family_screen
+    headroom_complete = execution_admission_pass and all(
         family_results.get(family, {}).get("family_headroom_pass") is True for family in required_families
     ) and (is_family_screen or each_seed_has_positive_family)
     payload: dict[str, Any] = {
@@ -289,31 +395,54 @@ def audit(
         "each_seed_has_positive_family": each_seed_has_positive_family,
         "errors": errors,
         "screen_family": screen_family,
+        "execution_admission_pass": execution_admission_pass,
+        "label_retention_allowed": execution_admission_pass,
+        "label_collection_allowed": execution_admission_pass,
+        "fresh_train_collection_release": fresh_train_collection_release,
         "gate_status": (
             f"pass_city_lite_{screen_family}_family_screen"
-            if is_family_screen and complete
-            else f"fail_city_lite_{screen_family}_family_screen"
+            if is_family_screen and headroom_complete
+            else f"pass_city_lite_{screen_family}_negative_label_admission"
+            if is_family_screen and execution_admission_pass
+            else f"fail_city_lite_{screen_family}_label_integrity"
             if is_family_screen
             else "pass_city_lite_paired_family_headroom"
-            if complete
-            else "fail_city_lite_paired_family_headroom"
+            if headroom_complete
+            else "pass_city_lite_paired_negative_label_admission"
+            if execution_admission_pass
+            else "fail_city_lite_paired_label_integrity"
         ),
-        "promotion_allowed": complete,
+        "promotion_allowed": headroom_complete,
+        "selector_training_release": False,
         "result": {"family_results": family_results, "individual_losses": individual_losses},
-        "gate": {"status": "pass" if complete else "fail", "promotion_allowed": complete},
+        "gate": {
+            "status": "pass" if execution_admission_pass else "fail",
+            "label_collection_allowed": execution_admission_pass,
+            "headroom_status": "pass" if headroom_complete else "fail",
+            "promotion_allowed": headroom_complete,
+            "fresh_train_collection_release": fresh_train_collection_release,
+            "selector_training_release": False,
+        },
         "bindings": {"input": {"path": str(input_path), "sha256": _sha256(input_path)}, "dispatch": dispatch},
         "status_patch": {
-            "paired_family_headroom_pass": complete if not is_family_screen else None,
-            "family_screen_pass": complete if is_family_screen else None,
-            "next_stage_released": complete,
+            "paired_family_headroom_pass": headroom_complete if not is_family_screen else None,
+            "family_screen_pass": headroom_complete if is_family_screen else None,
+            "label_collection_allowed": execution_admission_pass,
+            "label_retention_allowed": execution_admission_pass,
+            "fresh_train_collection_release": fresh_train_collection_release,
+            "selector_training_release": False,
+            "next_stage_released": (
+                execution_admission_pass if is_family_screen else fresh_train_collection_release
+            ),
         },
         "individual_loss_policy": "retain_and_diagnose",
         "seed_selection_allowed": False,
         "training_permission": False,
+        "training_label_admission": False,
         "claim_boundary": (
-            "Staged City-Lite opportunity-family release gate only. It requires strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression before a later action family may be launched. It is not the complete paired-slate gate and establishes no C3 training, C4, C5, QxR, development, sealed-final, full-City, or generalization claim."
+            "Staged City-Lite label-integrity audit. Execution-valid positive and negative opportunity evidence may release the next action family so an alternative family can still be tested. Negative evidence is retained, but it does not by itself release G1, collection, or formal selector training."
             if is_family_screen
-            else "Paired City-Lite early-efficiency family-headroom gate only. Promotion requires a strict same-seed AUC-confirmed[0,U220] family improvement and per-seed confirmed@U500 non-regression. F9 is retained but excluded from selector ranking and headroom aggregation. No C3 training, C4, C5, QxR, development selection, sealed-final-test, full-City, or generalization claim."
+            else "Paired City-Lite evidence audit. The paired seeds are never gradient inputs: a complete valid slate may release only a split-disjoint fresh train-side collection, while paired headroom remains the method-evidence gate. F9 is retained but excluded from selector ranking and headroom aggregation."
         ),
     }
     output_path = output_path.resolve()
@@ -342,7 +471,13 @@ def main() -> int:
         payload = audit(args.input, args.output, screen_family=args.screen_family)
     except (CohortAuditError, OSError, TypeError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
-    print(json.dumps({"gate_status": payload["gate_status"], "promotion_allowed": payload["promotion_allowed"]}, sort_keys=True))
+    print(json.dumps({
+        "gate_status": payload["gate_status"],
+        "label_collection_allowed": payload["label_collection_allowed"],
+        "promotion_allowed": payload["promotion_allowed"],
+    }, sort_keys=True))
+    if args.screen_family:
+        return 0 if payload["label_collection_allowed"] else 1
     return 0 if payload["promotion_allowed"] else 1
 
 

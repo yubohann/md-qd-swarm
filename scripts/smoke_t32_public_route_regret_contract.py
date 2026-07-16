@@ -29,13 +29,20 @@ from method.t32_qd_rl.public_route_regret import (  # noqa: E402
     bound_candidate_public_route,
     build_public_route_contract,
 )
+from method.t32_qd_rl.route_candidate_selection import (  # noqa: E402
+    PROPOSAL_GENERATOR_SEMANTICS,
+    ROUTE_RANKING_POLICY_V3,
+    candidate_identifier,
+    pareto_dominance_map,
+    rank_stochastic_route_candidates,
+)
 from run_t32_c3_candidate_discovery import (  # noqa: E402
     _assert_no_hidden_keys,
     _opportunity_diversity_audit,
 )
 
 
-SCHEMA = "md_qd_swarm_t32_public_route_regret_contract_smoke_v2"
+SCHEMA = "md_qd_swarm_t32_public_route_regret_contract_smoke_v3"
 
 
 def _cells() -> list[SimpleNamespace]:
@@ -121,7 +128,7 @@ def _visibility_counterexample() -> dict[str, object]:
     }
     # This relation is constructed from public viewpoints and a synthetic public
     # geometry: cell 2 is FOV-rejected from 1; cell 3 is LoS-rejected from 1.
-    relation = {0: [0, 4], 1: [1], 2: [2], 3: [3, 4], 4: [0, 3, 4]}
+    relation = {0: [0, 1, 4], 1: [1], 2: [2], 3: [3, 4], 4: [0, 3, 4]}
 
     def contract(route: list[int], relation_value: dict[int, list[int]] | None) -> dict[str, object]:
         return build_public_route_contract(
@@ -242,6 +249,39 @@ def run() -> dict[str, object]:
         and bool(dict(action.metadata.get("public_route_contract") or {}).get("route_executable"))
     )
     diffusion_contract = dict(diffusion.metadata["public_route_contract"])
+    efficient_route = {
+        "action_id": "efficient-nearby-route",
+        "agent_id": 0,
+        "candidate_sources": ["diffusion_route_proposal"],
+        "heuristic_score": 0.4,
+        "metadata": {"public_route_contract": {
+            "route_contract_owner_source": "diffusion_route_proposal",
+            "route_executable": True,
+            "terminal_public_coverage_non_regression": True,
+            "candidate_gain_per_expected_update": 0.5,
+            "public_route_regret": 10.0,
+            "projected_team_unique_coverage_delta_u220": 20.0,
+            "route_length_m": 20.0,
+        }},
+    }
+    high_regret_route = {
+        "action_id": "dominated-high-regret-route",
+        "agent_id": 0,
+        "candidate_sources": ["diffusion_route_proposal"],
+        "heuristic_score": 0.9,
+        "metadata": {"public_route_contract": {
+            "route_contract_owner_source": "diffusion_route_proposal",
+            "route_executable": True,
+            "terminal_public_coverage_non_regression": True,
+            "candidate_gain_per_expected_update": 0.5,
+            "public_route_regret": 100.0,
+            "projected_team_unique_coverage_delta_u220": 20.0,
+            "route_length_m": 100.0,
+        }},
+    }
+    synthetic_routes = [high_regret_route, efficient_route]
+    synthetic_dominance = pareto_dominance_map(synthetic_routes)
+    synthetic_ranked = rank_stochastic_route_candidates(synthetic_routes)
     collision_pool = build_live_candidate_action_pool(
         layout_id="public_route_regret_smoke",
         descriptor_pool_index=0,
@@ -443,6 +483,15 @@ def run() -> dict[str, object]:
             contract.get("route_executable") is True
             and contract.get("endpoint_only_route_semantics") is False
             and bool(contract.get("source_sampled_route_cells"))
+        ),
+        "generator_semantics_are_honest_and_hash_bound": (
+            contract.get("proposal_generator_semantics") == PROPOSAL_GENERATOR_SEMANTICS
+            and contract.get("source_name_is_legacy_abi_alias") is True
+            and contract.get("ranking_policy") == ROUTE_RANKING_POLICY_V3
+        ),
+        "pareto_ranking_demotes_equal_gain_high_regret_route": (
+            candidate_identifier(synthetic_ranked[0]) == "efficient-nearby-route"
+            and synthetic_dominance["dominated-high-regret-route"] == ["efficient-nearby-route"]
         ),
         "diffusion_route_survives_descriptor_endpoint_collision": (
             str(collision_contract.get("route_contract_owner_source") or "")

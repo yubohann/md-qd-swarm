@@ -28,6 +28,7 @@ import t32_c3_dispatch_loader as loader
 import t32_city_lite_legal_free_space_targets as target_geometry
 from method.t32_qd_rl.contracts import CandidateAction, CandidateSet
 from method.t32_qd_rl.public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
+from method.t32_qd_rl.route_candidate_selection import annotate_stochastic_route_contract
 
 
 SCENE_CONTRACT = (
@@ -251,7 +252,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
             metadata={} if metadata is None else metadata,
         )
 
-    diffusion_route_contract = {
+    diffusion_route_contract = annotate_stochastic_route_contract({
         "public_route_contract_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
         "public_only": True,
         "evaluator_hidden_state_used": False,
@@ -277,7 +278,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
         "projected_rejoined_route_cells": [0, 1, 0],
         "rejoin_route_cost_m": 20.0,
         "rejoin_route_length_m": 20.0,
-        "candidate_unique_public_coverage_cells": [1],
+        "candidate_unique_public_coverage_cells": 1,
         "candidate_gain_per_expected_update": 0.2,
         "projected_team_unique_coverage_u220": 2.0,
         "counterfactual_default_team_unique_coverage_u220": 1.0,
@@ -286,8 +287,8 @@ def _family_lineage_smoke() -> dict[str, bool]:
         "counterfactual_default_team_unique_coverage_u500": 1.0,
         "projected_team_unique_coverage_delta_u500": 1.0,
         "terminal_public_coverage_non_regression": True,
-        "candidate_team_overlap_cells": [],
-        "counterfactual_default_team_overlap_cells": [],
+        "candidate_team_overlap_cells": 0,
+        "counterfactual_default_team_overlap_cells": 0,
         "candidate_team_workload_imbalance_m": 0.0,
         "counterfactual_default_team_workload_imbalance_m": 0.0,
         "public_route_regret_components": {
@@ -298,8 +299,7 @@ def _family_lineage_smoke() -> dict[str, bool]:
             "workload_imbalance_delta_m": 0.0,
         },
         "public_route_regret": 20.0,
-        "ranking_policy": "synthetic_cpu_fixture_only",
-    }
+    })
 
     def report(candidates: tuple[CandidateAction, ...]) -> dict[str, Any]:
         candidate_set = CandidateSet(
@@ -656,6 +656,15 @@ def main() -> int:
                 and dict(manifest["return_contract"]).get("terminal_u500_policy") == "hard_non_regression_only"
                 and dict(dict(manifest["command_plan"])["opportunity_gate"]).get("primary_delta")
                 == "delta_aurc_confirmed_u220_vs_same_seed_default"
+            ),
+            "paired_evidence_releases_only_split_disjoint_fresh_collection": (
+                dict(dict(manifest["command_plan"])["opportunity_gate"]).get("fresh_train_collection_release")
+                == "requires_complete_execution_valid_paired_slate_but_not_paired_headroom"
+                and dict(dict(manifest["command_plan"])["opportunity_gate"]).get("paired_seed_training")
+                == "forbidden_paired_gate_seeds_are_non_gradient_evidence"
+                and dict(dict(manifest["command_plan"])["opportunity_gate"]).get("family_headroom_gate")
+                == "positive_fraction_mean_delta_and_u500_non_regression_required_for_method_promotion_not_collection_release"
+                and dict(manifest["command_plan"]).get("stop_after_opportunity_family_headroom_failure") is False
             ),
             "discovery_command_is_explicit_city_lite_and_legacy_gate_free": (
                 "--city-lite-c3-candidate-mode" in city_lite_discovery_command

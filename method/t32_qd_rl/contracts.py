@@ -52,7 +52,10 @@ PUBLIC_ROUTE_CONTRACT_METADATA_KEYS = (
     "rejoin_route_cost_m",
     "rejoin_route_length_m",
     "candidate_unique_public_coverage_cells",
+    "candidate_incremental_public_coverage_cells_u220",
     "candidate_gain_per_expected_update",
+    "candidate_effective_opportunity_cost_updates",
+    "candidate_regret_adjusted_gain_per_update",
     "projected_team_unique_coverage_u220",
     "counterfactual_default_team_unique_coverage_u220",
     "projected_team_unique_coverage_delta_u220",
@@ -66,6 +69,8 @@ PUBLIC_ROUTE_CONTRACT_METADATA_KEYS = (
     "counterfactual_default_team_workload_imbalance_m",
     "public_route_regret_components",
     "public_route_regret",
+    "proposal_generator_semantics",
+    "source_name_is_legacy_abi_alias",
     "ranking_policy",
 )
 

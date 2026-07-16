@@ -80,9 +80,11 @@ def build_confirmed_return_curve(
 ) -> dict[str, Any]:
     """Build a coordinate-free U10...U500 return curve from confirmation events.
 
-    The curve uses a fixed reporting horizon even when a caller supplies an
-    incomplete run.  ``complete_through_curve_horizon`` records that fact so a
-    partial run cannot silently become a valid C3--C6 label.
+    A fixed set of U10...U500 keys makes curves easy to align for plotting.
+    For a prefix run, however, values beyond ``completed_policy_updates`` are
+    *unobserved*, not zero.  Those entries are emitted as ``None`` (JSON
+    ``null``), along with a completion marker, so a partial run cannot silently
+    become a valid C3--C6 label or a fabricated terminal-zero curve.
     """
 
     if int(completed_policy_updates) < 0:
@@ -93,14 +95,33 @@ def build_confirmed_return_curve(
         raise ConfirmedReturnCurveError("curve horizon must be divisible by curve interval")
 
     earliest = _earliest_confirmation_updates(target_state_events)
-    confirmed_updates = sorted(int(update) for update in earliest.values())
+    # Callers also use this evaluator-owned function to reconstruct an early
+    # horizon from a complete event stream.  Filter rather than reject later
+    # events: they are unobserved at this horizon and must not affect its curve,
+    # AUC, time-to-k, or unique-confirmation count.
+    confirmed_updates = sorted(
+        int(update)
+        for update in earliest.values()
+        if int(update) <= int(completed_policy_updates)
+    )
     horizons = list(range(int(curve_interval_updates), int(curve_horizon_updates) + 1, int(curve_interval_updates)))
-    curve_by_update = {f"U{update}": _confirmed_at(confirmed_updates, update) for update in horizons}
-    auc_by_horizon: dict[str, float] = {}
+    curve_by_update: dict[str, float | None] = {
+        f"U{update}": (
+            _confirmed_at(confirmed_updates, update)
+            if int(update) <= int(completed_policy_updates)
+            else None
+        )
+        for update in horizons
+    }
+    auc_by_horizon: dict[str, float | None] = {}
     for horizon in sorted({int(value) for value in auc_horizons}):
         if horizon <= 0 or horizon > int(curve_horizon_updates):
             raise ConfirmedReturnCurveError("AUC horizon must lie within the curve horizon")
-        auc_by_horizon[f"U{horizon}"] = _area_under_confirmed_count(confirmed_updates, horizon)
+        auc_by_horizon[f"U{horizon}"] = (
+            _area_under_confirmed_count(confirmed_updates, horizon)
+            if horizon <= int(completed_policy_updates)
+            else None
+        )
 
     time_to_k_updates: dict[str, int | None] = {}
     for raw_k in time_to_k_values:
@@ -119,9 +140,14 @@ def build_confirmed_return_curve(
         "curve_horizon_updates": int(curve_horizon_updates),
         "completed_policy_updates": int(completed_policy_updates),
         "complete_through_curve_horizon": bool(int(completed_policy_updates) >= int(curve_horizon_updates)),
+        "unobserved_horizon_encoding": "null",
         "confirmed_return_curve": curve_by_update,
         "confirmed_return_curve_points": [
-            {"policy_update": int(update), "confirmed": float(curve_by_update[f"U{update}"])}
+            {
+                "policy_update": int(update),
+                "confirmed": curve_by_update[f"U{update}"],
+                "observed": bool(int(update) <= int(completed_policy_updates)),
+            }
             for update in horizons
         ],
         "confirmed_by_budget": dict(curve_by_update),
@@ -129,4 +155,3 @@ def build_confirmed_return_curve(
         "time_to_k_updates": time_to_k_updates,
         "unique_confirmed_target_count": int(len(confirmed_updates)),
     }
-

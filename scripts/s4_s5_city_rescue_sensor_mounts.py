@@ -77,6 +77,18 @@ def add_city_rescue_sensor_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sensor-camera-width", type=int, default=160)
     parser.add_argument("--sensor-camera-height", type=int, default=120)
     parser.add_argument("--sensor-camera-max-distance-m", type=float, default=45.0)
+    parser.add_argument(
+        "--enable-city-rescue-semantic-camera",
+        action="store_true",
+        help="Mount the evaluator-only forward RGB/semantic/depth TiledCamera required by camera_semantic_discovery_v2.",
+    )
+    parser.add_argument("--semantic-camera-width", type=int, default=160)
+    parser.add_argument("--semantic-camera-height", type=int, default=120)
+    parser.add_argument("--semantic-camera-max-depth-m", type=float, default=8.0)
+    parser.add_argument("--semantic-camera-min-target-pixels", type=int, default=9)
+    parser.add_argument("--semantic-camera-continuous-frames", type=int, default=3)
+    parser.add_argument("--semantic-camera-depth-tolerance-m", type=float, default=0.35)
+    parser.add_argument("--semantic-target-marker-radius-m", type=float, default=0.35)
 
 
 def _safe_tensor(value: Any, *, max_items: int = 12) -> Any:
@@ -124,10 +136,11 @@ class MountedCityRescueSensors:
     imu: Imu | None = None
     contact: ContactSensor | None = None
     rgbd_camera: TiledCamera | None = None
+    semantic_camera: TiledCamera | None = None
     last_update_report: dict[str, Any] = field(default_factory=dict)
 
     def reset(self) -> None:
-        for sensor in (self.lidar, self.imu, self.contact, self.rgbd_camera):
+        for sensor in (self.lidar, self.imu, self.contact, self.rgbd_camera, self.semantic_camera):
             if sensor is not None:
                 sensor.reset()
 
@@ -141,6 +154,7 @@ class MountedCityRescueSensors:
             ("imu", self.imu),
             ("contact", self.contact),
             ("rgbd_camera", self.rgbd_camera),
+            ("semantic_camera", self.semantic_camera),
         ):
             if sensor is None:
                 report["updated"][name] = False
@@ -165,6 +179,7 @@ class MountedCityRescueSensors:
             "imu": _sample_imu(self.imu),
             "contact": _sample_contact(self.contact),
             "rgbd_camera": _sample_camera(self.rgbd_camera),
+            "semantic_camera": _sample_camera(self.semantic_camera),
         }
 
     def summary(self) -> dict[str, Any]:
@@ -287,6 +302,7 @@ def create_city_rescue_sensor_suite(args: argparse.Namespace) -> MountedCityResc
         "sensor_raycast_mesh_prim": str(getattr(args, "sensor_raycast_mesh_prim", DEFAULT_SENSOR_MESH_TARGET)),
         "sensor_raycast_mesh_prims": list(getattr(args, "sensor_raycast_mesh_prims", None) or []),
         "rgbd_camera_requested": bool(getattr(args, "enable_city_rescue_rgbd_camera", False)),
+        "semantic_camera_requested": bool(getattr(args, "enable_city_rescue_semantic_camera", False)),
         "mounted": {},
         "errors": {},
         "claim_boundary": [
@@ -299,11 +315,14 @@ def create_city_rescue_sensor_suite(args: argparse.Namespace) -> MountedCityResc
     suite = MountedCityRescueSensors(
         enabled=enabled,
         strict=strict,
-        requires_render=bool(getattr(args, "enable_city_rescue_rgbd_camera", False)),
+        requires_render=(
+            bool(getattr(args, "enable_city_rescue_rgbd_camera", False))
+            or bool(getattr(args, "enable_city_rescue_semantic_camera", False))
+        ),
         mount_report=report,
     )
     if not enabled:
-        report["mounted"] = {"lidar": False, "imu": False, "contact": False, "rgbd_camera": False}
+        report["mounted"] = {"lidar": False, "imu": False, "contact": False, "rgbd_camera": False, "semantic_camera": False}
         return suite
 
     errors: list[Exception] = []
@@ -350,11 +369,23 @@ def create_city_rescue_sensor_suite(args: argparse.Namespace) -> MountedCityResc
         report["mounted"]["rgbd_camera"] = False
         report["rgbd_camera_disabled_reason"] = "default_off_expensive_rtx_sensor"
 
+    if bool(getattr(args, "enable_city_rescue_semantic_camera", False)):
+        suite.semantic_camera = _try_mount(
+            "semantic_camera",
+            lambda: _make_semantic_camera(args),
+            report=report,
+            errors=errors,
+        )
+    else:
+        report["mounted"]["semantic_camera"] = False
+        report["semantic_camera_disabled_reason"] = "camera_semantic_discovery_v2_not_requested"
+
     report["all_requested_mounted"] = bool(
         suite.lidar is not None
         and suite.imu is not None
         and suite.contact is not None
         and (not bool(getattr(args, "enable_city_rescue_rgbd_camera", False)) or suite.rgbd_camera is not None)
+        and (not bool(getattr(args, "enable_city_rescue_semantic_camera", False)) or suite.semantic_camera is not None)
     )
     if strict and errors:
         raise RuntimeError(f"City rescue sensor mount failed: {report['errors']}")
@@ -420,3 +451,76 @@ def _make_rgbd_camera(args: argparse.Namespace) -> TiledCamera:
         debug_vis=bool(getattr(args, "sensor_debug_vis", False)),
     )
     return TiledCamera(cfg)
+
+
+def _make_semantic_camera(args: argparse.Namespace) -> TiledCamera:
+    """Attach the actual forward camera consumed by the v2 evaluator only.
+
+    ``semantic_segmentation`` is deliberately non-colourized so the evaluator
+    can count class-id pixels.  ``distance_to_image_plane`` is compared with
+    the projection depth derived from this same camera's real intrinsics and
+    pose.  Neither image nor depth reaches the route planner before a valid
+    post-detection measurement is emitted.
+    """
+
+    width = max(16, int(getattr(args, "semantic_camera_width", 160)))
+    height = max(16, int(getattr(args, "semantic_camera_height", 120)))
+    max_depth = max(0.5, float(getattr(args, "semantic_camera_max_depth_m", 8.0)))
+    cfg = TiledCameraCfg(
+        prim_path=str(getattr(args, "sensor_parent_prim", DEFAULT_SENSOR_PARENT_PRIM)) + "/semantic_camera",
+        offset=TiledCameraCfg.OffsetCfg(pos=(0.12, 0.0, 0.04), rot=(1.0, 0.0, 0.0, 0.0), convention="world"),
+        spawn=sim_utils.PinholeCameraCfg(clipping_range=(0.05, max_depth)),
+        width=width,
+        height=height,
+        data_types=["rgb", "semantic_segmentation", "distance_to_image_plane"],
+        colorize_semantic_segmentation=False,
+        depth_clipping_behavior="max",
+        debug_vis=bool(getattr(args, "sensor_debug_vis", False)),
+    )
+    return TiledCamera(cfg)
+
+
+def spawn_evaluator_semantic_target_markers(
+    *,
+    target_xyz_w: list[tuple[float, float, float]],
+    radius_m: float,
+) -> dict[str, Any]:
+    """Spawn non-colliding visual semantic targets after SimulationApp starts.
+
+    This is intentionally evaluator-only: callers pass hidden target positions
+    after policy construction, the resulting prims are excluded from route and
+    LiDAR obstacle geometry, and only semantic-camera measurements can cross
+    the evaluator/policy boundary.
+    """
+
+    radius_m = max(0.05, float(radius_m))
+    marker_cfg = sim_utils.SphereCfg(
+        radius=radius_m,
+        visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.16, 0.08), emissive_color=(0.35, 0.03, 0.01)),
+    )
+    # The installed IsaacLab release predates the public ``sim.add_labels``
+    # re-export, although it supports the underlying Isaac Sim semantic schema.
+    # Apply exactly the same class/data pair through that version-compatible
+    # API instead of pretending the marker has a semantic label.
+    try:
+        import Semantics  # type: ignore[import-not-found]
+    except ModuleNotFoundError:
+        from pxr import Semantics  # type: ignore[no-redef]
+    paths: list[str] = []
+    for target_index, xyz in enumerate(target_xyz_w):
+        path = f"/World/Mission/EvaluatorSemanticTargets/target_{target_index:02d}"
+        prim = marker_cfg.func(path, marker_cfg, translation=tuple(float(value) for value in xyz))
+        semantic = Semantics.SemanticsAPI.Apply(prim, "class_rescue_target")
+        semantic.CreateSemanticTypeAttr().Set("class")
+        semantic.CreateSemanticDataAttr().Set("rescue_target")
+        paths.append(path)
+    return {
+        "schema": "md_qd_swarm_t32_evaluator_semantic_target_marker_v1",
+        "target_count": len(paths),
+        "radius_m": radius_m,
+        "semantic_class": "rescue_target",
+        "semantic_label_api": "Semantics.SemanticsAPI.class_rescue_target",
+        "non_colliding": True,
+        "policy_target_coordinates_available": False,
+        "marker_paths": paths,
+    }

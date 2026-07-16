@@ -29,7 +29,13 @@ def _app_enable_cameras_from_env_or_argv() -> bool:
     raw = os.environ.get("ENABLE_CAMERAS", "")
     if str(raw).strip().lower() in {"1", "true", "yes", "on"}:
         return True
-    return any(arg in {"--enable-city-rescue-rgbd-camera"} for arg in sys.argv[1:])
+    return any(
+        arg in {
+            "--enable-city-rescue-rgbd-camera",
+            "--enable-city-rescue-semantic-camera",
+        }
+        for arg in sys.argv[1:]
+    )
 
 
 simulation_app = AppLauncher(headless=_app_headless_from_env(), enable_cameras=_app_enable_cameras_from_env_or_argv()).app

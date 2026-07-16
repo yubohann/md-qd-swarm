@@ -28,7 +28,28 @@ def _write(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _curve(value: float) -> dict[str, float]:
+    return {key: float(value) for key in auditor.CONFIRMED_RETURN_CURVE_KEYS}
+
+
+def _curve_contract() -> dict:
+    return {
+        "schema": auditor.CONFIRMED_RETURN_CURVE_SCHEMA,
+        "event_source": "target_confirmed_release_agents",
+        "event_fields_consumed": ["event", "target_index", "policy_update_index"],
+        "hidden_coordinates_consumed": False,
+        "unique_confirmation_rule": "earliest_confirmation_per_target_index",
+        "curve_interval_updates": 10,
+        "curve_horizon_updates": 500,
+        "completed_policy_updates": 500,
+        "complete_through_curve_horizon": True,
+    }
+
+
 def _row(seed: int, role: str, *, auc: float, u500: float, delta: float | None = None) -> dict:
+    candidate_curve = _curve(u500)
+    baseline_curve = _curve(32.0)
+    contract = _curve_contract()
     row = {
         "base_seed": seed,
         "role": role,
@@ -37,19 +58,55 @@ def _row(seed: int, role: str, *, auc: float, u500: float, delta: float | None =
         "c3_return_delta_vs_default": 0.02 * (0.0 if delta is None else delta),
         "execution_valid": True,
         "hidden_leakage": False,
+        "observation_contract": auditor.CONFIRMED_RETURN_CURVE_CONTRACT,
+        "confirmed_return_curve": candidate_curve,
+        "baseline_confirmed_return_curve": baseline_curve,
+        "delta_confirmed_return_curve": {
+            key: float(candidate_curve[key] - baseline_curve[key])
+            for key in auditor.CONFIRMED_RETURN_CURVE_KEYS
+        },
+        "confirmed_return_curve_contract": contract,
+        "baseline_confirmed_return_curve_contract": contract,
+        "confirmed_return_curve_sha256": auditor._canonical_hash(
+            {"curve": candidate_curve, "contract": contract}
+        ),
+        "baseline_confirmed_return_curve_sha256": auditor._canonical_hash(
+            {"curve": baseline_curve, "contract": contract}
+        ),
     }
     if delta is not None:
         row["delta_aurc_confirmed_u220"] = delta
     return row
 
 
-def _envelope(dispatch: Path, seeds: list[int], *, terminal_regression: bool = False) -> dict:
+def _envelope(
+    dispatch: Path,
+    seeds: list[int],
+    *,
+    terminal_regression: bool = False,
+    hidden_leakage: bool = False,
+    all_negative: bool = False,
+) -> dict:
     rows: list[dict] = []
     for seed in seeds:
         rows.append(_row(seed, "heuristic_default", auc=100.0, u500=32.0))
-        rows.append(_row(seed, "diffusion_opportunity", auc=104.0, u500=31.0 if terminal_regression and seed == seeds[0] else 32.0, delta=4.0))
-        rows.append(_row(seed, "descriptor_opportunity", auc=103.0, u500=32.0, delta=3.0))
+        rows.append(_row(
+            seed,
+            "diffusion_opportunity",
+            auc=96.0 if all_negative else 104.0,
+            u500=31.0 if terminal_regression and seed == seeds[0] else 32.0,
+            delta=-4.0 if all_negative else 4.0,
+        ))
+        rows.append(_row(
+            seed,
+            "descriptor_opportunity",
+            auc=97.0 if all_negative else 103.0,
+            u500=32.0,
+            delta=-3.0 if all_negative else 3.0,
+        ))
         rows.append(_row(seed, "f9_hard_negative", auc=90.0, u500=30.0))
+    if hidden_leakage:
+        rows[1]["hidden_leakage"] = True
     return {
         "schema": auditor.SCHEMA,
         "cohort_id": "city_lite_smoke_early_efficiency_cohort_v1",
@@ -125,6 +182,12 @@ def main() -> int:
         bad_input, bad_output = work / "bad.json", work / "bad_audit.json"
         _write(bad_input, _envelope(dispatch, seeds, terminal_regression=True))
         bad = auditor.audit(bad_input, bad_output)
+        invalid_input, invalid_output = work / "invalid.json", work / "invalid_audit.json"
+        _write(invalid_input, _envelope(dispatch, seeds, hidden_leakage=True))
+        invalid = auditor.audit(invalid_input, invalid_output)
+        all_negative_input, all_negative_output = work / "all_negative.json", work / "all_negative_audit.json"
+        _write(all_negative_input, _envelope(dispatch, seeds, all_negative=True))
+        all_negative = auditor.audit(all_negative_input, all_negative_output)
         screen_input, screen_output = work / "diffusion_screen.json", work / "diffusion_screen_audit.json"
         _write(screen_input, _family_screen_envelope(dispatch, seeds))
         screen = auditor.audit(screen_input, screen_output, screen_family="diffusion_opportunity")
@@ -149,6 +212,22 @@ def main() -> int:
             "early_efficiency_cohort_passes_with_u500_nonregression": good.get("promotion_allowed") is True,
             "terminal_u500_regression_fails_even_with_positive_u220_auc": bad.get("promotion_allowed") is False
             and any(not row["terminal_u500_non_regression"] for row in bad["individual_losses"]),
+            "terminal_u500_regression_remains_an_admissible_negative_label": bad.get("label_collection_allowed") is True,
+            "hidden_leakage_fails_label_admission": invalid.get("label_collection_allowed") is False,
+            "all_negative_valid_rows_release_only_fresh_train_collection": (
+                all_negative.get("execution_admission_pass") is True
+                and all_negative.get("label_retention_allowed") is True
+                and all_negative.get("label_collection_allowed") is True
+                and all_negative.get("fresh_train_collection_release") is True
+                and all_negative.get("promotion_allowed") is False
+                and all_negative.get("selector_training_release") is False
+                and all_negative.get("training_label_admission") is False
+                and dict(all_negative.get("status_patch") or {}).get("next_stage_released") is True
+                and dict(all_negative.get("status_patch") or {}).get("fresh_train_collection_release") is True
+                and dict(all_negative.get("status_patch") or {}).get("selector_training_release") is False
+                and len(list(all_negative.get("individual_losses") or []))
+                == len(seeds) * len(auditor.FAMILIES)
+            ),
             "diffusion_family_screen_passes_before_descriptor_or_f9_exists": (
                 screen.get("promotion_allowed") is True
                 and screen.get("families") == ["diffusion_opportunity"]
@@ -157,6 +236,9 @@ def main() -> int:
             "diffusion_family_screen_keeps_terminal_non_regression_hard": (
                 screen_bad.get("promotion_allowed") is False
                 and any(not row["terminal_u500_non_regression"] for row in screen_bad["individual_losses"])
+            ),
+            "diffusion_family_loss_still_releases_negative_label_collection": (
+                screen_bad.get("label_collection_allowed") is True
             ),
             "bootstrap_summary_emitted": all(
                 result["paired_bootstrap"]["resamples"] == 4096

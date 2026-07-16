@@ -104,6 +104,7 @@ from scripts.run_s4_s5_e8_city_frontier_baseline import (  # noqa: E402
     _public_frontier_staggered_xy_offsets,
 )
 from scripts.run_s4_s5_e8_city_hidden_target_discovery_smoke import (  # noqa: E402
+    _segment_intersects_aabb,
     _visible_from_pose,
 )
 from method.t32_qd_rl.e8g_active_helpers import (  # noqa: E402
@@ -149,6 +150,20 @@ from scripts.train_t32_descriptor_override_ranker import (  # noqa: E402
 from scripts.s4_s5_city_rescue_sensor_mounts import (  # noqa: E402
     add_city_rescue_sensor_args,
     create_city_rescue_sensor_suite,
+    spawn_evaluator_semantic_target_markers,
+)
+from method.t32_qd_rl.camera_semantic_discovery import (  # noqa: E402
+    SCHEMA as CAMERA_SEMANTIC_DISCOVERY_SCHEMA,
+    CameraIntrinsics,
+    CameraPose,
+    CameraSemanticError,
+    ConsecutiveObservationLedger,
+    SemanticFrameEvidence,
+    VISIBILITY_MODEL as CAMERA_SEMANTIC_VISIBILITY_MODEL,
+    executor_waypoint_from_public_measurement,
+    project_hidden_target,
+    quantized_public_measurement,
+    semantic_class_ids_from_metadata,
 )
 import derive_t32_rivermark_city_lite as city_lite  # noqa: E402
 
@@ -164,6 +179,11 @@ DEFAULT_OUTPUT_DIR = ROOT / "paper_notes" / "s4_s5_e8g_live_cf2x_city_policy_smo
 # redefining the U500 experiment horizon.  Builders read this source symbol
 # instead of carrying an independent, stale CLI value.
 CITY_LITE_SAME_CONTRACT_PHYSICAL_SMOKE_POLICY_UPDATES = 24
+
+# Replicator can expose the semantic metadata a few rendered frames after a
+# TiledCamera is mounted.  The bound is fixed in source: it is initialization
+# tolerance, not a discovery threshold, and after it expires we fail closed.
+SEMANTIC_METADATA_WARMUP_RENDER_FRAMES = 5
 
 ORACLE_LIVE_METHOD = "oracle_target_coordinate_upper_bound"
 RACER_FUEL_STYLE_METHOD = "racer_fuel_style"
@@ -753,7 +773,7 @@ def _confirmed_progress_metrics(
     )
     requested = {f"U{int(budget)}" for budget in budgets}
     confirmed_by_budget = {
-        key: float(value)
+        key: (None if value is None else float(value))
         for key, value in dict(curve["confirmed_by_budget"]).items()
         if key in requested
     }
@@ -776,6 +796,7 @@ def _confirmed_progress_metrics(
                 "schema", "event_source", "event_fields_consumed", "hidden_coordinates_consumed",
                 "unique_confirmation_rule", "curve_interval_updates", "curve_horizon_updates",
                 "completed_policy_updates", "complete_through_curve_horizon",
+                "unobserved_horizon_encoding",
             )
         },
         "confirmed_auc_by_horizon": dict(curve["confirmed_auc_by_horizon"]),
@@ -9904,6 +9925,294 @@ def _audit_target_sensor_tube_from_live_poses(
     return events
 
 
+def _semantic_ids_for_rescue_target(info: Any) -> set[int]:
+    """Extract the renderer's rescue-target ids from the actual camera ABI."""
+
+    try:
+        return semantic_class_ids_from_metadata(info=info, semantic_class="rescue_target")
+    except CameraSemanticError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+
+def _semantic_metadata_snapshot(*, semantic_camera: Any) -> tuple[set[int] | None, str | None]:
+    """Read the current renderer mapping without turning an empty frame into a hit.
+
+    Replicator's TiledCamera reports the labels currently represented by the
+    render product.  A legitimate frame with no visible rescue marker may
+    therefore lack the ``rescue_target`` row.  The per-target frame evaluator
+    below decides whether that absence is expected (outside/occluded) or a
+    fail-closed error (a clear in-frustum marker after warm-up).
+    """
+
+    try:
+        return _semantic_ids_for_rescue_target(getattr(semantic_camera.data, "info", None)), None
+    except RuntimeError as exc:
+        return None, str(exc)
+
+
+def _semantic_camera_frame(
+    *,
+    semantic_camera: Any,
+    agent_id: int,
+    target_xyz: tuple[float, float, float],
+    semantic_target_ids: set[int] | None,
+    semantic_metadata_error: str | None,
+    camera_frame_index: int,
+    blocking_boxes: list[dict[str, Any]],
+    max_depth_m: float,
+    marker_radius_m: float,
+    minimum_target_pixels: int,
+    depth_tolerance_m: float,
+    los_clearance_m: float,
+) -> tuple[bool, dict[str, Any], CameraPose, Any]:
+    """Evaluate one hidden target against a real rendered semantic camera frame.
+
+    The hidden target coordinate is consumed only here, in the evaluator.  The
+    returned evidence contains camera-derived pixels/depth and no target XYZ.
+    """
+
+    output = dict(getattr(semantic_camera.data, "output", {}) or {})
+    if "semantic_segmentation" not in output or "distance_to_image_plane" not in output:
+        raise RuntimeError("semantic camera lacks required semantic_segmentation/depth outputs")
+    semantic = output["semantic_segmentation"]
+    depth = output["distance_to_image_plane"]
+    image_shape = tuple(getattr(semantic_camera.data, "image_shape", ()) or ())
+    intrinsics_all = getattr(semantic_camera.data, "intrinsic_matrices", None)
+    positions = getattr(semantic_camera.data, "pos_w", None)
+    quaternions = getattr(semantic_camera.data, "quat_w_world", None)
+    if (
+        len(image_shape) != 2
+        or intrinsics_all is None
+        or positions is None
+        or quaternions is None
+        or int(agent_id) < 0
+        or int(agent_id) >= int(positions.shape[0])
+    ):
+        raise RuntimeError("semantic camera frame state is incomplete")
+    height, width = int(image_shape[0]), int(image_shape[1])
+    intrinsics = CameraIntrinsics.from_matrix(
+        width=width,
+        height=height,
+        matrix=intrinsics_all[int(agent_id)].detach().cpu().tolist(),
+    )
+    camera = CameraPose.from_values(
+        xyz_w=positions[int(agent_id)].detach().cpu().tolist(),
+        quat_w_world=quaternions[int(agent_id)].detach().cpu().tolist(),
+    )
+    projection = project_hidden_target(
+        camera=camera,
+        intrinsics=intrinsics,
+        target_xyz_w=target_xyz,
+        max_depth_m=float(max_depth_m),
+    )
+    base_audit = {
+        "visibility_model": CAMERA_SEMANTIC_VISIBILITY_MODEL,
+        "camera_intrinsics": intrinsics.to_dict(),
+        "camera_pose_source": "isaaclab_tiled_camera_data_pos_w_quat_w_world",
+        "projection": projection.to_audit(),
+        "semantic_target_class_ids": (
+            sorted(int(value) for value in semantic_target_ids)
+            if semantic_target_ids is not None else []
+        ),
+        "semantic_target_class_mapping_available": semantic_target_ids is not None,
+        "target_coordinates_emitted": False,
+    }
+    if not projection.visible_frustum:
+        return False, {**base_audit, "reason": projection.reason}, camera, projection
+    line_of_sight_clear = not any(
+        _segment_intersects_aabb(camera.xyz_w, target_xyz, box, clearance_m=float(los_clearance_m))
+        for box in blocking_boxes
+    )
+    if not line_of_sight_clear:
+        return False, {**base_audit, "reason": "line_of_sight_blocked", "line_of_sight_clear": False}, camera, projection
+    if semantic_target_ids is None:
+        if int(camera_frame_index) < SEMANTIC_METADATA_WARMUP_RENDER_FRAMES:
+            return False, {
+                **base_audit,
+                "reason": "semantic_metadata_warmup",
+                "line_of_sight_clear": True,
+                "semantic_metadata_warmup_render_frames": int(SEMANTIC_METADATA_WARMUP_RENDER_FRAMES),
+            }, camera, projection
+        raise RuntimeError(
+            "semantic camera lacks rescue_target class metadata for an in-frustum, line-of-sight-clear "
+            f"marker after {SEMANTIC_METADATA_WARMUP_RENDER_FRAMES} rendered warm-up frames: "
+            f"{semantic_metadata_error or 'no diagnostic'}"
+        )
+    if semantic.ndim != 4 or depth.ndim != 4 or int(semantic.shape[0]) <= int(agent_id) or int(depth.shape[0]) <= int(agent_id):
+        raise RuntimeError("semantic camera output tensors have unexpected shape")
+    u, v = int(round(float(projection.pixel_u))), int(round(float(projection.pixel_v)))
+    radius_px = max(1, min(32, int(math.ceil(max(float(intrinsics.fx), float(intrinsics.fy)) * float(marker_radius_m) / max(0.05, float(projection.depth_m)))) + 1))
+    xmin, xmax = max(0, u - radius_px), min(width, u + radius_px + 1)
+    ymin, ymax = max(0, v - radius_px), min(height, v + radius_px + 1)
+    semantic_patch = semantic[int(agent_id), ymin:ymax, xmin:xmax]
+    if semantic_patch.shape[-1] != 1:
+        raise RuntimeError("semantic camera must use non-colourized one-channel semantic ids")
+    semantic_values = semantic_patch[..., 0]
+    semantic_mask = torch.zeros_like(semantic_values, dtype=torch.bool)
+    for class_id in semantic_target_ids:
+        semantic_mask |= semantic_values == int(class_id)
+    pixel_count = int(semantic_mask.sum().detach().cpu())
+    depth_patch = depth[int(agent_id), ymin:ymax, xmin:xmax]
+    if depth_patch.shape[-1] != 1:
+        raise RuntimeError("semantic camera depth must be one-channel")
+    visible_depth = depth_patch[..., 0][semantic_mask]
+    finite_depth = visible_depth[torch.isfinite(visible_depth)]
+    measured_depth = float(finite_depth.median().detach().cpu()) if finite_depth.numel() else None
+    frame = SemanticFrameEvidence(
+        semantic_pixel_count=pixel_count,
+        depth_m=measured_depth,
+        expected_depth_m=float(projection.depth_m),
+        depth_tolerance_m=float(depth_tolerance_m),
+        line_of_sight_clear=bool(line_of_sight_clear),
+    )
+    visible, reason = frame.visible(minimum_semantic_pixels=int(minimum_target_pixels))
+    return visible, {
+        **base_audit,
+        "reason": reason,
+        "semantic_pixel_count": pixel_count,
+        "minimum_semantic_pixel_count": int(minimum_target_pixels),
+        "measured_depth_m": measured_depth,
+        "expected_image_plane_depth_m": float(projection.depth_m),
+        "depth_tolerance_m": float(depth_tolerance_m),
+        "line_of_sight_clear": bool(line_of_sight_clear),
+        "pixel_window": [xmin, xmax, ymin, ymax],
+    }, camera, projection
+
+
+def _discover_from_live_semantic_camera(
+    *,
+    semantic_camera: Any,
+    targets: list[tuple[float, float, float]],
+    blocking_boxes: list[dict[str, Any]],
+    already_discovered: set[int],
+    ledger: ConsecutiveObservationLedger,
+    policy_update_index: int,
+    camera_frame_index: int,
+    time_s: float,
+    max_depth_m: float,
+    marker_radius_m: float,
+    minimum_target_pixels: int,
+    depth_tolerance_m: float,
+    los_clearance_m: float,
+    range_bin_m: float,
+    angle_bin_deg: float,
+) -> list[dict[str, Any]]:
+    if not targets:
+        return []
+    semantic_target_ids, semantic_metadata_error = _semantic_metadata_snapshot(semantic_camera=semantic_camera)
+    events: list[dict[str, Any]] = []
+    camera_count = int(getattr(semantic_camera.data, "pos_w").shape[0])
+    for agent_id in range(camera_count):
+        for target_index, target_xyz in enumerate(targets):
+            if target_index in already_discovered:
+                continue
+            visible, evidence, camera, projection = _semantic_camera_frame(
+                semantic_camera=semantic_camera,
+                agent_id=agent_id,
+                target_xyz=target_xyz,
+                semantic_target_ids=semantic_target_ids,
+                semantic_metadata_error=semantic_metadata_error,
+                camera_frame_index=int(camera_frame_index),
+                blocking_boxes=blocking_boxes,
+                max_depth_m=float(max_depth_m),
+                marker_radius_m=float(marker_radius_m),
+                minimum_target_pixels=int(minimum_target_pixels),
+                depth_tolerance_m=float(depth_tolerance_m),
+                los_clearance_m=float(los_clearance_m),
+            )
+            continuity = ledger.observe(
+                agent_id=agent_id,
+                target_index=target_index,
+                policy_update_index=int(policy_update_index),
+                camera_frame_index=int(camera_frame_index),
+                frame_visible=bool(visible),
+            )
+            if not continuity["newly_discovered"]:
+                continue
+            already_discovered.add(target_index)
+            measurement = quantized_public_measurement(
+                projection=projection,
+                range_bin_m=float(range_bin_m),
+                angle_bin_deg=float(angle_bin_deg),
+            )
+            events.append(
+                {
+                    "target_index": int(target_index),
+                    "agent_id": int(agent_id),
+                    "time_s": float(time_s),
+                    "policy_update_index": int(policy_update_index),
+                    "camera_frame_index": int(camera_frame_index),
+                    "sensor_evidence": evidence,
+                    "continuous_observation": continuity,
+                    "public_measurement": measurement,
+                    "camera_observer_pose_source": "isaaclab_tiled_camera_data",
+                    "camera_observer_pose_w": [float(value) for value in camera.xyz_w],
+                    "camera_observer_quat_w_world": [float(value) for value in camera.quat_w_world],
+                    "line_of_sight_proxy": False,
+                    "actor_receives_after_detection": "quantized_bearing_elevation_range_only",
+                    "target_coordinates_emitted": False,
+                }
+            )
+    return events
+
+
+def _audit_live_semantic_camera_tube(
+    *,
+    semantic_camera: Any,
+    targets: list[tuple[float, float, float]],
+    blocking_boxes: list[dict[str, Any]],
+    already_recorded: set[int],
+    policy_update_index: int,
+    camera_frame_index: int,
+    time_s: float,
+    max_depth_m: float,
+    marker_radius_m: float,
+    minimum_target_pixels: int,
+    depth_tolerance_m: float,
+    los_clearance_m: float,
+) -> list[dict[str, Any]]:
+    """Record first actual semantic-camera exposure without causing discovery."""
+
+    if not targets:
+        return []
+    semantic_target_ids, semantic_metadata_error = _semantic_metadata_snapshot(semantic_camera=semantic_camera)
+    camera_count = int(getattr(semantic_camera.data, "pos_w").shape[0])
+    events: list[dict[str, Any]] = []
+    for agent_id in range(camera_count):
+        for target_index, target_xyz in enumerate(targets):
+            if target_index in already_recorded:
+                continue
+            visible, evidence, _, _ = _semantic_camera_frame(
+                semantic_camera=semantic_camera,
+                agent_id=agent_id,
+                target_xyz=target_xyz,
+                semantic_target_ids=semantic_target_ids,
+                semantic_metadata_error=semantic_metadata_error,
+                camera_frame_index=int(camera_frame_index),
+                blocking_boxes=blocking_boxes,
+                max_depth_m=float(max_depth_m),
+                marker_radius_m=float(marker_radius_m),
+                minimum_target_pixels=int(minimum_target_pixels),
+                depth_tolerance_m=float(depth_tolerance_m),
+                los_clearance_m=float(los_clearance_m),
+            )
+            if not visible:
+                continue
+            already_recorded.add(target_index)
+            events.append(
+                {
+                    "target_index": int(target_index),
+                    "agent_id": int(agent_id),
+                    "policy_update_index": int(policy_update_index),
+                    "time_s": float(time_s),
+                    "visibility_model": CAMERA_SEMANTIC_VISIBILITY_MODEL,
+                    "sensor_evidence": evidence,
+                    "target_coordinates_emitted": False,
+                }
+            )
+    return events
+
+
 def _make_live_actor_targets(
     *,
     model: CityDescriptorConditionedActorCritic | None,
@@ -11926,6 +12235,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     # This is a route-handoff interlock, not a controller or reward change.
     route_handoff_brake_agent_ids: set[int] = set()
     discovery_events: list[dict[str, Any]] = []
+    # Semantic discovery is evaluated on every rendered camera frame inside a
+    # policy update.  Keep newly completed detections until the update boundary
+    # where public post-detection routing is applied.
+    semantic_discovery_events_pending: list[dict[str, Any]] = []
     actual_target_sensor_tube_events: list[dict[str, Any]] = []
     actual_target_sensor_tube_recorded: set[int] = set()
     target_state_events: list[dict[str, Any]] = []
@@ -13269,6 +13582,21 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 (float(start[0]), float(start[1]), float(start[2]) - float(args.initial_height)),
             )
         robot = cf2x.Multirotor(cfg)
+        semantic_target_marker_contract: dict[str, Any] | None = None
+        if bool(getattr(args, "enable_city_rescue_semantic_camera", False)):
+            semantic_target_marker_contract = (
+                spawn_evaluator_semantic_target_markers(
+                    target_xyz_w=[tuple(float(value) for value in target[:3]) for target in targets],
+                    radius_m=float(args.semantic_target_marker_radius_m),
+                )
+                if targets
+                else {
+                    "schema": "md_qd_swarm_t32_evaluator_semantic_target_marker_v1",
+                    "target_count": 0,
+                    "target_free_reference": True,
+                    "policy_target_coordinates_available": False,
+                }
+            )
         args.enable_city_rescue_sensors = True
         args.sensor_strict = bool(getattr(args, "sensor_strict", False))
         sensor_suite = create_city_rescue_sensor_suite(args)
@@ -13276,6 +13604,47 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         robot.update(sim.cfg.dt)
         sensor_suite.reset()
         sensor_suite.update(sim.cfg.dt)
+        camera_semantic_discovery_active = bool(getattr(args, "enable_city_rescue_semantic_camera", False))
+        camera_semantic_ledger: ConsecutiveObservationLedger | None = None
+        if camera_semantic_discovery_active:
+            if sensor_suite.semantic_camera is None or semantic_target_marker_contract is None:
+                raise RuntimeError("camera_semantic_discovery_v2 requested but semantic camera or evaluator markers are absent")
+            camera_semantic_ledger = ConsecutiveObservationLedger(
+                required_frames=int(args.semantic_camera_continuous_frames)
+            )
+            report["camera_semantic_discovery_contract"] = {
+                "schema": "md_qd_swarm_t32_camera_semantic_discovery_v2",
+                "visibility_model": CAMERA_SEMANTIC_VISIBILITY_MODEL,
+                "camera_pose_source": "isaaclab_tiled_camera_data_pos_w_quat_w_world",
+                "intrinsics_source": "isaaclab_tiled_camera_data_intrinsic_matrices",
+                "semantic_and_depth_required": True,
+                "minimum_semantic_pixels": int(args.semantic_camera_min_target_pixels),
+                "continuous_frames": int(args.semantic_camera_continuous_frames),
+                "metadata_warmup_render_frames": int(SEMANTIC_METADATA_WARMUP_RENDER_FRAMES),
+                "metadata_abi": "isaaclab_tiled_camera_data_info.semantic_segmentation.idToLabels",
+                "maximum_depth_m": float(args.semantic_camera_max_depth_m),
+                "depth_tolerance_m": float(args.semantic_camera_depth_tolerance_m),
+                "marker_contract": semantic_target_marker_contract,
+                "public_detection_payload": "quantized_bearing_elevation_range_only",
+                "target_coordinates_emitted": False,
+                "lidar_semantic_target_discovery": False,
+            }
+            camera_intrinsics = sensor_suite.semantic_camera.data.intrinsic_matrices.detach().cpu().tolist()
+            camera_shape = list(sensor_suite.semantic_camera.data.image_shape or [])
+            if len(camera_shape) != 2 or len(camera_intrinsics) != int(robot.num_instances):
+                raise RuntimeError("semantic camera did not expose one intrinsic matrix per agent")
+            report["camera_semantic_discovery_contract"].update(
+                {
+                    "camera_image_shape_px": [int(value) for value in camera_shape],
+                    "camera_intrinsic_matrices": camera_intrinsics,
+                    "camera_intrinsics_sha256": _hash_json_payload(
+                        {
+                            "image_shape_px": [int(value) for value in camera_shape],
+                            "intrinsic_matrices": camera_intrinsics,
+                        }
+                    ),
+                }
+            )
 
         public_start_pose_reset_applied = False
         if bool(args.reset_public_start_pose_after_sim_reset):
@@ -14377,6 +14746,13 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "xyz": enriched_row.get("post_safety_command_xyz"),
                     }
                 )
+                if camera_semantic_discovery_active and sensor_suite.semantic_camera is not None:
+                    semantic_positions = sensor_suite.semantic_camera.data.pos_w.detach().cpu().tolist()
+                    semantic_quaternions = sensor_suite.semantic_camera.data.quat_w_world.detach().cpu().tolist()
+                    if 0 <= agent_id < len(semantic_positions) and 0 <= agent_id < len(semantic_quaternions):
+                        enriched_row["semantic_camera_pose_w"] = [float(value) for value in semantic_positions[agent_id][:3]]
+                        enriched_row["semantic_camera_quat_w_world"] = [float(value) for value in semantic_quaternions[agent_id][:4]]
+                        enriched_row["semantic_camera_pose_source"] = "isaaclab_tiled_camera_data"
                 if uses_public_schedule and persistent_public_coverage:
                     public_cell_for_history = enriched_row.get("public_cell_index")
                     if public_cell_for_history is None:
@@ -14533,6 +14909,49 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 sim.step(render=bool(sensor_suite.requires_render))
                 robot.update(sim.cfg.dt)
                 sensor_suite.update(sim.cfg.dt)
+
+                if camera_semantic_discovery_active:
+                    if sensor_suite.semantic_camera is None or camera_semantic_ledger is None:
+                        raise RuntimeError("active camera semantic contract lost its camera or continuity ledger")
+                    camera_frame_index = int(
+                        update_index * max(1, int(args.steps_per_update)) + inner_step
+                    )
+                    frame_time_s = float((camera_frame_index + 1) * float(args.dt))
+                    frame_events = _discover_from_live_semantic_camera(
+                        semantic_camera=sensor_suite.semantic_camera,
+                        targets=targets,
+                        blocking_boxes=los_blocking_boxes,
+                        already_discovered=discovered,
+                        ledger=camera_semantic_ledger,
+                        policy_update_index=int(update_index),
+                        camera_frame_index=camera_frame_index,
+                        time_s=frame_time_s,
+                        max_depth_m=float(args.semantic_camera_max_depth_m),
+                        marker_radius_m=float(args.semantic_target_marker_radius_m),
+                        minimum_target_pixels=int(args.semantic_camera_min_target_pixels),
+                        depth_tolerance_m=float(args.semantic_camera_depth_tolerance_m),
+                        los_clearance_m=float(args.los_clearance_m),
+                        range_bin_m=float(args.target_estimate_quantization_m),
+                        angle_bin_deg=2.0,
+                    )
+                    for frame_event in frame_events:
+                        target_index = int(frame_event["target_index"])
+                        if target_index in actual_target_sensor_tube_recorded:
+                            continue
+                        actual_target_sensor_tube_recorded.add(target_index)
+                        actual_target_sensor_tube_events.append(
+                            {
+                                "target_index": target_index,
+                                "agent_id": int(frame_event["agent_id"]),
+                                "policy_update_index": int(update_index),
+                                "camera_frame_index": camera_frame_index,
+                                "time_s": frame_time_s,
+                                "visibility_model": CAMERA_SEMANTIC_VISIBILITY_MODEL,
+                                "sensor_evidence": dict(frame_event["sensor_evidence"]),
+                                "target_coordinates_emitted": False,
+                            }
+                        )
+                    semantic_discovery_events_pending.extend(frame_events)
 
                 if not bool(args.disable_trajectory_guard):
                     current_root_state = robot.data.root_state_w.detach().clone()
@@ -14824,40 +15243,79 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         stats=proposed_public_observation_stats,
                     )
             time_s = float((update_index + 1) * int(args.steps_per_update) * float(args.dt))
-            actual_target_sensor_tube_events.extend(
-                _audit_target_sensor_tube_from_live_poses(
+            if camera_semantic_discovery_active:
+                if sensor_suite.semantic_camera is None or camera_semantic_ledger is None:
+                    raise RuntimeError("active camera semantic contract lost its camera or continuity ledger")
+                actual_target_sensor_tube_events.extend(
+                    _audit_live_semantic_camera_tube(
+                        semantic_camera=sensor_suite.semantic_camera,
+                        targets=targets,
+                        blocking_boxes=los_blocking_boxes,
+                        already_recorded=actual_target_sensor_tube_recorded,
+                        policy_update_index=int(update_index),
+                        camera_frame_index=int((update_index + 1) * max(1, int(args.steps_per_update)) - 1),
+                        time_s=time_s,
+                        max_depth_m=float(args.semantic_camera_max_depth_m),
+                        marker_radius_m=float(args.semantic_target_marker_radius_m),
+                        minimum_target_pixels=int(args.semantic_camera_min_target_pixels),
+                        depth_tolerance_m=float(args.semantic_camera_depth_tolerance_m),
+                        los_clearance_m=float(args.los_clearance_m),
+                    )
+                )
+                new_discovery_events = list(semantic_discovery_events_pending)
+                semantic_discovery_events_pending.clear()
+            else:
+                actual_target_sensor_tube_events.extend(
+                    _audit_target_sensor_tube_from_live_poses(
+                        poses=robot.data.root_pos_w,
+                        targets=targets,
+                        blocking_boxes=los_blocking_boxes,
+                        already_recorded=actual_target_sensor_tube_recorded,
+                        policy_update_index=int(update_index),
+                        time_s=time_s,
+                        detection_range_m=float(args.detection_range_m),
+                        vertical_fov_min_deg=float(args.vertical_fov_min_deg),
+                        vertical_fov_max_deg=float(args.vertical_fov_max_deg),
+                        los_clearance_m=float(args.los_clearance_m),
+                    )
+                )
+                new_discovery_events = _discover_from_live_poses(
                     poses=robot.data.root_pos_w,
                     targets=targets,
                     blocking_boxes=los_blocking_boxes,
-                    already_recorded=actual_target_sensor_tube_recorded,
-                    policy_update_index=int(update_index),
+                    already_discovered=discovered,
                     time_s=time_s,
                     detection_range_m=float(args.detection_range_m),
                     vertical_fov_min_deg=float(args.vertical_fov_min_deg),
                     vertical_fov_max_deg=float(args.vertical_fov_max_deg),
                     los_clearance_m=float(args.los_clearance_m),
                 )
-            )
-            new_discovery_events = _discover_from_live_poses(
-                poses=robot.data.root_pos_w,
-                targets=targets,
-                blocking_boxes=los_blocking_boxes,
-                already_discovered=discovered,
-                time_s=time_s,
-                detection_range_m=float(args.detection_range_m),
-                vertical_fov_min_deg=float(args.vertical_fov_min_deg),
-                vertical_fov_max_deg=float(args.vertical_fov_max_deg),
-                los_clearance_m=float(args.los_clearance_m),
-            )
             if new_discovery_events:
                 last_discovery_update_index = int(update_index)
             for event in new_discovery_events:
                 target_index = int(event["target_index"])
-                estimate = _quantize_xyz(targets[target_index], float(args.target_estimate_quantization_m))
+                if camera_semantic_discovery_active:
+                    camera_observer = CameraPose.from_values(
+                        xyz_w=list(event["camera_observer_pose_w"]),
+                        quat_w_world=list(event["camera_observer_quat_w_world"]),
+                    )
+                    public_measurement = dict(event["public_measurement"])
+                    estimate = _quantize_xyz(
+                        executor_waypoint_from_public_measurement(
+                            camera=camera_observer,
+                            measurement=public_measurement,
+                        ),
+                        float(args.target_estimate_quantization_m),
+                    )
+                    event["post_detection_navigation_waypoint_source"] = "public_quantized_camera_bearing_elevation_range"
+                    event["post_detection_target_estimate_emitted"] = False
+                    event["post_detection_estimate_quantization_m"] = float(args.target_estimate_quantization_m)
+                else:
+                    estimate = _quantize_xyz(targets[target_index], float(args.target_estimate_quantization_m))
+                    event["post_detection_target_estimate_xyz"] = [float(value) for value in estimate]
+                    event["post_detection_estimate_quantization_m"] = float(args.target_estimate_quantization_m)
                 known_target_estimates[target_index] = estimate
                 confirmation_progress_updates.setdefault(target_index, 0)
-                event["post_detection_target_estimate_xyz"] = [float(value) for value in estimate]
-                event["post_detection_estimate_quantization_m"] = float(args.target_estimate_quantization_m)
                 event["policy_receives_pre_detection_target_xyz"] = False
 
                 root_rows = robot.data.root_pos_w.detach().cpu().tolist()
@@ -14888,23 +15346,30 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     for agent_id in range(len(starts))
                     if int(agent_id) not in {int(value) for value in assigned_agents}
                 ]
-                target_state_events.append(
-                    {
+                broadcast_event = {
                         "event": "team_broadcast_target_found",
                         "policy_update_index": int(update_index),
                         "time_s": float(time_s),
                         "target_index": int(target_index),
                         "discovering_agent_id": int(event["agent_id"]),
                         "discovering_agent_assigned_to_hover": int(event["agent_id"]) in {int(agent_id) for agent_id in assigned_agents},
-                        "broadcast_payload": "target_found_index_and_quantized_estimate_xyz_after_sensor_detection",
-                        "broadcast_target_estimate_xyz": [float(value) for value in estimate],
-                        "target_coordinate_broadcast_is_post_detection_only": True,
+                        "broadcast_payload": (
+                            "target_found_index_and_quantized_camera_bearing_elevation_range_after_semantic_detection"
+                            if camera_semantic_discovery_active
+                            else "target_found_index_and_quantized_estimate_xyz_after_sensor_detection"
+                        ),
                         "search_agents_continue_other_targets": True,
                         "assigned_confirm_agent_ids": [int(agent_id) for agent_id in assigned_agents],
                         "continuing_non_confirm_agent_ids": continuing_agent_ids,
                         "pre_detection_hidden_coordinate_leak": False,
                     }
-                )
+                if camera_semantic_discovery_active:
+                    broadcast_event["broadcast_camera_measurement"] = dict(event["public_measurement"])
+                    broadcast_event["target_coordinate_broadcast"] = False
+                else:
+                    broadcast_event["broadcast_target_estimate_xyz"] = [float(value) for value in estimate]
+                    broadcast_event["target_coordinate_broadcast_is_post_detection_only"] = True
+                target_state_events.append(broadcast_event)
                 target_state_events.append(
                     {
                         "event": "target_detected_assign_confirmers",
@@ -14921,6 +15386,19 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             discovery_events.extend(new_discovery_events)
 
             root_rows_for_confirm = robot.data.root_pos_w.detach().cpu().tolist()
+            semantic_confirmation_ids: set[int] | None = None
+            semantic_confirmation_metadata_error: str | None = None
+            # A target-free reference intentionally spawns no evaluator marker
+            # and has no confirmation work.  Do not demand a rescue_target
+            # class mapping until a real semantic discovery has created a
+            # target awaiting confirmation.  For every non-empty confirmation
+            # set the mapping remains mandatory and fail-closed.
+            if camera_semantic_discovery_active and known_target_estimates:
+                if sensor_suite.semantic_camera is None:
+                    raise RuntimeError("semantic camera missing during confirmation")
+                semantic_confirmation_ids, semantic_confirmation_metadata_error = _semantic_metadata_snapshot(
+                    semantic_camera=sensor_suite.semantic_camera,
+                )
             for target_index, estimate in list(known_target_estimates.items()):
                 if target_index in confirmed:
                     continue
@@ -14955,11 +15433,43 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 close_agents: list[int] = []
                 for agent_id in assigned_agents:
                     root_xyz = tuple(float(value) for value in root_rows_for_confirm[agent_id][:3])
-                    if (
+                    close_enough = (
                         _distance_xy(root_xyz, estimate) <= float(args.target_confirmation_radius_m)
                         and abs(float(root_xyz[2]) - float(estimate[2])) <= float(args.target_confirmation_z_radius_m)
-                    ):
-                        close_agents.append(agent_id)
+                    )
+                    if not close_enough:
+                        continue
+                    if camera_semantic_discovery_active:
+                        assert sensor_suite.semantic_camera is not None
+                        camera_visible, camera_evidence, _, _ = _semantic_camera_frame(
+                            semantic_camera=sensor_suite.semantic_camera,
+                            agent_id=int(agent_id),
+                            target_xyz=targets[int(target_index)],
+                            semantic_target_ids=semantic_confirmation_ids,
+                            semantic_metadata_error=semantic_confirmation_metadata_error,
+                            camera_frame_index=int((update_index + 1) * max(1, int(args.steps_per_update)) - 1),
+                            blocking_boxes=los_blocking_boxes,
+                            max_depth_m=float(args.semantic_camera_max_depth_m),
+                            marker_radius_m=float(args.semantic_target_marker_radius_m),
+                            minimum_target_pixels=int(args.semantic_camera_min_target_pixels),
+                            depth_tolerance_m=float(args.semantic_camera_depth_tolerance_m),
+                            los_clearance_m=float(args.los_clearance_m),
+                        )
+                        target_state_events.append(
+                            {
+                                "event": "target_confirmation_semantic_camera_check",
+                                "policy_update_index": int(update_index),
+                                "time_s": float(time_s),
+                                "target_index": int(target_index),
+                                "agent_id": int(agent_id),
+                                "camera_visible": bool(camera_visible),
+                                "sensor_evidence": camera_evidence,
+                                "target_coordinates_emitted": False,
+                            }
+                        )
+                        if not camera_visible:
+                            continue
+                    close_agents.append(agent_id)
                 if close_agents:
                     confirmation_progress_updates[target_index] = confirmation_progress_updates.get(target_index, 0) + 1
                 else:
@@ -17366,6 +17876,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             ): int(report.get("full_city_motion_box_count") or 0) > 0,
             "sensor_lidar_mounted": bool(lidar_stats.get("mounted")),
             "sensor_contact_mounted": bool(contact_stats.get("mounted")),
+            "semantic_camera_mounted_when_required": (
+                not camera_semantic_discovery_active
+                or bool(sensor_suite.summary().get("mount_report", {}).get("mounted", {}).get("semantic_camera"))
+            ),
             "lidar_has_finite_ranges": finite_lidar_hits > 0,
             "online_map_has_observed_cells": int(map_counts.get("observed_count", 0)) > 0,
             "actor_commands_finite": bool(actor_command_values) and all(math.isfinite(value) for value in actor_command_values),
@@ -17473,9 +17987,18 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         )
         actual_target_sensor_tube_audit = {
             "schema": "md_qd_swarm_t32_actual_target_sensor_tube_audit_v1",
-            "authority": "evaluator_only_actual_robot_pose_visibility",
-            "visibility_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
+            "authority": (
+                "evaluator_only_actual_tiled_camera_semantic_depth_visibility"
+                if camera_semantic_discovery_active
+                else "evaluator_only_actual_robot_pose_visibility"
+            ),
+            "visibility_model": (
+                CAMERA_SEMANTIC_VISIBILITY_MODEL
+                if camera_semantic_discovery_active
+                else "evaluator_range_vertical_fov_line_of_sight_proxy_v1"
+            ),
             "raw_lidar_semantic_target_classifier": False,
+            "semantic_camera_required": bool(camera_semantic_discovery_active),
             "target_coordinates_emitted": False,
             "policy_update_count": int(completed_policy_updates),
             "first_visible_event_count": int(len(actual_target_sensor_tube_events)),
@@ -17521,6 +18044,78 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "agent_count": int(robot.num_instances),
                 "root_pose_routes": root_routes,
             }
+            semantic_camera_trace: dict[str, Any] | None = None
+            if camera_semantic_discovery_active:
+                if sensor_suite.semantic_camera is None:
+                    raise RuntimeError("target-free semantic camera trace lost its camera")
+                camera_routes: list[dict[str, Any]] = []
+                camera_trace_complete = True
+                for agent_id in range(int(robot.num_instances)):
+                    route_rows = [
+                        row
+                        for row in policy_records
+                        if int(row.get("agent_id", -1)) == agent_id
+                    ]
+                    route_rows.sort(key=lambda row: int(row.get("policy_update_index", -1)))
+                    indices = [int(row.get("policy_update_index", -1)) for row in route_rows]
+                    camera_positions: list[list[float]] = []
+                    camera_quaternions: list[list[float]] = []
+                    for row in route_rows:
+                        position = list(row.get("semantic_camera_pose_w") or [])
+                        quaternion = list(row.get("semantic_camera_quat_w_world") or [])
+                        if (
+                            len(position) != 3
+                            or len(quaternion) != 4
+                            or any(not math.isfinite(float(value)) for value in position + quaternion)
+                        ):
+                            camera_trace_complete = False
+                            continue
+                        camera_positions.append([round(float(value), 8) for value in position])
+                        camera_quaternions.append([round(float(value), 10) for value in quaternion])
+                    if (
+                        indices != list(range(int(completed_policy_updates)))
+                        or len(camera_positions) != int(completed_policy_updates)
+                        or len(camera_quaternions) != int(completed_policy_updates)
+                    ):
+                        camera_trace_complete = False
+                    camera_routes.append(
+                        {
+                            "agent_id": int(agent_id),
+                            "policy_update_indices": indices,
+                            "camera_pos_w_m": camera_positions,
+                            "camera_quat_w_world": camera_quaternions,
+                        }
+                    )
+                image_shape = list(sensor_suite.semantic_camera.data.image_shape or [])
+                intrinsic_matrices = sensor_suite.semantic_camera.data.intrinsic_matrices.detach().cpu().tolist()
+                if len(image_shape) != 2 or len(intrinsic_matrices) != int(robot.num_instances):
+                    camera_trace_complete = False
+                camera_payload = {
+                    "policy_update_count": int(completed_policy_updates),
+                    "agent_count": int(robot.num_instances),
+                    "image_shape_px": [int(value) for value in image_shape],
+                    "intrinsic_matrices": intrinsic_matrices,
+                    "camera_pose_routes": camera_routes,
+                }
+                semantic_camera_trace = {
+                    "schema": "md_qd_swarm_t32_target_free_actual_tiled_camera_trace_v1",
+                    "camera_semantic_contract": CAMERA_SEMANTIC_DISCOVERY_SCHEMA,
+                    "visibility_model": CAMERA_SEMANTIC_VISIBILITY_MODEL,
+                    "camera_pose_source": "isaaclab_tiled_camera_data_pos_w_quat_w_world",
+                    "intrinsics_source": "isaaclab_tiled_camera_data_intrinsic_matrices",
+                    "maximum_depth_m": float(args.semantic_camera_max_depth_m),
+                    "target_coordinates_or_outcomes_consumed": False,
+                    "policy_update_count": int(completed_policy_updates),
+                    "agent_count": int(robot.num_instances),
+                    "image_shape_px": [int(value) for value in image_shape],
+                    "intrinsic_matrices": intrinsic_matrices,
+                    "camera_pose_routes": camera_routes,
+                    "camera_trace_sha256": hashlib.sha256(
+                        json.dumps(camera_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                    ).hexdigest(),
+                    "trace_complete": bool(camera_trace_complete),
+                }
+                trace_complete = bool(trace_complete and camera_trace_complete)
             target_free_default_reference_trace = {
                 "schema": "md_qd_swarm_t32_city_lite_target_free_default_reference_trace_v1",
                 "mode": "target_free_actual_robot_root_pose_trace",
@@ -17554,6 +18149,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "root_pose_route_sha256": hashlib.sha256(
                     json.dumps(route_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest(),
+                "semantic_camera_trace": semantic_camera_trace,
             }
 
         telemetry_path = output_dir / "live_cf2x_city_policy_telemetry.json"
@@ -19446,10 +20042,20 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             max_contact_force is not None
             and float(max_contact_force) > float(args.contact_force_hard_fail_n)
         )
+        confirmed_u220 = confirmed_by_budget_for_quality.get("U220")
         qd_quality_metrics = {
-            "confirmed_final_fraction": float(len(confirmed)) / float(target_count_for_quality),
-            "confirmed_u220_fraction": float(confirmed_by_budget_for_quality.get("U220", 0.0))
-            / float(target_count_for_quality),
+            # A prefix has no terminal U500 outcome.  It must be treated as a
+            # partial quality record rather than as a completed zero-return row.
+            "confirmed_final_fraction": (
+                float(len(confirmed)) / float(target_count_for_quality)
+                if int(completed_policy_updates) >= 500
+                else None
+            ),
+            "confirmed_u220_fraction": (
+                float(confirmed_u220) / float(target_count_for_quality)
+                if confirmed_u220 is not None
+                else None
+            ),
             "aurc_confirmed_normalized": float(confirmed_progress_metrics["aurc_confirmed"])
             / float(target_count_for_quality * completed_updates_for_quality),
             # T32 formal rows contain 32 targets.  Small four-target smokes cannot

@@ -64,6 +64,11 @@ from method.t32_qd_rl.public_route_regret import (  # noqa: E402
     route_length_m,
     shortest_graph_route,
 )
+from method.t32_qd_rl.route_candidate_selection import (  # noqa: E402
+    LEGACY_ROUTE_SOURCE,
+    annotate_stochastic_route_contract,
+    rank_stochastic_route_candidates,
+)
 
 
 DEFAULT_GEOMETRY_DIR = ROOT / "paper_notes" / "opening_aware_city_geometry_20260704_seed0108_liveartifact_v2"
@@ -603,11 +608,17 @@ def _diffusion_route_positions(
             visited.add(int(current))
             sampled_chain.append(int(current))
             path_score += float(chosen_score)
-        actual_steps = max(1, len(sampled_chain) - 1)
-        final_score = float(path_score / actual_steps)
-        if final_score > float(endpoint_scores.get(int(current), -1.0e9)):
-            endpoint_scores[int(current)] = final_score
-            endpoint_chains[int(current)] = list(sampled_chain)
+            # Every executable prefix is a distinct receding-horizon route
+            # proposal.  Keeping only the fourth-step endpoint recreates the
+            # historical far-tail failure: the public regret ranker never sees
+            # the nearer routes and therefore cannot choose them.  Prefixes are
+            # retained here and ranked only after their exact graph route and
+            # team counterfactual contract have been materialized.
+            actual_steps = len(sampled_chain) - 1
+            prefix_score = float(path_score / max(1, actual_steps))
+            if prefix_score > float(endpoint_scores.get(int(current), -1.0e9)):
+                endpoint_scores[int(current)] = prefix_score
+                endpoint_chains[int(current)] = list(sampled_chain)
     if proposal_chains_by_endpoint is not None:
         proposal_chains_by_endpoint.update(endpoint_chains)
     ranked = sorted(endpoint_scores.items(), key=lambda item: (item[1], -item[0]), reverse=True)
@@ -1463,6 +1474,8 @@ def build_live_candidate_action_pool(
                 source_sampled_route_cells=sampled_diffusion_chain,
                 public_visibility_relation=public_visibility_relation,
             )
+            if source == LEGACY_ROUTE_SOURCE:
+                route_contract = annotate_stochastic_route_contract(route_contract)
             metadata = dict(payload.get("metadata") or {})
             route_contract["route_contract_owner_source"] = str(source)
             metadata["public_route_contract"] = route_contract
@@ -1585,7 +1598,7 @@ def build_live_candidate_action_pool(
             "diffusion_route_proposal",
             int(agent_id),
             diffusion_positions,
-            top_k,
+            source_rank_pool_size,
         )
         for source_rank, (pos, raw_score) in enumerate(diffusion_positions):
             for normalized_pos, norm_score, normalized_raw_score in _normalize_scored_positions(diffusion_positions):
@@ -1684,42 +1697,8 @@ def build_live_candidate_action_pool(
             source_buckets[str(source)].append(candidate)
     for source in non_continue_sources:
         bucket = source_buckets.get(source, [])
-        if source == "diffusion_route_proposal":
-            bucket.sort(
-                key=lambda item: (
-                    float(
-                        bool(
-                            dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
-                                "route_executable", False
-                            )
-                        )
-                    ),
-                    float(
-                        bool(
-                            dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
-                                "terminal_public_coverage_non_regression", False
-                            )
-                        )
-                    ),
-                    float(
-                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
-                            "projected_team_unique_coverage_delta_u220", float("-inf")
-                        )
-                    ),
-                    float(
-                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
-                            "candidate_gain_per_expected_update", float("-inf")
-                        )
-                    ),
-                    -float(
-                        dict(dict(item.get("metadata") or {}).get("public_route_contract") or {}).get(
-                            "public_route_regret", float("inf")
-                        )
-                    ),
-                    float(item["heuristic_score"]),
-                ),
-                reverse=True,
-            )
+        if source == LEGACY_ROUTE_SOURCE:
+            bucket = rank_stochastic_route_candidates(bucket)
         else:
             bucket.sort(
                 key=lambda item: (
@@ -1830,7 +1809,7 @@ def build_live_candidate_action_pool(
         proposal_route_report = dict(prior_contract.get("proposal_route_report") or {})
         if not proposal_route_cells or not proposal_route_report:
             continue
-        metadata["public_route_contract"] = build_public_route_contract(
+        metadata["public_route_contract"] = annotate_stochastic_route_contract(build_public_route_contract(
             agent_id=int(candidate.get("agent_id", -1)),
             candidate_route_cells=proposal_route_cells,
             candidate_route_report=proposal_route_report,
@@ -1847,7 +1826,7 @@ def build_live_candidate_action_pool(
             terminal_horizon_update=int(terminal_horizon_update),
             source_sampled_route_cells=list(prior_contract.get("source_sampled_route_cells") or []),
             public_visibility_relation=public_visibility_relation,
-        )
+        ))
         metadata["public_route_contract"]["counterfactual_default_action_id"] = str(
             heuristic_candidate.get("action_id") or ""
         )

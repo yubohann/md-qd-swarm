@@ -2,6 +2,87 @@
 
 Status: active
 
+## C3-S5 -- efficient stochastic-route admission and negative-label collection
+
+**Decision.** Implement one compact method revision before any further Isaac
+run.  The legacy internal source name `diffusion_route_proposal` remains only
+to avoid a broad ABI migration; its honest generator semantic is
+`stochastic_four_step_route_sampler_v1`, not learned diffusion.  CandidateSet
+construction, forced-label role selection, and public CPU audit must share one
+unweighted Pareto/lexicographic route ranking: executable, U500 public
+non-regression, nondominated gain-per-update/regret/U220 coverage, then route
+length and heuristic tie-break.  A valid scientific loss is retained as a
+negative selector label; only incomplete, execution-invalid, route-invalid, or
+hidden-leaking evidence may stop later label collection.
+
+**Observed trigger and prediction.** The latest semantic canary selected a
+141.13 m route with expected travel 79 updates and public route regret 98.74,
+while fresh U50 marked all 17/17 stochastic candidates screen-positive,
+including regret above 118.  Historical diffusion remained mean
+`delta AUC@U220=-33.25`; the latest bound-route canary was `-7` with equal U500.
+Prediction: the CPU fixture demotes an equal-gain high-regret route; the fresh
+U50 public audit reports a strict Pareto subset rather than treating every
+candidate as positive; valid negative family labels continue through
+descriptor and F9 without weakening execution or leakage checks.
+
+**Read set.**
+
+- `method/t32_qd_rl/contracts.py`
+- `method/t32_qd_rl/public_route_regret.py`
+- `method/t32_qd_rl/closed_loop_labels.py`
+- `scripts/build_t32_candidate_action_dataset.py`
+- `scripts/analyze_t32_c3_candidate_public_headroom.py`
+- `scripts/audit_t32_city_lite_c3_paired_cohort.py`
+- `scripts/build_t32_city_lite_c3_dispatch.py`
+- `RUN_C3_UNTIL_TERMINAL.py`
+- `scripts/smoke_t32_public_route_regret_contract.py`
+- `scripts/smoke_t32_candidate_source_route_quota.py`
+- `scripts/smoke_t32_c3_early_efficiency_contract.py`
+- `scripts/smoke_t32_c3_staged_family_execution.py`
+- `scripts/smoke_t32_city_lite_pipeline.py`
+- `debug/t32_c3_v7_visibility_discovery_u50_semantic_20260716/u50_discovery_semantic_smoke_result.json`
+
+**Write set.**
+
+- `method/t32_qd_rl/route_candidate_selection.py` -- complete shared ranking
+  implementation and honest legacy-source semantics.
+- The listed builder, selector, route contract, auditor, dispatch, runner, and
+  smoke files -- only the corresponding ranking/admission logic and the
+  source-bound synthetic fixture required by the stricter contract.
+- `debug/t32_c3_s5_cpu_revision_20260716/*.json` -- fresh CPU-only smoke and
+  public-headroom outputs; no runtime log or label.
+
+**Command/output set.** Use the current source-bound Python for `py_compile`,
+the public-route-regret smoke, source-route-quota smoke, early-efficiency
+contract smoke, staged-family execution smoke, City-Lite pipeline smoke, and
+the public headroom analyzer on the completed fresh U50 semantic result. Finish
+with `git diff --check`.
+No Isaac/Kit process, live authorization, seed, target rewrite, scene,
+controller, reward, or physical runner is permitted in C3-S5.
+
+**Acceptance and stop rule.** GO when syntax passes; all CPU smoke checks are
+true; high-regret dominated routes are demoted; hidden/invalid rows fail label
+admission; valid negative rows remain admissible; the analyzer consumes only
+the public CandidateSet and reports Pareto dominance plus generator semantics.
+Any failure is repaired only in this write set.  Completion releases a short
+fresh method-facing pilot, not a multi-hour full cohort or a C3 PASS claim.
+
+**After-action record.** Completed CPU-only.  `py_compile`, route-regret,
+source-route-quota, early-efficiency, staged-family, and the 38-check City-Lite
+pipeline smoke all passed; no Isaac process started.  The route fixture proves
+an equal-gain high-regret route is Pareto dominated, while hidden leakage still
+fails label admission and a valid U500-regressing scientific loss remains an
+admissible negative label.  On the immutable fresh U50 public CandidateSet,
+the new audit reduced the old `17/17` screen-positive result to `8/17`
+Pareto-nondominated candidates.  Replaying the old and new public ordering on
+that same state changes the first route from regret `118.013`, gain/update
+`0.1356`, projected U220 coverage delta `+17`, to regret `22.013`, gain/update
+`0.1525`, projected delta `+8`; public regret falls by `96.000` without target
+coordinates or realized outcomes.  The old fixture correctly reports legacy
+unlabeled generator/ranking semantics because it predates this revision; the
+new contract smoke proves current CandidateSet hashes bind
+`stochastic_four_step_route_sampler_v1` and the v2 shared ranking policy.
+
 ## C3 effectiveness-first execution ledger (2026-07-16)
 
 This section implements the global `Effectiveness-First Execution Doctrine`
@@ -239,9 +320,10 @@ This does not predict or measure a return advantage.
 - `debug/t32_c3_v7_visibility_discovery_u50_20260716/target_free_reference_u50_smoke_bundle.json`
   and its isolated `run/` result files -- one new target-free prerequisite,
   generated before authorization.
-- `debug/t32_c3_v7_visibility_discovery_u50_20260716/u50_discovery_semantic_smoke_bundle.json`
+- `debug/t32_c3_v7_visibility_discovery_u50_semantic_20260716/u50_discovery_semantic_smoke_bundle.json`
   and `u50_discovery_semantic_smoke_result.json` -- one same-seed
-  target-bearing semantic result; neither is a label.
+  target-bearing semantic result in the builder's separate immutable output
+  root; neither is a label.
 - `debug/t32_c3_visibility_utility_screen_20260716/u50_v7_visibility_public_headroom.json`
   -- immutable public-only analysis of the fresh CandidateSet.
 
@@ -594,21 +676,31 @@ loses, retain that label and test one candidate mechanism: public state
 insufficiency, source/endpoint complementarity, detour cost, physical
 reachability, event support, or return decomposition. Promote a family only when
 its cohort-level paired headroom is positive under the frozen gate; a single
-stochastic loss does not trigger seed deletion. Preserve the historical support
-condition that every paired seed has at least one positive opportunity family,
-while never requiring every family row to win. A mechanism revision consumes the
-next unopened train-side diagnosis cohort and never searches for a favorable seed.
-Do not change scene, controller, reward, and candidate logic together.
+stochastic loss does not trigger seed deletion. The paired gate seeds are
+non-gradient evidence: a complete, execution-valid G0T1/G1T1 slate releases
+only construction of a split-disjoint fresh train collection, even when the
+paired family headroom is negative. Headroom remains required for a method
+promotion or C3 claim, not for preserving evidence or preparing the fresh
+train-side data flow. Preserve the historical support condition that every
+paired seed has at least one positive opportunity family as a method-evidence
+diagnostic, while never requiring every family row to win. A mechanism revision
+consumes the next unopened train-side diagnosis cohort and never searches for a
+favorable seed. Do not change scene, controller, reward, and candidate logic
+together.
 
 ## Collection And Training
 
-Only after G0T1 and G1T1 family-level paired headroom passes does collection
-expand. Each block keeps its episode-start replays isolated; partial actions are
-quarantined. F9 is retained in the two admission canaries and then sampled at a
-fixed sparse train-side quota rather than in every collection block. Formal
-training uses fresh train labels only, loads the exact C1b ABI/hash, trains the
-ranking head before any controlled unfreeze, and selects checkpoints on disjoint
-within-City-Lite development seeds. C3 comparison is named
+After G0T1 and G1T1 each have a complete execution-valid slate, a separately
+authorized, split-disjoint fresh train collection may be constructed; neither
+paired gate seed may become a gradient example. The paired headroom result is
+retained as method evidence and may fail without deleting labels or censoring
+the train-side collection. Each block keeps its episode-start replays isolated;
+partial actions are quarantined. F9 is retained in the two admission canaries
+and then sampled at a fixed sparse train-side quota rather than in every
+collection block. Formal training uses fresh train labels only, including both
+realized wins and losses, loads the exact C1b ABI/hash, trains the ranking head
+before any controlled unfreeze, and selects checkpoints on disjoint within-
+City-Lite development seeds. C3 comparison is named
 `learned-selector-vs-fixed-default`; actor-on/off is reserved for C4.
 
 ## Outputs
