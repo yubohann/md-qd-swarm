@@ -520,8 +520,9 @@ def _actual_default_reference_routes(
     reference_base_seed: int,
     final_usd: Path,
     geometry: dict[str, Any],
+    expected_policy_updates: int = 500,
 ) -> tuple[list[list[list[float]]], dict[str, Any]]:
-    """Validate and materialise a target-free U500 default pose trace.
+    """Validate and materialise a target-free default pose trace.
 
     This routine intentionally consumes only the target-free run's public
     inputs and root-pose trace.  It never accepts a target-bearing result,
@@ -530,6 +531,8 @@ def _actual_default_reference_routes(
     before random target sampling begins.
     """
 
+    if int(expected_policy_updates) < 10 or int(expected_policy_updates) > 500 or int(expected_policy_updates) % 10:
+        raise TargetGeometryError("target-free reference horizon must be U10-aligned within U10...U500")
     result, result_binding = _bound_json(reference_result_path, label="target-free default reference result")
     status_path = reference_result_path.resolve().parent / "live_run_status.json"
     try:
@@ -540,7 +543,7 @@ def _actual_default_reference_routes(
         gate=result,
         status=status,
         expected_seed=int(reference_base_seed),
-        expected_policy_updates=500,
+        expected_policy_updates=int(expected_policy_updates),
         runner_path=RUNNER,
     )
     if not all(completed_checks.values()):
@@ -550,7 +553,7 @@ def _actual_default_reference_routes(
         trace = result
     if not isinstance(trace, dict):
         raise TargetGeometryError("target-free reference result lacks a trace payload")
-    expected_updates = 500
+    expected_updates = int(expected_policy_updates)
     if (
         trace.get("schema") != ACTUAL_TRACE_SCHEMA
         or trace.get("mode") != "target_free_actual_robot_root_pose_trace"
@@ -1129,6 +1132,7 @@ def generate(
     profile: str,
     actual_default_reference_result: Path | None = None,
     reference_base_seed: int | None = None,
+    actual_default_reference_policy_updates: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Generate 32 deterministic, stratified and independently witnessable targets.
 
@@ -1145,6 +1149,12 @@ def generate(
     safety = _parser_defaults()
     boxes, obstacle_audit = _obstacle_boxes(final_usd=final_usd, geometry=geometry)
     actual_trace_mode = actual_default_reference_result is not None
+    if actual_default_reference_policy_updates is not None and not actual_trace_mode:
+        raise TargetGeometryError("a prefix trace horizon requires an actual target-free reference")
+    actual_trace_updates = int(actual_default_reference_policy_updates or 500)
+    if actual_trace_updates < 10 or actual_trace_updates > 500 or actual_trace_updates % 10:
+        raise TargetGeometryError("actual target-free trace horizon must be U10-aligned within U10...U500")
+    prefix_semantic_smoke = actual_trace_mode and actual_trace_updates < 500
     profile_contract = _profile_contract(profile, actual_default_trace=actual_trace_mode)
     desired_quota = _quota(profile)
     if sum(sum(row) for row in desired_quota) != TARGET_COUNT:
@@ -1178,6 +1188,7 @@ def generate(
             reference_base_seed=int(seed if reference_base_seed is None else reference_base_seed),
             final_usd=final_usd,
             geometry=geometry,
+            expected_policy_updates=actual_trace_updates,
         )
     else:
         reference_routes = planned_routes
@@ -1343,7 +1354,11 @@ def generate(
         realized[sector][band] += 1
     audit = {
         "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v5" if actual_trace_mode else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
-        "target_generation": ACTUAL_TRACE_VERSION if actual_trace_mode else VERSION,
+        "target_generation": (
+            f"{ACTUAL_TRACE_VERSION}_u{actual_trace_updates}_semantic_smoke"
+            if prefix_semantic_smoke
+            else ACTUAL_TRACE_VERSION if actual_trace_mode else VERSION
+        ),
         "target_sampler_source": _binding(Path(__file__)),
         "profile": profile_contract,
         "seed": int(seed),
@@ -1405,6 +1420,9 @@ def generate(
                     distance <= 1.0e-6 for distance in route_distances
                 ) == 0,
                 "actual_default_trace_used_for_sampling": True,
+                "actual_default_trace_semantic_smoke_prefix_updates": (
+                    int(actual_trace_updates) if prefix_semantic_smoke else None
+                ),
                 "target_selection_rule": "legal_free_space_off_target_free_actual_default_root_pose_trace_with_nondefault_sensor_and_confirmation_witness_and_public_feasibility_aware_quota_v1",
             }
         )
