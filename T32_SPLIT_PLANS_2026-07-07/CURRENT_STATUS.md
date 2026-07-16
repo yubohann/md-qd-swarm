@@ -138,3 +138,37 @@ permissions are closed. The next CPU-only revision adds the full
 `U10,U20,...,U500` confirmed-return curve to every future C3–C6 experiment
 while retaining U220 as the primary estimand and U500 as terminal
 non-regression.
+
+The current user-authorized target/observation revision is CPU-verified and
+live-closed. `city_lite_c3_opportunity_visibility_targets_v4` excludes direct
+range/vertical-FOV/LoS exposure only from the eight neutral fixed-default
+public assignments bound before discovery. It does not make targets invisible:
+every target retains a non-default public sensor witness and a collision-clear
+confirmation witness. G0/G1 each generated 32 legal targets with zero planned
+default-tube detections. The planned tube has eight initial route cells;
+G0's nearest/median target distances are `8.06 m` / `14.16 m`, and G1's are
+`6.91 m` / `15.39 m`. Distance alone is not the exclusion rule: the bound
+range/FOV/LoS predicate is.
+
+Discovery is explicitly an evaluator geometric visibility proxy, not raw
+LiDAR semantic classification. LiDAR still supplies obstacle/map observations.
+Before detection the policy receives no target coordinates; after detection it
+receives only the quantized estimate and still must complete the configured
+confirmation hold to score. The live runner now writes a coordinate-free
+actual-pose sensor-tube audit; a forced `heuristic_default` label fails closed
+if any target becomes visible on its real trajectory.
+
+Every future C3鈥揅6 complete result now emits `U10,U20,...,U500` from one
+evaluator event source: each target contributes once at its earliest
+`target_confirmed_release_agents` update. The same coordinate-free curve also
+supplies `AUC-confirmed@U220` and terminal `confirmed@U500`; U220 remains the
+primary estimand and U500 remains terminal non-regression. Curve, target,
+pipeline, and public-route-regret CPU smokes all passed. No live target-v3
+canary or paired rollout has been authorized or run.
+
+Superseding the v3 target paragraph above: v3 is immutable historical CPU
+evidence only. v4 is the sole active target contract. Every future C3/C4/C5/C6
+complete result emits `U10,U20,...,U500` from the same unique confirmation
+event source, and v4's actual-pose audit must remain coordinate-free. Target
+22/22, actual-audit 9/9 and pipeline 38/38 checks passed; no fresh v4 bundle,
+live canary, paired rollout, collection or training has been authorized.

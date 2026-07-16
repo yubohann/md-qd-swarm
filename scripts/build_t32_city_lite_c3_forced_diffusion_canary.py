@@ -293,7 +293,7 @@ def build(
         _atomic(target_contract_path, {
             "schema": canary_dispatch.paired.TARGET_SCHEMA,
             "scene_id": SCENE_ID,
-            "target_version": "city_lite_c3_legal_free_space_targets_v2",
+            "target_version": "city_lite_c3_opportunity_visibility_targets_v4",
             "scene_contract": _binding(scene_contract),
             "runtime_admission": _binding(runtime_admission_stage),
             "pairs": [{

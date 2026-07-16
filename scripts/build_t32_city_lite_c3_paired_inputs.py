@@ -212,13 +212,15 @@ def _checkpoint_contract() -> dict[str, Path]:
 
 
 def _targets(*, seed: int, owner: str, geometry: dict[str, Any], final_usd: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    # G0/G1 are pre-registered F1/F3 geometry profiles.  Neither profile sees
-    # a default/opportunity return or uses the ReferenceRoute to select points.
+    # G0/G1 deliberately exclude direct sensor visibility from the
+    # source-bound fixed-default planned sensor tube while retaining a
+    # non-default public sensor witness.  They remain evaluator-only and never
+    # consume an opportunity return, candidate score, or target outcome.
     generator_seed = seed if owner == "G0" else seed ^ 0x5A5A5A5A
     rows, audit = admission._hidden_targets(seed=generator_seed, final_usd=final_usd, geometry=geometry, profile=owner)
     if len(rows) != 32 or len({tuple(row["xyz_m"]) for row in rows}) != 32:
         raise InputError("target geometry generation is not unique")
-    if str(dict(audit.get("profile") or {}).get("target_geometry_contract") or "") != f"city_lite_{owner.lower()}_legal_free_space_stratified_v2":
+    if str(dict(audit.get("profile") or {}).get("target_geometry_contract") or "") != f"city_lite_{owner.lower()}_opportunity_visibility_pressure_v4":
         raise InputError("target geometry profile binding drifted")
     return rows, audit
 
@@ -364,7 +366,7 @@ def build(
         })
         target_path = staging / "target_adapter_contract.json"
         _atomic(target_path, {
-            "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_legal_free_space_targets_v2",
+            "schema": TARGET_SCHEMA, "scene_id": SCENE_ID, "target_version": "city_lite_c3_opportunity_visibility_targets_v4",
             "scene_contract": _binding(scene_contract), "runtime_admission": _binding(admission_stage), "pairs": pairs,
         })
         checkpoint_path = staging / "checkpoint_contract.json"

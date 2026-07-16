@@ -144,42 +144,31 @@ def _confirmed_auc(gate: dict[str, Any], *, horizon_update: int) -> float:
     generation, route selection, or selector features.
     """
 
-    if int(horizon_update) <= 0:
-        raise ForcedReturnError("early-efficiency horizon must be positive")
-    earliest: dict[int, int] = {}
-    for raw in gate.get("target_state_events") or []:
-        if not isinstance(raw, dict) or raw.get("event") != "target_confirmed_release_agents":
-            continue
-        try:
-            target_index = int(raw.get("target_index"))
-            update_index = int(raw.get("policy_update_index"))
-        except (TypeError, ValueError) as exc:
-            raise ForcedReturnError("confirmation event lacks integer target/update identity") from exc
-        previous = earliest.get(target_index)
-        if previous is None or update_index < previous:
-            earliest[target_index] = update_index
-    area = 0.0
-    previous_update = 0
-    confirmed = 0
-    for update_index in sorted(earliest.values()):
-        clipped = max(0, min(int(update_index), int(horizon_update)))
-        if clipped > previous_update:
-            area += float(confirmed) * float(clipped - previous_update)
-            previous_update = clipped
-        if update_index <= int(horizon_update):
-            confirmed += 1
-    if int(horizon_update) > previous_update:
-        area += float(confirmed) * float(int(horizon_update) - previous_update)
-    return float(area)
+    from t32_confirmed_return_curve import ConfirmedReturnCurveError, build_confirmed_return_curve
+
+    try:
+        metrics = build_confirmed_return_curve(
+            target_state_events=list(gate.get("target_state_events") or []),
+            completed_policy_updates=int(gate.get("policy_update_count", horizon_update) or horizon_update),
+            curve_horizon_updates=max(10, ((int(horizon_update) + 9) // 10) * 10),
+            curve_interval_updates=10,
+            auc_horizons=(int(horizon_update),),
+        )
+    except ConfirmedReturnCurveError as exc:
+        raise ForcedReturnError(str(exc)) from exc
+    return float(dict(metrics["confirmed_auc_by_horizon"])[f"U{int(horizon_update)}"])
 
 
 def _quality_metrics(gate: dict[str, Any], *, route_executed: bool, safety_fail: bool) -> dict[str, Any]:
     confirmed = dict(gate.get("confirmed_by_budget") or {})
+    curve = dict(gate.get("confirmed_return_curve") or {})
     return {
         "confirmed@U120": float(confirmed.get("U120", 0.0)),
         "confirmed@U220": float(confirmed.get("U220", 0.0)),
         "confirmed@U440": float(confirmed.get("U440", 0.0)),
         "confirmed@U500": float(confirmed.get("U500", 0.0)),
+        "confirmed_return_curve": curve,
+        "confirmed_return_curve_contract": dict(gate.get("confirmed_return_curve_contract") or {}),
         "AURC-confirmed": float(gate.get("aurc_confirmed", 0.0) or 0.0),
         "AUC-confirmed@U220": _confirmed_auc(
             gate,
@@ -529,6 +518,22 @@ def main() -> int:
         "gate_exists": gate_path.is_file(),
         "target_decision_exists": row is not None,
     }
+    actual_sensor_tube_audit = dict(gate.get("actual_target_sensor_tube_audit") or {})
+    if int(args.action_index) == 0:
+        checks.update(
+            {
+                "fixed_default_actual_sensor_tube_audit_present": (
+                    actual_sensor_tube_audit.get("schema")
+                    == "md_qd_swarm_t32_actual_target_sensor_tube_audit_v1"
+                    and actual_sensor_tube_audit.get("authority")
+                    == "evaluator_only_actual_robot_pose_visibility"
+                    and actual_sensor_tube_audit.get("target_coordinates_emitted") is False
+                ),
+                "fixed_default_actual_sensor_tube_exclusion": int(
+                    actual_sensor_tube_audit.get("first_visible_target_count", -1)
+                ) == 0,
+            }
+        )
     if row is not None:
         checks.update({
             "candidate_set_hash_match": str(row.get("candidate_set_hash") or "") == str(decision["candidate_set_hash"]),
@@ -598,6 +603,26 @@ def main() -> int:
         "f6_telemetry": {
             "duplicate_coverage": gate.get("duplicate_coverage"),
             "weight_in_return": 0.0,
+        },
+        "actual_target_sensor_tube_audit": {
+            "schema": actual_sensor_tube_audit.get("schema"),
+            "authority": actual_sensor_tube_audit.get("authority"),
+            "visibility_model": actual_sensor_tube_audit.get("visibility_model"),
+            "raw_lidar_semantic_target_classifier": actual_sensor_tube_audit.get(
+                "raw_lidar_semantic_target_classifier"
+            ),
+            "first_visible_target_count": actual_sensor_tube_audit.get(
+                "first_visible_target_count"
+            ),
+            "target_coordinates_emitted": actual_sensor_tube_audit.get(
+                "target_coordinates_emitted"
+            ),
+            "fixed_default_exclusion_required": int(args.action_index) == 0,
+            "fixed_default_exclusion_passed": (
+                None
+                if int(args.action_index) != 0
+                else int(actual_sensor_tube_audit.get("first_visible_target_count", -1)) == 0
+            ),
         },
         "f9_stratum": {
             "role": selected_row.get("role"),

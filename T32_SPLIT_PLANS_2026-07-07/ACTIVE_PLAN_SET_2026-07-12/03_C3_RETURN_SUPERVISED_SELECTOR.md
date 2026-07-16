@@ -2,6 +2,30 @@
 
 Status: active
 
+## Active target/observation contract v4 (2026-07-16)
+
+The active task contract is now
+`city_lite_c3_opportunity_visibility_targets_v4`; the preceding v3 target
+contract is immutable history. v4 excludes targets from the eight neutral
+fixed-default public assignments bound before discovery, while requiring each
+target to retain a non-default public range/FOV/LoS sensor witness and a
+collision-clear confirmation witness. This changes the task condition only;
+scene, controller, reward, candidate ranking, baseline implementation, U220,
+U500 and ABI-106 are unchanged.
+
+Target discovery is explicitly an evaluator range/vertical-FOV/LoS proxy, not
+a raw LiDAR semantic classifier. The runner records an evaluator-only,
+coordinate-free actual-pose sensor-tube audit. A forced `heuristic_default`
+label fails closed if a target is actually visible along that trajectory.
+This planned/actual distinction prevents calling a static route proxy proof of
+real default exclusion. The target 22/22, actual-audit 9/9 and pipeline 38/38
+CPU smokes pass. Live remains closed; the only next action is fresh v4
+source-bound command-only bundle construction.
+
+All complete C3/C4/C5/C6 results must emit `U10,U20,...,U500` from the earliest
+unique `target_confirmed_release_agents` event per target, alongside
+`AUC-confirmed@U220` and terminal `confirmed@U500` from the same source.
+
 ## Diffusion route-regret repair gate (2026-07-16)
 
 The current G0 diffusion gate is FAIL. The completed results were

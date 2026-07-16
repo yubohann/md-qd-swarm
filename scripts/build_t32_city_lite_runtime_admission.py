@@ -439,7 +439,10 @@ def _target_legality_passes(payload: dict[str, Any]) -> bool:
         "all_targets_have_visibility_witness": True,
         "minimum_3d_separation_passed": True,
         "stratified_quota_passed": True,
-        "reference_route_noncollapse_passed": True,
+        "planned_default_tube_noncollapse_passed": True,
+        "planned_default_tube_direct_detection_exclusion_passed": True,
+        "all_targets_have_nondefault_public_sensor_visibility_witness": True,
+        "target_detection_is_geometry_proxy_not_raw_lidar_classifier": True,
         "geometry_audit_source_bound": True,
         "target_sampler_current_source": True,
     }
@@ -461,7 +464,13 @@ def _target_legality_payload(
         "all_targets_have_visibility_witness": audit.get("all_targets_have_visibility_witness") is True,
         "minimum_3d_separation_passed": audit.get("minimum_3d_separation_passed") is True,
         "stratified_quota_passed": audit.get("stratified_quota_passed") is True,
-        "reference_route_noncollapse_passed": audit.get("reference_route_noncollapse_passed") is True,
+        "planned_default_tube_noncollapse_passed": audit.get("planned_default_tube_noncollapse_passed") is True,
+        "planned_default_tube_direct_detection_exclusion_passed": audit.get("planned_default_tube_direct_detection_exclusion_passed") is True,
+        "all_targets_have_nondefault_public_sensor_visibility_witness": audit.get("all_targets_have_nondefault_public_sensor_visibility_witness") is True,
+        "target_detection_is_geometry_proxy_not_raw_lidar_classifier": (
+            audit.get("target_detection_model") == "evaluator_range_vertical_fov_line_of_sight_proxy_v1"
+            and audit.get("target_detection_model_is_raw_lidar_semantic_classifier") is False
+        ),
         "geometry_audit_source_bound": audit.get("geometry_audit_source_bound") is True,
         "target_sampler_current_source": target_geometry.audit_is_current(audit, final_usd=final_usd, profile=profile),
     }

@@ -224,6 +224,8 @@ def _audit_route_regret_staged_family_revision(
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     preflight_record = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
+    target_observation_record = "c3_target_observation_contract_v4_cpu_verified_live_closed"
+    target_observation_status = "target_observation_contract_v4_cpu_verified_live_closed"
     preflight_revision = dict(status.get(preflight_record) or {})
     discovery_record = "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716"
     diffusion_record = "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716"
@@ -232,6 +234,7 @@ def _audit_route_regret_staged_family_revision(
     canary_completion_stage_active = active.get("record") == diffusion_record
     timeout_stage_active = active.get("record") == timeout_record
     preflight_stage_active = active.get("record") == preflight_record
+    target_observation_stage_active = active.get("record") == target_observation_record
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -284,15 +287,96 @@ def _audit_route_regret_staged_family_revision(
         and dict(stage.get("gate") or {}).get("status") == "pass_cpu_source_revision"
         and dict(stage.get("permissions") or {}).get("g0_live") is False
         and dict(stage.get("permissions") or {}).get("collection") is False
-        and stage_sources_current
+        # The v4 observation contract intentionally revised several sources
+        # after this route-regret stage.  In that state this is an immutable
+        # predecessor binding; the v4 stage below owns current-source checks.
+        and (stage_sources_current or target_observation_stage_active)
     )
     check(
         "route_regret_staged_family_stage_result_current",
         stage_ok,
-        {"error": stage_error, "path": str(stage_path), "sources_current": stage_sources_current},
+        {
+            "error": stage_error,
+            "path": str(stage_path),
+            "sources_current": stage_sources_current,
+            "predecessor_of_target_observation_v4": target_observation_stage_active,
+        },
+    )
+
+    target_binding = dict(active.get("target_observation_contract_revision") or {})
+    target_stage_path = _resolve(str(target_binding.get("path") or ""))
+    target_stage: dict[str, Any] = {}
+    target_error = ""
+    try:
+        target_stage = _read(target_stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        target_error = f"{type(exc).__name__}: {exc}"
+    target_source_hashes = dict(dict(target_stage.get("bindings") or {}).get("source_files") or {})
+    target_sources_current = bool(target_source_hashes) and all(
+        (source_path := ROOT / "scripts" / source_name).is_file()
+        and str(bound_hash or "") == _sha(source_path)
+        for source_name, bound_hash in target_source_hashes.items()
+    )
+    target_smokes = dict(dict(target_stage.get("bindings") or {}).get("smokes") or {})
+    required_target_smokes = {
+        "target_planned_default_sensor_tube",
+        "actual_sensor_tube_contract",
+        "confirmed_curve",
+        "early_efficiency",
+        "public_route_regret",
+        "city_lite_pipeline",
+    }
+    target_smokes_current = (
+        set(target_smokes) == required_target_smokes
+        and all(
+            (smoke_path := _resolve(str(dict(row).get("path") or ""))).is_file()
+            and str(dict(row).get("sha256") or "") == _sha(smoke_path)
+            and dict(row).get("result") == "pass"
+            for row in target_smokes.values()
+        )
+    )
+    target_mechanism = dict(target_stage.get("mechanism") or {})
+    target_observables = dict(target_stage.get("observables") or {})
+    target_permissions = dict(target_stage.get("permissions") or {})
+    target_observation_ok = (
+        target_observation_stage_active
+        and not target_error
+        and active.get("id") == target_observation_record
+        and active.get("status") == target_observation_status
+        and str(target_binding.get("sha256") or "") == _sha(target_stage_path)
+        and target_stage.get("schema") == "md_qd_swarm_t32_c3_target_observation_contract_v4_stage_result_v1"
+        and target_stage.get("result") == "pass_cpu_only"
+        and dict(target_stage.get("gate") or {}).get("status")
+        == "pass_planned_default_sensor_tube_and_observation_contract_cpu_revision"
+        and dict(target_stage.get("gate") or {}).get("live_permission_released") is False
+        and target_mechanism.get("target_contract") == "city_lite_c3_opportunity_visibility_targets_v4"
+        and target_mechanism.get("observation_contract")
+        == "evaluator_unique_earliest_confirmation_event_curve_u10_to_u500_v1"
+        and target_mechanism.get("raw_lidar_semantic_target_classifier") is False
+        and target_observables.get("curve")
+        == "exactly U10,U20,...,U500 from earliest unique target_confirmed_release_agents events"
+        and int(dict(target_observables.get("g0") or {}).get("planned_default_direct_detection_count", -1)) == 0
+        and int(dict(target_observables.get("g1") or {}).get("planned_default_direct_detection_count", -1)) == 0
+        and all(target_permissions.get(name) is False for name in (
+            "c3_training", "c4", "c5", "collection", "g0_live", "g1_live", "validation", "sealed_final",
+        ))
+        and target_sources_current
+        and target_smokes_current
+    )
+    check(
+        "target_observation_contract_v4_stage_current_or_not_required",
+        target_observation_ok if target_observation_stage_active else True,
+        {
+            "active": target_observation_stage_active,
+            "error": target_error,
+            "path": str(target_stage_path),
+            "sources_current": target_sources_current,
+            "smokes_current": target_smokes_current,
+        },
     )
 
     expected_record = (
+        target_observation_record if target_observation_stage_active else
         str(active.get("record")) if canary_stage_active else
         preflight_record if preflight_stage_active else
         timeout_record if timeout_stage_active else
@@ -300,6 +384,7 @@ def _audit_route_regret_staged_family_revision(
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
+        target_observation_status if target_observation_stage_active else
         canary_records[str(active.get("record"))] if canary_stage_active else
         "recovery_diffusion_preflight_contract_failure_fresh_canary_builder_open"
         if preflight_stage_active else
@@ -332,7 +417,8 @@ def _audit_route_regret_staged_family_revision(
         "safety", "hidden_leakage_false", "durable_completion", "cancellation_behavior",
     }
     physical_ok = (
-        (physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active)
+        (physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active
+         or target_observation_stage_active)
         and not physical_error
         and physical_binding.get("sha256") == _sha(physical_path)
         and physical_stage.get("schema") == "md_qd_swarm_t32_city_lite_same_contract_physical_smoke_v1"
@@ -343,20 +429,27 @@ def _audit_route_regret_staged_family_revision(
         and dict(physical_stage.get("resource_usage") or {}) == {
             "isaac_processes": 4, "parallelism": 4, "retry": 0, "workers": 4,
         }
-        and dict(dict(physical_stage.get("same_contract") or {}).get("e8g_runner") or {})
-        == _binding(runner_path)
+        and (
+            target_observation_stage_active
+            or dict(dict(physical_stage.get("same_contract") or {}).get("e8g_runner") or {})
+            == _binding(runner_path)
+        )
         and int(physical_revision.get("consumed_seed", -1)) == 467248984
         and int(physical_binding.get("seed", -1)) == 467248984
         and dict(physical_revision.get("semantic_canary") or {}).get("proposal_route_executed") is False
     )
     check(
         "same_contract_physical_smoke_current_or_not_required",
-        physical_ok if (physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active) else True,
+        physical_ok if (
+            physical_stage_active or canary_stage_active or timeout_stage_active or preflight_stage_active
+            or target_observation_stage_active
+        ) else True,
         {
             "active": physical_stage_active,
             "required_by_canary": canary_stage_active,
             "required_by_timeout_recovery": timeout_stage_active,
             "required_by_preflight_recovery": preflight_stage_active,
+            "required_by_target_observation_v4": target_observation_stage_active,
             "error": physical_error,
             "path": str(physical_path),
         },
@@ -710,6 +803,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716",
+        "c3_target_observation_contract_v4_cpu_verified_live_closed",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
         "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:

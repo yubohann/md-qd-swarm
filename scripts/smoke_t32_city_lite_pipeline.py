@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ import derive_t32_rivermark_city_lite as city_lite
 import run_t32_c3_candidate_discovery as discovery
 import run_t32_c3_forced_return_label as forced_return
 import t32_c3_dispatch_loader as loader
+import t32_city_lite_legal_free_space_targets as target_geometry
 from method.t32_qd_rl.contracts import CandidateAction, CandidateSet
 from method.t32_qd_rl.public_route_regret import PUBLIC_ROUTE_REGRET_SCHEMA
 
@@ -66,6 +68,14 @@ def _expect_rejected(function: Callable[[], Any]) -> bool:
 def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
     scene = city_lite.validate_contract(SCENE_CONTRACT)
     final_usd = Path(str(dict(dict(scene["outputs"])["final_combined_usd"])["path"]))
+    geometry = runtime_admission._mission_geometry(scene)
+    targets, target_audit = runtime_admission._hidden_targets(
+        seed=seed,
+        final_usd=final_usd,
+        geometry=geometry,
+        profile="G0",
+    )
+    target_ids = [str(row["target_id"]) for row in targets]
     admission = root / "city_lite_runtime_admission.json"
     _write(
         admission,
@@ -98,9 +108,19 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
             "layout_id": builder.SCENE_ID,
             "usd_path": str(final_usd),
             "base_seed": seed,
+            "geometry_owner": "G0",
+            "agent_count": 8,
+            "drone_starts": geometry["drone_starts"],
+            "formal_scoring_volume_m": geometry["formal_scoring_volume_m"],
+            "flight_envelope_m": geometry["flight_envelope_m"],
+            "flight_command_envelope_m": geometry["flight_command_envelope_m"],
             "target_count": 32,
+            "target_ids": target_ids,
             "policy_may_load_this_file": True,
             "target_coordinates_available_to_policy": False,
+            "hidden_outcome_available_to_policy": False,
+            "target_generation": target_geometry.VERSION,
+            "target_geometry_contract": str(dict(target_audit["profile"]).get("target_geometry_contract")),
         },
     )
     _write(
@@ -109,17 +129,21 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
             "schema": "smoke_city_lite_hidden_target_manifest_v1",
             "layout_id": builder.SCENE_ID,
             "base_seed": seed,
+            "geometry_owner": "G0",
+            "layout_hash": runtime_admission._sha256(final_usd),
             "policy_loadable": False,
-            "targets": [[float(index), 0.0, 10.0] for index in range(32)],
+            "targets": targets,
         },
     )
+    target_audit_path = root / "target_geometry_audit.json"
+    _write(target_audit_path, target_audit)
     target = root / "target_contract.json"
     _write(
         target,
         {
             "schema": builder.TARGET_SCHEMA,
             "scene_id": builder.SCENE_ID,
-            "target_version": "city_lite_smoke_v1",
+            "target_version": "city_lite_c3_opportunity_visibility_targets_v4",
             "scene_contract": _bind(SCENE_CONTRACT),
             "runtime_admission": _bind(admission),
             "pairs": [
@@ -128,8 +152,17 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
                     "scenario_cell_id": "G0T1",
                     "geometry_owner": "G0",
                     "layout_id": builder.SCENE_ID,
+                    "geometry_contract": {
+                        "static_usd_hash": runtime_admission._sha256(final_usd),
+                        "target_geometry_contract": str(dict(target_audit["profile"]).get("target_geometry_contract")),
+                        "target_coordinate_order_sha256": target_audit["target_coordinate_order_sha256"],
+                        "target_geometry_audit_sha256": hashlib.sha256(
+                            json.dumps(target_audit, sort_keys=True).encode("utf-8")
+                        ).hexdigest(),
+                    },
                     "public_manifest": _bind(public),
                     "hidden_manifest_evaluator_only": _bind(hidden),
+                    "target_geometry_audit": _bind(target_audit_path),
                 }
             ],
         },
@@ -160,6 +193,7 @@ def _fixtures(root: Path, *, seed: int) -> dict[str, Path]:
         "public": public,
         "hidden": hidden,
         "target": target,
+        "target_audit": target_audit_path,
         "seeds": seeds,
         "runtime": runtime,
         **checkpoint_paths,

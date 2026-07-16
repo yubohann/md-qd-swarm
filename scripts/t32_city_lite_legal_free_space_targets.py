@@ -1,11 +1,14 @@
-"""Deterministic evaluator-only City-Lite legal-free-space target sampler.
+"""Deterministic evaluator-only City-Lite opportunity-pressure target sampler.
 
 This module deliberately has no SimulationApp/Kit dependency.  It composes the
 current final City-Lite USD through the no-app OpenUSD bootstrap, samples only
 from its collision/structural free space, and returns evaluator-only target
-coordinates plus a coordinate-free audit.  The reference route is consulted
-only after sampling to detect a degenerate all-on-route layout; it is never an
-input to target selection or ranking.
+coordinates plus a coordinate-free audit.  The current C3 task intentionally
+excludes targets from the source-bound fixed-default planned sensor tube, not
+from sensing generally.  Each retained target must still have both a
+collision-clear confirmation witness and a non-default public sensor witness.
+This makes discovery, approach, confirmation, and rejoin behaviour observable
+instead of awarding the fixed default for merely passing nearby.
 """
 
 from __future__ import annotations
@@ -24,7 +27,8 @@ import derive_t32_rivermark_city_lite as city_lite
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
-VERSION = "city_lite_legal_free_space_stratified_v2"
+TARGET_VISIBILITY_SOURCE = ROOT / "scripts" / "run_s4_s5_e8_city_hidden_target_discovery_smoke.py"
+VERSION = "city_lite_opportunity_visibility_pressure_v4"
 TARGET_COUNT = 32
 MIN_3D_SEPARATION_M = 3.0
 _OBSTACLE_CACHE: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
@@ -63,6 +67,9 @@ def _parser_defaults() -> dict[str, Any]:
         "--target-confirmation-standoff-xy-m",
         "--target-confirmation-standoff-z-m",
         "--target-confirmation-radius-m",
+        "--detection-range-m",
+        "--vertical-fov-min-deg",
+        "--vertical-fov-max-deg",
     }
     source = RUNNER.read_text(encoding="utf-8-sig")
     tree = ast.parse(source, filename=str(RUNNER))
@@ -106,6 +113,9 @@ def _parser_defaults() -> dict[str, Any]:
         "target_inflation_xy_m": route_clearance + values["--target-confirmation-standoff-xy-m"],
         "target_inflation_z_m": route_clearance + values["--target-confirmation-standoff-z-m"],
         "confirmation_radius_m": values["--target-confirmation-radius-m"],
+        "detection_range_m": values["--detection-range-m"],
+        "vertical_fov_min_deg": values["--vertical-fov-min-deg"],
+        "vertical_fov_max_deg": values["--vertical-fov-max-deg"],
     }
 
 
@@ -295,6 +305,271 @@ def _route_distance(point: tuple[float, float, float], route: list[list[float]])
     return min(_point_segment_distance(point, tuple(route[index]), tuple(route[index + 1])) for index in range(len(route) - 1))
 
 
+def _sensor_visible_from_pose(
+    sensor_xyz: tuple[float, float, float],
+    target_xyz: tuple[float, float, float],
+    *,
+    boxes: list[dict[str, Any]],
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    line_of_sight_clearance_m: float,
+) -> bool:
+    """Evaluator-only range/FOV/LoS target visibility model.
+
+    The live runner currently uses this geometric sensor proxy for target
+    discovery.  It is deliberately distinct from LiDAR obstacle mapping: no
+    target coordinate is available to the policy until this proxy fires.
+    """
+
+    if _distance3(sensor_xyz, target_xyz) > float(detection_range_m):
+        return False
+    dx = float(target_xyz[0] - sensor_xyz[0])
+    dy = float(target_xyz[1] - sensor_xyz[1])
+    dz = float(target_xyz[2] - sensor_xyz[2])
+    horizontal = math.hypot(dx, dy)
+    vertical_deg = math.degrees(math.atan2(dz, max(1.0e-6, horizontal)))
+    if not float(vertical_fov_min_deg) <= vertical_deg <= float(vertical_fov_max_deg):
+        return False
+    return not any(
+        _segment_hits_inflated(
+            sensor_xyz,
+            target_xyz,
+            box,
+            xy=float(line_of_sight_clearance_m),
+            z=float(line_of_sight_clearance_m),
+        )
+        for box in boxes
+    )
+
+
+def _route_direct_detection_count(
+    point: tuple[float, float, float],
+    *,
+    route: list[list[float]],
+    boxes: list[dict[str, Any]],
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    line_of_sight_clearance_m: float,
+) -> int:
+    """Count directly-visible target poses along a source-bound route chain.
+
+    Sampling density is derived from the physical clearance envelope rather
+    than a target-outcome calibration.  A target is rejected if any route pose
+    could directly detect it at the runner's source-bound range.
+    """
+
+    if len(route) < 2:
+        raise TargetGeometryError("reference route needs at least two points")
+    spacing_m = max(0.25, min(1.0, float(line_of_sight_clearance_m)))
+    direct_count = 0
+    for left_raw, right_raw in zip(route[:-1], route[1:]):
+        left = tuple(float(value) for value in left_raw[:3])
+        right = tuple(float(value) for value in right_raw[:3])
+        segment_length = _distance3(left, right)
+        samples = max(1, int(math.ceil(segment_length / spacing_m)))
+        for step in range(samples + 1):
+            fraction = float(step) / float(samples)
+            route_pose = tuple(left[axis] + fraction * (right[axis] - left[axis]) for axis in range(3))
+            if _sensor_visible_from_pose(
+                route_pose,
+                point,
+                boxes=boxes,
+                detection_range_m=float(detection_range_m),
+                vertical_fov_min_deg=float(vertical_fov_min_deg),
+                vertical_fov_max_deg=float(vertical_fov_max_deg),
+                line_of_sight_clearance_m=float(line_of_sight_clearance_m),
+            ):
+                direct_count += 1
+    return direct_count
+
+
+def _runner_literal_defaults(flags: set[str]) -> dict[str, Any]:
+    """Read only literal defaults from the current live parser without Kit."""
+
+    source = RUNNER.read_text(encoding="utf-8-sig")
+    tree = ast.parse(source, filename=str(RUNNER))
+    values: dict[str, Any] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not isinstance(node.func, ast.Attribute) or node.func.attr != "add_argument":
+            continue
+        node_flags = {
+            value.value
+            for value in node.args
+            if isinstance(value, ast.Constant) and isinstance(value.value, str) and value.value.startswith("--")
+        }
+        matched = node_flags.intersection(flags)
+        if not matched:
+            continue
+        default_node = next((item.value for item in node.keywords if item.arg == "default"), None)
+        if default_node is None:
+            continue
+        try:
+            default = ast.literal_eval(default_node)
+        except (TypeError, ValueError) as exc:
+            raise TargetGeometryError(f"current runner default for {sorted(matched)} is not literal") from exc
+        for flag in matched:
+            values[flag] = default
+    missing = sorted(flags.difference(values))
+    if missing:
+        raise TargetGeometryError(f"current runner parser lacks fixed-default schedule defaults: {missing}")
+    return values
+
+
+def _canonical_public_sensor_poses(
+    *,
+    geometry: dict[str, Any],
+    boxes: list[dict[str, Any]],
+    safety: dict[str, Any],
+) -> tuple[list[tuple[float, float, float]], dict[str, Any]]:
+    """Materialise the current neutral fixed-default schedule without Isaac.
+
+    This intentionally mirrors the no-target default's canonical public grid:
+    no staggered auxiliary cells, no descriptor initial-route override, and a
+    initial public assignments bound before any target discovery.  It is a
+    *planned* pre-discovery tube, not a claim about later dynamic physics; the
+    runner audits the latter and fails a default label closed on divergence.
+    """
+
+    defaults = _runner_literal_defaults(
+        {
+            "--xy-step-m",
+            "--z-values-m",
+            "--coverage-schedule-mode",
+            "--coverage-scan-window-cells",
+            "--coverage-segment-anchor",
+            "--coverage-segment-direction",
+            "--coverage-seed-phase-cells",
+            "--coverage-seed-phase-cap-cells",
+        }
+    )
+    if str(defaults["--coverage-schedule-mode"]) != "segmented_scan":
+        raise TargetGeometryError("fixed-default sensor tube requires the segmented public schedule")
+    xy_step_m = float(defaults["--xy-step-m"])
+    z_values = [float(value) for value in list(defaults["--z-values-m"])]
+    if xy_step_m <= 0.0 or not z_values:
+        raise TargetGeometryError("fixed-default public sensor grid defaults are invalid")
+    xmin, xmax, ymin, ymax, zmin, zmax = (float(value) for value in geometry["formal_scoring_volume_m"])
+    poses: list[tuple[float, float, float]] = []
+    seen: set[tuple[int, int, int]] = set()
+    x = xmin + 6.0
+    while x <= xmax - 6.0 + 1.0e-6:
+        y = ymin + 6.0
+        while y <= ymax - 6.0 + 1.0e-6:
+            for z in z_values:
+                # The runner loops z, then y, then x.  Record the positions
+                # here then sort below to exactly reproduce that canonical
+                # index order without importing its AppLauncher-bearing module.
+                point = (round(float(x), 9), round(float(y), 9), round(float(z), 9))
+                if zmin <= point[2] <= zmax and _clear(
+                    point,
+                    boxes,
+                    xy=float(safety["route_clearance_m"]),
+                    z=float(safety["route_clearance_m"]),
+                ):
+                    key = tuple(int(round(value * 1000.0)) for value in point)
+                    if key not in seen:
+                        seen.add(key)
+                        poses.append(point)
+            y += xy_step_m
+        x += xy_step_m
+    poses.sort(key=lambda point: (point[2], point[1], point[0]))
+    # The runner's FrontierCell indices follow z/y/x row-major order.  The
+    # simplified sampler has no auxiliary/staggered cells by contract.
+    if not poses:
+        raise TargetGeometryError("fixed-default public sensor grid has no legal poses")
+    scan_window = min(len(poses), max(8, int(defaults["--coverage-scan-window-cells"])))
+    agent_count = len(list(geometry["drone_starts"]))
+    if agent_count != 8:
+        raise TargetGeometryError("fixed-default sensor tube requires exactly eight public starts")
+    segment_len = max(1, math.ceil(float(scan_window) / float(agent_count)))
+    starts = [tuple(float(value) for value in row[:3]) for row in list(geometry["drone_starts"])]
+    routes: list[list[list[float]]] = []
+    for agent_id, start in enumerate(starts):
+        segment_start = min(scan_window - 1, agent_id * segment_len)
+        segment_end = min(scan_window, segment_start + segment_len)
+        direction = "forward"
+        if str(defaults["--coverage-segment-direction"]) == "backward" or (
+            str(defaults["--coverage-segment-direction"]) == "split_high_backward" and agent_id >= agent_count // 2
+        ):
+            direction = "backward"
+        anchor = str(defaults["--coverage-segment-anchor"])
+        if anchor == "directional":
+            anchor = "end" if direction == "backward" else "start"
+        if anchor == "center":
+            offset = max(0, (segment_end - segment_start - 1) // 2)
+        elif anchor == "end":
+            offset = max(0, segment_end - segment_start - 1)
+        else:
+            offset = 0
+        requested_phase = min(
+            max(0, int(defaults["--coverage-seed-phase-cells"])),
+            max(0, int(defaults["--coverage-seed-phase-cap-cells"])),
+        )
+        if requested_phase:
+            if direction == "backward":
+                offset = max(0, offset - requested_phase)
+            else:
+                offset = min(max(0, segment_end - segment_start - 1), offset + requested_phase)
+        initial_index = min(scan_window - 1, segment_start + offset)
+        routes.append([[float(value) for value in start], [float(value) for value in poses[initial_index]]])
+    contract = {
+        "schema": "md_qd_swarm_t32_fixed_default_planned_sensor_tube_v1",
+        "mode": "planned_neutral_public_initial_assignments_before_discovery",
+        "runner_parser": _binding(RUNNER),
+        "xy_step_m": xy_step_m,
+        "z_values_m": z_values,
+        "coverage_schedule_mode": str(defaults["--coverage-schedule-mode"]),
+        "coverage_scan_window_cells": int(scan_window),
+        "coverage_segment_anchor": str(defaults["--coverage-segment-anchor"]),
+        "coverage_segment_direction": str(defaults["--coverage-segment-direction"]),
+        "coverage_seed_phase_cells": int(defaults["--coverage-seed-phase-cells"]),
+        "coverage_seed_phase_cap_cells": int(defaults["--coverage-seed-phase-cap-cells"]),
+        "public_frontier_staggered_cells": False,
+        "public_frontier_serpentine_order": False,
+        "agent_count": agent_count,
+        "route_count": len(routes),
+        "route_cell_count": int(sum(max(0, len(route) - 1) for route in routes)),
+        "route_horizon": "one_initial_assignment_per_agent_before_target_discovery",
+        "all_public_pose_count": len(poses),
+        "planned_route_hash": _canonical(routes),
+        "planned_route_uses_hidden_targets": False,
+    }
+    return poses, {"contract": contract, "routes": routes}
+
+
+def _alternative_public_visibility_witness_count(
+    point: tuple[float, float, float],
+    *,
+    public_sensor_poses: list[tuple[float, float, float]],
+    planned_routes: list[list[list[float]]],
+    boxes: list[dict[str, Any]],
+    safety: dict[str, Any],
+) -> int:
+    planned_pose_keys = {
+        tuple(int(round(float(value) * 1000.0)) for value in pose[:3])
+        for route in planned_routes
+        for pose in route[1:]
+    }
+    return sum(
+        1
+        for pose in public_sensor_poses
+        if tuple(int(round(float(value) * 1000.0)) for value in pose) not in planned_pose_keys
+        and _sensor_visible_from_pose(
+            pose,
+            point,
+            boxes=boxes,
+            detection_range_m=float(safety["detection_range_m"]),
+            vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+            vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+            line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+        )
+    )
+
+
 def _quota(profile: str) -> list[list[int]]:
     # Rows are southwest, southeast, northwest, northeast public XY sectors;
     # columns are the four fixed legal height bands.  G1's sparse northeast
@@ -310,16 +585,16 @@ def _profile_contract(profile: str) -> dict[str, Any]:
     quota = _quota(profile)
     if profile == "G0":
         return {
-            "profile_id": "g0_neutral_balanced_legal_free_space_v2",
-            "target_geometry_contract": "city_lite_g0_legal_free_space_stratified_v2",
-            "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "balanced_fixed_legal_free_space"},
-            "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "neutral_balanced_public_xy"},
+            "profile_id": "g0_balanced_off_fixed_default_tube_v4",
+            "target_geometry_contract": "city_lite_g0_opportunity_visibility_pressure_v4",
+            "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "balanced_legal_free_space_with_fixed_default_tube_exclusion"},
+            "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "balanced_public_xy_with_off_fixed_default_tube_visibility"},
         }
     return {
-        "profile_id": "g1_f1_f3_legal_free_space_v2",
-        "target_geometry_contract": "city_lite_g1_legal_free_space_stratified_v2",
-        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "pre_registered_legal_free_space_layer_rebalance"},
-        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "pre_registered_northeast_far_sector_sparse_tail_from_public_start_frame"},
+        "profile_id": "g1_f1_f3_off_fixed_default_tube_v4",
+        "target_geometry_contract": "city_lite_g1_opportunity_visibility_pressure_v4",
+        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": "layer_rebalance_with_fixed_default_tube_exclusion"},
+        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": "northeast_sparse_tail_with_off_fixed_default_tube_visibility"},
     }
 
 
@@ -335,6 +610,14 @@ def audit_is_current(audit: dict[str, Any], *, final_usd: Path, profile: str) ->
             and dict(geometry_source.get("final_usd") or {}) == _binding(final_usd)
             and dict(audit.get("profile") or {}) == _profile_contract(profile)
             and dict(audit.get("safety_contract") or {}) == _parser_defaults()
+            and dict(dict(audit.get("planned_default_sensor_tube") or {}).get("runner_parser") or {})
+            == _binding(RUNNER)
+            and dict(audit.get("target_visibility_predicate_source") or {})
+            == _binding(TARGET_VISIBILITY_SOURCE)
+            and audit.get("planned_default_tube_direct_detection_exclusion_passed") is True
+            and audit.get("all_targets_have_nondefault_public_sensor_visibility_witness") is True
+            and audit.get("target_detection_model") == "evaluator_range_vertical_fov_line_of_sight_proxy_v1"
+            and audit.get("target_detection_model_is_raw_lidar_semantic_classifier") is False
             and audit.get("geometry_audit_source_bound") is True
         )
     except (OSError, TargetGeometryError, TypeError, ValueError):
@@ -367,6 +650,16 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
     clearance_xy, clearance_z = float(safety["target_inflation_xy_m"]), float(safety["target_inflation_z_m"])
     standoff_xy = float(safety["defaults_m"]["target-confirmation-standoff-xy"])
     standoff_z = float(safety["defaults_m"]["target-confirmation-standoff-z"])
+    public_sensor_poses, planned_default = _canonical_public_sensor_poses(
+        geometry=geometry,
+        boxes=boxes,
+        safety=safety,
+    )
+    planned_routes = list(planned_default["routes"])
+    if len(planned_routes) != 8 or any(len(route) < 2 for route in planned_routes):
+        raise TargetGeometryError("fixed-default planned sensor tube is incomplete")
+    direct_detection_rejections = 0
+    missing_alternative_sensor_witness_rejections = 0
     for sector_index, row in enumerate(quota):
         sxmin, sxmax, symin, symax = sectors[sector_index]
         for band_index, count in enumerate(row):
@@ -382,11 +675,35 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
                         continue
                     if any(_distance3(point, prior[0]) < MIN_3D_SEPARATION_M for prior in chosen):
                         continue
+                    planned_direct_detections = sum(
+                        _route_direct_detection_count(
+                            point,
+                            route=route,
+                            boxes=boxes,
+                            detection_range_m=float(safety["detection_range_m"]),
+                            vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                            vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                            line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                        )
+                        for route in planned_routes
+                    )
+                    if planned_direct_detections:
+                        direct_detection_rejections += 1
+                        continue
                     witness = _confirmation_witness(
                         point, boxes=boxes, geometry=geometry, clearance_xy=float(safety["route_clearance_m"]),
                         clearance_z=float(safety["route_clearance_m"]), standoff_xy=standoff_xy, standoff_z=standoff_z,
                     )
                     if witness is not None:
+                        if not _alternative_public_visibility_witness_count(
+                            point,
+                            public_sensor_poses=public_sensor_poses,
+                            planned_routes=planned_routes,
+                            boxes=boxes,
+                            safety=safety,
+                        ):
+                            missing_alternative_sensor_witness_rejections += 1
+                            continue
                         selected = point, witness
                         break
                 if selected is None:
@@ -396,14 +713,41 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         {"target_id": f"target_{index:02d}", "xyz_m": [round(value, 6) for value in point]}
         for index, (point, _, _, _) in enumerate(chosen)
     ]
-    route = list(geometry["reference_route_points"])
-    route_distances = [_route_distance(point, route) for point, _, _, _ in chosen]
+    route_distances = [
+        min(_route_distance(point, route) for route in planned_routes)
+        for point, _, _, _ in chosen
+    ]
+    direct_detection_counts = [
+        sum(
+            _route_direct_detection_count(
+                point,
+                route=route,
+                boxes=boxes,
+                detection_range_m=float(safety["detection_range_m"]),
+                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+            )
+            for route in planned_routes
+        )
+        for point, _, _, _ in chosen
+    ]
+    alternative_visibility_witness_counts = [
+        _alternative_public_visibility_witness_count(
+            point,
+            public_sensor_poses=public_sensor_poses,
+            planned_routes=planned_routes,
+            boxes=boxes,
+            safety=safety,
+        )
+        for point, _, _, _ in chosen
+    ]
     pairwise = [_distance3(chosen[left][0], chosen[right][0]) for left in range(len(chosen)) for right in range(left + 1, len(chosen))]
     realized = [[0, 0, 0, 0] for _ in range(4)]
     for _, sector, band, _ in chosen:
         realized[sector][band] += 1
     audit = {
-        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v2",
+        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
         "target_generation": VERSION,
         "target_sampler_source": _binding(Path(__file__)),
         "profile": profile_contract,
@@ -421,17 +765,43 @@ def generate(*, seed: int, final_usd: Path, geometry: dict[str, Any], profile: s
         "all_targets_have_visibility_witness": len(chosen) == TARGET_COUNT,
         "minimum_3d_separation_passed": bool(pairwise) and min(pairwise) >= MIN_3D_SEPARATION_M,
         "stratified_quota_passed": realized == quota,
-        "reference_route_min_distance_m": min(route_distances),
-        "reference_route_median_distance_m": sorted(route_distances)[len(route_distances) // 2],
-        "reference_route_noncollapse_passed": sum(distance <= 1.0e-6 for distance in route_distances) == 0 and sum(distance > 2.0 for distance in route_distances) >= 24,
-        "reference_route_used_for_sampling": False,
+        "planned_default_sensor_tube": dict(planned_default["contract"]),
+        "planned_default_tube_min_distance_m": min(route_distances),
+        "planned_default_tube_median_distance_m": sorted(route_distances)[len(route_distances) // 2],
+        "planned_default_tube_detection_range_m": float(safety["detection_range_m"]),
+        "planned_default_tube_direct_detection_count_by_target": direct_detection_counts,
+        "planned_default_tube_direct_detection_count": int(sum(direct_detection_counts)),
+        "planned_default_tube_direct_detection_exclusion_passed": all(count == 0 for count in direct_detection_counts),
+        "planned_default_tube_direct_detection_rejections": int(direct_detection_rejections),
+        "planned_default_tube_noncollapse_passed": (
+            sum(distance <= 1.0e-6 for distance in route_distances) == 0
+        ),
+        "planned_default_tube_used_for_sampling": True,
+        "nondefault_public_sensor_visibility_witness_count_by_target": alternative_visibility_witness_counts,
+        "all_targets_have_nondefault_public_sensor_visibility_witness": all(
+            count > 0 for count in alternative_visibility_witness_counts
+        ),
+        "nondefault_public_sensor_visibility_witness_rejections": int(
+            missing_alternative_sensor_witness_rejections
+        ),
+        "target_detection_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
+        "target_detection_model_is_raw_lidar_semantic_classifier": False,
+        "target_visibility_predicate_source": _binding(TARGET_VISIBILITY_SOURCE),
+        "target_selection_rule": "legal_free_space_off_fixed_default_planned_sensor_tube_with_nondefault_sensor_and_confirmation_witness",
         "geometry_audit_source_bound": True,
         "target_coordinate_order_sha256": _canonical(targets),
     }
-    if not all((
-        audit["all_targets_clear_of_inflated_obstacles"], audit["all_targets_have_approach_witness"],
-        audit["all_targets_have_visibility_witness"], audit["minimum_3d_separation_passed"],
-        audit["stratified_quota_passed"], audit["reference_route_noncollapse_passed"],
-    )):
-        raise TargetGeometryError("legal free-space target audit did not pass")
+    required_passes = (
+        "all_targets_clear_of_inflated_obstacles",
+        "all_targets_have_approach_witness",
+        "all_targets_have_visibility_witness",
+        "minimum_3d_separation_passed",
+        "stratified_quota_passed",
+        "planned_default_tube_noncollapse_passed",
+        "planned_default_tube_direct_detection_exclusion_passed",
+        "all_targets_have_nondefault_public_sensor_visibility_witness",
+    )
+    failed_passes = [key for key in required_passes if audit.get(key) is not True]
+    if failed_passes:
+        raise TargetGeometryError(f"legal free-space target audit did not pass: {failed_passes}")
     return targets, audit

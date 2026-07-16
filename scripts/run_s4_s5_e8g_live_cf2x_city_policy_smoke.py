@@ -733,53 +733,54 @@ def _confirmed_progress_metrics(
     *,
     target_state_events: list[dict[str, Any]],
     completed_policy_updates: int,
-    budgets: tuple[int, ...] = (120, 220, 440, 500, 660),
+    budgets: tuple[int, ...] = tuple(range(10, 501, 10)),
     k_values: tuple[int, ...] = (16, 24, 26),
 ) -> dict[str, Any]:
-    earliest_confirm_update_by_target: dict[int, int] = {}
-    for event in target_state_events:
-        if str(event.get("event", "")) != "target_confirmed_release_agents":
-            continue
-        target_index = int(event.get("target_index", -1))
-        update_index = int(event.get("policy_update_index", -1))
-        if target_index < 0 or update_index < 0:
-            continue
-        current = earliest_confirm_update_by_target.get(target_index)
-        if current is None or int(update_index) < int(current):
-            earliest_confirm_update_by_target[target_index] = int(update_index)
+    """One evaluator event source for every C3--C6 reported return value."""
 
-    confirmed_updates = sorted(int(value) for value in earliest_confirm_update_by_target.values())
+    from t32_confirmed_return_curve import build_confirmed_return_curve
+
+    curve = build_confirmed_return_curve(
+        target_state_events=target_state_events,
+        completed_policy_updates=int(completed_policy_updates),
+        curve_horizon_updates=500,
+        curve_interval_updates=10,
+        auc_horizons=(220, 500),
+        time_to_k_values=k_values,
+    )
+    requested = {f"U{int(budget)}" for budget in budgets}
     confirmed_by_budget = {
-        f"U{int(budget)}": float(sum(1 for update in confirmed_updates if int(update) <= int(budget)))
-        for budget in budgets
+        key: float(value)
+        for key, value in dict(curve["confirmed_by_budget"]).items()
+        if key in requested
     }
-    time_to_k_updates: dict[str, int | None] = {}
-    for k in k_values:
-        threshold = int(k)
-        reached_at: int | None = None
-        for count, update_index in enumerate(confirmed_updates, start=1):
-            if count >= threshold:
-                reached_at = int(update_index)
-                break
-        time_to_k_updates[str(threshold)] = reached_at
-
-    aurc_confirmed = 0.0
-    previous_update = 0
-    confirmed_count = 0
-    for update_index in confirmed_updates:
-        clipped = max(0, min(int(update_index), int(completed_policy_updates)))
-        if clipped > previous_update:
-            aurc_confirmed += float(confirmed_count) * float(clipped - previous_update)
-            previous_update = clipped
-        confirmed_count += 1
-    if int(completed_policy_updates) > previous_update:
-        aurc_confirmed += float(confirmed_count) * float(int(completed_policy_updates) - previous_update)
-
+    completed_horizon = max(1, int(completed_policy_updates))
+    completed_auc = build_confirmed_return_curve(
+        target_state_events=target_state_events,
+        completed_policy_updates=int(completed_policy_updates),
+        curve_horizon_updates=max(10, ((completed_horizon + 9) // 10) * 10),
+        curve_interval_updates=10,
+        auc_horizons=(max(1, completed_horizon),),
+        time_to_k_values=k_values,
+    )
     return {
         "confirmed_by_budget": confirmed_by_budget,
-        "time_to_k_updates": time_to_k_updates,
-        "aurc_confirmed": float(aurc_confirmed),
-        "confirmed_progress_target_count": int(len(confirmed_updates)),
+        "confirmed_return_curve": dict(curve["confirmed_return_curve"]),
+        "confirmed_return_curve_points": list(curve["confirmed_return_curve_points"]),
+        "confirmed_return_curve_contract": {
+            key: curve[key]
+            for key in (
+                "schema", "event_source", "event_fields_consumed", "hidden_coordinates_consumed",
+                "unique_confirmation_rule", "curve_interval_updates", "curve_horizon_updates",
+                "completed_policy_updates", "complete_through_curve_horizon",
+            )
+        },
+        "confirmed_auc_by_horizon": dict(curve["confirmed_auc_by_horizon"]),
+        "time_to_k_updates": dict(curve["time_to_k_updates"]),
+        "aurc_confirmed": float(
+            dict(completed_auc["confirmed_auc_by_horizon"])[f"U{completed_horizon}"]
+        ),
+        "confirmed_progress_target_count": int(curve["unique_confirmed_target_count"]),
     }
 
 
@@ -9780,6 +9781,57 @@ def _discover_from_live_poses(
     return events
 
 
+def _audit_target_sensor_tube_from_live_poses(
+    *,
+    poses: torch.Tensor,
+    targets: list[tuple[float, float, float]],
+    blocking_boxes: list[dict[str, Any]],
+    already_recorded: set[int],
+    policy_update_index: int,
+    time_s: float,
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    los_clearance_m: float,
+) -> list[dict[str, Any]]:
+    """Record the first evaluator-only live sensor exposure per hidden target.
+
+    This mirrors the discovery visibility predicate but retains no coordinates
+    in the output.  It is an audit of actual flight poses, not a policy input
+    and not a substitute for raw LiDAR semantic target classification.
+    """
+
+    events: list[dict[str, Any]] = []
+    pose_rows = poses.detach().cpu().tolist()
+    for agent_id, pose in enumerate(pose_rows):
+        sensor_xyz = (float(pose[0]), float(pose[1]), float(pose[2]))
+        for target_index, target_xyz in enumerate(targets):
+            if target_index in already_recorded:
+                continue
+            visible, _ = _visible_from_pose(
+                sensor_xyz,
+                target_xyz,
+                blocking_boxes,
+                detection_range_m=float(detection_range_m),
+                vertical_fov_min_deg=float(vertical_fov_min_deg),
+                vertical_fov_max_deg=float(vertical_fov_max_deg),
+                los_clearance_m=float(los_clearance_m),
+            )
+            if visible:
+                already_recorded.add(target_index)
+                events.append(
+                    {
+                        "target_index": int(target_index),
+                        "agent_id": int(agent_id),
+                        "policy_update_index": int(policy_update_index),
+                        "time_s": float(time_s),
+                        "visibility_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
+                        "target_coordinates_emitted": False,
+                    }
+                )
+    return events
+
+
 def _make_live_actor_targets(
     *,
     model: CityDescriptorConditionedActorCritic | None,
@@ -11781,6 +11833,8 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     # This is a route-handoff interlock, not a controller or reward change.
     route_handoff_brake_agent_ids: set[int] = set()
     discovery_events: list[dict[str, Any]] = []
+    actual_target_sensor_tube_events: list[dict[str, Any]] = []
+    actual_target_sensor_tube_recorded: set[int] = set()
     target_state_events: list[dict[str, Any]] = []
     trajectory_segment_collision_events: list[dict[str, Any]] = []
     trajectory_guard_events: list[dict[str, Any]] = []
@@ -14644,6 +14698,20 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         stats=proposed_public_observation_stats,
                     )
             time_s = float((update_index + 1) * int(args.steps_per_update) * float(args.dt))
+            actual_target_sensor_tube_events.extend(
+                _audit_target_sensor_tube_from_live_poses(
+                    poses=robot.data.root_pos_w,
+                    targets=targets,
+                    blocking_boxes=los_blocking_boxes,
+                    already_recorded=actual_target_sensor_tube_recorded,
+                    policy_update_index=int(update_index),
+                    time_s=time_s,
+                    detection_range_m=float(args.detection_range_m),
+                    vertical_fov_min_deg=float(args.vertical_fov_min_deg),
+                    vertical_fov_max_deg=float(args.vertical_fov_max_deg),
+                    los_clearance_m=float(args.los_clearance_m),
+                )
+            )
             new_discovery_events = _discover_from_live_poses(
                 poses=robot.data.root_pos_w,
                 targets=targets,
@@ -17235,6 +17303,22 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             target_state_events=target_state_events,
             completed_policy_updates=int(completed_policy_updates),
         )
+        actual_target_sensor_tube_audit = {
+            "schema": "md_qd_swarm_t32_actual_target_sensor_tube_audit_v1",
+            "authority": "evaluator_only_actual_robot_pose_visibility",
+            "visibility_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
+            "raw_lidar_semantic_target_classifier": False,
+            "target_coordinates_emitted": False,
+            "policy_update_count": int(completed_policy_updates),
+            "first_visible_event_count": int(len(actual_target_sensor_tube_events)),
+            "first_visible_target_count": int(len(actual_target_sensor_tube_recorded)),
+            "first_visible_target_indices": sorted(actual_target_sensor_tube_recorded),
+            "first_visible_events": list(actual_target_sensor_tube_events),
+            "discovery_target_indices": sorted(discovered),
+            "all_discovery_events_explained_by_actual_sensor_tube": set(discovered).issubset(
+                actual_target_sensor_tube_recorded
+            ),
+        }
 
         telemetry_path = output_dir / "live_cf2x_city_policy_telemetry.json"
         _write_json(
@@ -17247,6 +17331,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "coverage_assignment_events": coverage_assignment_events,
                 "route_planning_events": route_planning_events,
                 "discovery_events": discovery_events,
+                "actual_target_sensor_tube_audit": actual_target_sensor_tube_audit,
                 "target_state_events": target_state_events,
                 "trajectory_segment_collision_events": trajectory_segment_collision_events,
                 "trajectory_guard_events": trajectory_guard_events,
@@ -17433,6 +17518,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "targets_found": int(len(discovered)),
                 "targets_confirmed": int(len(confirmed)),
                 "confirmed_by_budget": dict(confirmed_progress_metrics["confirmed_by_budget"]),
+                "confirmed_return_curve": dict(confirmed_progress_metrics["confirmed_return_curve"]),
+                "confirmed_return_curve_points": list(confirmed_progress_metrics["confirmed_return_curve_points"]),
+                "confirmed_return_curve_contract": dict(confirmed_progress_metrics["confirmed_return_curve_contract"]),
+                "confirmed_auc_by_horizon": dict(confirmed_progress_metrics["confirmed_auc_by_horizon"]),
                 "time_to_k_updates": dict(confirmed_progress_metrics["time_to_k_updates"]),
                 "aurc_confirmed": float(confirmed_progress_metrics["aurc_confirmed"]),
                 "time_to_first_target_s": time_to_first_target_s,
@@ -18794,6 +18883,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 "broadcast_no_pre_detection_hidden_coordinate_leak": bool(broadcast_no_pre_detection_leak),
                 "broadcast_keeps_non_confirming_drones_searching": bool(broadcast_continuing_search_ok),
                 "discovery_events": discovery_events,
+                "actual_target_sensor_tube_audit": actual_target_sensor_tube_audit,
                 "target_state_events": target_state_events,
                 "known_target_estimates_after_detection": {
                     str(key): [float(value) for value in estimate]
