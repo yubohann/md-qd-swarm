@@ -70,16 +70,30 @@ def _atomic_write(path: Path, value: dict[str, Any]) -> None:
             os.unlink(temporary)
 
 
-def audit(*, bundle_path: Path) -> dict[str, Any]:
+def audit(*, bundle_path: Path, reference_seed: int | None = None) -> dict[str, Any]:
     bundle_path = bundle_path.resolve()
     bundle = _read(bundle_path, label="U50/U500 target-free smoke bundle")
-    if bundle.get("schema") != "md_qd_swarm_t32_target_free_reference_u50_smoke_bundle_v1":
+    schema = str(bundle.get("schema") or "")
+    if schema == "md_qd_swarm_t32_target_free_reference_u50_smoke_bundle_v1":
+        expected_seed = int(bundle.get("seed", -1))
+        gate_path = Path(str(bundle.get("expected_gate_decision") or "")).resolve()
+        status_path = Path(str(bundle.get("expected_status") or "")).resolve()
+    elif schema == "md_qd_swarm_t32_city_lite_target_free_reference_bundle_v1":
+        if reference_seed is None:
+            raise AuditError("a formal target-free bundle requires --reference-seed")
+        expected_seed = int(reference_seed)
+        references = [dict(row) for row in bundle.get("references") or []]
+        matching = [row for row in references if int(row.get("base_seed", -1)) == expected_seed]
+        if len(matching) != 1:
+            raise AuditError("formal target-free bundle lacks the requested unique reference seed")
+        reference = matching[0]
+        gate_path = Path(str(reference.get("expected_gate_decision") or "")).resolve()
+        status_path = Path(str(reference.get("expected_status") or "")).resolve()
+    else:
         raise AuditError("unsupported target-free smoke bundle schema")
     expected_updates = int(dict(bundle.get("execution") or {}).get("policy_updates", -1))
     if expected_updates < 10 or expected_updates > 500 or expected_updates % 10 != 0:
         raise AuditError("target-free smoke has an invalid U10-aligned horizon")
-    gate_path = Path(str(bundle.get("expected_gate_decision") or "")).resolve()
-    status_path = Path(str(bundle.get("expected_status") or "")).resolve()
     gate = _read(gate_path, label="target-free smoke gate")
     status = _read(status_path, label="target-free smoke status")
     trace = dict(gate.get("target_free_default_reference_trace") or {})
@@ -93,7 +107,6 @@ def audit(*, bundle_path: Path) -> dict[str, Any]:
     matrix_checks = dict(gate.get("matrix_execution_checks") or {})
     runner_path = Path(str(dict(bundle.get("runner") or {}).get("path") or "")).resolve()
     supervisor_path = Path(str(dict(bundle.get("supervisor") or {}).get("path") or "")).resolve()
-    expected_seed = int(bundle.get("seed", -1))
     route_lengths_valid = len(route_rows) == 8 and all(
         int(dict(row).get("agent_id", -1)) == agent_id
         and list(dict(row).get("policy_update_indices") or []) == list(range(expected_updates))
@@ -152,6 +165,7 @@ def audit(*, bundle_path: Path) -> dict[str, Any]:
         "result": "pass" if all(checks.values()) else "fail",
         "seed": expected_seed,
         "policy_updates": expected_updates,
+        "bundle_schema": schema,
         "checks": checks,
         "bundle": {"path": str(bundle_path), "sha256": _sha(bundle_path), "size_bytes": bundle_path.stat().st_size},
         "gate": {"path": str(gate_path), "sha256": _sha(gate_path), "size_bytes": gate_path.stat().st_size},
@@ -166,8 +180,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--reference-seed", type=int)
     args = parser.parse_args()
-    result = audit(bundle_path=args.bundle)
+    result = audit(bundle_path=args.bundle, reference_seed=args.reference_seed)
     _atomic_write(args.output.resolve(), result)
     print(json.dumps({"result": result["result"], "seed": result["seed"]}, sort_keys=True))
     return 0 if result["result"] == "pass" else 1
