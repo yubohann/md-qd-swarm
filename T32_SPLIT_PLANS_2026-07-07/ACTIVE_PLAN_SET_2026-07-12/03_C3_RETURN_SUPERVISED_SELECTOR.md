@@ -237,6 +237,10 @@ the observed route-regret metadata is retained without post-hoc weighting. The
 only permitted successor is the same-seed fixed default. A diffusion replay may
 open only after that result passes all execution checks.
 
+That fixed default now has a complete valid U500 result. The only eligible
+successor is the independently authorized bound diffusion replay; no
+descriptor/F9 action, paired gate, or collection may run from this canary.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

@@ -1,8 +1,8 @@
 {
   "active_c3_execution": {
     "canary_default_result": {
-      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/dispatch/runs/seed417608416/g0t1/forced_returns/action_00/c3_forced_return_result.json",
-      "sha256": "1d49a85914cbbd31fc8d106ad0706d6edcd887d9f513cac671148bba96d94ac9"
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/forced_returns/action_00/c3_forced_return_result.json",
+      "sha256": "4da7500a9f0bc517e72b862032b624b00c371e2e2a78e901fb593691ae47cde5"
     },
     "canary_diffusion_preflight_failure": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_recovery_inputs_20260716_225700/diffusion_command_only_preflight_failure_stage_result.json",
@@ -16,7 +16,7 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
       "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b"
     },
-    "claim_boundary": "The fresh City-Lite lineage-fixed canary has a complete valid discovery result and releases exactly one same-seed fixed-default action. Diffusion remains closed until that default completes. This is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "claim_boundary": "The fresh City-Lite lineage-fixed canary has complete valid discovery and same-seed fixed-default results. It releases exactly one separately authorized detached bound-route diffusion action; it is not paired headroom, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
     "forced_diffusion_canary_cpu_smoke": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
       "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
@@ -29,8 +29,8 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
       "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_default_open",
-    "next_gate": "one_authorized_lineagefix_canary_default_action_detached",
+    "id": "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_diffusion_open",
+    "next_gate": "one_authorized_lineagefix_canary_bound_diffusion_action_detached",
     "permissions": {
       "blind": false,
       "c3_training": false,
@@ -43,7 +43,7 @@
       "targeted_forced_diffusion_canary": true,
       "validation": false
     },
-    "record": "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716",
+    "record": "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -68,7 +68,7 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "route_regret_forced_diffusion_canary_lineagefix_discovery_pass_one_default_action_open"
+    "status": "route_regret_forced_diffusion_canary_lineagefix_default_pass_one_diffusion_action_open"
   },
   "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
   "behavior_pressure_combinations": {
@@ -398,6 +398,44 @@
       "proposal_route_hash_must_equal_executed_route_hash": true
     },
     "status": "pass_cpu_contract_one_detached_discovery_action_authorized"
+  },
+  "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716": {
+    "claim_boundary": "One isolated City-Lite same-seed fixed-default replay is complete and execution-valid. It releases only the bound diffusion opportunity from the immutable CandidateSet; it is not a diffusion result, paired-family result, collection, training, C4/C5, validation, sealed-final or full-City evidence.",
+    "default_result": {
+      "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/forced_returns/action_00/c3_forced_return_result.json",
+      "sha256": "4da7500a9f0bc517e72b862032b624b00c371e2e2a78e901fb593691ae47cde5",
+      "status": "pass_c3_forced_return"
+    },
+    "execution": {
+      "durable_completion": true,
+      "hidden_leakage": false,
+      "isaac_processes": 1,
+      "retry": 0,
+      "stderr_empty": true
+    },
+    "metrics": {
+      "AUC-confirmed@U220": 2261.0,
+      "confirmed@U500": 31.0,
+      "duplicate_coverage": null,
+      "route_executed": true,
+      "safety_fail": false
+    },
+    "permissions": {
+      "blind": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "descriptor": false,
+      "diffusion_action": true,
+      "f9": false,
+      "g0_live": false,
+      "g1_live": false,
+      "sealed_final": false,
+      "validation": false
+    },
+    "seed": 840020112,
+    "status": "pass_default_one_detached_bound_diffusion_action_authorized"
   },
   "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716": {
     "canary_id": "city_lite_forced_diffusion_canary_1ec70034ee95b270",
@@ -1643,7 +1681,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "120f0d937819e8ab4808f5274391ae82447f0931c219ee085e4f8ba60807ae09",
+    "registry_sha256": "fb4970b420eb6d6249da7eea38804f7abbbdbdb0f0c21d1b529687cf2fb07794",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "c3_staged_family_execution_source_revision_20260716": {
@@ -1854,7 +1892,7 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "450a597821dfc931f26d33d9eb369817bbd29a9b4fe8e85c449d9c273448dfba",
+      "sha256": "2d550973ce2bdae8874aec3188b7d7b2c452edec8736558858b681cd2745d1a1",
       "size_bytes": 17099
     },
     "active_execution_authority": {
@@ -3219,8 +3257,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "120f0d937819e8ab4808f5274391ae82447f0931c219ee085e4f8ba60807ae09",
-      "size_bytes": 299424
+      "sha256": "fb4970b420eb6d6249da7eea38804f7abbbdbdb0f0c21d1b529687cf2fb07794",
+      "size_bytes": 300950
     },
     "external_baseline_interface_smoke": {
       "exists": true,

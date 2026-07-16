@@ -121,3 +121,9 @@ the public graph chain `91→176→263→272→281→290→299→298` and route 
 public route regret is retained as audit metadata, not tuned against this one
 seed. The only next action is the independently authorized same-seed fixed
 default; diffusion, descriptor and F9 remain closed.
+
+The matched fixed default is now complete at U500 with
+`AUC-confirmed@U220=2261`, `confirmed@U500=31`, route execution and safety
+passing, hidden leakage false, and duplicate coverage still explicitly
+unknown/null. The bound diffusion action is now the sole open successor;
+descriptor and F9 remain closed.
