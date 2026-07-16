@@ -49,6 +49,43 @@ it must terminate after that screen rather than accumulating auxiliary
 diagnostics.  Only a screen that predicts a clear advantage may release a
 multi-hour paired wave.
 
+### C3-S1 -- public route-regret mechanism screen
+
+**Decision and prediction.** `public_counterfactual_team_route_regret_v1`
+must reject endpoint-only/source-owner substitutions and retain a real bound
+diffusion chain when a descriptor shares its endpoint.  It must also compute
+public rejoin/overlap/workload costs without turning unknown duplicate
+telemetry into zero.  Prediction: all contract checks pass; a failure rejects
+this mechanism before any Isaac time is consumed.
+
+**Read set.**
+
+- `method/t32_qd_rl/public_route_regret.py`
+- `method/t32_qd_rl/contracts.py`
+- `method/t32_qd_rl/closed_loop_labels.py`
+- `scripts/build_t32_candidate_action_dataset.py`
+- `scripts/run_t32_c3_candidate_discovery.py`
+- `scripts/smoke_t32_public_route_regret_contract.py`
+- `debug/c3_public_route_regret_bug_hunt_20260716/**`
+
+**Write set.**
+
+- `debug/t32_c3_effectiveness_screen_20260716/public_route_regret_contract_smoke.json`
+  -- immutable result for this CPU-only mechanism screen.
+
+**Command/output set.** Run the current environment Python on
+`scripts/smoke_t32_public_route_regret_contract.py` with the listed output.
+No Isaac/Kit process, seed, target manifest, authorization, dispatch, or
+runtime output is allowed.  Expected duration: under two minutes;
+parallelism=0; retry=0.  The listed JSON is the sole deciding artifact.
+
+**Acceptance and stop rule.** GO only when every check is true and the smoke
+reports `pass_public_route_regret_contract_smoke`.  NO-GO on any false check:
+edit only the failing route-regret/source-binding file(s), rerun C3-S1 once,
+then stop; do not start a physical screen from a failing result.  A pass proves
+mechanism integrity, not a performance claim, and releases only the next
+pre-registered short method-facing screen.
+
 ## Current V5 target-free default-reference repair (2026-07-16)
 
 The first V5 target-free reference wave was terminated at U169--170/500 after
