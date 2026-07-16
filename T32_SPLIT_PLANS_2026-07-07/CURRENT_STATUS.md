@@ -2,6 +2,24 @@
 
 Updated: 2026-07-16 Asia/Shanghai
 
+## Current V5 target-free reference repair
+
+The first four target-free V5 default-reference shards were stopped at
+U169--170/500 before they could consume more runtime. This was a deterministic
+contract failure, not a physical or scientific outcome: target-free mode
+correctly disables candidate actions, but its matrix gate still required a
+candidate-action decision. All eight seeds in
+`city_lite_v5_target_free_reference_4d96d21e60e45a9a` are retired, including
+the unopened second wave. They cannot be reused.
+
+The single repair aligns target-free gating with the fixed-public-default
+contract and makes the V5 materializer independently require that completed,
+no-candidate default record. CPU syntax, target-free contract (9/9), and
+reference-to-dispatch pipeline (5/5) checks pass. No Isaac process remains.
+The only next action is a fresh command-only target-free reference bundle;
+paired labels, opportunity actions, collection, training, C4/C5, validation,
+sealed-final and blind remain closed.
+
 The current G0 diffusion family gate failed on four execution-valid City-Lite
 replays. Diffusion routes averaged about 97.3 m versus 16.2 m for the matched
 defaults. The observed `(delta AUC@U220, delta U500)` values were `(+59,-3)`,

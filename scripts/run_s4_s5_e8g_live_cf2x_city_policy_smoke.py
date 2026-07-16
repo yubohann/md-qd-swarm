@@ -17218,7 +17218,18 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     "city_lite_fixed_default_route_execution": bool(
                         fixed_default_route_execution["execution_complete"]
                     )
-                    if city_lite_execution_mode in {"runtime_admission", "same_contract_physical_smoke"}
+                    # A target-free reference is the measured fixed default
+                    # used to exclude trivially-visible targets.  It must be
+                    # judged by the same fixed-default contract as admission,
+                    # not by the C3-candidate contract which requires a
+                    # candidate-action decision that this mode deliberately
+                    # disables.
+                    if city_lite_execution_mode
+                    in {
+                        "runtime_admission",
+                        "same_contract_physical_smoke",
+                        "target_free_default_reference",
+                    }
                     else int(len(candidate_action_decision_reports)) > 0,
                     "city_lite_flight_envelope_respected": bool(city_lite_flight_envelope_respected),
                 }

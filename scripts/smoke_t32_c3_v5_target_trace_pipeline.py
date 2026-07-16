@@ -86,6 +86,13 @@ def _fixture_reference(
     _write(gate_path, {
         "gate_status": "matrix_row_complete", "live_run_state": "process_exit_ready",
         "hidden_leakage": False, "policy_update_count": 500,
+        "city_lite_execution_mode": "target_free_default_reference",
+        "target_free_default_reference_mode": True,
+        "fixed_default_route_execution": {
+            "authority": "fixed_public_default_bound_before_discovery",
+            "candidate_action_decision_count": 0,
+            "execution_complete": True,
+        },
         "confirmed_return_curve": curve, "target_free_default_reference_trace": trace,
     })
     _write(status_path, {"live_run_state": "process_exit_ready"})
@@ -155,6 +162,17 @@ def main() -> int:
             device="cuda:0",
         )
         target_contract = json.loads(target_contract_path.read_text(encoding="utf-8"))
+        failed_default_gate = json.loads(
+            Path(str(references[0]["expected_gate_decision"])).read_text(encoding="utf-8")
+        )
+        failed_default_gate["fixed_default_route_execution"]["execution_complete"] = False
+        failed_default_gate_path = Path(str(references[0]["expected_gate_decision"]))
+        _write(failed_default_gate_path, failed_default_gate)
+        try:
+            v5_inputs._reference_result(references[0], seed=int(references[0]["base_seed"]))
+            incomplete_default_rejected = False
+        except v5_inputs.V5InputError:
+            incomplete_default_rejected = True
         checks = {
             "v5_pairs_all_bind_actual_u500_reference": len(target_contract.get("pairs") or []) == 16
             and all("actual_default_reference_result" in row for row in target_contract.get("pairs") or []),
@@ -168,6 +186,7 @@ def main() -> int:
                 == {f"U{index}" for index in range(10, 501, 10)}
                 for row in references
             ),
+            "incomplete_fixed_default_reference_fails_closed": incomplete_default_rejected,
         }
         result = "pass" if all(checks.values()) else "fail"
         summary: dict[str, Any] = {

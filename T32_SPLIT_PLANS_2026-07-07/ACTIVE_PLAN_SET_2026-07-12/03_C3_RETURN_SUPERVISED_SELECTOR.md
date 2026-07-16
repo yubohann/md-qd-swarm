@@ -2,6 +2,26 @@
 
 Status: active
 
+## Current V5 target-free default-reference repair (2026-07-16)
+
+The first V5 target-free reference wave was terminated at U169--170/500 after
+static inspection found a deterministic matrix-gate mismatch: the mode
+intentionally has no candidate action, yet the gate required one. These four
+cancelled seeds and the four unopened seeds in
+`city_lite_v5_target_free_reference_4d96d21e60e45a9a` are all permanently
+retired. They are neither baseline labels nor scientific outcomes.
+
+The sole repair makes `target_free_default_reference` require the same complete
+fixed-public-default route execution as admission. The V5 paired-input builder
+now independently rejects any reference without that mode identity, complete
+fixed-default record, no candidate action, U10--U500 all-zero target-free
+curve, durable completion, and trace binding. CPU contract smoke (9/9) and
+reference-to-dispatch pipeline smoke (5/5) pass; Isaac was not started. The
+only next action is a newly generated, command-only V5 target-free reference
+bundle, followed by a fresh four-process reference wave. No C3 labels,
+opportunity actions, training, C4/C5, validation, sealed-final or blind action
+is open.
+
 ## Active target/observation contract v4 (2026-07-16)
 
 The active task contract is now

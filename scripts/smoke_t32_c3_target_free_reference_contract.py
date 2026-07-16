@@ -192,6 +192,12 @@ def main() -> int:
         first_pose = tuple(float(value) for value in trace["root_pose_routes"][0]["root_xyz_m"][0])
         boxes, _ = targets._obstacle_boxes(final_usd=final_usd, geometry=geometry)
         safety = targets._parser_defaults()
+        runner_source = targets.RUNNER.read_text(encoding="utf-8-sig")
+        fixed_default_gate_start = runner_source.index('"city_lite_fixed_default_route_execution"')
+        fixed_default_gate_source = runner_source[
+            fixed_default_gate_start:
+            runner_source.index('"city_lite_flight_envelope_respected"', fixed_default_gate_start)
+        ]
         checks = {
             "v5_target_count_32": len(rows) == 32,
             "v5_actual_trace_exclusion_passes": audit.get("actual_default_trace_direct_detection_exclusion_passed") is True
@@ -222,6 +228,10 @@ def main() -> int:
             "reference_contains_no_hidden_target_payload": "targets" not in trace
             and trace.get("hidden_target_count") == 0
             and trace.get("target_coordinates_emitted") is False,
+            "target_free_reference_uses_fixed_default_gate": (
+                '"target_free_default_reference"' in fixed_default_gate_source
+                and 'else int(len(candidate_action_decision_reports)) > 0' in fixed_default_gate_source
+            ),
         }
         payload: dict[str, Any] = {
             "schema": "md_qd_swarm_t32_c3_target_free_reference_contract_smoke_v1",

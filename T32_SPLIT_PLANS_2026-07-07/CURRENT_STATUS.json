@@ -20,7 +20,7 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
       "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b"
     },
-    "claim_boundary": "City-Lite v4 target/observation and strict-label curve contracts are CPU verified. The completed canary remains execution-semantics evidence only; this does not establish paired headroom, collection, training, C4/C5, validation, sealed-final, full-City, or a diffusion gain.",
+    "claim_boundary": "City-Lite V5 target-free actual-default reference repair is CPU verified. The cancelled reference wave and its replacement inputs establish neither a C3 label nor paired headroom, collection, training, C4/C5, validation, sealed-final or full-City result.",
     "forced_diffusion_canary_cpu_smoke": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
       "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
@@ -38,12 +38,12 @@
       "sha256": "29b1a81d5dbc3cd380b522fe03cff1735cba351900b6331301b4116f7d38c31e",
       "size_bytes": 1266844
     },
-    "id": "c3_target_v4_g0t1_discovery_pass",
+    "id": "c3_v5_target_free_reference_gate_repair",
     "lineagefix_forced_diffusion_semantic_stage_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/lineagefix_forced_diffusion_semantic_canary_stage_result.json",
       "sha256": "2882bc6b0ab691fea9fd19e4d98d2efccdcdfb3ee140324899d2f833ffe22a83"
     },
-    "next_gate": "same_seed_default_command_only_preflight_and_authorization_only",
+    "next_gate": "fresh_v5_target_free_reference_command_only_bundle",
     "paired_input_bundle": {
       "paired_gate_seeds": [
         767738385,
@@ -71,7 +71,7 @@
       "targeted_forced_diffusion_canary": false,
       "validation": false
     },
-    "record": "c3_target_v4_g0t1_discovery_pass",
+    "record": "c3_v5_target_free_reference_gate_repair",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -96,12 +96,25 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "target_v4_g0t1_discovery_pass_default_command_only_preflight_pending",
+    "status": "target_free_reference_wave_cancelled_deterministic_gate_bug_repaired_fresh_bundle_pending",
     "target_observation_contract_revision": {
       "active_observation_contract": "u10_to_u500_unique_confirmation_curve_v1",
       "active_target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
       "path": "debug/t32_c3_target_contract_and_curve_revision_20260716_v4/target_observation_contract_v4_stage_result.json",
       "sha256": "ebb5863abdf66ccba49f14dbb7f454921b8c74b1ad95e3bebe82f3b4aeeaeb0e"
+    },
+    "v5_target_free_reference_gate_repair": {
+      "path": "debug/t32_c3_v5_target_free_gate_repair_20260716/target_free_reference_gate_repair_stage_result.json",
+      "cancelled_reference_bundle": "debug/t32_c3_v5_target_free_reference_inputs_20260716_060000/target_free_reference_bundle.json",
+      "cancelled_wave_seeds": [531430269, 856090018, 632516531, 699315571],
+      "retired_unopened_wave_seeds": [704439244, 526568060, 606986604, 595045389],
+      "source_gate_fix": "target_free_default_reference now requires fixed_default_route_execution rather than a candidate action",
+      "cpu_smokes": [
+        "debug/t32_c3_v5_target_free_gate_repair_20260716/target_free_reference_contract_smoke_r2.json",
+        "debug/t32_c3_v5_target_free_gate_repair_20260716/v5_target_trace_pipeline_smoke.json"
+      ],
+      "next_allowed_action": "fresh_command_only_target_free_reference_bundle",
+      "live_authorization": false
     },
     "target_observation_label_curve_contract_revision": {
       "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",

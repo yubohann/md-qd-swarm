@@ -138,14 +138,20 @@ def _reference_result(reference: dict[str, Any], *, seed: int) -> Path:
     curve = dict(gate.get("confirmed_return_curve") or {})
     expected_curve = {f"U{index}" for index in range(10, 501, 10)}
     trace = dict(gate.get("target_free_default_reference_trace") or {})
+    fixed_default = dict(gate.get("fixed_default_route_execution") or {})
     if (
         gate.get("gate_status") != "matrix_row_complete"
         or gate.get("live_run_state") != "process_exit_ready"
         or gate.get("hidden_leakage") is not False
+        or gate.get("city_lite_execution_mode") != "target_free_default_reference"
+        or gate.get("target_free_default_reference_mode") is not True
         or int(gate.get("policy_update_count", -1)) != 500
         or set(curve) != expected_curve
         or any(float(value) != 0.0 for value in curve.values())
         or status.get("live_run_state") != "process_exit_ready"
+        or fixed_default.get("execution_complete") is not True
+        or int(fixed_default.get("candidate_action_decision_count", -1)) != 0
+        or fixed_default.get("authority") != "fixed_public_default_bound_before_discovery"
         or int(trace.get("base_seed", -1)) != int(seed)
         or trace.get("schema") != target_geometry.ACTUAL_TRACE_SCHEMA
         or trace.get("target_free_reference") is not True
