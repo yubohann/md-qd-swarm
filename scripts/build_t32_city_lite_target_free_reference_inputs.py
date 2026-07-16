@@ -114,7 +114,10 @@ def _reference_command(
     hidden_manifest: Path,
     output_dir: Path,
     seed: int,
+    policy_updates: int = 500,
 ) -> list[str]:
+    if int(policy_updates) < 10 or int(policy_updates) > 500 or int(policy_updates) % 10 != 0:
+        raise ReferenceInputError("target-free policy updates must be U10-aligned within U10...U500")
     command = [
         str(isaac_python), str(target_geometry.RUNNER),
         "--city-lite-target-free-default-reference-mode",
@@ -126,7 +129,7 @@ def _reference_command(
         "--output-dir", str(output_dir),
         "--smoke-seed", str(seed),
         "--device", "cuda:0",
-        "--policy-updates", "500",
+        "--policy-updates", str(int(policy_updates)),
         "--steps-per-update", "80",
         "--settle-steps", "80",
         "--telemetry-stride-updates", "1",
