@@ -16,9 +16,12 @@ The single repair aligns target-free gating with the fixed-public-default
 contract and makes the V5 materializer independently require that completed,
 no-candidate default record. CPU syntax, target-free contract (9/9), and
 reference-to-dispatch pipeline (5/5) checks pass. No Isaac process remains.
-The only next action is a fresh command-only target-free reference bundle;
-paired labels, opportunity actions, collection, training, C4/C5, validation,
-sealed-final and blind remain closed.
+Fresh command-only inputs now exist for cohort
+`city_lite_v5_target_free_reference_16537f6e1f227c3c`; its first four seeds
+are `602971563`, `758344744`, `823107327`, and `599049362`. The authorized
+next action is exactly that four-process target-free first wave (U500,
+retry=0). Paired labels, opportunity actions, collection, training, C4/C5,
+validation, sealed-final and blind remain closed.
 
 The current G0 diffusion family gate failed on four execution-valid City-Lite
 replays. Diffusion routes averaged about 97.3 m versus 16.2 m for the matched

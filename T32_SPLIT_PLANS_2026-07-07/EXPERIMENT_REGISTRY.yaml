@@ -113,8 +113,16 @@
         "debug/t32_c3_v5_target_free_gate_repair_20260716/target_free_reference_contract_smoke_r2.json",
         "debug/t32_c3_v5_target_free_gate_repair_20260716/v5_target_trace_pipeline_smoke.json"
       ],
-      "next_allowed_action": "fresh_command_only_target_free_reference_bundle",
-      "live_authorization": false
+      "fresh_command_only_bundle": {
+        "path": "debug/t32_c3_v5_target_free_reference_inputs_20260716_063500/target_free_reference_bundle.json",
+        "sha256": "c94eb9a220df46129c9f53198bb8083e395e3331333582420898cab2a1d4f86e",
+        "cohort_id": "city_lite_v5_target_free_reference_16537f6e1f227c3c",
+        "first_wave_seeds": [602971563, 758344744, 823107327, 599049362],
+        "second_wave_seeds": [603879363, 662717046, 424902586, 720253446],
+        "stage_result": "debug/t32_c3_v5_target_free_reference_inputs_20260716_063500/target_free_reference_command_only_bundle_stage_result.json"
+      },
+      "next_allowed_action": "explicit_four_process_target_free_reference_first_wave",
+      "live_authorization": true
     },
     "target_observation_label_curve_contract_revision": {
       "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",

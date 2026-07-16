@@ -17,8 +17,9 @@ now independently rejects any reference without that mode identity, complete
 fixed-default record, no candidate action, U10--U500 all-zero target-free
 curve, durable completion, and trace binding. CPU contract smoke (9/9) and
 reference-to-dispatch pipeline smoke (5/5) pass; Isaac was not started. The
-only next action is a newly generated, command-only V5 target-free reference
-bundle, followed by a fresh four-process reference wave. No C3 labels,
+new command-only V5 target-free reference bundle is now frozen as
+`city_lite_v5_target_free_reference_16537f6e1f227c3c`; its first four seed
+references are the only authorized live wave. No C3 labels,
 opportunity actions, training, C4/C5, validation, sealed-final or blind action
 is open.
 
