@@ -24,6 +24,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 import build_t32_city_lite_runtime_admission as admission
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 import t32_city_lite_legal_free_space_targets as targets
 
 
@@ -147,7 +148,54 @@ def _target_free_reference_fixture(
         "root_pose_route_sha256": _canonical(route_payload),
     }
     result_path = directory / "gate_decision.json"
-    _write(result_path, {"target_free_default_reference_trace": trace})
+    curve = {f"U{index}": 0.0 for index in range(10, 501, 10)}
+    _write(result_path, {
+        "gate_status": "matrix_row_complete",
+        "matrix_row_execution_ok": True,
+        "live_run_state": "process_exit_ready",
+        "city_lite_execution_mode": "target_free_default_reference",
+        "target_free_default_reference_mode": True,
+        "policy_update_count": 500,
+        "hidden_manifest_loaded_by_policy": False,
+        "targets_found": 0,
+        "targets_confirmed": 0,
+        "fixed_default_route_execution": {
+            "execution_complete": True,
+            "candidate_action_decision_count": 0,
+            "authority": "fixed_public_default_bound_before_discovery",
+        },
+        "confirmed_return_curve": curve,
+        "confirmed_return_curve_contract": {
+            "curve_interval_updates": 10,
+            "curve_horizon_updates": 500,
+            "completed_policy_updates": 500,
+            "complete_through_curve_horizon": True,
+            "hidden_coordinates_consumed": False,
+        },
+        "target_free_default_reference_trace": trace,
+        "target_free_reference_supervision": {
+            "schema": supervision.SCHEMA,
+            "supervisor": _binding(Path(supervision.__file__)),
+            "runner": _binding(targets.RUNNER),
+            "expected_seed": int(seed),
+            "expected_policy_updates": 500,
+            "child_returncode": 0,
+            "result": "pass",
+            "finalization_owner": "parent_observed_child_exit",
+            "checks": {
+                "child_returncode_zero": True,
+                "target_free_mode": True,
+                "matrix_payload_complete": True,
+                "hidden_policy_false": True,
+                "target_free_event_isolation": True,
+                "fixed_default_complete": True,
+                "trace_complete": True,
+                "target_free_curve_complete": True,
+                "child_payload_was_pending": True,
+            },
+        },
+    })
+    _write(directory / "live_run_status.json", {"live_run_state": "process_exit_ready"})
     return result_path, trace
 
 

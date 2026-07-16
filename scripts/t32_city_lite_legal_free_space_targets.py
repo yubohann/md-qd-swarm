@@ -25,6 +25,7 @@ import random
 from typing import Any
 
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -469,6 +470,20 @@ def _actual_default_reference_routes(
     """
 
     result, result_binding = _bound_json(reference_result_path, label="target-free default reference result")
+    status_path = reference_result_path.resolve().parent / "live_run_status.json"
+    try:
+        status = _read_json_object(status_path, label="target-free default reference completion status")
+    except TargetGeometryError:
+        raise
+    completed_checks = supervision.completed_reference_checks(
+        gate=result,
+        status=status,
+        expected_seed=int(reference_base_seed),
+        expected_policy_updates=500,
+        runner_path=RUNNER,
+    )
+    if not all(completed_checks.values()):
+        raise TargetGeometryError("target-free default reference parent completion contract is incomplete")
     trace = result.get("target_free_default_reference_trace")
     if trace is None and result.get("schema") == ACTUAL_TRACE_SCHEMA:
         trace = result

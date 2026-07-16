@@ -31,6 +31,7 @@ import build_t32_city_lite_c3_dispatch as dispatch
 import build_t32_city_lite_c3_paired_inputs as paired_inputs
 import build_t32_city_lite_target_free_reference_inputs as reference_inputs
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 import t32_city_lite_legal_free_space_targets as target_geometry
 
 
@@ -113,6 +114,7 @@ def _reference_bundle(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]],
         or not _same(admission_binding, admission_path)
         or not _same(seed_binding, seed_path)
         or dict(bundle.get("runner") or {}) != _binding(target_geometry.RUNNER)
+        or dict(bundle.get("supervisor") or {}) != _binding(Path(supervision.__file__))
         or dict(bundle.get("execution") or {}).get("policy_updates") != 500
         or dict(bundle.get("execution") or {}).get("parallelism") != 4
     ):
@@ -135,27 +137,17 @@ def _reference_result(reference: dict[str, Any], *, seed: int) -> Path:
     gate_path = _reject(Path(str(reference.get("expected_gate_decision") or "")), "target-free gate decision")
     status_path = _reject(Path(str(reference.get("expected_status") or "")), "target-free completion status")
     gate, status = _read(gate_path, label="target-free gate decision"), _read(status_path, label="target-free completion status")
-    curve = dict(gate.get("confirmed_return_curve") or {})
-    expected_curve = {f"U{index}" for index in range(10, 501, 10)}
+    completed_checks = supervision.completed_reference_checks(
+        gate=gate,
+        status=status,
+        expected_seed=int(seed),
+        expected_policy_updates=500,
+        runner_path=target_geometry.RUNNER,
+    )
     trace = dict(gate.get("target_free_default_reference_trace") or {})
-    fixed_default = dict(gate.get("fixed_default_route_execution") or {})
     if (
-        gate.get("gate_status") != "matrix_row_complete"
-        or gate.get("live_run_state") != "process_exit_ready"
-        or gate.get("hidden_leakage") is not False
-        or gate.get("city_lite_execution_mode") != "target_free_default_reference"
-        or gate.get("target_free_default_reference_mode") is not True
-        or int(gate.get("policy_update_count", -1)) != 500
-        or set(curve) != expected_curve
-        or any(float(value) != 0.0 for value in curve.values())
-        or status.get("live_run_state") != "process_exit_ready"
-        or fixed_default.get("execution_complete") is not True
-        or int(fixed_default.get("candidate_action_decision_count", -1)) != 0
-        or fixed_default.get("authority") != "fixed_public_default_bound_before_discovery"
-        or int(trace.get("base_seed", -1)) != int(seed)
+        not all(completed_checks.values())
         or trace.get("schema") != target_geometry.ACTUAL_TRACE_SCHEMA
-        or trace.get("target_free_reference") is not True
-        or trace.get("trace_complete") is not True
     ):
         raise V5InputError(f"target-free reference execution is incomplete for seed {seed}")
     return gate_path

@@ -27,6 +27,7 @@ if str(ROOT / "scripts") not in os.sys.path:
 import build_t32_city_lite_c3_paired_inputs as paired_inputs
 import build_t32_city_lite_runtime_admission as admission
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 import t32_city_lite_legal_free_space_targets as target_geometry
 
 
@@ -228,7 +229,7 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
             final_public = output_root / public_path.relative_to(staging)
             final_hidden = output_root / hidden_path.relative_to(staging)
             output_dir = output_root / "runs" / f"seed{seed}" / "target_free_default_reference"
-            command = _reference_command(
+            child_command = _reference_command(
                 isaac_python=isaac_python,
                 scene_contract=scene_contract,
                 public_manifest=final_public,
@@ -236,6 +237,17 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
                 output_dir=output_dir,
                 seed=seed,
             )
+            supervisor_path = Path(supervision.__file__).resolve()
+            supervisor_command = [
+                str(isaac_python), str(supervisor_path),
+                "--output-dir", str(output_dir),
+                "--runner", str(target_geometry.RUNNER),
+                "--runner-sha256", str(runner_binding["sha256"]),
+                "--seed", str(seed),
+                "--expected-policy-updates", "500",
+                "--",
+                *child_command,
+            ]
             references.append(
                 {
                     "base_seed": int(seed),
@@ -243,9 +255,17 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
                     "hidden_manifest_evaluator_only": _binding(hidden_path, final_path=final_hidden),
                     "expected_gate_decision": str(output_dir / "gate_decision.json"),
                     "expected_status": str(output_dir / "live_run_status.json"),
+                    "supervisor_command": supervisor_command,
                 }
             )
-            commands.append({"seed": int(seed), "output_dir": str(output_dir), "command": command})
+            commands.append(
+                {
+                    "seed": int(seed),
+                    "output_dir": str(output_dir),
+                    "child_command": child_command,
+                    "supervisor_command": supervisor_command,
+                }
+            )
         seed_path = staging / "seed_allocation.json"
         _atomic(seed_path, {
             "schema": SEED_SCHEMA,
@@ -265,6 +285,7 @@ def build(*, output_root: Path, scene_contract: Path, admission_stage: Path, isa
             "scene_contract": _binding(scene_contract),
             "runtime_admission": _binding(admission_stage),
             "runner": runner_binding,
+            "supervisor": _binding(Path(supervision.__file__)),
             "isaac_python": _binding(isaac_python),
             "runtime_device": "cuda:0",
             "seed_allocation": _binding(seed_path, final_path=output_root / seed_path.relative_to(staging)),

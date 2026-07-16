@@ -54,6 +54,10 @@ def _payload(*, seed: int, updates: int, candidate_count: int = 0) -> tuple[dict
         "trace_complete": True,
         "base_seed": seed,
         "policy_update_count": updates,
+        "hidden_target_count": 0,
+        "discovery_event_count": 0,
+        "target_state_event_count": 0,
+        "target_coordinates_emitted": False,
         "root_pose_routes": routes,
     }
     curve = {f"U{point}": 0.0 for point in range(10, 501, 10)}
@@ -64,6 +68,8 @@ def _payload(*, seed: int, updates: int, candidate_count: int = 0) -> tuple[dict
         "matrix_row_execution_ok": True,
         "policy_update_count": updates,
         "hidden_manifest_loaded_by_policy": False,
+        "targets_found": 0,
+        "targets_confirmed": 0,
         "fixed_default_route_execution": {
             "execution_complete": True,
             "candidate_action_decision_count": candidate_count,

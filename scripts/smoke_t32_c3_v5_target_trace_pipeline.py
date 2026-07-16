@@ -22,6 +22,7 @@ import build_t32_city_lite_c3_paired_inputs as paired_inputs
 import build_t32_city_lite_runtime_admission as admission
 import build_t32_city_lite_target_free_reference_inputs as reference_inputs
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 import t32_city_lite_legal_free_space_targets as target_geometry
 
 
@@ -85,15 +86,38 @@ def _fixture_reference(
     curve = {f"U{index}": 0.0 for index in range(10, 501, 10)}
     _write(gate_path, {
         "gate_status": "matrix_row_complete", "live_run_state": "process_exit_ready",
-        "hidden_leakage": False, "policy_update_count": 500,
+        "matrix_row_execution_ok": True, "policy_update_count": 500,
         "city_lite_execution_mode": "target_free_default_reference",
         "target_free_default_reference_mode": True,
+        "hidden_manifest_loaded_by_policy": False,
+        "targets_found": 0, "targets_confirmed": 0,
         "fixed_default_route_execution": {
             "authority": "fixed_public_default_bound_before_discovery",
             "candidate_action_decision_count": 0,
             "execution_complete": True,
         },
-        "confirmed_return_curve": curve, "target_free_default_reference_trace": trace,
+        "confirmed_return_curve": curve,
+        "confirmed_return_curve_contract": {
+            "curve_interval_updates": 10, "curve_horizon_updates": 500,
+            "completed_policy_updates": 500, "complete_through_curve_horizon": True,
+            "hidden_coordinates_consumed": False,
+        },
+        "target_free_default_reference_trace": trace,
+        "target_free_reference_supervision": {
+            "schema": supervision.SCHEMA,
+            "supervisor": _binding(Path(supervision.__file__)),
+            "runner": _binding(target_geometry.RUNNER),
+            "expected_seed": seed, "expected_policy_updates": 500,
+            "child_returncode": 0, "result": "pass",
+            "finalization_owner": "parent_observed_child_exit",
+            "checks": {
+                "child_returncode_zero": True, "target_free_mode": True,
+                "matrix_payload_complete": True, "hidden_policy_false": True,
+                "target_free_event_isolation": True, "fixed_default_complete": True,
+                "trace_complete": True, "target_free_curve_complete": True,
+                "child_payload_was_pending": True,
+            },
+        },
     })
     _write(status_path, {"live_run_state": "process_exit_ready"})
     return {
@@ -137,6 +161,7 @@ def main() -> int:
             "schema": reference_inputs.SCHEMA, "scene_id": city_lite.SCENE_ID,
             "scene_contract": _binding(scene_path), "runtime_admission": _binding(admission_stage),
             "runner": _binding(target_geometry.RUNNER), "isaac_python": _binding(isaac_python),
+            "supervisor": _binding(Path(supervision.__file__)),
             "runtime_device": "cuda:0",
             "seed_allocation": _binding(seed_path), "paired_cohort_id": "city_lite_v5_target_free_reference_cpu_fixture",
             "references": references,

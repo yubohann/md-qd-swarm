@@ -98,6 +98,99 @@ def _validate_child_command(
         raise SupervisionError("child command seed drifted")
 
 
+def completed_reference_checks(
+    *,
+    gate: dict[str, Any],
+    status: dict[str, Any],
+    expected_seed: int,
+    expected_policy_updates: int,
+    runner_path: Path,
+) -> dict[str, bool]:
+    """Return the fail-closed completion checks for a promoted reference.
+
+    Consumers must use this target-free contract instead of looking for a
+    generic ``hidden_leakage`` field.  A zero-target reference has no target
+    outcome to leak; its meaningful evidence is policy isolation, zero target
+    activity, the evaluator curve provenance, and the parent-observed exit.
+    """
+
+    if (
+        int(expected_policy_updates) < CURVE_INTERVAL_UPDATES
+        or int(expected_policy_updates) > CURVE_REPORTING_HORIZON_UPDATES
+        or int(expected_policy_updates) % CURVE_INTERVAL_UPDATES != 0
+    ):
+        return {"valid_expected_horizon": False}
+    trace = dict(gate.get("target_free_default_reference_trace") or {})
+    fixed_default = dict(gate.get("fixed_default_route_execution") or {})
+    parent = dict(gate.get("target_free_reference_supervision") or {})
+    parent_checks = dict(parent.get("checks") or {})
+    curve = dict(gate.get("confirmed_return_curve") or {})
+    curve_contract = dict(gate.get("confirmed_return_curve_contract") or {})
+    routes = list(trace.get("root_pose_routes") or [])
+    expected_curve = {
+        f"U{index}"
+        for index in range(
+            CURVE_INTERVAL_UPDATES,
+            CURVE_REPORTING_HORIZON_UPDATES + 1,
+            CURVE_INTERVAL_UPDATES,
+        )
+    }
+    route_lengths_valid = len(routes) == 8 and all(
+        int(dict(route).get("agent_id", -1)) == index
+        and list(dict(route).get("policy_update_indices") or [])
+        == list(range(int(expected_policy_updates)))
+        and len(list(dict(route).get("root_xyz_m") or [])) == int(expected_policy_updates)
+        for index, route in enumerate(routes)
+    )
+    try:
+        parent_sources_current = (
+            parent.get("schema") == SCHEMA
+            and parent.get("result") == "pass"
+            and parent.get("finalization_owner") == "parent_observed_child_exit"
+            and int(parent.get("expected_seed", -1)) == int(expected_seed)
+            and int(parent.get("expected_policy_updates", -1)) == int(expected_policy_updates)
+            and int(parent.get("child_returncode", -1)) == 0
+            and all(value is True for value in parent_checks.values())
+            and dict(parent.get("supervisor") or {}) == _binding(Path(__file__))
+            and dict(parent.get("runner") or {}) == _binding(runner_path)
+        )
+    except (OSError, SupervisionError):
+        parent_sources_current = False
+    return {
+        "durable_parent_completion": gate.get("live_run_state") == "process_exit_ready"
+        and status.get("live_run_state") == "process_exit_ready",
+        "parent_supervision_current": parent_sources_current,
+        "target_free_mode": gate.get("city_lite_execution_mode") == "target_free_default_reference"
+        and gate.get("target_free_default_reference_mode") is True,
+        "matrix_payload_complete": gate.get("gate_status") == "matrix_row_complete"
+        and gate.get("matrix_row_execution_ok") is True
+        and int(gate.get("policy_update_count", -1)) == int(expected_policy_updates),
+        "fixed_default_complete": fixed_default.get("execution_complete") is True
+        and int(fixed_default.get("candidate_action_decision_count", -1)) == 0
+        and fixed_default.get("authority") == "fixed_public_default_bound_before_discovery",
+        "target_free_evaluator_separation": gate.get("hidden_manifest_loaded_by_policy") is False
+        and int(trace.get("hidden_target_count", -1)) == 0
+        and int(trace.get("discovery_event_count", -1)) == 0
+        and int(trace.get("target_state_event_count", -1)) == 0
+        and trace.get("target_coordinates_emitted") is False
+        and int(gate.get("targets_found", -1)) == 0
+        and int(gate.get("targets_confirmed", -1)) == 0
+        and curve_contract.get("hidden_coordinates_consumed") is False,
+        "trace_complete": trace.get("target_free_reference") is True
+        and trace.get("trace_complete") is True
+        and int(trace.get("base_seed", -1)) == int(expected_seed)
+        and int(trace.get("policy_update_count", -1)) == int(expected_policy_updates)
+        and route_lengths_valid,
+        "target_free_curve_complete": set(curve) == expected_curve
+        and all(float(value) == 0.0 for value in curve.values())
+        and curve_contract.get("curve_interval_updates") == CURVE_INTERVAL_UPDATES
+        and curve_contract.get("curve_horizon_updates") == CURVE_REPORTING_HORIZON_UPDATES
+        and int(curve_contract.get("completed_policy_updates", -1)) == int(expected_policy_updates)
+        and curve_contract.get("complete_through_curve_horizon")
+        is (int(expected_policy_updates) == CURVE_REPORTING_HORIZON_UPDATES),
+    }
+
+
 def _promote_after_child_exit(
     *,
     output_dir: Path,
@@ -147,6 +240,12 @@ def _promote_after_child_exit(
         and gate.get("matrix_row_execution_ok") is True
         and int(gate.get("policy_update_count", -1)) == int(expected_policy_updates),
         "hidden_policy_false": gate.get("hidden_manifest_loaded_by_policy") is False,
+        "target_free_event_isolation": int(trace.get("hidden_target_count", -1)) == 0
+        and int(trace.get("discovery_event_count", -1)) == 0
+        and int(trace.get("target_state_event_count", -1)) == 0
+        and trace.get("target_coordinates_emitted") is False
+        and int(gate.get("targets_found", -1)) == 0
+        and int(gate.get("targets_confirmed", -1)) == 0,
         "fixed_default_complete": fixed_default.get("execution_complete") is True
         and int(fixed_default.get("candidate_action_decision_count", -1)) == 0
         and fixed_default.get("authority") == "fixed_public_default_bound_before_discovery",

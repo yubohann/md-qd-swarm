@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import derive_t32_rivermark_city_lite as city_lite
+import supervise_t32_target_free_reference as supervision
 import t32_city_lite_legal_free_space_targets as target_geometry
 from method.t32_qd_rl.closed_loop_labels import C3_RETURN_WEIGHT_CONTRACT, C3_RETURN_WEIGHTS
 
@@ -652,18 +653,18 @@ def _validate_target_contract(
         if not _same_complete_binding(reference_binding, reference_result_path):
             raise DispatchError("target-free actual-default reference binding drifted")
         reference_result = _read(reference_result_path)
-        trace = dict(reference_result.get("target_free_default_reference_trace") or {})
-        expected_curve = {f"U{index}" for index in range(10, 501, 10)}
-        if (
-            reference_result.get("gate_status") != "matrix_row_complete"
-            or reference_result.get("live_run_state") != "process_exit_ready"
-            or reference_result.get("hidden_leakage") is not False
-            or int(reference_result.get("policy_update_count", -1)) != 500
-            or set(dict(reference_result.get("confirmed_return_curve") or {})) != expected_curve
-            or any(float(value) != 0.0 for value in dict(reference_result.get("confirmed_return_curve") or {}).values())
-            or trace.get("target_free_reference") is not True
-            or int(trace.get("base_seed", -1)) != seed
-        ):
+        try:
+            reference_status = _read(reference_result_path.parent / "live_run_status.json")
+        except DispatchError:
+            raise DispatchError("target-free actual-default reference status is missing") from None
+        completed_checks = supervision.completed_reference_checks(
+            gate=reference_result,
+            status=reference_status,
+            expected_seed=seed,
+            expected_policy_updates=500,
+            runner_path=target_geometry.RUNNER,
+        )
+        if not all(completed_checks.values()):
             raise DispatchError("target-free actual-default reference is not a complete empty-target U500 execution")
     if (
         public.get("target_generation")
