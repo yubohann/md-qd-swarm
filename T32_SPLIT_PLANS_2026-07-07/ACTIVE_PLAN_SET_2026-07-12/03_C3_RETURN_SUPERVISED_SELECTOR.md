@@ -281,6 +281,18 @@ next CPU-only dense-observation contract revision. That revision must preserve
 the U220 primary estimand and U500 non-regression while emitting the complete
 `U10,U20,...,U500` curve for every future C3–C6 rollout.
 
+### v4 fresh paired bundle
+
+The current v4 task contract is bound to a fresh command-only paired bundle
+after a matching non-cohort four-process physical smoke passed. The bundle has
+eight frozen paired seeds and 16 independently hashed G0/G1 dispatches. It
+uses `city_lite_c3_opportunity_visibility_targets_v4`,
+`public_counterfactual_team_route_regret_v1`, and the one-source
+`U10,U20,...,U500` confirmation curve. No candidate discovery, forced return,
+authorization, label, collection or training has occurred under this bundle.
+The only permitted successor is one separately authorized G0T1 discovery
+action; it cannot release default, diffusion, descriptor or F9 by itself.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/

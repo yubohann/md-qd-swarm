@@ -33,12 +33,27 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
       "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
+    "id": "c3_target_v4_command_only_paired_bundle_constructed",
     "lineagefix_forced_diffusion_semantic_stage_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/lineagefix_forced_diffusion_semantic_canary_stage_result.json",
       "sha256": "2882bc6b0ab691fea9fd19e4d98d2efccdcdfb3ee140324899d2f833ffe22a83"
     },
-    "next_gate": "fresh_target_v4_source_bound_command_only_bundle_construction_only",
+    "next_gate": "authorize_one_fresh_g0t1_discovery_action_only",
+    "paired_input_bundle": {
+      "paired_gate_seeds": [
+        767738385,
+        690711164,
+        545551084,
+        312933814,
+        466293163,
+        495107709,
+        685985612,
+        605695469
+      ],
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_c3_target_v4_paired_inputs_20260716_033000\\paired_input_bundle.json",
+      "sha256": "2efd298576a1f4cf5ff40e0035ce5272c9e2d3d1c2bdabd330c43a4d30dcad53",
+      "size_bytes": 43448
+    },
     "permissions": {
       "blind": false,
       "c3_training": false,
@@ -51,7 +66,7 @@
       "targeted_forced_diffusion_canary": false,
       "validation": false
     },
-    "record": "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
+    "record": "c3_target_v4_command_only_paired_bundle_constructed",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -76,7 +91,7 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "target_observation_label_curve_v4_cpu_verified_live_closed",
+    "status": "target_v4_command_only_paired_bundle_constructed_g0_discovery_authorization_pending",
     "target_observation_contract_revision": {
       "active_observation_contract": "u10_to_u500_unique_confirmation_curve_v1",
       "active_target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
@@ -86,6 +101,10 @@
     "target_observation_label_curve_contract_revision": {
       "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",
       "sha256": "be5d35d59f07334c957228dba87b5a6d2fd22c6d008061c5ccd0389708f4c502"
+    },
+    "target_v4_paired_bundle_stage_result": {
+      "path": "debug/t32_c3_target_v4_paired_inputs_20260716_033000/target_v4_command_only_bundle_stage_result.json",
+      "sha256": "9f3f4e560362fca69edf0aa983051aeb19bf9632b6f5c9ffe66cb8ce390bf73d"
     }
   },
   "active_train_side_artifacts": {
@@ -470,7 +489,7 @@
   "authority": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "a934fe44d51b7d7cadba623a9d4a47c894885764bd565c570368b0ca6df12a62",
+      "sha256": "ed9742e1465026db387a18fed9baa5327b4180f0e0ea3ca7de0502cefab4efe7",
       "size_bytes": 17099
     },
     "active_execution_authority": {
@@ -2365,8 +2384,8 @@
   "c3_target_observation_label_curve_v4_20260716": {
     "claim_boundary": "CPU-only observation/label propagation evidence; it establishes no default reduction, opportunity gain, paired headroom, C3 PASS or full-City result.",
     "cpu_smokes": {
-      "confirmed_return_curve_label": "pass_11_of_11",
-      "city_lite_pipeline": "pass_38_of_38"
+      "city_lite_pipeline": "pass_38_of_38",
+      "confirmed_return_curve_label": "pass_11_of_11"
     },
     "next_allowed_action": "fresh_v4_source_bound_command_only_bundle_construction_only",
     "permissions": {

@@ -228,6 +228,8 @@ def _audit_route_regret_staged_family_revision(
     target_observation_status = "target_observation_contract_v4_cpu_verified_live_closed"
     target_observation_label_curve_record = "c3_target_observation_label_curve_v4_cpu_verified_live_closed"
     target_observation_label_curve_status = "target_observation_label_curve_v4_cpu_verified_live_closed"
+    target_v4_bundle_record = "c3_target_v4_command_only_paired_bundle_constructed"
+    target_v4_bundle_status = "target_v4_command_only_paired_bundle_constructed_g0_discovery_authorization_pending"
     preflight_revision = dict(status.get(preflight_record) or {})
     discovery_record = "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716"
     diffusion_record = "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716"
@@ -238,6 +240,7 @@ def _audit_route_regret_staged_family_revision(
     preflight_stage_active = active.get("record") == preflight_record
     target_observation_base_stage_active = active.get("record") == target_observation_record
     target_observation_label_curve_stage_active = active.get("record") == target_observation_label_curve_record
+    target_v4_bundle_stage_active = active.get("record") == target_v4_bundle_record
     target_observation_stage_active = (
         target_observation_base_stage_active or target_observation_label_curve_stage_active
     )
@@ -296,7 +299,7 @@ def _audit_route_regret_staged_family_revision(
         # The v4 observation contract intentionally revised several sources
         # after this route-regret stage.  In that state this is an immutable
         # predecessor binding; the v4 stage below owns current-source checks.
-        and (stage_sources_current or target_observation_stage_active)
+        and (stage_sources_current or target_observation_stage_active or target_v4_bundle_stage_active)
     )
     check(
         "route_regret_staged_family_stage_result_current",
@@ -444,7 +447,54 @@ def _audit_route_regret_staged_family_revision(
         },
     )
 
+    bundle_stage_binding = dict(active.get("target_v4_paired_bundle_stage_result") or {})
+    bundle_stage_path = _resolve(str(bundle_stage_binding.get("path") or ""))
+    bundle_stage: dict[str, Any] = {}
+    bundle_stage_error = ""
+    try:
+        bundle_stage = _read(bundle_stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        bundle_stage_error = f"{type(exc).__name__}: {exc}"
+    bundle_stage_sources = dict(dict(bundle_stage.get("bindings") or {}).get("source_files") or {})
+    bundle_stage_sources_current = bool(bundle_stage_sources) and all(
+        (source_path := ROOT / "scripts" / source_name).is_file()
+        and str(bound_hash or "") == _sha(source_path)
+        for source_name, bound_hash in bundle_stage_sources.items()
+    )
+    staged_bundle_binding = dict(dict(bundle_stage.get("bindings") or {}).get("paired_input_bundle") or {})
+    active_bundle_binding = dict(active.get("paired_input_bundle") or {})
+    bundle_stage_ok = (
+        target_v4_bundle_stage_active
+        and not bundle_stage_error
+        and str(bundle_stage_binding.get("sha256") or "") == _sha(bundle_stage_path)
+        and bundle_stage.get("schema") == "md_qd_swarm_t32_c3_target_v4_command_only_bundle_stage_result_v1"
+        and bundle_stage.get("result") == "pass_cpu_only"
+        and dict(bundle_stage.get("gate") or {}).get("status")
+        == "pass_target_v4_command_only_paired_bundle_construction"
+        and dict(bundle_stage.get("gate") or {}).get("live_permission_released") is False
+        and all(dict(bundle_stage.get("checks") or {}).values())
+        and bundle_stage_sources_current
+        and {
+            key: active_bundle_binding.get(key)
+            for key in ("path", "sha256", "size_bytes")
+        } == staged_bundle_binding
+        and list(dict(bundle_stage.get("bindings") or {}).get("paired_gate_seeds") or [])
+        == list(active_bundle_binding.get("paired_gate_seeds") or [])
+        and len(list(active_bundle_binding.get("paired_gate_seeds") or [])) == 8
+    )
+    check(
+        "target_v4_command_only_bundle_stage_current_or_not_required",
+        bundle_stage_ok if target_v4_bundle_stage_active else True,
+        {
+            "active": target_v4_bundle_stage_active,
+            "error": bundle_stage_error,
+            "path": str(bundle_stage_path),
+            "sources_current": bundle_stage_sources_current,
+        },
+    )
+
     expected_record = (
+        target_v4_bundle_record if target_v4_bundle_stage_active else
         target_observation_label_curve_record if target_observation_label_curve_stage_active else
         target_observation_record if target_observation_base_stage_active else
         str(active.get("record")) if canary_stage_active else
@@ -454,6 +504,7 @@ def _audit_route_regret_staged_family_revision(
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
+        target_v4_bundle_status if target_v4_bundle_stage_active else
         target_observation_label_curve_status if target_observation_label_curve_stage_active else
         target_observation_status if target_observation_base_stage_active else
         canary_records[str(active.get("record"))] if canary_stage_active else
@@ -738,7 +789,13 @@ def _audit_route_regret_staged_family_revision(
         "retired_diffusion_cohort_is_not_reactivated",
         dict(retired).get("reuse_allowed") is False
         and len(retired_seeds) == 8
-        and not dict(active.get("paired_input_bundle") or {}),
+        and (
+            bool(dict(active.get("paired_input_bundle") or {})) if target_v4_bundle_stage_active
+            else not dict(active.get("paired_input_bundle") or {})
+        )
+        and not set(retired_seeds).intersection(
+            {int(value) for value in dict(active.get("paired_input_bundle") or {}).get("paired_gate_seeds") or []}
+        ),
         {"retired_seed_count": len(retired_seeds), "active_bundle": active.get("paired_input_bundle")},
     )
 
@@ -799,6 +856,14 @@ def _audit_route_regret_staged_family_revision(
         ))
         and preflight_revision.get("seed_reuse_allowed") is False
     )
+    bundle_builder_permissions = (
+        active_permissions_closed
+        and target_v4_bundle_stage_active
+        and dict(bundle_stage.get("gate") or {}).get("live_permission_released") is False
+        and all(dict(bundle_stage.get("permissions") or {}).get(key) is False for key in (
+            "g0_live", "g1_live", "collection", "c3_training", "c4", "c5", "validation", "sealed_final",
+        ))
+    )
     check(
         "fresh_builder_only_live_permissions_closed",
         (
@@ -806,6 +871,7 @@ def _audit_route_regret_staged_family_revision(
             canary_permissions if canary_stage_active else
             preflight_builder_permissions if preflight_stage_active else
             timeout_builder_permissions if timeout_stage_active else
+            bundle_builder_permissions if target_v4_bundle_stage_active else
             active_permissions_closed and (
                 physical_builder_permissions if physical_stage_active else source_builder_permissions
             )
@@ -832,6 +898,8 @@ def _audit_route_regret_staged_family_revision(
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
         "active_branch": (
+            "RIVERMARK_CITY_LITE_v1_target_v4_command_only_paired_bundle_g0_discovery_authorization_pending"
+            if target_v4_bundle_stage_active else
             "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_execution_complete_live_closed"
             if canary_completion_stage_active else
             "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_cpu_verified"
@@ -845,6 +913,8 @@ def _audit_route_regret_staged_family_revision(
             "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
         ),
         "claim_boundary": (
+            "Fresh City-Lite v4 paired inputs are command-only, source-bound, and route/curve-contract-valid. Only one separately authorized G0T1 discovery action may follow; no paired rollout, label, collection, training, C4, C5, validation, blind, or full-City claim is open."
+            if target_v4_bundle_stage_active else
             "City-Lite isolated forced-diffusion canary execution is complete and route-semantic-valid, but it is not paired headroom: no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
             if canary_completion_stage_active else
             "City-Lite isolated forced-diffusion canary is CPU-verified and authorizes only one separate discovery action with a one-time authorization. The default and diffusion actions remain closed until their predecessors complete validly; no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
@@ -876,6 +946,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716",
         "c3_target_observation_contract_v4_cpu_verified_live_closed",
         "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
+        "c3_target_v4_command_only_paired_bundle_constructed",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
         "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:

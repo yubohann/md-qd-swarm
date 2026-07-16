@@ -177,5 +177,19 @@ Superseding the v3 target paragraph above: v3 is immutable historical CPU
 evidence only. v4 is the sole active target contract. Every future C3/C4/C5/C6
 complete result emits `U10,U20,...,U500` from the same unique confirmation
 event source, and v4's actual-pose audit must remain coordinate-free. Target
-22/22, actual-audit 9/9 and pipeline 38/38 checks passed; no fresh v4 bundle,
-live canary, paired rollout, collection or training has been authorized.
+22/22, actual-audit 9/9 and pipeline 38/38 checks passed.
+
+The v4 runner changed its evaluator curve and actual-pose audit, so the former
+physical-smoke runner hash was correctly rejected rather than reused. A new
+non-cohort four-process physical smoke passed on consumed seed `527003546`:
+U24, `cuda:0`, `retry=0`, clean stderr, no hidden leakage, and all nine
+scene/spawn/LiDAR/route/collision/safety/completion/cancellation checks. It is
+runtime-contract evidence only, not a label or headroom result.
+
+The fresh source-bound paired cohort is
+`city_lite_paired_cohort_2bd87b3fa1d867f1`, with frozen paired seeds
+`767738385, 690711164, 545551084, 312933814, 466293163, 495107709,
+685985612, 605695469`. Its v4 public/hidden evaluator bindings and all 16
+G0/G1 dispatches are command-only and hash-audited; no Isaac discovery,
+default, opportunity, authorization, label, collection or training has run.
+The sole next action is authorization of one fresh G0T1 discovery shard.
