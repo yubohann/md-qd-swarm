@@ -193,3 +193,13 @@ The fresh source-bound paired cohort is
 G0/G1 dispatches are command-only and hash-audited; no Isaac discovery,
 default, opportunity, authorization, label, collection or training has run.
 The sole next action is authorization of one fresh G0T1 discovery shard.
+
+That first frozen shard, `767738385/G0T1`, is now complete and valid: U500,
+clean stderr, no hidden leakage, zero out-of-bounds events and zero trajectory
+collisions. Its complete curve has `AUC-confirmed@U220=2164` and
+`confirmed@U500=31`; these discovery values are not a default/opportunity
+comparison. The immutable slate binds the four roles and a diffusion public
+route chain `13->98->262->271->280->289->299->290` with route hash
+`4e41047d1b27412b`; source-lineage, route-regret, U10--U500 and actual-pose
+non-leakage checks pass. Only same-seed default command-only preflight and a
+new one-action authorization may follow.

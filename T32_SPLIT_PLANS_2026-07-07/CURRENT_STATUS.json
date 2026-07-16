@@ -33,12 +33,17 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
       "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_target_v4_command_only_paired_bundle_constructed",
+    "g0t1_discovery_result": {
+      "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\t32_c3_target_v4_paired_inputs_20260716_033000\\dispatches\\seed767738385\\g0t1\\runs\\seed767738385\\g0t1\\c3_candidate_discovery_result.json",
+      "sha256": "29b1a81d5dbc3cd380b522fe03cff1735cba351900b6331301b4116f7d38c31e",
+      "size_bytes": 1266844
+    },
+    "id": "c3_target_v4_g0t1_discovery_pass",
     "lineagefix_forced_diffusion_semantic_stage_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/lineagefix_forced_diffusion_semantic_canary_stage_result.json",
       "sha256": "2882bc6b0ab691fea9fd19e4d98d2efccdcdfb3ee140324899d2f833ffe22a83"
     },
-    "next_gate": "authorize_one_fresh_g0t1_discovery_action_only",
+    "next_gate": "same_seed_default_command_only_preflight_and_authorization_only",
     "paired_input_bundle": {
       "paired_gate_seeds": [
         767738385,
@@ -66,7 +71,7 @@
       "targeted_forced_diffusion_canary": false,
       "validation": false
     },
-    "record": "c3_target_v4_command_only_paired_bundle_constructed",
+    "record": "c3_target_v4_g0t1_discovery_pass",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -91,7 +96,7 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "target_v4_command_only_paired_bundle_constructed_g0_discovery_authorization_pending",
+    "status": "target_v4_g0t1_discovery_pass_default_command_only_preflight_pending",
     "target_observation_contract_revision": {
       "active_observation_contract": "u10_to_u500_unique_confirmation_curve_v1",
       "active_target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
@@ -101,6 +106,10 @@
     "target_observation_label_curve_contract_revision": {
       "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",
       "sha256": "be5d35d59f07334c957228dba87b5a6d2fd22c6d008061c5ccd0389708f4c502"
+    },
+    "target_v4_g0t1_discovery_stage_result": {
+      "path": "debug/t32_c3_target_v4_paired_inputs_20260716_033000/dispatches/seed767738385/g0t1/runs/seed767738385/g0t1/target_v4_g0_discovery_stage_result.json",
+      "sha256": "f098095301f9fa1b4a2fae742d63286fd9f69653a2ba38ea2424a69a7a15b2a1"
     },
     "target_v4_paired_bundle_stage_result": {
       "path": "debug/t32_c3_target_v4_paired_inputs_20260716_033000/target_v4_command_only_bundle_stage_result.json",
@@ -1765,7 +1774,7 @@
       "sha256": "9ae502d70dcff1c722953b3f111be509aa5cd9aa280449a2e3d3efba340962e2",
       "size_bytes": 4529
     },
-    "registry_sha256": "f819a27cbbbf15bc019d084add942ece778162e5f800116e8bc9b24d66a96ec7",
+    "registry_sha256": "00a9efe43207c62ac66a88281849be98c7d90896457d125961db41d4fc3d425e",
     "schema": "md_qd_swarm_t32_c3_source_binding_v2"
   },
   "c3_staged_family_execution_source_revision_20260716": {
@@ -1976,7 +1985,7 @@
   "sources": {
     "active_document_authority": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-      "sha256": "ed9742e1465026db387a18fed9baa5327b4180f0e0ea3ca7de0502cefab4efe7",
+      "sha256": "7b729336276ff26cf85803f81b723635bea2c9d352fce1ff2c61e146b690aac6",
       "size_bytes": 17099
     },
     "active_execution_authority": {
@@ -3341,8 +3350,8 @@
     },
     "experiment_registry": {
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\T32_SPLIT_PLANS_2026-07-07\\EXPERIMENT_REGISTRY.yaml",
-      "sha256": "f819a27cbbbf15bc019d084add942ece778162e5f800116e8bc9b24d66a96ec7",
-      "size_bytes": 308408
+      "sha256": "00a9efe43207c62ac66a88281849be98c7d90896457d125961db41d4fc3d425e",
+      "size_bytes": 309072
     },
     "external_baseline_interface_smoke": {
       "exists": true,

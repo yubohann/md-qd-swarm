@@ -293,6 +293,13 @@ authorization, label, collection or training has occurred under this bundle.
 The only permitted successor is one separately authorized G0T1 discovery
 action; it cannot release default, diffusion, descriptor or F9 by itself.
 
+The first frozen `767738385/G0T1` discovery now passed its runtime stage. Its
+four-role CandidateSet is hash-bound, its diffusion proposal is a non-endpoint
+eight-cell public route, and the coordinate-free confirmation curve is complete
+from U10 through U500. This establishes only discovery integrity. The required
+next action is the same-seed fixed default; no opportunity action can be
+authorized until that default has a durable valid result.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/
