@@ -218,13 +218,18 @@ def _audit_route_regret_staged_family_revision(
         "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716": (
             "route_regret_forced_diffusion_canary_lineagefix_default_pass_one_diffusion_action_open"
         ),
+        "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716": (
+            "route_regret_forced_diffusion_canary_lineagefix_execution_complete_live_closed"
+        ),
     }
     timeout_record = "c3_route_regret_canary_discovery_timeout_quarantined_20260716"
     preflight_record = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
     preflight_revision = dict(status.get(preflight_record) or {})
     discovery_record = "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716"
+    diffusion_record = "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716"
     physical_stage_active = active.get("record") == physical_record
     canary_stage_active = active.get("record") in canary_records
+    canary_completion_stage_active = active.get("record") == diffusion_record
     timeout_stage_active = active.get("record") == timeout_record
     preflight_stage_active = active.get("record") == preflight_record
 
@@ -451,6 +456,51 @@ def _audit_route_regret_staged_family_revision(
         default_ok if active.get("record") == default_record else True,
         {"active": active.get("record") == default_record, "error": default_error, "path": str(default_path)},
     )
+    diffusion_binding = dict(active.get("canary_diffusion_result") or {})
+    diffusion_path = _resolve(str(diffusion_binding.get("path") or ""))
+    diffusion_stage_binding = dict(active.get("lineagefix_forced_diffusion_semantic_stage_result") or {})
+    diffusion_stage_path = _resolve(str(diffusion_stage_binding.get("path") or ""))
+    diffusion_error = ""
+    try:
+        diffusion_payload = _read(diffusion_path)
+        diffusion_stage = _read(diffusion_stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        diffusion_error = f"{type(exc).__name__}: {exc}"
+        diffusion_payload, diffusion_stage = {}, {}
+    diffusion_metrics = dict(diffusion_payload.get("rollout_metrics") or {})
+    diffusion_activation = dict(diffusion_payload.get("activation_checks") or {})
+    diffusion_lineage = dict(diffusion_payload.get("opportunity_family_lineage") or {})
+    diffusion_ok = (
+        canary_completion_stage_active
+        and not diffusion_error
+        and str(diffusion_binding.get("sha256") or "") == _sha(diffusion_path)
+        and str(diffusion_stage_binding.get("sha256") or "") == _sha(diffusion_stage_path)
+        and diffusion_payload.get("schema") == "md_qd_swarm_t32_c3_forced_return_result_v1"
+        and diffusion_payload.get("status") == "pass_c3_forced_return"
+        and int(diffusion_payload.get("action_index", -1)) == 1
+        and diffusion_payload.get("hidden_leakage") is False
+        and diffusion_payload.get("execution_returncode") == 0
+        and diffusion_metrics.get("route_executed") is True
+        and diffusion_metrics.get("safety_fail") is False
+        and diffusion_metrics.get("duplicate_coverage_delta") is None
+        and bool(diffusion_activation)
+        and all(diffusion_activation.values())
+        and diffusion_lineage.get("role") == "diffusion_opportunity"
+        and diffusion_lineage.get("candidate_set_hash") == diffusion_payload.get("candidate_set_hash")
+        and diffusion_stage.get("gate") == "pass_bound_diffusion_route_execution_semantic_canary"
+        and diffusion_stage.get("result") == "pass_execution_semantics_not_paired_headroom"
+        and dict(diffusion_stage.get("execution") or {}).get("route_substitution") is False
+    )
+    check(
+        "lineagefix_canary_bound_diffusion_execution_current_or_not_required",
+        diffusion_ok if canary_completion_stage_active else True,
+        {
+            "active": canary_completion_stage_active,
+            "error": diffusion_error,
+            "result": str(diffusion_path),
+            "stage_result": str(diffusion_stage_path),
+        },
+    )
     timeout_revision = dict(status.get(timeout_record) or {})
     timeout_binding = dict(active.get("canary_discovery_quarantine") or {})
     timeout_path = _resolve(str(timeout_binding.get("path") or ""))
@@ -562,6 +612,10 @@ def _audit_route_regret_staged_family_revision(
             "targeted_forced_diffusion_canary"
         ) is False
     )
+    canary_completion_permissions = (
+        active_permissions_closed
+        and active_permissions.get("targeted_forced_diffusion_canary") is False
+    )
     timeout_permissions = dict(timeout_revision.get("permissions") or {})
     preflight_permissions = dict(preflight_revision.get("permissions") or {})
     timeout_builder_permissions = (
@@ -584,6 +638,7 @@ def _audit_route_regret_staged_family_revision(
     check(
         "fresh_builder_only_live_permissions_closed",
         (
+            canary_completion_permissions if canary_completion_stage_active else
             canary_permissions if canary_stage_active else
             preflight_builder_permissions if preflight_stage_active else
             timeout_builder_permissions if timeout_stage_active else
@@ -596,6 +651,7 @@ def _audit_route_regret_staged_family_revision(
             "revision_permissions": revision_permissions,
             "physical_permissions": physical_permissions,
             "canary_active": canary_stage_active,
+            "canary_completion_active": canary_completion_stage_active,
             "timeout_active": timeout_stage_active,
             "preflight_active": preflight_stage_active,
             "preflight_permissions": preflight_permissions,
@@ -612,6 +668,8 @@ def _audit_route_regret_staged_family_revision(
         "checks": checks,
         "gate_status": "pass_active_authority_consistency" if not failed else "fail_active_authority_consistency",
         "active_branch": (
+            "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_execution_complete_live_closed"
+            if canary_completion_stage_active else
             "RIVERMARK_CITY_LITE_route_regret_isolated_forced_diffusion_canary_cpu_verified"
             if canary_stage_active else
             "RIVERMARK_CITY_LITE_route_regret_canary_timeout_quarantined_fresh_builder_only"
@@ -623,6 +681,8 @@ def _audit_route_regret_staged_family_revision(
             "RIVERMARK_CITY_LITE_v1_route_regret_staged_family_cpu_verified_fresh_builder_only"
         ),
         "claim_boundary": (
+            "City-Lite isolated forced-diffusion canary execution is complete and route-semantic-valid, but it is not paired headroom: no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
+            if canary_completion_stage_active else
             "City-Lite isolated forced-diffusion canary is CPU-verified and authorizes only one separate discovery action with a one-time authorization. The default and diffusion actions remain closed until their predecessors complete validly; no paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
             if canary_stage_active else
             "City-Lite canary discovery timed out without durable completion and is quarantined. Only a fresh isolated canary builder is open; no retry, continuation, default, diffusion, paired rollout, collection, training, C4, C5, validation, blind, or full-City claim is open."
@@ -649,6 +709,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_lineagefix_cpu_verified_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716",
+        "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
         "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:

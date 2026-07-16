@@ -127,3 +127,14 @@ The matched fixed default is now complete at U500 with
 passing, hidden leakage false, and duplicate coverage still explicitly
 unknown/null. The bound diffusion action is now the sole open successor;
 descriptor and F9 remain closed.
+
+That bound diffusion replay has now completed cleanly. It used the immutable
+CandidateSet/public-state binding and the same bound multi-cell route with no
+endpoint-only substitution; route execution, physical response, safety and all
+hidden-leakage checks pass. Its `AUC-confirmed@U220=2254` and
+`confirmed@U500=31`, versus the matched default's `2261` and `31`, establish a
+route-semantic canary only—not paired headroom or diffusion success. All live
+permissions are closed. The next CPU-only revision adds the full
+`U10,U20,...,U500` confirmed-return curve to every future C3–C6 experiment
+while retaining U220 as the primary estimand and U500 as terminal
+non-regression.

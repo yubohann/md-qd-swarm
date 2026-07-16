@@ -241,6 +241,19 @@ That fixed default now has a complete valid U500 result. The only eligible
 successor is the independently authorized bound diffusion replay; no
 descriptor/F9 action, paired gate, or collection may run from this canary.
 
+### Lineage-fixed canary completion
+
+The independently authorized bound diffusion replay on fresh seed `840020112`
+completed cleanly. CandidateSet and public-state bindings matched, the bound
+multi-cell proposal route was physically executed without endpoint-only
+substitution, safety passed and hidden leakage was false. Its realized values
+were `AUC-confirmed@U220=2254` and `confirmed@U500=31`, versus the matched
+default's `2261` and `31`; this is a route-semantic pass, not headroom evidence
+or a diffusion-success claim. All live C3 permissions are closed before the
+next CPU-only dense-observation contract revision. That revision must preserve
+the U220 primary estimand and U500 non-regression while emitting the complete
+`U10,U20,...,U500` curve for every future C3–C6 rollout.
+
 ## C3 Repair Loop
 
 For each predeclared paired cohort, first classify parser/hash/scene/target/
