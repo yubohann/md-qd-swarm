@@ -95,6 +95,107 @@ current mechanism is executable; its return margin remains unproven.  The
 single next action is C3-S2 source review and pre-registration of a short,
 method-facing paired screen.
 
+### C3-S2 -- real-public-state route-headroom screen
+
+**Decision and prediction.** A long forced replay is unjustified unless the
+current route-regret mechanism has at least one executable diffusion candidate
+with strictly positive projected team-unique public coverage through U220 and
+nonnegative projected public coverage through U500, compared with its bound
+default counterfactual.  Prediction: the completed U50 CandidateSet contains
+at least one such candidate.  This uses no target coordinate or realized
+outcome and does not reinterpret the U50 fixture as a performance result.
+
+**Read set.**
+
+- `method/t32_qd_rl/public_route_regret.py`
+- `method/t32_qd_rl/contracts.py`
+- `scripts/run_t32_c3_candidate_discovery.py`
+- `scripts/analyze_t32_c3_candidate_public_headroom.py`
+- `debug/t32_c3_v6_discovery_u50_semantic_20260716_174500/u50_discovery_semantic_smoke_result.json`
+
+**Write set.**
+
+- `scripts/analyze_t32_c3_candidate_public_headroom.py` -- immutable parser
+  for public CandidateSet route-regret fields; it must reject hidden/evaluator
+  fields and must not load the target manifest.
+- `debug/t32_c3_effectiveness_screen_20260716/u50_real_public_headroom.json`
+  -- one immutable CPU-only decision artifact.
+
+**Command/output set.** Run the current environment Python with the analyzer,
+the listed U50 semantic result and the listed JSON output.  No Isaac/Kit
+process, new seed, manifest, dispatch, authorization, or replay is allowed.
+Expected duration: under two minutes; parallelism=0; retry=0.
+
+**Acceptance and stop rule.** GO only if the output is public-only and has at
+least one `screen_positive` diffusion action.  NO-GO if it has none: do not
+launch a forced replay and do not tune weights; select exactly one new
+route-proposal or task-condition mechanism for a separate screen.  Either
+result ends C3-S2 after this one artifact.
+
+**After-action record.** Completed with no Isaac process.  The output reports
+19 diffusion candidates, 18 `screen_positive` candidates, and no hidden-state
+use.  The selected diffusion action has projected `delta U220=+40` public
+cells but route regret `89.741959...`.  Source review established that this
+projection is only a radius-neighbour count (`_coverage_cells`), while the
+actual target evaluator uses range, vertical FOV, and line-of-sight.  Therefore
+the result is GO for a single visibility-utility revision, not evidence of a
+realized return advantage.
+
+### C3-S3 -- visibility-aware public route utility
+
+**Decision and prediction.** Replace the route-regret coverage proxy used for
+candidate ranking from radius-only public-cell overlap to a cacheable,
+public-scene visibility relation: evaluator range, vertical-FOV and public
+collision-box line-of-sight between route viewpoints and public query cells.
+This is one route-utility mechanism; it does not change targets, scene,
+controller, reward, ABI, return horizon or baseline.  Prediction: an occluded
+or FOV-incompatible detour loses public utility to a line-of-sight-visible
+candidate even when the old radius proxy rated the detour higher.
+
+**Read set.**
+
+- `method/t32_qd_rl/public_route_regret.py`
+- `scripts/build_t32_candidate_action_dataset.py`
+- `scripts/run_s4_s5_e8g_live_cf2x_city_policy_smoke.py`
+- `scripts/t32_city_lite_legal_free_space_targets.py`
+- `scripts/smoke_t32_public_route_regret_contract.py`
+- `scripts/analyze_t32_c3_candidate_public_headroom.py`
+- `debug/t32_c3_effectiveness_screen_20260716/u50_real_public_headroom.json`
+- `https://github.com/Robotics-STAR-Lab/STAR-Searcher` (visibility-based
+  viewpoint clustering and history-aware path planning)
+- `https://github.com/HKUST-Aerial-Robotics/FUEL` (frontier information and
+  local-viewpoint utility)
+
+**Write set.**
+
+- `method/t32_qd_rl/public_route_regret.py` -- consume an optional public
+  visibility relation for every coverage/debt/overlap projection.
+- `scripts/build_t32_candidate_action_dataset.py` -- pass the relation into
+  CandidateSet route-contract construction without changing ABI-106.
+- `scripts/run_s4_s5_e8g_live_cf2x_city_policy_smoke.py` -- create/cache the
+  relation from public cells, evaluator sensor constants and public collision
+  boxes only.
+- `scripts/smoke_t32_public_route_regret_contract.py` -- add a synthetic
+  occlusion/FOV counterexample and a nearby-visible retained candidate.
+- `scripts/analyze_t32_c3_candidate_public_headroom.py` -- report the utility
+  mode so old radius-only screens cannot be confused with the revised method.
+- `debug/t32_c3_visibility_utility_screen_20260716/*.json` -- immutable CPU
+  smoke and current-public-state analysis results.
+
+**Command/output set.** Run `py_compile`, the revised route-regret smoke, and
+the revised public-headroom analyzer.  These are CPU-only, use no seed, and
+start no Isaac/Kit process; expected duration under five minutes,
+parallelism=0, retry=0.  A new U50 discovery semantic smoke is permitted only
+after all CPU artifacts pass and is the next, separately registered step.
+
+**Acceptance and stop rule.** GO only when the new synthetic counterexample
+proves visibility utility changes the ordering in the predicted direction,
+the nearby visible opportunity remains eligible, the CandidateSet remains
+public-only, and the current public-state report names the visibility mode.
+NO-GO on any failure: fix only the listed route-utility write set once; do not
+alter target placement or manually adjust distance/regret weights.  A pass
+releases one fresh U50 discovery semantic smoke, not a long paired wave.
+
 ## Current V5 target-free default-reference repair (2026-07-16)
 
 The first V5 target-free reference wave was terminated at U169--170/500 after
