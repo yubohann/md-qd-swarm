@@ -36,7 +36,7 @@ import t32_city_lite_legal_free_space_targets as target_geometry
 
 
 SCHEMA = "md_qd_swarm_t32_city_lite_paired_input_bundle_v2"
-TARGET_VERSION = "city_lite_c3_opportunity_visibility_targets_v5"
+TARGET_VERSION = "city_lite_c3_opportunity_visibility_targets_v6"
 
 
 class V5InputError(ValueError):

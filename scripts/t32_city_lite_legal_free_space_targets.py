@@ -35,10 +35,20 @@ TARGET_VISIBILITY_SOURCE = ROOT / "scripts" / "run_s4_s5_e8_city_hidden_target_d
 # explicitly request the actual-default-trace path below and are never silently
 # downgraded to the old planned-line approximation.
 VERSION = "city_lite_opportunity_visibility_pressure_v4"
-ACTUAL_TRACE_VERSION = "city_lite_opportunity_visibility_pressure_v5"
+# V6 changes only the target-condition allocator.  It retains the V5
+# evaluator-only, actual-default-trace exclusion but no longer falsely treats
+# an empty legal bin as a reason to abandon an otherwise valid target
+# condition.
+ACTUAL_TRACE_VERSION = "city_lite_opportunity_visibility_pressure_v6"
 ACTUAL_TRACE_SCHEMA = "md_qd_swarm_t32_city_lite_target_free_default_reference_trace_v1"
 TARGET_COUNT = 32
 MIN_3D_SEPARATION_M = 3.0
+# A bin is screened until it has its desired occupancy plus this fixed reserve,
+# or until the legacy 6000-attempt limit is exhausted.  The reserve makes
+# quota redistribution possible without using hidden outcomes or adapting an
+# observed opportunity result.
+FEASIBILITY_POOL_ATTEMPTS_PER_BIN = 6000
+FEASIBILITY_POOL_RESERVE_PER_BIN = 8
 _OBSTACLE_CACHE: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
 
 
@@ -429,6 +439,57 @@ def _actual_trace_direct_detection_count(
     )
 
 
+def _route_has_direct_detection(
+    point: tuple[float, float, float],
+    *,
+    route: list[list[float]],
+    boxes: list[dict[str, Any]],
+    detection_range_m: float,
+    vertical_fov_min_deg: float,
+    vertical_fov_max_deg: float,
+    line_of_sight_clearance_m: float,
+    actual_trace_mode: bool,
+) -> bool:
+    """Return whether a route exposes ``point`` using exact evaluator poses.
+
+    This is deliberately a boolean, early-exit counterpart of the count
+    helpers above.  Candidate-pool feasibility needs only exclusion, whereas
+    the final audit still computes exact per-target exposure counts.  It has
+    identical pose semantics and therefore cannot relax the V5/V6 exclusion.
+    """
+
+    if not route:
+        raise TargetGeometryError("reference route is empty")
+    if actual_trace_mode:
+        poses = (tuple(float(value) for value in pose[:3]) for pose in route)
+    else:
+        if len(route) < 2:
+            raise TargetGeometryError("reference route needs at least two points")
+        spacing_m = max(0.25, min(1.0, float(line_of_sight_clearance_m)))
+        expanded: list[tuple[float, float, float]] = []
+        for left_raw, right_raw in zip(route[:-1], route[1:]):
+            left = tuple(float(value) for value in left_raw[:3])
+            right = tuple(float(value) for value in right_raw[:3])
+            samples = max(1, int(math.ceil(_distance3(left, right) / spacing_m)))
+            expanded.extend(
+                tuple(left[axis] + (float(step) / float(samples)) * (right[axis] - left[axis]) for axis in range(3))
+                for step in range(samples + 1)
+            )
+        poses = iter(expanded)
+    return any(
+        _sensor_visible_from_pose(
+            pose,
+            point,
+            boxes=boxes,
+            detection_range_m=float(detection_range_m),
+            vertical_fov_min_deg=float(vertical_fov_min_deg),
+            vertical_fov_max_deg=float(vertical_fov_max_deg),
+            line_of_sight_clearance_m=float(line_of_sight_clearance_m),
+        )
+        for pose in poses
+    )
+
+
 def _read_json_object(path: Path, *, label: str) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -773,31 +834,237 @@ def _quota(profile: str) -> list[list[int]]:
     raise TargetGeometryError(f"unknown pre-registered target geometry profile: {profile}")
 
 
+def _allocator_tiebreak(profile: str, sector_index: int, band_index: int) -> str:
+    """Stable, geometry-only tie-break for symmetric quota choices."""
+
+    return hashlib.sha256(
+        f"city_lite_target_quota_allocator_v1:{profile}:{sector_index}:{band_index}".encode("utf-8")
+    ).hexdigest()
+
+
+def _feasibility_aware_quota(
+    *,
+    profile: str,
+    desired: list[list[int]],
+    capacities: list[list[int]],
+) -> tuple[list[list[int]], dict[str, Any]]:
+    """Allocate 32 targets without silently dropping an infeasible legal bin.
+
+    ``capacities`` are lower bounds from a deterministic public-geometry and
+    target-free-default-trace screen.  The allocator first retains each
+    desired cell quota that is demonstrably available, then fills any deficit
+    by minimizing sector and height marginal deviation from the predeclared
+    profile.  It never reads a target-bearing outcome, candidate score, or
+    opportunity result.
+    """
+
+    if len(desired) != 4 or any(len(row) != 4 for row in desired):
+        raise TargetGeometryError("target quota must have four XY sectors and four height bands")
+    if len(capacities) != 4 or any(len(row) != 4 for row in capacities):
+        raise TargetGeometryError("target feasibility capacity must have four XY sectors and four height bands")
+    if any(value < 0 for row in capacities for value in row):
+        raise TargetGeometryError("target feasibility capacity cannot be negative")
+    desired_total = sum(sum(row) for row in desired)
+    if desired_total != TARGET_COUNT:
+        raise TargetGeometryError("predeclared target quota does not total 32")
+    if sum(sum(row) for row in capacities) < TARGET_COUNT:
+        raise TargetGeometryError(
+            "target feasibility screen has fewer than 32 public legal candidates: "
+            f"capacities={capacities}"
+        )
+
+    allocated = [[min(int(desired[sector][band]), int(capacities[sector][band])) for band in range(4)] for sector in range(4)]
+    desired_sector = [sum(row) for row in desired]
+    desired_band = [sum(desired[sector][band] for sector in range(4)) for band in range(4)]
+
+    def imbalance(matrix: list[list[int]]) -> tuple[int, int]:
+        sector_total = [sum(row) for row in matrix]
+        band_total = [sum(matrix[sector][band] for sector in range(4)) for band in range(4)]
+        marginal_l1 = sum(abs(sector_total[index] - desired_sector[index]) for index in range(4))
+        marginal_l1 += sum(abs(band_total[index] - desired_band[index]) for index in range(4))
+        cell_overflow = sum(
+            max(0, matrix[sector][band] - desired[sector][band])
+            for sector in range(4) for band in range(4)
+        )
+        return marginal_l1, cell_overflow
+
+    while sum(sum(row) for row in allocated) < TARGET_COUNT:
+        options: list[tuple[tuple[int, int, str], int, int]] = []
+        for sector in range(4):
+            for band in range(4):
+                if allocated[sector][band] >= capacities[sector][band]:
+                    continue
+                trial = [list(row) for row in allocated]
+                trial[sector][band] += 1
+                options.append(((*imbalance(trial), _allocator_tiebreak(profile, sector, band)), sector, band))
+        if not options:
+            raise TargetGeometryError(
+                "target feasibility allocator exhausted public candidate capacity before 32 targets: "
+                f"allocated={allocated}, capacities={capacities}"
+            )
+        _, sector_index, band_index = min(options)
+        allocated[sector_index][band_index] += 1
+
+    sector_diversity = [sum(row) for row in allocated]
+    height_diversity = [sum(allocated[sector][band] for sector in range(4)) for band in range(4)]
+    if any(value <= 0 for value in sector_diversity) or any(value <= 0 for value in height_diversity):
+        raise TargetGeometryError(
+            "target feasibility allocator cannot preserve four-sector/four-height diversity: "
+            f"allocated={allocated}, capacities={capacities}"
+        )
+    redistribution = [
+        {
+            "sector_index": sector,
+            "height_band_index": band,
+            "desired_quota": int(desired[sector][band]),
+            "feasible_candidate_capacity_lower_bound": int(capacities[sector][band]),
+            "allocated_quota": int(allocated[sector][band]),
+        }
+        for sector in range(4) for band in range(4)
+        if allocated[sector][band] != desired[sector][band]
+    ]
+    return allocated, {
+        "allocator": "public_feasibility_aware_quota_allocator_v1",
+        "desired_xy_sector_by_height_band_quota": desired,
+        "feasible_candidate_capacity_lower_bound": capacities,
+        "realized_xy_sector_by_height_band_quota": allocated,
+        "redistribution": redistribution,
+        "sector_quota": sector_diversity,
+        "height_band_quota": height_diversity,
+        "four_sector_diversity_preserved": True,
+        "four_height_band_diversity_preserved": True,
+    }
+
+
+def _sample_bin_pool(
+    *,
+    seed: int,
+    profile: str,
+    sector_index: int,
+    band_index: int,
+    desired_count: int,
+    sector_bounds: tuple[float, float, float, float],
+    height_bounds: tuple[float, float],
+    boxes: list[dict[str, Any]],
+    geometry: dict[str, Any],
+    safety: dict[str, Any],
+    actual_trace_mode: bool,
+    reference_routes: list[list[list[float]]],
+    public_sensor_poses: list[tuple[float, float, float]],
+) -> tuple[list[tuple[tuple[float, float, float], tuple[float, float, float]]], dict[str, Any]]:
+    """Build a deterministic public feasibility pool for one spatial bin."""
+
+    sxmin, sxmax, symin, symax = sector_bounds
+    zmin, zmax = height_bounds
+    if not sxmin < sxmax or not symin < symax or not zmin < zmax:
+        raise TargetGeometryError("target feasibility bin has invalid spatial bounds")
+    salt = 0x5A17D33 if profile == "G1" else 0x19C3E7
+    local_seed = int(seed) ^ salt ^ ((sector_index + 1) * 0x45D9F3B) ^ ((band_index + 1) * 0x119DE1F3)
+    rng = random.Random(local_seed)
+    clearance_xy, clearance_z = float(safety["target_inflation_xy_m"]), float(safety["target_inflation_z_m"])
+    standoff_xy = float(safety["defaults_m"]["target-confirmation-standoff-xy"])
+    standoff_z = float(safety["defaults_m"]["target-confirmation-standoff-z"])
+    reserve_target = int(desired_count) + FEASIBILITY_POOL_RESERVE_PER_BIN
+    reasons = {
+        "obstacle_clearance": 0,
+        "actual_default_direct_detection" if actual_trace_mode else "planned_default_direct_detection": 0,
+        "confirmation_witness": 0,
+        "alternative_public_sensor_witness": 0,
+        "pool_minimum_3d_separation": 0,
+    }
+    candidates: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    attempts_used = 0
+    for attempt in range(FEASIBILITY_POOL_ATTEMPTS_PER_BIN):
+        attempts_used = attempt + 1
+        point = (
+            rng.uniform(sxmin + 0.25, sxmax - 0.25),
+            rng.uniform(symin + 0.25, symax - 0.25),
+            rng.uniform(zmin + 0.05, zmax - 0.05),
+        )
+        if not _clear(point, boxes, xy=clearance_xy, z=clearance_z):
+            reasons["obstacle_clearance"] += 1
+            continue
+        if any(
+            _route_has_direct_detection(
+                point,
+                route=route,
+                boxes=boxes,
+                detection_range_m=float(safety["detection_range_m"]),
+                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
+                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
+                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
+                actual_trace_mode=actual_trace_mode,
+            )
+            for route in reference_routes
+        ):
+            reasons["actual_default_direct_detection" if actual_trace_mode else "planned_default_direct_detection"] += 1
+            continue
+        witness = _confirmation_witness(
+            point,
+            boxes=boxes,
+            geometry=geometry,
+            clearance_xy=float(safety["route_clearance_m"]),
+            clearance_z=float(safety["route_clearance_m"]),
+            standoff_xy=standoff_xy,
+            standoff_z=standoff_z,
+        )
+        if witness is None:
+            reasons["confirmation_witness"] += 1
+            continue
+        if not _alternative_public_visibility_witness_count(
+            point,
+            public_sensor_poses=public_sensor_poses,
+            reference_routes=reference_routes,
+            boxes=boxes,
+            safety=safety,
+        ):
+            reasons["alternative_public_sensor_witness"] += 1
+            continue
+        if any(_distance3(point, existing[0]) < MIN_3D_SEPARATION_M for existing in candidates):
+            reasons["pool_minimum_3d_separation"] += 1
+            continue
+        candidates.append((point, witness))
+        if len(candidates) >= reserve_target:
+            break
+    accepted = len(candidates)
+    return candidates, {
+        "sector_index": int(sector_index),
+        "height_band_index": int(band_index),
+        "attempt_limit": FEASIBILITY_POOL_ATTEMPTS_PER_BIN,
+        "attempts_used": attempts_used,
+        "desired_quota": int(desired_count),
+        "reserve_candidate_count": FEASIBILITY_POOL_RESERVE_PER_BIN,
+        "feasible_candidate_capacity_lower_bound": accepted,
+        "capacity_is_lower_bound": accepted >= reserve_target,
+        "rejections": reasons,
+    }
+
+
 def _profile_contract(profile: str, *, actual_default_trace: bool = False) -> dict[str, Any]:
     quota = _quota(profile)
-    suffix = "actual_default_trace_v5" if actual_default_trace else "fixed_default_tube_v4"
+    suffix = "actual_default_trace_v6" if actual_default_trace else "fixed_default_tube_v4"
     visibility_mode = (
-        "balanced_legal_free_space_with_target_free_actual_default_trace_exclusion"
+        "feasibility_aware_legal_free_space_with_target_free_actual_default_trace_exclusion"
         if actual_default_trace
         else "balanced_legal_free_space_with_fixed_default_tube_exclusion"
     )
     far_mode = (
-        "balanced_public_xy_with_off_actual_default_trace_visibility"
+        "feasibility_aware_public_xy_with_off_actual_default_trace_visibility"
         if actual_default_trace
         else "balanced_public_xy_with_off_fixed_default_tube_visibility"
     )
     if profile == "G0":
         return {
             "profile_id": f"g0_balanced_off_{suffix}",
-            "target_geometry_contract": f"city_lite_g0_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}",
+            "target_geometry_contract": f"city_lite_g0_opportunity_visibility_pressure_{'v6' if actual_default_trace else 'v4'}",
             "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": visibility_mode},
             "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": far_mode},
         }
     return {
         "profile_id": f"g1_f1_f3_off_{suffix}",
-        "target_geometry_contract": f"city_lite_g1_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}",
-        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": visibility_mode.replace("balanced_", "layer_rebalance_")},
-        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": far_mode.replace("balanced_public_xy", "northeast_sparse_tail")},
+        "target_geometry_contract": f"city_lite_g1_opportunity_visibility_pressure_{'v6' if actual_default_trace else 'v4'}",
+        "f1_altitude_layer_decoupling": {"height_band_quota": [sum(row[index] for row in quota) for index in range(4)], "mode": visibility_mode.replace("feasibility_aware_", "feasibility_aware_layer_rebalance_").replace("balanced_", "layer_rebalance_")},
+        "f3_far_sector_sparse_tail": {"sector_quota": [sum(row) for row in quota], "mode": far_mode.replace("feasibility_aware_public_xy", "feasibility_aware_northeast_sparse_tail").replace("balanced_public_xy", "northeast_sparse_tail")},
     }
 
 
@@ -839,6 +1106,11 @@ def audit_is_current(
                 and audit.get("actual_default_trace_direct_detection_exclusion_passed") is True
                 and int(audit.get("actual_default_trace_direct_detection_count", -1)) == 0
                 and audit.get("actual_default_trace_used_for_sampling") is True
+                and dict(audit.get("public_feasibility_quota_allocator") or {}).get("allocator")
+                == "public_feasibility_aware_quota_allocator_v1"
+                and audit.get("feasibility_aware_quota_passed") is True
+                and audit.get("four_sector_diversity_preserved") is True
+                and audit.get("four_height_band_diversity_preserved") is True
             )
         return (
             dict(dict(audit.get("planned_default_sensor_tube") or {}).get("runner_parser") or {})
@@ -874,8 +1146,8 @@ def generate(
     boxes, obstacle_audit = _obstacle_boxes(final_usd=final_usd, geometry=geometry)
     actual_trace_mode = actual_default_reference_result is not None
     profile_contract = _profile_contract(profile, actual_default_trace=actual_trace_mode)
-    quota = _quota(profile)
-    if sum(sum(row) for row in quota) != TARGET_COUNT:
+    desired_quota = _quota(profile)
+    if sum(sum(row) for row in desired_quota) != TARGET_COUNT:
         raise TargetGeometryError("pre-registered sector/height quota does not total 32")
     xmin, xmax, ymin, ymax, _, _ = (float(value) for value in geometry["formal_scoring_volume_m"])
     command_floor, command_ceiling = (float(value) for value in geometry["flight_command_envelope_m"])
@@ -909,69 +1181,117 @@ def generate(
         )
     else:
         reference_routes = planned_routes
-    direct_detection_rejections = 0
-    missing_alternative_sensor_witness_rejections = 0
-    for sector_index, row in enumerate(quota):
-        sxmin, sxmax, symin, symax = sectors[sector_index]
-        for band_index, count in enumerate(row):
-            for _ in range(count):
-                selected: tuple[tuple[float, float, float], tuple[float, float, float]] | None = None
-                for _attempt in range(6000):
-                    point = (
-                        rng.uniform(sxmin + 0.25, sxmax - 0.25),
-                        rng.uniform(symin + 0.25, symax - 0.25),
-                        rng.uniform(height_edges[band_index] + 0.05, height_edges[band_index + 1] - 0.05),
-                    )
-                    if not _clear(point, boxes, xy=clearance_xy, z=clearance_z):
-                        continue
-                    if any(_distance3(point, prior[0]) < MIN_3D_SEPARATION_M for prior in chosen):
-                        continue
-                    reference_direct_detections = sum(
-                        (
-                            _actual_trace_direct_detection_count(
-                                point,
-                                route=route,
-                                boxes=boxes,
-                                detection_range_m=float(safety["detection_range_m"]),
-                                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
-                                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
-                                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
-                            )
-                            if actual_trace_mode
-                            else _route_direct_detection_count(
-                                point,
-                                route=route,
-                                boxes=boxes,
-                                detection_range_m=float(safety["detection_range_m"]),
-                                vertical_fov_min_deg=float(safety["vertical_fov_min_deg"]),
-                                vertical_fov_max_deg=float(safety["vertical_fov_max_deg"]),
-                                line_of_sight_clearance_m=float(safety["route_clearance_m"]),
-                            )
-                        )
-                        for route in reference_routes
-                    )
-                    if reference_direct_detections:
-                        direct_detection_rejections += 1
-                        continue
-                    witness = _confirmation_witness(
-                        point, boxes=boxes, geometry=geometry, clearance_xy=float(safety["route_clearance_m"]),
-                        clearance_z=float(safety["route_clearance_m"]), standoff_xy=standoff_xy, standoff_z=standoff_z,
-                    )
-                    if witness is not None:
-                        if not _alternative_public_visibility_witness_count(
-                            point,
-                            public_sensor_poses=public_sensor_poses,
-                            reference_routes=reference_routes,
-                            boxes=boxes,
-                            safety=safety,
-                        ):
-                            missing_alternative_sensor_witness_rejections += 1
-                            continue
-                        selected = point, witness
-                        break
-                if selected is None:
-                    raise TargetGeometryError(f"no legal free-space target found for fixed sector={sector_index}, height_band={band_index}")
-                chosen.append((selected[0], sector_index, band_index, selected[1]))
+    pool_grid: list[list[list[tuple[tuple[float, float, float], tuple[float, float, float]]]]] = [[[] for _ in range(4)] for _ in range(4)]
+    feasibility_ledger: list[list[dict[str, Any]]] = [[{} for _ in range(4)] for _ in range(4)]
+    for sector_index in range(4):
+        for band_index in range(4):
+            pool, ledger = _sample_bin_pool(
+                seed=seed,
+                profile=profile,
+                sector_index=sector_index,
+                band_index=band_index,
+                desired_count=int(desired_quota[sector_index][band_index]),
+                sector_bounds=sectors[sector_index],
+                height_bounds=(height_edges[band_index], height_edges[band_index + 1]),
+                boxes=boxes,
+                geometry=geometry,
+                safety=safety,
+                actual_trace_mode=actual_trace_mode,
+                reference_routes=reference_routes,
+                public_sensor_poses=public_sensor_poses,
+            )
+            pool_grid[sector_index][band_index] = pool
+            feasibility_ledger[sector_index][band_index] = ledger
+    capacities = [[len(pool_grid[sector][band]) for band in range(4)] for sector in range(4)]
+    preliminary_quota, quota_allocator = _feasibility_aware_quota(
+        profile=profile,
+        desired=desired_quota,
+        capacities=capacities,
+    )
+    # Pick all 32 points from one public candidate pool.  Per-bin capacities
+    # alone cannot prove cross-bin 3-D clearance, so each choice is made under
+    # the complete already-selected set.  The lexicographic objective remains
+    # the predeclared sector/height marginal balance, with a geometry-only
+    # stable tie-break; no target-bearing outcome is available here.
+    quota = [[0 for _ in range(4)] for _ in range(4)]
+    separation_rejections = 0
+    used_candidate_indices: set[tuple[int, int, int]] = set()
+    desired_sector = [sum(row) for row in desired_quota]
+    desired_band = [sum(desired_quota[sector][band] for sector in range(4)) for band in range(4)]
+    for _ in range(TARGET_COUNT):
+        options: list[tuple[tuple[int, int, str], int, int]] = []
+        for sector_index in range(4):
+            for band_index in range(4):
+                if quota[sector_index][band_index] >= capacities[sector_index][band_index]:
+                    continue
+                trial = [list(row) for row in quota]
+                trial[sector_index][band_index] += 1
+                sector_total = [sum(row) for row in trial]
+                band_total = [sum(trial[sector][band] for sector in range(4)) for band in range(4)]
+                marginal_l1 = sum(abs(sector_total[index] - desired_sector[index]) for index in range(4))
+                marginal_l1 += sum(abs(band_total[index] - desired_band[index]) for index in range(4))
+                cell_overflow = sum(
+                    max(0, trial[sector][band] - desired_quota[sector][band])
+                    for sector in range(4) for band in range(4)
+                )
+                options.append(((marginal_l1, cell_overflow, _allocator_tiebreak(profile, sector_index, band_index)), sector_index, band_index))
+        selected: tuple[tuple[float, float, float], int, int, tuple[float, float, float]] | None = None
+        for _, sector_index, band_index in sorted(options):
+            for candidate_index, (point, witness) in enumerate(pool_grid[sector_index][band_index]):
+                key = (sector_index, band_index, candidate_index)
+                if key in used_candidate_indices:
+                    continue
+                if any(_distance3(point, prior[0]) < MIN_3D_SEPARATION_M for prior in chosen):
+                    separation_rejections += 1
+                    continue
+                selected = (point, sector_index, band_index, witness)
+                used_candidate_indices.add(key)
+                break
+            if selected is not None:
+                break
+        if selected is None:
+            raise TargetGeometryError(
+                "public feasibility pool has no remaining joint minimum-3-D-separation candidate: "
+                f"quota={quota}, capacities={capacities}"
+            )
+        chosen.append(selected)
+        quota[selected[1]][selected[2]] += 1
+    sector_quota = [sum(row) for row in quota]
+    height_band_quota = [sum(quota[sector][band] for sector in range(4)) for band in range(4)]
+    if any(value <= 0 for value in sector_quota) or any(value <= 0 for value in height_band_quota):
+        raise TargetGeometryError(f"joint public feasibility selection lost stratification: quota={quota}")
+    quota_allocator.update(
+        {
+            "capacity_lexicographic_preallocation": preliminary_quota,
+            "realized_xy_sector_by_height_band_quota": quota,
+            "redistribution": [
+                {
+                    "sector_index": sector,
+                    "height_band_index": band,
+                    "desired_quota": int(desired_quota[sector][band]),
+                    "feasible_candidate_capacity_lower_bound": int(capacities[sector][band]),
+                    "allocated_quota": int(quota[sector][band]),
+                }
+                for sector in range(4) for band in range(4)
+                if quota[sector][band] != desired_quota[sector][band]
+            ],
+            "sector_quota": sector_quota,
+            "height_band_quota": height_band_quota,
+            "four_sector_diversity_preserved": True,
+            "four_height_band_diversity_preserved": True,
+            "selection_mode": "joint_public_candidate_pool_minimum_3d_separation_v1",
+        }
+    )
+    direct_detection_rejections = sum(
+        int(dict(ledger.get("rejections") or {}).get(
+            "actual_default_direct_detection" if actual_trace_mode else "planned_default_direct_detection", 0
+        ))
+        for row in feasibility_ledger for ledger in row
+    )
+    missing_alternative_sensor_witness_rejections = sum(
+        int(dict(ledger.get("rejections") or {}).get("alternative_public_sensor_witness", 0))
+        for row in feasibility_ledger for ledger in row
+    )
     targets = [
         {"target_id": f"target_{index:02d}", "xyz_m": [round(value, 6) for value in point]}
         for index, (point, _, _, _) in enumerate(chosen)
@@ -1022,7 +1342,7 @@ def generate(
     for _, sector, band, _ in chosen:
         realized[sector][band] += 1
     audit = {
-        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v4" if actual_trace_mode else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
+        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v5" if actual_trace_mode else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
         "target_generation": ACTUAL_TRACE_VERSION if actual_trace_mode else VERSION,
         "target_sampler_source": _binding(Path(__file__)),
         "profile": profile_contract,
@@ -1030,7 +1350,13 @@ def generate(
         "geometry_source": obstacle_audit,
         "safety_contract": safety,
         "inflated_obstacle_clearance": {"xy_m": clearance_xy, "z_m": clearance_z},
-        "fixed_xy_sector_by_height_band_quota": quota,
+        # Retain the historical key for readers, but make its semantics
+        # explicit below: V6 has a predeclared desired quota and a public
+        # feasibility-aware realized allocation.
+        "fixed_xy_sector_by_height_band_quota": desired_quota,
+        "desired_xy_sector_by_height_band_quota": desired_quota,
+        "public_feasibility_quota_allocator": quota_allocator,
+        "public_feasibility_pool_by_sector_by_height_band": feasibility_ledger,
         "realized_xy_sector_by_height_band_quota": realized,
         "height_band_bounds_m": [[height_edges[index], height_edges[index + 1]] for index in range(4)],
         "minimum_3d_separation_m": MIN_3D_SEPARATION_M,
@@ -1040,6 +1366,15 @@ def generate(
         "all_targets_have_visibility_witness": len(chosen) == TARGET_COUNT,
         "minimum_3d_separation_passed": bool(pairwise) and min(pairwise) >= MIN_3D_SEPARATION_M,
         "stratified_quota_passed": realized == quota,
+        "feasibility_aware_quota_passed": (
+            realized == quota
+            and sum(sum(row) for row in realized) == TARGET_COUNT
+            and quota_allocator["four_sector_diversity_preserved"] is True
+            and quota_allocator["four_height_band_diversity_preserved"] is True
+        ),
+        "four_sector_diversity_preserved": quota_allocator["four_sector_diversity_preserved"],
+        "four_height_band_diversity_preserved": quota_allocator["four_height_band_diversity_preserved"],
+        "minimum_selection_separation_rejections": int(separation_rejections),
         "nondefault_public_sensor_visibility_witness_count_by_target": alternative_visibility_witness_counts,
         "all_targets_have_nondefault_public_sensor_visibility_witness": all(
             count > 0 for count in alternative_visibility_witness_counts
@@ -1070,7 +1405,7 @@ def generate(
                     distance <= 1.0e-6 for distance in route_distances
                 ) == 0,
                 "actual_default_trace_used_for_sampling": True,
-                "target_selection_rule": "legal_free_space_off_target_free_actual_default_root_pose_trace_with_nondefault_sensor_and_confirmation_witness",
+                "target_selection_rule": "legal_free_space_off_target_free_actual_default_root_pose_trace_with_nondefault_sensor_and_confirmation_witness_and_public_feasibility_aware_quota_v1",
             }
         )
     else:

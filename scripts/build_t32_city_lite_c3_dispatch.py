@@ -588,14 +588,14 @@ def _validate_target_contract(
     path = _reject_path(path, "target/adapter contract", project_local=True)
     payload = _read(path)
     target_version = str(payload.get("target_version") or "")
-    actual_default_trace = target_version == "city_lite_c3_opportunity_visibility_targets_v5"
+    actual_default_trace = target_version == "city_lite_c3_opportunity_visibility_targets_v6"
     if (
         payload.get("schema") != TARGET_SCHEMA
         or payload.get("scene_id") != SCENE_ID
         or not _require_city_lite_version(payload.get("target_version"), "target version")
         or target_version not in {
             "city_lite_c3_opportunity_visibility_targets_v4",
-            "city_lite_c3_opportunity_visibility_targets_v5",
+            "city_lite_c3_opportunity_visibility_targets_v6",
         }
         or not _same(dict(payload.get("scene_contract") or {}), scene_contract_path)
         or not _same(dict(payload.get("runtime_admission") or {}), admission_path)
@@ -641,7 +641,7 @@ def _validate_target_contract(
         raise DispatchError("target geometry audit binding drifted")
     target_audit = _read(target_audit_path)
     owner = scenario_cell[:2]
-    expected_contract = f"city_lite_{owner.lower()}_opportunity_visibility_pressure_{'v5' if actual_default_trace else 'v4'}"
+    expected_contract = f"city_lite_{owner.lower()}_opportunity_visibility_pressure_{'v6' if actual_default_trace else 'v4'}"
     reference_result_path: Path | None = None
     if actual_default_trace:
         reference_binding = dict(pair.get("actual_default_reference_result") or {})

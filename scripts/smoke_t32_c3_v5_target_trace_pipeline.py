@@ -198,11 +198,28 @@ def main() -> int:
             incomplete_default_rejected = False
         except v5_inputs.V5InputError:
             incomplete_default_rejected = True
+        desired_quota = target_geometry._quota("G0")
+        synthetic_capacities = [[12 for _ in range(4)] for _ in range(4)]
+        synthetic_capacities[0][2] = 0
+        recovered_quota, recovered_ledger = target_geometry._feasibility_aware_quota(
+            profile="G0", desired=desired_quota, capacities=synthetic_capacities
+        )
+        recovered_quota_repeat, recovered_ledger_repeat = target_geometry._feasibility_aware_quota(
+            profile="G0", desired=desired_quota, capacities=synthetic_capacities
+        )
+        target_audits = [
+            json.loads(Path(str(dict(row["target_geometry_audit"])["path"])).read_text(encoding="utf-8"))
+            for row in target_contract.get("pairs") or []
+        ]
+        public_manifests = [
+            json.loads(Path(str(dict(row["public_manifest"])["path"])).read_text(encoding="utf-8"))
+            for row in target_contract.get("pairs") or []
+        ]
         checks = {
             "v5_pairs_all_bind_actual_u500_reference": len(target_contract.get("pairs") or []) == 16
             and all("actual_default_reference_result" in row for row in target_contract.get("pairs") or []),
-            "v5_targets_are_3d_random_stratified": all(
-                dict(json.loads(Path(str(dict(row["target_geometry_audit"])["path"])).read_text(encoding="utf-8")).get("profile") or {}).get("target_geometry_contract", "").endswith("v5")
+            "v6_targets_are_3d_random_stratified": all(
+                dict(json.loads(Path(str(dict(row["target_geometry_audit"])["path"])).read_text(encoding="utf-8")).get("profile") or {}).get("target_geometry_contract", "").endswith("v6")
                 for row in target_contract.get("pairs") or []
             ),
             "normal_dispatch_accepts_only_v5_trace_bound_target_contract": dispatch_payload.get("schema") == dispatch.SCHEMA,
@@ -212,6 +229,34 @@ def main() -> int:
                 for row in references
             ),
             "incomplete_fixed_default_reference_fails_closed": incomplete_default_rejected,
+            "infeasible_bin_is_deterministically_redistributed": (
+                recovered_quota[0][2] == 0
+                and sum(sum(row) for row in recovered_quota) == 32
+                and recovered_quota == recovered_quota_repeat
+                and recovered_ledger == recovered_ledger_repeat
+                and bool(recovered_ledger["redistribution"])
+            ),
+            "redistribution_preserves_sector_and_height_diversity": (
+                all(sum(row) > 0 for row in recovered_quota)
+                and all(sum(recovered_quota[sector][band] for sector in range(4)) > 0 for band in range(4))
+            ),
+            "generated_audits_have_complete_public_feasibility_ledger": all(
+                dict(audit.get("public_feasibility_quota_allocator") or {}).get("allocator")
+                == "public_feasibility_aware_quota_allocator_v1"
+                and len(list(audit.get("public_feasibility_pool_by_sector_by_height_band") or [])) == 4
+                and audit.get("feasibility_aware_quota_passed") is True
+                for audit in target_audits
+            ),
+            "actual_default_exclusion_survives_quota_redistribution": all(
+                int(audit.get("actual_default_trace_direct_detection_count", -1)) == 0
+                and audit.get("actual_default_trace_direct_detection_exclusion_passed") is True
+                for audit in target_audits
+            ),
+            "public_manifests_remain_target_coordinate_free": all(
+                manifest.get("target_coordinates_available_to_policy") is False
+                and "xyz_m" not in json.dumps(manifest, sort_keys=True)
+                for manifest in public_manifests
+            ),
         }
         result = "pass" if all(checks.values()) else "fail"
         summary: dict[str, Any] = {
