@@ -2,6 +2,53 @@
 
 Status: active
 
+## C3 effectiveness-first execution ledger (2026-07-16)
+
+This section implements the global `Effectiveness-First Execution Doctrine`
+in `00_INDEX_AND_AUTHORITY.md` and overrides any lower section that would keep
+a low-materiality diagnostic open.  C3 must seek a clear realized-return
+advantage, not optimize for audit completeness.
+
+### Closed route-contract diagnostic
+
+**Decision and prediction.** The U50 observation established that the
+target-free reference and candidate-discovery commands differed in
+`--coverage-curriculum-alpha` and
+`--enable-distance-aware-public-route-timeout`, and the old candidate U50
+fixture recorded one discovery/confirmation.  This is insufficient evidence
+that the difference materially explains default performance or changes the
+route-regret mechanism.  Prediction: treating it as a blocker will not improve
+the method margin.
+
+**Read set.**
+
+- `scripts/build_t32_city_lite_target_free_reference_inputs.py`
+- `scripts/run_t32_c3_candidate_discovery.py`
+- `scripts/build_t32_c3_u50_discovery_semantic_smoke.py`
+- `debug/t32_c3_v6_discovery_u50_prerequisite_20260716_174000/**`
+- `debug/t32_c3_v6_discovery_u50_semantic_20260716_174500/**`
+
+**Write set and command/output set.** None.  No parity-only code edit, new
+U50 Isaac run, seed consumption, dispatch, or result directory is permitted
+for this diagnostic.
+
+**Acceptance and stop rule.** The discrepancy is retained as historical
+context and is non-blocking.  Reopen it only if a later method-facing result
+already demonstrates a material directional reversal, observation-boundary
+failure, or multi-event effect as defined by the global materiality rule.
+Otherwise the next C3 step must concern a method mechanism with a predicted
+clear advantage.
+
+### Required ledger for the next C3 method screen
+
+Before any new source edit or live run, append one concrete entry here with:
+the mechanism prediction; the complete read/write/command/output file lists;
+the U10--U500 curve artifact; and a numerical GO/NO-GO criterion that measures
+method-versus-default margin.  The entry may use CPU/U50 screening first, but
+it must terminate after that screen rather than accumulating auxiliary
+diagnostics.  Only a screen that predicts a clear advantage may release a
+multi-hour paired wave.
+
 ## Current V5 target-free default-reference repair (2026-07-16)
 
 The first V5 target-free reference wave was terminated at U169--170/500 after

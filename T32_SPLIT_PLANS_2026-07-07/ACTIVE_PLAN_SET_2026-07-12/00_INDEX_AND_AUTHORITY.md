@@ -2,6 +2,60 @@
 
 Status: active
 
+## Effectiveness-First Execution Doctrine (2026-07-16, binding for C3--C6)
+
+The operational objective is a clear, reproducible, practically meaningful
+method advantage over the fixed default.  It is not to maximize audit volume,
+make every implementation detail publication-perfect, or repeatedly reopen a
+completed diagnostic.  Robust claims still require valid execution and honest
+reporting, but those requirements must serve method progress rather than
+replace it.
+
+### Materiality rule
+
+A small route, command, telemetry, or metadata discrepancy is a recorded
+diagnostic only.  It must **not** block, restart, or trigger a code change when
+its observed effect is a singleton/low-magnitude variation that does not alter
+the method-versus-default ordering or the planned mechanism decision.  The
+current discovery/reference route-contract discrepancy is therefore
+non-blocking: its U50 observation is retained, but no further parity-only
+Isaac run or patch is authorized merely to remove that small difference.
+
+Escalate a discrepancy only when a bounded, direct check shows a material,
+directional effect: it reverses the method/default ordering, invalidates the
+observation boundary, causes a safety/execution failure, or changes the
+mechanism decision for more than an isolated target/event.  State that
+materiality evidence before editing or consuming a new cohort.  Do not turn a
+possible concern into an open-ended audit.
+
+### Mandatory per-step file ledger
+
+Every future C3, C4, C5, and C6 step must be written in its active plan before
+execution using this exact ledger, even for a lightweight smoke:
+
+1. **Decision and prediction** -- one falsifiable mechanism, the expected
+   observable margin, and one explicit GO/NO-GO criterion.
+2. **Read set** -- every source, contract, historical result, and external
+   implementation file to be inspected, by repository-relative path.
+3. **Write set** -- every file that may be edited or created; an unlisted file
+   is out of scope.  Include the intended one-line purpose of each write.
+4. **Command/output set** -- every command, seed class, output root, expected
+   duration, parallelism, and the exact result artifact that decides the step.
+5. **Acceptance and stop rule** -- the numerical or semantic condition that
+   advances the method, and the condition that stops this mechanism without
+   expanding diagnosis.
+6. **After-action record** -- actual files changed, artifacts produced,
+   observed margin, and the single next method action.  Do not add a second
+   audit unless the materiality rule is met.
+
+The ledger is a scope-control tool, not new paperwork: no long experiment may
+start with an unspecified file or undefined decision; no completed step may
+be kept open for cosmetic refinement.  C3--C6 plans must prioritize cheap
+screens that reject weak mechanisms early, then spend multi-hour Isaac budget
+only on candidates with a predicted clear advantage.  A valid default win is
+reported and used to reject that mechanism; it is never hidden, but it does
+not authorize unrelated repairs.
+
 ## Current C3 route-semantics override (2026-07-16)
 
 G0 diffusion failed on four execution-valid replays because sampled public
