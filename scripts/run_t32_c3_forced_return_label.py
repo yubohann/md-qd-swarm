@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -32,6 +33,9 @@ from run_t32_c3_candidate_discovery import validate_discovery_result
 RESULT_SCHEMA = "md_qd_swarm_t32_c3_forced_return_result_v1"
 LABEL_SCHEMA = "md_qd_swarm_t32_c3_strict_closed_loop_label_v1"
 EARLY_EFFICIENCY_HORIZON_UPDATES = 220
+CONFIRMED_RETURN_CURVE_SCHEMA = "md_qd_swarm_t32_confirmed_return_curve_v1"
+CONFIRMED_RETURN_CURVE_CONTRACT = "u10_to_u500_unique_confirmation_curve_v1"
+CONFIRMED_RETURN_CURVE_KEYS = tuple(f"U{update}" for update in range(10, 501, 10))
 
 
 class ForcedReturnError(ValueError):
@@ -40,6 +44,114 @@ class ForcedReturnError(ValueError):
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _canonical_hash(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()
+
+
+def _validated_confirmed_return_curve(
+    metrics: dict[str, Any], *, role: str
+) -> dict[str, Any]:
+    """Fail closed unless a complete coordinate-free U10...U500 curve exists.
+
+    The live runner emits this evaluator-owned curve.  C3 labels must retain
+    it verbatim rather than collapsing evidence to a few named horizons.
+    """
+
+    curve = dict(metrics.get("confirmed_return_curve") or {})
+    contract = dict(metrics.get("confirmed_return_curve_contract") or {})
+    if list(curve) != list(CONFIRMED_RETURN_CURVE_KEYS):
+        raise ForcedReturnError(f"{role} lacks the exact U10...U500 confirmed-return curve")
+    prior = -1.0
+    for key in CONFIRMED_RETURN_CURVE_KEYS:
+        value = curve.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ForcedReturnError(f"{role} confirmed-return curve is nonnumeric at {key}")
+        numeric = float(value)
+        if not math.isfinite(numeric) or numeric < 0.0 or numeric < prior:
+            raise ForcedReturnError(f"{role} confirmed-return curve is not nondecreasing at {key}")
+        prior = numeric
+        curve[key] = numeric
+    try:
+        interval_updates = int(contract.get("curve_interval_updates", -1))
+        horizon_updates = int(contract.get("curve_horizon_updates", -1))
+        completed_updates = int(contract.get("completed_policy_updates", -1))
+    except (TypeError, ValueError) as exc:
+        raise ForcedReturnError(f"{role} confirmed-return curve contract has noninteger update bounds") from exc
+    terminal_summary = metrics.get("confirmed@U500")
+    if isinstance(terminal_summary, bool) or not isinstance(terminal_summary, (int, float)):
+        raise ForcedReturnError(f"{role} lacks numeric confirmed@U500 summary")
+    terminal_summary = float(terminal_summary)
+    if not math.isfinite(terminal_summary):
+        raise ForcedReturnError(f"{role} confirmed@U500 summary is nonfinite")
+    if (
+        contract.get("schema") != CONFIRMED_RETURN_CURVE_SCHEMA
+        or contract.get("event_source") != "target_confirmed_release_agents"
+        or list(contract.get("event_fields_consumed") or [])
+        != ["event", "target_index", "policy_update_index"]
+        or contract.get("hidden_coordinates_consumed") is not False
+        or contract.get("unique_confirmation_rule") != "earliest_confirmation_per_target_index"
+        or interval_updates != 10
+        or horizon_updates != 500
+        or completed_updates < 500
+        or contract.get("complete_through_curve_horizon") is not True
+    ):
+        raise ForcedReturnError(f"{role} confirmed-return curve contract is incomplete or unsafe")
+    if abs(terminal_summary - curve["U500"]) > 1.0e-9:
+        raise ForcedReturnError(f"{role} U500 summary disagrees with its confirmed-return curve")
+    return {
+        "curve": curve,
+        "contract": contract,
+        "sha256": _canonical_hash({"curve": curve, "contract": contract}),
+    }
+
+
+def _validate_label_confirmed_return_curves(payload: dict[str, Any]) -> None:
+    """Validate the complete curve pair added by the active v4 contract."""
+
+    if payload.get("observation_contract") != CONFIRMED_RETURN_CURVE_CONTRACT:
+        return
+    candidate_curve = dict(payload.get("confirmed_return_curve") or {})
+    baseline_curve = dict(payload.get("baseline_confirmed_return_curve") or {})
+    delta_curve = dict(payload.get("delta_confirmed_return_curve") or {})
+    contract = dict(payload.get("confirmed_return_curve_contract") or {})
+    if list(candidate_curve) != list(CONFIRMED_RETURN_CURVE_KEYS) or list(baseline_curve) != list(
+        CONFIRMED_RETURN_CURVE_KEYS
+    ) or list(delta_curve) != list(CONFIRMED_RETURN_CURVE_KEYS):
+        raise ForcedReturnError("C3 label lacks the exact U10...U500 candidate/default/delta curves")
+    bound_contract = {
+        "curve": candidate_curve,
+        "contract": contract,
+    }
+    if str(payload.get("confirmed_return_curve_sha256") or "") != _canonical_hash(bound_contract):
+        raise ForcedReturnError("C3 label confirmed-return curve hash mismatch")
+    baseline_contract = dict(payload.get("baseline_confirmed_return_curve_contract") or {})
+    if str(payload.get("baseline_confirmed_return_curve_sha256") or "") != _canonical_hash(
+        {"curve": baseline_curve, "contract": baseline_contract}
+    ):
+        raise ForcedReturnError("C3 label baseline confirmed-return curve hash mismatch")
+    for key in CONFIRMED_RETURN_CURVE_KEYS:
+        candidate = candidate_curve.get(key)
+        baseline = baseline_curve.get(key)
+        delta = delta_curve.get(key)
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in (candidate, baseline, delta)):
+            raise ForcedReturnError(f"C3 label has a nonnumeric confirmed-return curve value at {key}")
+        if abs(float(delta) - (float(candidate) - float(baseline))) > 1.0e-9:
+            raise ForcedReturnError(f"C3 label confirmed-return delta disagrees at {key}")
+    if (
+        contract.get("schema") != CONFIRMED_RETURN_CURVE_SCHEMA
+        or baseline_contract.get("schema") != CONFIRMED_RETURN_CURVE_SCHEMA
+        or contract.get("hidden_coordinates_consumed") is not False
+        or baseline_contract.get("hidden_coordinates_consumed") is not False
+        or int(contract.get("curve_horizon_updates", -1)) != 500
+        or int(baseline_contract.get("curve_horizon_updates", -1)) != 500
+        or contract.get("complete_through_curve_horizon") is not True
+        or baseline_contract.get("complete_through_curve_horizon") is not True
+    ):
+        raise ForcedReturnError("C3 label curve contract is incomplete or consumes hidden coordinates")
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -222,6 +334,7 @@ def validate_label_payload(payload: dict[str, Any], *, expected_return_contract:
             raise ForcedReturnError("early-efficiency C3 label must keep U500 outside the ranking return")
     if payload.get("snapshot_clone") is not False or payload.get("formal_oracle_claim") is not False:
         raise ForcedReturnError("C3 label overstates replay semantics")
+    _validate_label_confirmed_return_curves(payload)
 
 
 def _raw_result_metrics(result: dict[str, Any]) -> dict[str, Any]:
@@ -560,6 +673,19 @@ def main() -> int:
             and not bool(row.get("physical_control_trajectory_guard_intervened")),
             "no_direct_heuristic_override": int(row.get("heuristic_direct_override_count", 0) or 0) == 0,
         })
+    candidate_curve_binding: dict[str, Any] | None = None
+    try:
+        candidate_curve_binding = _validated_confirmed_return_curve(
+            {
+                "confirmed_return_curve": gate.get("confirmed_return_curve"),
+                "confirmed_return_curve_contract": gate.get("confirmed_return_curve_contract"),
+                "confirmed@U500": dict(gate.get("confirmed_by_budget") or {}).get("U500"),
+            },
+            role="forced action",
+        )
+        checks["confirmed_return_curve_u10_to_u500_complete"] = True
+    except ForcedReturnError:
+        checks["confirmed_return_curve_u10_to_u500_complete"] = False
     route_executed = bool(checks) and all(checks.values())
     safety_fail = bool(
         gate.get("quality_safety_rejected", False)
@@ -651,11 +777,18 @@ def main() -> int:
     return_contract = dict(manifest.get("return_contract") or {})
     return_name = str(return_contract.get("name") or C3_RETURN_WEIGHT_CONTRACT)
     return_weights = ReturnWeights(**dict(return_contract.get("weights") or {}))
+    baseline_metrics = _raw_result_metrics(baseline_result)
+    baseline_curve_binding = _validated_confirmed_return_curve(
+        baseline_metrics,
+        role="same-state default",
+    )
+    if candidate_curve_binding is None:
+        raise ForcedReturnError("passing forced result has no valid U10...U500 confirmed-return curve")
     label = build_candidate_return_label(
         candidate_set=candidate_set,
         candidate_action_id=action_id,
         rollout_metrics=rollout_metrics,
-        baseline_metrics=_raw_result_metrics(baseline_result),
+        baseline_metrics=baseline_metrics,
         weights=return_weights,
     ).to_dict()
     label.update({
@@ -672,6 +805,17 @@ def main() -> int:
         "closed_loop_label_join_contract_status": "strict_same_candidate_set_replay_from_episode_start_v1",
         "return_weight_contract": return_name,
         "return_weights": dict(return_contract["weights"]),
+        "observation_contract": CONFIRMED_RETURN_CURVE_CONTRACT,
+        "confirmed_return_curve": candidate_curve_binding["curve"],
+        "baseline_confirmed_return_curve": baseline_curve_binding["curve"],
+        "delta_confirmed_return_curve": {
+            key: float(candidate_curve_binding["curve"][key] - baseline_curve_binding["curve"][key])
+            for key in CONFIRMED_RETURN_CURVE_KEYS
+        },
+        "confirmed_return_curve_contract": candidate_curve_binding["contract"],
+        "baseline_confirmed_return_curve_contract": baseline_curve_binding["contract"],
+        "confirmed_return_curve_sha256": candidate_curve_binding["sha256"],
+        "baseline_confirmed_return_curve_sha256": baseline_curve_binding["sha256"],
         "hidden_leakage": False,
         "snapshot_clone": False,
         "formal_oracle_claim": False,

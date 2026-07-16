@@ -226,6 +226,8 @@ def _audit_route_regret_staged_family_revision(
     preflight_record = "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716"
     target_observation_record = "c3_target_observation_contract_v4_cpu_verified_live_closed"
     target_observation_status = "target_observation_contract_v4_cpu_verified_live_closed"
+    target_observation_label_curve_record = "c3_target_observation_label_curve_v4_cpu_verified_live_closed"
+    target_observation_label_curve_status = "target_observation_label_curve_v4_cpu_verified_live_closed"
     preflight_revision = dict(status.get(preflight_record) or {})
     discovery_record = "c3_route_regret_forced_diffusion_canary_lineagefix_discovery_pass_20260716"
     diffusion_record = "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716"
@@ -234,7 +236,11 @@ def _audit_route_regret_staged_family_revision(
     canary_completion_stage_active = active.get("record") == diffusion_record
     timeout_stage_active = active.get("record") == timeout_record
     preflight_stage_active = active.get("record") == preflight_record
-    target_observation_stage_active = active.get("record") == target_observation_record
+    target_observation_base_stage_active = active.get("record") == target_observation_record
+    target_observation_label_curve_stage_active = active.get("record") == target_observation_label_curve_record
+    target_observation_stage_active = (
+        target_observation_base_stage_active or target_observation_label_curve_stage_active
+    )
 
     active_rows = [dict(row) for row in authority.get("active_plans") or []]
     active_hashes_ok = len(active_rows) == 8 and all(
@@ -339,7 +345,7 @@ def _audit_route_regret_staged_family_revision(
     target_observables = dict(target_stage.get("observables") or {})
     target_permissions = dict(target_stage.get("permissions") or {})
     target_observation_ok = (
-        target_observation_stage_active
+        target_observation_base_stage_active
         and not target_error
         and active.get("id") == target_observation_record
         and active.get("status") == target_observation_status
@@ -365,9 +371,9 @@ def _audit_route_regret_staged_family_revision(
     )
     check(
         "target_observation_contract_v4_stage_current_or_not_required",
-        target_observation_ok if target_observation_stage_active else True,
+        target_observation_ok if target_observation_base_stage_active else True,
         {
-            "active": target_observation_stage_active,
+            "active": target_observation_base_stage_active,
             "error": target_error,
             "path": str(target_stage_path),
             "sources_current": target_sources_current,
@@ -375,8 +381,72 @@ def _audit_route_regret_staged_family_revision(
         },
     )
 
+    label_curve_binding = dict(active.get("target_observation_label_curve_contract_revision") or {})
+    label_curve_stage_path = _resolve(str(label_curve_binding.get("path") or ""))
+    label_curve_stage: dict[str, Any] = {}
+    label_curve_error = ""
+    try:
+        label_curve_stage = _read(label_curve_stage_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        label_curve_error = f"{type(exc).__name__}: {exc}"
+    label_curve_sources = dict(dict(label_curve_stage.get("bindings") or {}).get("source_files") or {})
+    label_curve_sources_current = bool(label_curve_sources) and all(
+        (source_path := ROOT / "scripts" / source_name).is_file()
+        and str(bound_hash or "") == _sha(source_path)
+        for source_name, bound_hash in label_curve_sources.items()
+    )
+    label_curve_smokes = dict(dict(label_curve_stage.get("bindings") or {}).get("smokes") or {})
+    label_curve_smokes_current = (
+        set(label_curve_smokes) == {"confirmed_return_curve_label", "city_lite_pipeline"}
+        and all(
+            (smoke_path := _resolve(str(dict(row).get("path") or ""))).is_file()
+            and str(dict(row).get("sha256") or "") == _sha(smoke_path)
+            and dict(row).get("result") == "pass"
+            for row in label_curve_smokes.values()
+        )
+    )
+    label_curve_mechanism = dict(label_curve_stage.get("mechanism") or {})
+    label_curve_observables = dict(label_curve_stage.get("observables") or {})
+    label_curve_permissions = dict(label_curve_stage.get("permissions") or {})
+    label_curve_ok = (
+        target_observation_label_curve_stage_active
+        and not label_curve_error
+        and active.get("id") == target_observation_label_curve_record
+        and active.get("status") == target_observation_label_curve_status
+        and str(label_curve_binding.get("sha256") or "") == _sha(label_curve_stage_path)
+        and label_curve_stage.get("schema")
+        == "md_qd_swarm_t32_c3_target_observation_label_curve_v4_stage_result_v1"
+        and label_curve_stage.get("result") == "pass_cpu_only"
+        and dict(label_curve_stage.get("gate") or {}).get("status")
+        == "pass_u10_to_u500_strict_label_curve_propagation_cpu_revision"
+        and dict(label_curve_stage.get("gate") or {}).get("live_permission_released") is False
+        and label_curve_mechanism.get("active_target_contract")
+        == "city_lite_c3_opportunity_visibility_targets_v4"
+        and label_curve_mechanism.get("active_observation_contract")
+        == "u10_to_u500_unique_confirmation_curve_v1"
+        and label_curve_observables.get("fail_closed_when_any_intermediate_point_is_missing") is True
+        and label_curve_observables.get("candidate_default_delta_consistency_checked") is True
+        and all(label_curve_permissions.get(name) is False for name in (
+            "c3_training", "c4", "c5", "collection", "g0_live", "g1_live", "validation", "sealed_final",
+        ))
+        and label_curve_sources_current
+        and label_curve_smokes_current
+    )
+    check(
+        "target_observation_label_curve_v4_stage_current_or_not_required",
+        label_curve_ok if target_observation_label_curve_stage_active else True,
+        {
+            "active": target_observation_label_curve_stage_active,
+            "error": label_curve_error,
+            "path": str(label_curve_stage_path),
+            "sources_current": label_curve_sources_current,
+            "smokes_current": label_curve_smokes_current,
+        },
+    )
+
     expected_record = (
-        target_observation_record if target_observation_stage_active else
+        target_observation_label_curve_record if target_observation_label_curve_stage_active else
+        target_observation_record if target_observation_base_stage_active else
         str(active.get("record")) if canary_stage_active else
         preflight_record if preflight_stage_active else
         timeout_record if timeout_stage_active else
@@ -384,7 +454,8 @@ def _audit_route_regret_staged_family_revision(
         "c3_staged_family_execution_source_revision_20260716"
     )
     expected_status = (
-        target_observation_status if target_observation_stage_active else
+        target_observation_label_curve_status if target_observation_label_curve_stage_active else
+        target_observation_status if target_observation_base_stage_active else
         canary_records[str(active.get("record"))] if canary_stage_active else
         "recovery_diffusion_preflight_contract_failure_fresh_canary_builder_open"
         if preflight_stage_active else
@@ -804,6 +875,7 @@ def _audit_city_lite(
         "c3_route_regret_forced_diffusion_canary_lineagefix_default_pass_20260716",
         "c3_route_regret_forced_diffusion_canary_lineagefix_execution_complete_20260716",
         "c3_target_observation_contract_v4_cpu_verified_live_closed",
+        "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
         "c3_route_regret_canary_discovery_timeout_quarantined_20260716",
         "c3_route_regret_recovery_diffusion_preflight_contract_failure_20260716",
     }:

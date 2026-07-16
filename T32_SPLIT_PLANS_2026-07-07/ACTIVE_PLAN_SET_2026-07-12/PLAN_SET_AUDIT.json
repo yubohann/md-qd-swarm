@@ -1,6 +1,6 @@
 {
   "authority_path": "T32_SPLIT_PLANS_2026-07-07/T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json",
-  "authority_sha256": "25b374645a384fe981dd99204dc70670a5214b270535d934af48f77c1b1818d5",
+  "authority_sha256": "b802858f8a92a94a0e65f4d6ddbc4bdfb0cfdddb899f2b66f16ade3b8711233d",
   "check_count": 119,
   "checks": [
     {
@@ -211,8 +211,8 @@
     {
       "check": "03_C3_RETURN_SUPERVISED_SELECTOR.md:authority_hash",
       "detail": {
-        "actual": "7cc938a8d73702e952b914fcb7d5076563b5048ab667ed112e998f02ac2b1022",
-        "expected": "7cc938a8d73702e952b914fcb7d5076563b5048ab667ed112e998f02ac2b1022"
+        "actual": "55acca03b2e8610d90f471688efdc517fc39716db121a0728198678f6f47cc15",
+        "expected": "55acca03b2e8610d90f471688efdc517fc39716db121a0728198678f6f47cc15"
       },
       "passed": true
     },

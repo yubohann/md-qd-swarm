@@ -166,6 +166,13 @@ primary estimand and U500 remains terminal non-regression. Curve, target,
 pipeline, and public-route-regret CPU smokes all passed. No live target-v3
 canary or paired rollout has been authorized or run.
 
+The strict C3 label no longer collapses that evidence to a few checkpoints:
+it now binds candidate, same-seed default, and candidate-minus-default curves
+for every `U10...U500` point, with a coordinate-free source/curve hash for
+each side. Missing even one intermediate point (for example `U490`) fails
+closed. The new curve/label smoke passes 11/11 and the City-Lite pipeline
+smoke passes 38/38; no Isaac process or authorization was used.
+
 Superseding the v3 target paragraph above: v3 is immutable historical CPU
 evidence only. v4 is the sole active target contract. Every future C3/C4/C5/C6
 complete result emits `U10,U20,...,U500` from the same unique confirmation

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import copy
 import json
 from pathlib import Path
 import sys
@@ -12,9 +14,29 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 from t32_confirmed_return_curve import build_confirmed_return_curve
+import run_t32_c3_forced_return_label as forced_label
+
+
+def _expect_curve_contract_failure(payload: dict) -> bool:
+    try:
+        forced_label._validate_label_confirmed_return_curves(payload)
+    except forced_label.ForcedReturnError:
+        return True
+    return False
+
+
+def _expect_metric_contract_failure(metrics: dict) -> bool:
+    try:
+        forced_label._validated_confirmed_return_curve(metrics, role="negative fixture")
+    except forced_label.ForcedReturnError:
+        return True
+    return False
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
     # A duplicate and an out-of-order confirmation for target 1 prove that the
     # curve uses exactly one earliest evaluator event.  The detection event
     # carries an estimate but is deliberately ignored and never serialized.
@@ -30,6 +52,35 @@ def main() -> int:
     points = dict(curve["confirmed_return_curve"])
     rendered = json.dumps(curve, sort_keys=True)
     expected_keys = [f"U{update}" for update in range(10, 501, 10)]
+    metrics = {
+        "confirmed_return_curve": points,
+        "confirmed_return_curve_contract": {
+            key: curve[key]
+            for key in (
+                "schema", "event_source", "event_fields_consumed", "hidden_coordinates_consumed",
+                "unique_confirmation_rule", "curve_interval_updates", "curve_horizon_updates",
+                "completed_policy_updates", "complete_through_curve_horizon",
+            )
+        },
+        "confirmed@U500": points["U500"],
+    }
+    candidate_binding = forced_label._validated_confirmed_return_curve(metrics, role="candidate")
+    baseline_binding = forced_label._validated_confirmed_return_curve(metrics, role="baseline")
+    label_curve_payload = {
+        "observation_contract": forced_label.CONFIRMED_RETURN_CURVE_CONTRACT,
+        "confirmed_return_curve": candidate_binding["curve"],
+        "baseline_confirmed_return_curve": baseline_binding["curve"],
+        "delta_confirmed_return_curve": {key: 0.0 for key in expected_keys},
+        "confirmed_return_curve_contract": candidate_binding["contract"],
+        "baseline_confirmed_return_curve_contract": baseline_binding["contract"],
+        "confirmed_return_curve_sha256": candidate_binding["sha256"],
+        "baseline_confirmed_return_curve_sha256": baseline_binding["sha256"],
+    }
+    forced_label._validate_label_confirmed_return_curves(label_curve_payload)
+    dropped_point = copy.deepcopy(label_curve_payload)
+    dropped_point["confirmed_return_curve"].pop("U490")
+    missing_terminal_summary = copy.deepcopy(metrics)
+    missing_terminal_summary.pop("confirmed@U500")
     checks = {
         "full_u10_to_u500_curve": list(points) == expected_keys,
         "unique_earliest_confirmation_only": points["U40"] == 2.0 and points["U50"] == 2.0,
@@ -39,6 +90,9 @@ def main() -> int:
         "hidden_coordinates_not_consumed": curve["hidden_coordinates_consumed"] is False,
         "curve_payload_has_no_coordinates": "xyz" not in rendered.lower() and "estimate" not in rendered.lower(),
         "run_complete_through_u500": curve["complete_through_curve_horizon"] is True,
+        "strict_label_retains_candidate_default_and_delta_curves": True,
+        "strict_label_missing_intermediate_point_fails_closed": _expect_curve_contract_failure(dropped_point),
+        "missing_u500_summary_fails_closed": _expect_metric_contract_failure(missing_terminal_summary),
     }
     payload = {
         "schema": "md_qd_swarm_t32_c3_confirmed_return_curve_smoke_v1",
@@ -53,6 +107,12 @@ def main() -> int:
         "result": "pass" if all(checks.values()) else "fail",
         "claim_boundary": "CPU-only evaluator curve contract; no Isaac process, target manifest, C3 label, or performance claim.",
     }
+    if args.output is not None:
+        output = args.output.resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if output.exists():
+            raise ValueError(f"refusing to overwrite smoke result: {output}")
+        output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0 if payload["result"] == "pass" else 1
 

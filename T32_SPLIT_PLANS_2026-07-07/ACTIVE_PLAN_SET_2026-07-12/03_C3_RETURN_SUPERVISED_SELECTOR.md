@@ -25,6 +25,9 @@ source-bound command-only bundle construction.
 All complete C3/C4/C5/C6 results must emit `U10,U20,...,U500` from the earliest
 unique `target_confirmed_release_agents` event per target, alongside
 `AUC-confirmed@U220` and terminal `confirmed@U500` from the same source.
+For C3, this is also a strict-label requirement: each label binds the candidate,
+same-seed default and delta curves at every point, plus source/curve hashes;
+an incomplete curve fails closed before it can become training evidence.
 
 ## Diffusion route-regret repair gate (2026-07-16)
 

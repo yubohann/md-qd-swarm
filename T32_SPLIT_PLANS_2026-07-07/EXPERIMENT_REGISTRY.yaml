@@ -20,7 +20,7 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/c3_candidate_discovery_result.json",
       "sha256": "b9cdcdbd420ee921e78ff113dca1c7819804202498334e657e85d59213b3339b"
     },
-    "claim_boundary": "The fresh City-Lite lineage-fixed canary has complete valid discovery, same-seed fixed-default replay, and bound-route diffusion replay. It proves execution semantics only: it is not paired headroom, collection, training, C4/C5, validation, sealed-final, full-City, or a claim that diffusion beats default.",
+    "claim_boundary": "City-Lite v4 target/observation and strict-label curve contracts are CPU verified. The completed canary remains execution-semantics evidence only; this does not establish paired headroom, collection, training, C4/C5, validation, sealed-final, full-City, or a diffusion gain.",
     "forced_diffusion_canary_cpu_smoke": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_cpu_smoke.json",
       "sha256": "80bd25b9821d3709e88ddb8c8fd1c98003f47d353cbcc8c80f46e155adf9c72e"
@@ -33,7 +33,7 @@
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/forced_diffusion_canary_input_bundle.json",
       "sha256": "a9379ce057c445f0f7a9ac32616347e1b1b3fc39636a4257e2edb60a03ddbdeb"
     },
-    "id": "c3_target_observation_contract_v4_cpu_verified_live_closed",
+    "id": "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
     "lineagefix_forced_diffusion_semantic_stage_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/lineagefix_forced_diffusion_semantic_canary_stage_result.json",
       "sha256": "2882bc6b0ab691fea9fd19e4d98d2efccdcdfb3ee140324899d2f833ffe22a83"
@@ -51,7 +51,7 @@
       "targeted_forced_diffusion_canary": false,
       "validation": false
     },
-    "record": "c3_target_observation_contract_v4_cpu_verified_live_closed",
+    "record": "c3_target_observation_label_curve_v4_cpu_verified_live_closed",
     "runtime_admission": {
       "budget": "U500",
       "completion_evidence": "parent_subprocess_clean_exit_after_final_runner_payload",
@@ -76,12 +76,16 @@
       "path": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\md_qd_swarm\\debug\\c3_family_screen_sequence_fix_20260716\\c3_staged_family_execution_source_revision_stage_result.json",
       "sha256": "a72fe394ab08d9591c190e0d19cc654c05785dde0d751afcb4c2d9835988c185"
     },
-    "status": "target_observation_contract_v4_cpu_verified_live_closed",
+    "status": "target_observation_label_curve_v4_cpu_verified_live_closed",
     "target_observation_contract_revision": {
       "active_observation_contract": "u10_to_u500_unique_confirmation_curve_v1",
       "active_target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
       "path": "debug/t32_c3_target_contract_and_curve_revision_20260716_v4/target_observation_contract_v4_stage_result.json",
       "sha256": "ebb5863abdf66ccba49f14dbb7f454921b8c74b1ad95e3bebe82f3b4aeeaeb0e"
+    },
+    "target_observation_label_curve_contract_revision": {
+      "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",
+      "sha256": "be5d35d59f07334c957228dba87b5a6d2fd22c6d008061c5ccd0389708f4c502"
     }
   },
   "active_train_side_artifacts": {
@@ -2348,6 +2352,41 @@
     "target_detection_model": "evaluator_range_vertical_fov_line_of_sight_proxy_v1",
     "task_change": "exclude direct evaluator range_vertical_fov_line_of_sight exposure from eight initial fixed-default assignments; retain a nondefault public sensor witness and confirmation witness",
     "unchanged": [
+      "scene",
+      "controller",
+      "reward",
+      "candidate_ranking",
+      "baseline_implementation",
+      "u220_primary",
+      "u500_non_regression",
+      "feature_abi_106"
+    ]
+  },
+  "c3_target_observation_label_curve_v4_20260716": {
+    "claim_boundary": "CPU-only observation/label propagation evidence; it establishes no default reduction, opportunity gain, paired headroom, C3 PASS or full-City result.",
+    "cpu_smokes": {
+      "confirmed_return_curve_label": "pass_11_of_11",
+      "city_lite_pipeline": "pass_38_of_38"
+    },
+    "next_allowed_action": "fresh_v4_source_bound_command_only_bundle_construction_only",
+    "permissions": {
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "collection": false,
+      "live": false,
+      "sealed_final": false,
+      "validation": false
+    },
+    "return_curve": "strict_C3_label_candidate_default_delta_U10_to_U500_unique_earliest_confirmation_event_curve_v1",
+    "stage_result": {
+      "path": "debug/t32_c3_target_contract_and_curve_label_propagation_20260716_v4/target_observation_label_curve_v4_stage_result.json",
+      "sha256": "be5d35d59f07334c957228dba87b5a6d2fd22c6d008061c5ccd0389708f4c502"
+    },
+    "status": "pass_cpu_only_live_closed",
+    "target_contract": "city_lite_c3_opportunity_visibility_targets_v4",
+    "unchanged": [
+      "target_sampler",
       "scene",
       "controller",
       "reward",
