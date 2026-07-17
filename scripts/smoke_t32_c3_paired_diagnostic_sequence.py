@@ -24,6 +24,10 @@ def _actions() -> list[dict[str, object]]:
 
 
 def main() -> int:
+    executor = diagnostic._executor_binding()
+    assert executor["path"] == str(Path(diagnostic.__file__).resolve())
+    assert len(str(executor["sha256"])) == 64
+
     calls: list[str] = []
 
     def invalid_default(_plan: dict[str, object], action: dict[str, object]) -> dict[str, object]:
@@ -45,7 +49,7 @@ def main() -> int:
     assert default["execution_valid"] is True
     assert opportunity is not None and opportunity["execution_valid"] is True
     assert calls == [diagnostic.DEFAULT_ROLE, diagnostic.OPPORTUNITY_ROLE]
-    print(json.dumps({"status": "pass", "checks": 2}, sort_keys=True))
+    print(json.dumps({"status": "pass", "checks": 3}, sort_keys=True))
     return 0
 
 

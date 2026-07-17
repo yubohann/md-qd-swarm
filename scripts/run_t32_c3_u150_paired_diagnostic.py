@@ -55,6 +55,12 @@ def _binding(path: Path) -> dict[str, Any]:
     return {"path": str(path), "sha256": _sha(path), "size_bytes": path.stat().st_size}
 
 
+def _executor_binding() -> dict[str, Any]:
+    """Bind the orchestration code as well as the child runner and inputs."""
+
+    return _binding(Path(__file__).resolve())
+
+
 def _read(path: Path, *, label: str) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -186,6 +192,7 @@ def _plan(*, source_path: Path, output_root: Path, policy_updates: int) -> dict[
         "schema": SCHEMA,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "mode": "command_only",
+        "executor": _executor_binding(),
         "formal_gate_authority": False,
         "training_authority": False,
         "claim_boundary": (
@@ -386,6 +393,8 @@ def _execute(plan_path: Path) -> dict[str, Any]:
     policy_updates = int(plan.get("policy_updates", -1))
     if policy_updates not in SUPPORTED_POLICY_UPDATES:
         raise DiagnosticError("diagnostic plan has an unsupported horizon")
+    if dict(plan.get("executor") or {}) != _executor_binding():
+        raise DiagnosticError("paired diagnostic executor drifted after command-only preflight")
     source = Path(str(dict(plan.get("source_discovery") or {}).get("path") or "")).resolve()
     if dict(plan.get("source_discovery") or {}) != _binding(source):
         raise DiagnosticError("source discovery binding drifted after command-only preflight")

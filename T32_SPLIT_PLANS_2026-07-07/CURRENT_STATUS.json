@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_sequence_guard_stage_result.json",
-      "sha256": "7d72856855dd0c29d67038e254c154f94d0fe4ebbffe5aaf88bdcf6e9eaf0f55",
-      "gate": "pass_default_failure_blocks_opportunity_cpu_smoke"
+      "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_executor_binding_stage_result.json",
+      "sha256": "da7f7eda13721032387cb2c64e5eebf4d5dcfb2447b1d67205740b2fdae9e71d",
+      "gate": "pass_executor_drift_rejection_cpu_smoke"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -103,6 +103,16 @@
       "mechanism": "sequential_default_integrity_interlock_v1",
       "runner_sha256": "90b0fc472ccd48eb271325be4699b0d3c3535c10d4c7e2fa81bd485a7011374f",
       "smoke": "2/2: invalid default blocks opportunity; valid default permits ordered opportunity",
+      "isaac_started": false
+    },
+    "paired_diagnostic_executor_binding": {
+      "stage_result": {
+        "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_executor_binding_stage_result.json",
+        "sha256": "da7f7eda13721032387cb2c64e5eebf4d5dcfb2447b1d67205740b2fdae9e71d"
+      },
+      "mechanism": "paired_diagnostic_executor_source_binding_v1",
+      "runner_sha256": "fe26f660ffc75fc7789511c30cd87a4371966d090dd624632030ea3524eafdc0",
+      "smoke": "3/3: executor binding exists; invalid default blocks opportunity; valid default preserves ordering",
       "isaac_started": false
     },
     "next_allowed_action": "build exactly one fresh CPU-only U50 paired-diagnostic plan from the same immutable prefix result using the repaired sequence interlock; no Isaac process may start until it is hash-bound and authorized.",

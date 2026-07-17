@@ -41,6 +41,8 @@ opportunity launch unless default `execution_valid=true`. Its CPU smoke passed
 both falsifiable branches (invalid default: one call; valid default: ordered
 two calls), without touching target geometry, manifests, routes, selectors,
 scene, controller, reward or metrics.
+Every fresh command-only plan also binds the executor SHA and execution rejects
+an executor drift before it can start Isaac.
 
 The sole next action is a new CPU-only plan binding the repaired executor to
 the same seed, U24 CandidateSet and seven-cell route. The later sequence remains

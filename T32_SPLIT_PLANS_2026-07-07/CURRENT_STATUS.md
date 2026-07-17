@@ -64,6 +64,8 @@ structurally not started unless the same-manifest default returns
 `execution_valid=true`. A CPU smoke passed both falsifiable cases: invalid
 default calls only default; valid default calls default then opportunity. No
 Isaac process started and no target, route, manifest, score or metric changed.
+The executor itself is now also SHA-bound into every new command-only plan and
+is verified again before execution, so a later code drift fails before Isaac.
 
 The sole allowed next action is one fresh CPU-only U50 paired-diagnostic plan
 using that repaired executor and the same immutable prefix result. Target
