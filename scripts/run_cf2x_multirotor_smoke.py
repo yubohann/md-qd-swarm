@@ -873,6 +873,8 @@ def _hover_pd_target(
     attitude_kp: float,
     attitude_kd: float,
     yaw_rate_kd: float,
+    desired_yaw_w: torch.Tensor | None = None,
+    yaw_kp: float = 0.0,
     lateral_kp: float,
     lateral_kd: float,
     max_tilt_rad: float,
@@ -898,7 +900,14 @@ def _hover_pd_target(
     desired_wrench[:, 2] = collective
     desired_wrench[:, 3] = float(attitude_kp) * (desired_roll - euler[:, 0]) - float(attitude_kd) * ang_vel_b[:, 0]
     desired_wrench[:, 4] = float(attitude_kp) * (desired_pitch - euler[:, 1]) - float(attitude_kd) * ang_vel_b[:, 1]
-    desired_wrench[:, 5] = -float(yaw_rate_kd) * ang_vel_b[:, 2]
+    yaw_wrench = -float(yaw_rate_kd) * ang_vel_b[:, 2]
+    if desired_yaw_w is not None:
+        desired_yaw = desired_yaw_w.to(device=robot.device, dtype=euler.dtype).reshape(-1)
+        if desired_yaw.numel() != robot.num_instances:
+            raise ValueError("desired_yaw_w must contain one yaw target per robot")
+        yaw_error = torch.atan2(torch.sin(desired_yaw - euler[:, 2]), torch.cos(desired_yaw - euler[:, 2]))
+        yaw_wrench = float(yaw_kp) * yaw_error + yaw_wrench
+    desired_wrench[:, 5] = yaw_wrench
     allocator = torch.linalg.pinv(robot.allocation_matrix)
     target = (allocator @ desired_wrench.T).T
     return torch.clamp(target, min=0.0, max=0.18)

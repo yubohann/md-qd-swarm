@@ -12,6 +12,8 @@ import hashlib
 import json
 from typing import Any, Iterable, Mapping, Sequence
 
+from method.t32_qd_rl.camera_viewpoint_route import validate_viewpoint_route_contract
+
 
 CANDIDATE_SET_SCHEMA = "md_qd_swarm_t32_candidate_set_contract_v1"
 ROUTE_EVIDENCE_SCHEMA = "md_qd_swarm_t32_route_execution_evidence_v1"
@@ -37,11 +39,27 @@ PUBLIC_ROUTE_CONTRACT_METADATA_KEYS = (
     "endpoint_only_route_semantics",
     "proposal_route_cells",
     "proposal_route_hash",
+    "camera_viewpoint_route_schema",
+    "route_semantic_mode",
+    "proposal_view_poses",
+    "proposal_viewpoint_coverage_keys",
+    "proposal_route_headings_deg",
+    "proposal_route_heading_hash",
+    "proposal_yaw_schedule_hash",
+    "proposal_viewpoint_route_hash",
+    "proposal_viewpoint_dwell_camera_frames",
+    "viewpoint_coverage_id",
     "proposal_route_report_semantic",
     "source_sampled_route_cells",
     "route_length_m",
     "route_cost_m",
     "expected_travel_updates",
+    "camera_viewpoint_dwell_camera_frames",
+    "camera_viewpoint_dwell_updates",
+    "camera_viewpoint_yaw_motion_deg",
+    "camera_viewpoint_yaw_rotation_updates",
+    "camera_frames_per_policy_update",
+    "camera_yaw_rate_deg_per_policy_update",
     "counterfactual_default_route_cells",
     "counterfactual_default_action_id",
     "counterfactual_default_route_hash",
@@ -428,7 +446,28 @@ def validate_actor_route_chain(
     same_action = selected.action_id == route.selected_action_id
     same_goal = selected.public_cell_index == route.selected_public_cell_index
     route_contains_goal = selected.public_cell_index in set(route.route_cells)
-    passed = bool(same_hash and same_action and same_goal and route.route_found and route_contains_goal)
+    selected_route_contract = (
+        selected.metadata.get("public_route_contract")
+        if isinstance(selected.metadata, Mapping)
+        else {}
+    )
+    requires_viewpoint_route = bool(
+        isinstance(selected_route_contract, Mapping)
+        and selected_route_contract.get("camera_viewpoint_route_schema")
+    )
+    viewpoint = validate_viewpoint_route_contract(
+        selected_route_contract if isinstance(selected_route_contract, Mapping) else {},
+        expected_route_cells=route.route_cells,
+        required=requires_viewpoint_route,
+    )
+    passed = bool(
+        same_hash
+        and same_action
+        and same_goal
+        and route.route_found
+        and route_contains_goal
+        and viewpoint["valid"]
+    )
     return {
         "schema": "md_qd_swarm_t32_actor_route_chain_gate_v1",
         "passed": passed,
@@ -437,6 +476,10 @@ def validate_actor_route_chain(
         "same_selected_public_cell": same_goal,
         "route_found": bool(route.route_found),
         "route_contains_actor_selected_public_cell": route_contains_goal,
+        "camera_viewpoint_route_valid": bool(viewpoint["valid"]),
+        "camera_viewpoint_route_reason": str(viewpoint["reason"]),
+        "camera_viewpoint_route_required": bool(requires_viewpoint_route),
+        "camera_viewpoint_route": viewpoint,
         "selector": decision.selector,
         "selected_action_id": decision.selected_action_id,
         "selected_public_cell_index": selected.public_cell_index,

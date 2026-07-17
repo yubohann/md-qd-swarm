@@ -11,8 +11,16 @@ import hashlib
 import heapq
 import json
 import math
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
+from .camera_viewpoint_route import (
+    SCHEMA as CAMERA_VIEWPOINT_ROUTE_SCHEMA,
+    SEMANTIC_CAMERA_MOUNT_OFFSET_M,
+    ViewPose,
+    build_view_poses,
+    viewpoint_coverage_key,
+    viewpoint_route_payload,
+)
 from .route_candidate_selection import ROUTE_RANKING_POLICY_V3
 
 
@@ -282,16 +290,32 @@ def build_public_route_contract(
     terminal_horizon_update: int = 500,
     source_sampled_route_cells: Sequence[int] | None = None,
     public_visibility_relation: Mapping[int, Sequence[int]] | None = None,
+    public_viewpoint_visibility_query: Callable[[ViewPose], Sequence[int]] | None = None,
+    camera_frames_per_policy_update: int = 1,
+    camera_yaw_rate_deg_per_policy_update: float = 90.0,
+    camera_mount_offset_body_m: Sequence[float] = SEMANTIC_CAMERA_MOUNT_OFFSET_M,
+    camera_optical_yaw_offset_deg: float = 0.0,
 ) -> dict[str, Any]:
     """Build the hash-bound route and public counterfactual team audit."""
 
     cell_count = len(public_cell_xyz)
-    visibility_relation, visibility_utility_mode, visibility_relation_hash = (
-        _normalize_public_visibility_relation(
-            public_visibility_relation,
-            cell_count=cell_count,
-        )
+    if int(camera_frames_per_policy_update) < 1:
+        raise ValueError("camera_frames_per_policy_update must be at least one")
+    if not math.isfinite(float(camera_yaw_rate_deg_per_policy_update)) or float(
+        camera_yaw_rate_deg_per_policy_update
+    ) <= 0.0:
+        raise ValueError("camera_yaw_rate_deg_per_policy_update must be positive and finite")
+    visibility_relation, visibility_utility_mode, visibility_relation_hash = _normalize_public_visibility_relation(
+        public_visibility_relation,
+        cell_count=cell_count,
     )
+    if public_viewpoint_visibility_query is not None:
+        if public_visibility_relation is not None:
+            raise ValueError(
+                "camera-viewpoint coverage cannot be combined with the legacy cell visibility relation"
+            )
+        visibility_relation = None
+        visibility_utility_mode = "public_camera_intrinsic_frustum_yaw_los_v1"
     selected_agent = int(agent_id)
     candidate_route = _clean_route(candidate_route_cells, cell_count)
     base_routes = [
@@ -323,6 +347,96 @@ def build_public_route_contract(
     default_length = route_length_m(default_route, public_cell_xyz=public_cell_xyz, start_xyz=start_xyz)
     executable = bool(candidate_route_report.get("route_found", False)) and bool(candidate_route)
     endpoint_only = bool(len(candidate_route) <= 1 and candidate_length > max(0.5, float(max_distance_per_policy_update_m)))
+    candidate_viewpoint_payload = viewpoint_route_payload(
+        build_view_poses(
+            route_cells=candidate_route,
+            public_cell_xyz=public_cell_xyz,
+            start_xyz=start_xyz,
+            camera_mount_offset_body_m=camera_mount_offset_body_m,
+            camera_optical_yaw_offset_deg=float(camera_optical_yaw_offset_deg),
+        )
+    )
+    viewpoint_visibility_rows: dict[str, tuple[int, ...]] = {}
+
+    def route_poses(route: Sequence[int], *, route_start_xyz: Sequence[float] | None) -> list[ViewPose]:
+        return build_view_poses(
+            route_cells=route,
+            public_cell_xyz=public_cell_xyz,
+            start_xyz=route_start_xyz,
+            camera_mount_offset_body_m=camera_mount_offset_body_m,
+            camera_optical_yaw_offset_deg=float(camera_optical_yaw_offset_deg),
+        )
+
+    def route_coverage(route: Sequence[int], *, route_start_xyz: Sequence[float] | None) -> set[int]:
+        if public_viewpoint_visibility_query is None:
+            return _coverage_cells(
+                route,
+                public_cell_xyz=public_cell_xyz,
+                sensor_radius_m=sensor_radius_m,
+                public_visibility_relation=visibility_relation,
+            )
+        covered: set[int] = set()
+        for pose in route_poses(route, route_start_xyz=route_start_xyz):
+            key = viewpoint_coverage_key(pose)
+            if key not in viewpoint_visibility_rows:
+                values = tuple(sorted({int(value) for value in public_viewpoint_visibility_query(pose)}))
+                if any(value < 0 or value >= cell_count for value in values):
+                    raise ValueError("camera-viewpoint coverage query returned an invalid public cell")
+                viewpoint_visibility_rows[key] = values
+            covered.update(viewpoint_visibility_rows[key])
+        return covered
+
+    def route_viewpoint_update_cost(route: Sequence[int], *, route_start_xyz: Sequence[float] | None) -> dict[str, int]:
+        poses = route_poses(route, route_start_xyz=route_start_xyz)
+        dwell_frames = sum(int(pose.dwell_camera_frames) for pose in poses)
+        dwell_updates = int(math.ceil(dwell_frames / float(camera_frames_per_policy_update)))
+        previous_yaw = 0.0
+        yaw_motion_deg = 0.0
+        for pose in poses:
+            yaw_motion_deg += abs(((float(pose.yaw_deg) - previous_yaw + 180.0) % 360.0) - 180.0)
+            previous_yaw = float(pose.transition_heading_deg)
+        yaw_updates = int(math.ceil(yaw_motion_deg / float(camera_yaw_rate_deg_per_policy_update)))
+        return {
+            "dwell_camera_frames": int(dwell_frames),
+            "dwell_updates": int(dwell_updates),
+            "yaw_motion_deg": float(yaw_motion_deg),
+            "yaw_rotation_updates": int(yaw_updates),
+        }
+
+    def route_prefix_for_update_budget(
+        route: Sequence[int],
+        *,
+        route_start_xyz: Sequence[float] | None,
+        update_budget: int,
+    ) -> list[int]:
+        """Take a route prefix using travel, camera-dwell, and yaw costs."""
+
+        if int(update_budget) <= 0:
+            return []
+        prefix: list[int] = []
+        consumed = 0
+        previous_xyz = (
+            tuple(float(value) for value in route_start_xyz[:3])
+            if route_start_xyz is not None
+            else None
+        )
+        previous_yaw = 0.0
+        for pose in route_poses(route, route_start_xyz=route_start_xyz):
+            travel_m = 0.0 if previous_xyz is None else _xyz_distance(previous_xyz, pose.xyz_m)
+            travel_updates = int(math.ceil(travel_m / speed))
+            turn_deg = abs(((float(pose.yaw_deg) - previous_yaw + 180.0) % 360.0) - 180.0)
+            yaw_updates = int(math.ceil(turn_deg / float(camera_yaw_rate_deg_per_policy_update)))
+            dwell_updates = int(
+                math.ceil(int(pose.dwell_camera_frames) / float(camera_frames_per_policy_update))
+            )
+            pose_updates = travel_updates + yaw_updates + dwell_updates
+            if consumed + pose_updates > int(update_budget):
+                break
+            prefix.append(int(pose.public_cell))
+            consumed += pose_updates
+            previous_xyz = pose.xyz_m
+            previous_yaw = float(pose.transition_heading_deg)
+        return prefix
 
     rejoin_route: list[int] = []
     rejoin_cost = 0.0
@@ -338,8 +452,18 @@ def build_public_route_contract(
         rejoin_route = []
 
     speed = max(1.0e-6, float(max_distance_per_policy_update_m))
-    candidate_updates = int(math.ceil(candidate_length / speed))
-    default_updates = int(math.ceil(default_length / speed))
+    candidate_motion = route_viewpoint_update_cost(
+        candidate_route, route_start_xyz=start_xyz
+    )
+    default_motion = route_viewpoint_update_cost(default_route, route_start_xyz=start_xyz)
+    candidate_travel_updates = int(math.ceil(candidate_length / speed))
+    default_travel_updates = int(math.ceil(default_length / speed))
+    candidate_updates = int(candidate_travel_updates) + int(
+        candidate_motion["dwell_updates"]
+    ) + int(candidate_motion["yaw_rotation_updates"])
+    default_updates = int(default_travel_updates) + int(
+        default_motion["dwell_updates"]
+    ) + int(default_motion["yaw_rotation_updates"])
     rejoin_length = route_length_m(rejoin_route, public_cell_xyz=public_cell_xyz)
     rejoin_updates = int(math.ceil(rejoin_length / speed))
     projected_rejoined_route = list(candidate_route)
@@ -357,28 +481,21 @@ def build_public_route_contract(
             projected_rejoined_route.extend(int(value) for value in default_route[rejoin_index + 1 :])
 
     observed = {int(value) for value in observed_cell_positions if 0 <= int(value) < cell_count}
-    default_selected_coverage = _coverage_cells(
-        default_route,
-        public_cell_xyz=public_cell_xyz,
-        sensor_radius_m=sensor_radius_m,
-        public_visibility_relation=visibility_relation,
+    default_selected_coverage = route_coverage(
+        default_route, route_start_xyz=start_xyz
     ).difference(observed)
     candidate_other_coverages = [
-        _coverage_cells(
+        route_coverage(
             route,
-            public_cell_xyz=public_cell_xyz,
-            sensor_radius_m=sensor_radius_m,
-            public_visibility_relation=visibility_relation,
+            route_start_xyz=starts[index] if index < len(starts) else None,
         ).difference(observed)
         for index, route in enumerate(default_routes)
         if int(index) != selected_agent
     ]
     default_other_coverages = [
-        _coverage_cells(
+        route_coverage(
             route,
-            public_cell_xyz=public_cell_xyz,
-            sensor_radius_m=sensor_radius_m,
-            public_visibility_relation=visibility_relation,
+            route_start_xyz=starts[index] if index < len(starts) else None,
         ).difference(observed)
         for index, route in enumerate(default_routes)
         if int(index) != selected_agent
@@ -389,11 +506,8 @@ def build_public_route_contract(
     default_other_union: set[int] = (
         set().union(*default_other_coverages) if default_other_coverages else set()
     )
-    candidate_coverage = _coverage_cells(
-        candidate_route,
-        public_cell_xyz=public_cell_xyz,
-        sensor_radius_m=sensor_radius_m,
-        public_visibility_relation=visibility_relation,
+    candidate_coverage = route_coverage(
+        candidate_route, route_start_xyz=start_xyz
     ).difference(observed)
     abandoned_unique = default_selected_coverage.difference(default_other_union).difference(candidate_coverage)
     candidate_overlap = candidate_coverage.intersection(candidate_other_union)
@@ -401,22 +515,17 @@ def build_public_route_contract(
 
     def projected_team(horizon: int, team_routes: Sequence[Sequence[int]]) -> int:
         remaining_updates = max(0, int(horizon) - max(0, int(decision_update_index)))
-        distance_budget = float(remaining_updates) * speed
         team_coverage: set[int] = set()
         for index, route in enumerate(team_routes):
             route_start = starts[index] if index < len(starts) else None
-            route_prefix = _route_prefix_for_distance(
+            route_prefix = route_prefix_for_update_budget(
                 route,
-                public_cell_xyz=public_cell_xyz,
-                distance_budget_m=distance_budget,
-                start_xyz=route_start,
+                route_start_xyz=route_start,
+                update_budget=remaining_updates,
             )
             team_coverage.update(
-                _coverage_cells(
-                    route_prefix,
-                    public_cell_xyz=public_cell_xyz,
-                    sensor_radius_m=sensor_radius_m,
-                    public_visibility_relation=visibility_relation,
+                route_coverage(
+                    route_prefix, route_start_xyz=route_start
                 ).difference(observed)
             )
         return int(len(team_coverage))
@@ -453,7 +562,17 @@ def build_public_route_contract(
     incremental_u220 = int(max(0, candidate_u220 - default_u220))
     gain_per_update = float(incremental_u220 / max(1, candidate_updates))
     regret_components = {
-        "extra_travel_updates": int(max(0, candidate_updates - default_updates)),
+        "extra_travel_updates": int(max(0, candidate_travel_updates - default_travel_updates)),
+        "camera_dwell_updates": int(
+            max(0, int(candidate_motion["dwell_updates"]) - int(default_motion["dwell_updates"]))
+        ),
+        "camera_yaw_rotation_updates": int(
+            max(
+                0,
+                int(candidate_motion["yaw_rotation_updates"])
+                - int(default_motion["yaw_rotation_updates"]),
+            )
+        ),
         "abandoned_unobserved_route_debt_cells": int(len(abandoned_unique)),
         "rejoin_updates": int(rejoin_updates),
         "team_route_overlap_delta_cells": int(len(candidate_overlap) - len(default_overlap)),
@@ -461,6 +580,8 @@ def build_public_route_contract(
     }
     regret_scalar = (
         float(regret_components["extra_travel_updates"])
+        + float(regret_components["camera_dwell_updates"])
+        + float(regret_components["camera_yaw_rotation_updates"])
         + float(regret_components["abandoned_unobserved_route_debt_cells"])
         + float(regret_components["rejoin_updates"])
         + float(max(0, regret_components["team_route_overlap_delta_cells"]))
@@ -522,6 +643,16 @@ def build_public_route_contract(
         for key in semantic_report_keys
         if key in candidate_route_report
     }
+    if public_viewpoint_visibility_query is not None:
+        visibility_relation_hash = _hash_payload(
+            {
+                "schema": PUBLIC_ROUTE_REGRET_SCHEMA,
+                "utility_mode": visibility_utility_mode,
+                "viewpoint_visibility_rows": {
+                    key: list(values) for key, values in sorted(viewpoint_visibility_rows.items())
+                },
+            }
+        )
     return {
         "public_route_contract_schema": PUBLIC_ROUTE_REGRET_SCHEMA,
         "public_only": True,
@@ -529,21 +660,37 @@ def build_public_route_contract(
         "public_visibility_utility_mode": visibility_utility_mode,
         "public_visibility_relation_hash": visibility_relation_hash,
         "public_visibility_relation_viewpoint_count": int(
-            0 if visibility_relation is None else len(visibility_relation)
+            len(viewpoint_visibility_rows)
+            if public_viewpoint_visibility_query is not None
+            else 0 if visibility_relation is None else len(visibility_relation)
         ),
         "public_visibility_relation_visible_pair_count": int(
-            0 if visibility_relation is None else sum(len(values) for values in visibility_relation.values())
+            sum(len(values) for values in viewpoint_visibility_rows.values())
+            if public_viewpoint_visibility_query is not None
+            else 0 if visibility_relation is None else sum(len(values) for values in visibility_relation.values())
         ),
         "route_executable": bool(executable),
         "endpoint_only_route_semantics": bool(endpoint_only),
+        "camera_viewpoint_route_schema": CAMERA_VIEWPOINT_ROUTE_SCHEMA,
         "proposal_route_cells": candidate_route,
         "proposal_route_hash": proposal_hash,
+        **candidate_viewpoint_payload,
         "proposal_route_report": semantic_route_report,
         "proposal_route_report_semantic": semantic_route_report,
         "source_sampled_route_cells": _clean_route(source_sampled_route_cells, cell_count),
         "route_length_m": float(candidate_length),
         "route_cost_m": float(candidate_cost),
         "expected_travel_updates": int(candidate_updates),
+        "camera_viewpoint_dwell_camera_frames": int(candidate_motion["dwell_camera_frames"]),
+        "camera_viewpoint_dwell_updates": int(candidate_motion["dwell_updates"]),
+        "camera_viewpoint_yaw_motion_deg": float(candidate_motion["yaw_motion_deg"]),
+        "camera_viewpoint_yaw_rotation_updates": int(candidate_motion["yaw_rotation_updates"]),
+        "camera_frames_per_policy_update": int(camera_frames_per_policy_update),
+        "camera_yaw_rate_deg_per_policy_update": float(camera_yaw_rate_deg_per_policy_update),
+        "camera_mount_offset_body_m": [
+            round(float(value), 6) for value in list(camera_mount_offset_body_m)[:3]
+        ],
+        "camera_optical_yaw_offset_deg": round(float(camera_optical_yaw_offset_deg), 6),
         "counterfactual_default_route_cells": default_route,
         "counterfactual_default_route_hash": default_hash,
         "counterfactual_default_team_route_hash": default_team_hash,

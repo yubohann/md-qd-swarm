@@ -4,7 +4,26 @@ Status: active
 
 ## Authoritative execution slice -- 2026-07-17
 
-The active protocol is `city_lite_sparse_3d_camera_semantic_off_default_stress_v1`.
+### Superseding v3 camera viewpoint route revision
+
+The earlier static-yaw G0D U150 entry is retired diagnostic history and must
+not be executed or reused. `camera_semantic_viewpoint_route_v3` is now the
+only active C3 route/observation mechanism: one public fleet plan supplies the
+same calibrated ViewPose route to target sampling, candidate regret and the
+physical runner. Each role binds eight public starts, route cells, body yaw,
+camera optical yaw, dwell, route/yaw hash and coverage-contract hash. The
+runner rejects competing route authority and cannot substitute a timed-out
+route. The target sampler excludes the complete bound default camera sweep,
+including start-to-first-pose and pose-to-pose motion.
+
+CPU preflight passed route-order/transition hash, camera frustum, fleet
+plan/execution ordering, calibration mismatch fail-closed, transit-sweep
+exclusion and calibrated CandidateSet extrinsics checks. No Isaac process or
+seed has been consumed. Next: allocate a fresh calibration-only seed and make
+one U10 command-only plan. U10 execution, target sampling, U150, collection,
+training, C4/C5, validation, blind, sealed-final and full City stay closed.
+
+The active protocol is `city_lite_sparse_3d_camera_semantic_viewpoint_route_v3_stress`.
 This supersedes the historical C3-S5 execution narrative below without deleting
 its negative evidence. The U50 transport canary (seed `862516353`) established
 the repaired prefix-curve supervision, and the fresh U150 target-free reference

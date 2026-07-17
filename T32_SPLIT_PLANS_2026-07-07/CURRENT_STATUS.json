@@ -1,22 +1,26 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "authority": "This is the authoritative active C3 record. It supersedes the legacy active_c3_execution branch for all new C3 actions; that branch remains immutable history only.",
+    "authority": "This is the authoritative active C3 record. camera_semantic_viewpoint_route_v3 supersedes the prior static-yaw G0D branch for all new C3 actions; every earlier bundle, seed and result remains immutable diagnostic history only.",
     "scenario": "RIVERMARK_CITY_LITE_v1",
-    "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+    "protocol_id": "city_lite_sparse_3d_camera_semantic_viewpoint_route_v3_stress",
     "observation_contract": "camera_semantic_discovery_v2",
-    "claim_boundary": "City-Lite sparse-3D camera-semantic off-default stress protocol only; no full-City or general-navigation claim.",
+    "claim_boundary": "City-Lite sparse-3D camera-semantic viewpoint-route v3 stress protocol only; no full-City or general-navigation claim.",
     "source_revisions": {
       "semantic_protocol_commit": "df820315a1c8d58b4b779537ad7f91e1699a27ec",
-      "prefix_supervision_fix_commit": "17000554acea98d7de9259bee559322eecd79e44"
+      "prefix_supervision_fix_commit": "17000554acea98d7de9259bee559322eecd79e44",
+      "camera_semantic_viewpoint_route_v3_stage_result": {
+        "path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_001/camera_semantic_viewpoint_route_v3_cpu_revision_stage_result.json",
+        "sha256": "95b0f9b1b1d6d8bbc59ac4a49fd0e9cb94e588b32f5ac77950343e9d52dc8c15"
+      }
     },
     "retired_or_consumed_reference_seeds": [
       953761284,
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_stage_result.json",
-      "sha256": "ab50aaa560a65e8c2c0c9f485efb98fa4458213011d282cc0bbc7e4b66483cda",
-      "gate": "pass_u150_off_default_stress_discovery"
+      "path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_001/camera_semantic_viewpoint_route_v3_cpu_revision_stage_result.json",
+      "sha256": "95b0f9b1b1d6d8bbc59ac4a49fd0e9cb94e588b32f5ac77950343e9d52dc8c15",
+      "gate": "pass_cpu_contract_preflight_u10_command_only_required"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -143,16 +147,20 @@
       "stochastic_opportunity": {"confirmed_u50": 0, "auc_confirmed_u50": 0},
       "interpretation": "both actions were execution-valid, with no semantic discovery or confirmation by U50; promote horizon without changing target geometry"
     },
-    "u150_candidate_discovery": {"result": {"path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_result.json", "sha256": "5649162b71233b10a8bb940f263e9f543485003ef8695a9f98fc69308160cfe3"}, "candidate_set_hash": "6b7936b0bf72110e", "public_state_hash": "309bc9053bb28f62", "update": 24, "completion": "process_exit_ready"},
-    "next_allowed_action": "build one executor-bound U150 paired-diagnostic plan from u150_candidate_discovery; no Isaac action before plan authorization.",
+    "u150_candidate_discovery": {"result": {"path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_result.json", "sha256": "5649162b71233b10a8bb940f263e9f543485003ef8695a9f98fc69308160cfe3"}, "candidate_set_hash": "6b7936b0bf72110e", "public_state_hash": "309bc9053bb28f62", "update": 24, "completion": "process_exit_ready", "status": "retired_static_yaw_diagnostic_not_v3_compatible"},
+    "camera_semantic_viewpoint_route_v3": {"mechanism": "unified public ViewPose route with calibrated camera extrinsics, execution binding and transit-sweep target exclusion", "old_static_yaw_u150": "retired", "u10_runtime": "not_started"},
+    "next_allowed_action": "allocate one fresh calibration-only seed and write one source-bound U10 command-only plan; do not start Isaac before its fresh-seed exclusion and static preflight pass.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
       "paired_diagnostic_plan": false,
       "paired_diagnostic_execute": false,
       "target_bearing_u150_discovery": false,
-      "paired_u150_plan": true,
+      "paired_u150_plan": false,
       "paired_u150": false,
+      "camera_semantic_u10_command_only_plan": true,
+      "camera_semantic_u10_execute": false,
+      "unified_fleet_plan": false,
       "four_seed_u120": false,
       "collection": false,
       "c3_training": false,

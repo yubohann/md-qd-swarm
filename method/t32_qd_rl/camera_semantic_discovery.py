@@ -186,6 +186,20 @@ class CameraPose:
         return cls(xyz_w=_triple(xyz_w, name="camera xyz"), quat_w_world=_quat(quat_w_world, name="camera quaternion"))
 
 
+def camera_forward_yaw_deg(camera: CameraPose) -> float:
+    """Return the actual TiledCamera optical-axis yaw in world coordinates.
+
+    IsaacLab's world camera convention is +X forward.  This helper consumes
+    the renderer-reported quaternion instead of assuming body yaw equals
+    camera yaw, which matters whenever the camera mount is changed.
+    """
+
+    forward_w = _rotate_camera_to_world((1.0, 0.0, 0.0), camera.quat_w_world)
+    if math.hypot(float(forward_w[0]), float(forward_w[1])) <= 1.0e-8:
+        raise CameraSemanticError("camera optical axis has no horizontal yaw component")
+    return ((math.degrees(math.atan2(float(forward_w[1]), float(forward_w[0]))) + 180.0) % 360.0) - 180.0
+
+
 @dataclass(frozen=True)
 class Projection:
     """A hidden target projected into a real camera frame, evaluator-only."""

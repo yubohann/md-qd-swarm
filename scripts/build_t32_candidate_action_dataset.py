@@ -64,6 +64,7 @@ from method.t32_qd_rl.public_route_regret import (  # noqa: E402
     route_length_m,
     shortest_graph_route,
 )
+from method.t32_qd_rl.camera_viewpoint_route import ViewPose  # noqa: E402
 from method.t32_qd_rl.route_candidate_selection import (  # noqa: E402
     LEGACY_ROUTE_SOURCE,
     annotate_stochastic_route_contract,
@@ -1170,6 +1171,11 @@ def build_live_candidate_action_pool(
     primary_horizon_update: int = 220,
     terminal_horizon_update: int = 500,
     public_visibility_relation: Mapping[int, Sequence[int]] | None = None,
+    public_viewpoint_visibility_query: Callable[[ViewPose], Sequence[int]] | None = None,
+    camera_frames_per_policy_update: int = 1,
+    camera_yaw_rate_deg_per_policy_update: float = 90.0,
+    camera_mount_offset_body_m: Sequence[float] = (0.12, 0.0, 0.04),
+    camera_optical_yaw_offset_deg: float = 0.0,
 ) -> dict[str, Any]:
     """Build a public CandidateSet, optionally filling each source from reachable cells.
 
@@ -1473,6 +1479,11 @@ def build_live_candidate_action_pool(
                 terminal_horizon_update=int(terminal_horizon_update),
                 source_sampled_route_cells=sampled_diffusion_chain,
                 public_visibility_relation=public_visibility_relation,
+                public_viewpoint_visibility_query=public_viewpoint_visibility_query,
+                camera_frames_per_policy_update=int(camera_frames_per_policy_update),
+                camera_yaw_rate_deg_per_policy_update=float(camera_yaw_rate_deg_per_policy_update),
+                camera_mount_offset_body_m=camera_mount_offset_body_m,
+                camera_optical_yaw_offset_deg=float(camera_optical_yaw_offset_deg),
             )
             if source == LEGACY_ROUTE_SOURCE:
                 route_contract = annotate_stochastic_route_contract(route_contract)

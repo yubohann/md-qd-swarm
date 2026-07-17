@@ -4,9 +4,24 @@ Updated: 2026-07-17 Asia/Shanghai
 
 ## Authoritative current C3 execution -- 2026-07-17
 
+**Superseding v3 revision.** The prior G0D U150 plan is retired for new work:
+it had route-cell binding but no executable eight-agent ViewPose/yaw plan. The
+only current mechanism is `camera_semantic_viewpoint_route_v3`, recorded in
+`debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_001/` (CPU gate
+pass). It hash-binds public starts, public-grid ordering, ordered ViewPose
+routes, body/camera yaw, dwell and calibration-derived camera extrinsics for
+both `fixed_default` and `off_default_survey`. The same contract now drives
+candidate scoring, target sampling and runner execution. Default target
+exclusion includes camera transit from each start and between viewpoints, not
+only route endpoints; a CPU counterexample confirmed that an endpoint-only
+audit would miss such an exposure. No Isaac process, fresh seed or new target
+manifest has been started. The sole permitted successor is one fresh U10
+**command-only** calibration plan; U10 execution, unified fleet-plan building,
+target generation and U150 remain closed.
+
 This section supersedes every earlier “current C3” narrative below; those
 entries remain immutable history. C3 now uses only the **City-Lite sparse-3D
-camera-semantic off-default stress protocol** and
+camera-semantic viewpoint-route v3 stress protocol** and
 `camera_semantic_discovery_v2`. It retains the same hidden manifest for every
 default/opportunity/selector comparison, uses real TiledCamera semantic
 observations rather than the retired 360-degree range proxy, binds stochastic

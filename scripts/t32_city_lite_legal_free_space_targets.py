@@ -37,7 +37,21 @@ from method.t32_qd_rl.camera_semantic_discovery import (  # noqa: E402
     SCHEMA as CAMERA_SEMANTIC_DISCOVERY_SCHEMA,
     CameraIntrinsics,
     CameraPose,
+    camera_forward_yaw_deg,
     project_hidden_target,
+)
+from method.t32_qd_rl.camera_viewpoint_route import (  # noqa: E402
+    SCHEMA as CAMERA_VIEWPOINT_ROUTE_SCHEMA,
+    camera_xyz_from_body_view_pose,
+    validate_viewpoint_route_contract,
+)
+from method.t32_qd_rl.camera_viewpoint_plan import (  # noqa: E402
+    ROLE_FIXED_DEFAULT,
+    ROLE_OFF_DEFAULT_SURVEY,
+    validate_fleet_viewpoint_plan,
+)
+from method.t32_qd_rl.camera_viewpoint_coverage import (  # noqa: E402
+    PublicCameraViewpointCoverageContract,
 )
 
 RUNNER = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
@@ -479,6 +493,280 @@ def _yaw_camera_pose(
 
 
 PUBLIC_CAMERA_WITNESS_HEADINGS_DEG = tuple(float(index * 45) for index in range(8))
+
+
+CAMERA_VIEWPOINT_ROUTE_PLAN_SCHEMA = "md_qd_swarm_t32_camera_semantic_viewpoint_route_plan_v1"
+
+
+def _contains_forbidden_viewpoint_token(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(
+            any(
+                token in str(key).lower()
+                for token in (
+                    "target_coordinate",
+                    "target_xyz",
+                    "evaluator_outcome",
+                    "confirmed_result",
+                    "realized_return",
+                )
+            )
+            or _contains_forbidden_viewpoint_token(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_contains_forbidden_viewpoint_token(item) for item in value)
+    return False
+
+
+def _load_pre_registered_viewpoint_camera_routes(
+    *,
+    plan_path: Path,
+) -> tuple[list[list[CameraPose]], dict[str, Any]]:
+    """Load an all-public off-default survey route before target sampling.
+
+    The plan is fixed before the evaluator samples targets.  Each entry must
+    be a valid v3 ViewPose sequence; the loader rejects target/outcome tokens
+    so the sampler cannot quietly choose a view direction from a manifest it
+    is about to create.
+    """
+
+    plan_path = plan_path.resolve()
+    if not plan_path.is_file():
+        raise TargetGeometryError(f"missing pre-registered viewpoint route plan: {plan_path}")
+    try:
+        raw = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TargetGeometryError("pre-registered viewpoint route plan is unreadable") from exc
+    if not isinstance(raw, dict) or str(raw.get("schema") or "") != CAMERA_VIEWPOINT_ROUTE_PLAN_SCHEMA:
+        raise TargetGeometryError("wrong pre-registered viewpoint route plan schema")
+    routes_raw = list(raw.get("viewpoint_routes") or [])
+    if len(routes_raw) != 8 or _contains_forbidden_viewpoint_token(routes_raw):
+        raise TargetGeometryError("viewpoint route plan must contain eight public-only target-free routes")
+    canonical_rows: list[dict[str, Any]] = []
+    camera_routes: list[list[CameraPose]] = []
+    seen_agents: set[int] = set()
+    for row in routes_raw:
+        if not isinstance(row, dict):
+            raise TargetGeometryError("viewpoint route entry is malformed")
+        agent_id = int(row.get("agent_id", -1))
+        contract = dict(row.get("public_route_contract") or {})
+        if agent_id in seen_agents or not 0 <= agent_id < 8:
+            raise TargetGeometryError("viewpoint route plan agent ids must be unique 0..7")
+        seen_agents.add(agent_id)
+        if str(contract.get("camera_viewpoint_route_schema") or "") != CAMERA_VIEWPOINT_ROUTE_SCHEMA:
+            raise TargetGeometryError("viewpoint route plan lacks v3 camera route schema")
+        validated = validate_viewpoint_route_contract(contract, required=True)
+        if not bool(validated.get("valid", False)):
+            raise TargetGeometryError(f"invalid pre-registered viewpoint route: {validated.get('reason')}")
+        camera_routes.append(
+            [
+                _yaw_camera_pose(
+                    body_xyz_w=tuple(float(value) for value in pose["xyz_m"][:3]),
+                    yaw_deg=float(pose["yaw_deg"]),
+                )
+                for pose in list(contract.get("proposal_view_poses") or [])
+            ]
+        )
+        canonical_rows.append(
+            {
+                "agent_id": agent_id,
+                "proposal_viewpoint_route_hash": str(contract.get("proposal_viewpoint_route_hash") or ""),
+                "proposal_yaw_schedule_hash": str(contract.get("proposal_yaw_schedule_hash") or ""),
+                "viewpoint_coverage_id": str(contract.get("viewpoint_coverage_id") or ""),
+            }
+        )
+    if seen_agents != set(range(8)) or any(not route for route in camera_routes):
+        raise TargetGeometryError("viewpoint route plan contains an empty or missing agent route")
+    digest = hashlib.sha256(
+        json.dumps(canonical_rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if str(raw.get("viewpoint_routes_sha256") or "") != digest:
+        raise TargetGeometryError("viewpoint route plan hash mismatch")
+    return camera_routes, {
+        "schema": CAMERA_VIEWPOINT_ROUTE_PLAN_SCHEMA,
+        "path": str(plan_path),
+        "sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+        "viewpoint_routes_sha256": digest,
+        "agent_count": 8,
+        "target_coordinates_or_outcomes_consumed": False,
+    }
+
+
+def _load_unified_camera_viewpoint_route_plan(
+    *,
+    plan_path: Path,
+) -> tuple[
+    list[list[list[float]]],
+    list[list[CameraPose]],
+    list[list[CameraPose]],
+    list[CameraIntrinsics],
+    float,
+    dict[str, Any],
+]:
+    """Load the v3 default/survey plan before sampling hidden targets.
+
+    The old G0D path coupled a target-free *executed* default trace with an
+    independently authored opportunity witness.  That still left two route
+    semantic objects.  The new plan contains both roles as the same strict
+    ViewPose contracts, and carries the exact calibration-derived intrinsics
+    used to screen them.  This loader does not read target data or outcomes.
+    """
+
+    plan_path = plan_path.resolve()
+    raw, binding = _bound_json(plan_path, label="unified camera viewpoint route plan")
+    try:
+        normalized = validate_fleet_viewpoint_plan(raw)
+        coverage = PublicCameraViewpointCoverageContract.from_mapping(
+            dict(normalized.get("camera_viewpoint_coverage_contract") or {})
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        raise TargetGeometryError("unified camera viewpoint route plan is invalid") from exc
+
+    def materialize(role: str) -> tuple[list[list[list[float]]], list[list[CameraPose]]]:
+        root_routes: list[list[list[float]]] = []
+        camera_routes: list[list[CameraPose]] = []
+        for expected_agent, row in enumerate(list(dict(normalized["roles"])[role])):
+            if int(row.get("agent_id", -1)) != expected_agent:
+                raise TargetGeometryError("unified camera viewpoint plan agent ordering drifted")
+            contract = dict(row.get("public_route_contract") or {})
+            poses = list(contract.get("proposal_view_poses") or [])
+            if not poses:
+                raise TargetGeometryError("unified camera viewpoint plan contains an empty route")
+            root_route: list[list[float]] = []
+            camera_route: list[CameraPose] = []
+            for pose in poses:
+                try:
+                    root_xyz = [float(value) for value in list(pose["xyz_m"])[:3]]
+                    camera_xyz = [float(value) for value in list(pose["camera_xyz_m"])[:3]]
+                    yaw = float(pose.get("camera_yaw_deg", pose["yaw_deg"]))
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise TargetGeometryError("unified camera viewpoint plan has a malformed ViewPose") from exc
+                if len(root_xyz) != 3 or len(camera_xyz) != 3:
+                    raise TargetGeometryError("unified camera viewpoint plan ViewPose has wrong coordinate length")
+                root_route.append(root_xyz)
+                half = math.radians(yaw) * 0.5
+                camera_route.append(
+                    CameraPose.from_values(
+                        xyz_w=camera_xyz,
+                        quat_w_world=(math.cos(half), 0.0, 0.0, math.sin(half)),
+                    )
+                )
+            root_routes.append(root_route)
+            camera_routes.append(camera_route)
+        if len(root_routes) != 8 or len(camera_routes) != 8:
+            raise TargetGeometryError("unified camera viewpoint plan must have eight role routes")
+        return root_routes, camera_routes
+
+    def sweep(
+        *,
+        root_routes: list[list[list[float]]],
+        camera_routes: list[list[CameraPose]],
+    ) -> list[list[CameraPose]]:
+        """Sample the same public camera path the controller will traverse.
+
+        Each transition holds the next bound ViewPose optical heading while it
+        approaches that pose.  This matches the runner's per-pose yaw command
+        and deliberately excludes targets visible on a default transit, not
+        merely targets visible after reaching an endpoint.
+        """
+
+        starts = list(normalized["agent_start_xyz"])
+        sampled: list[list[CameraPose]] = []
+        spacing_m = 0.5
+        for agent_id, (route, cameras) in enumerate(zip(root_routes, camera_routes)):
+            if not route or not cameras:
+                raise TargetGeometryError("unified camera viewpoint route has no sweep source")
+            first_yaw = float(camera_forward_yaw_deg(cameras[0]))
+            initial_body_yaw = first_yaw - float(coverage.camera_optical_yaw_offset_deg)
+            initial_camera_xyz = camera_xyz_from_body_view_pose(
+                body_xyz_m=starts[agent_id],
+                yaw_deg=initial_body_yaw,
+                camera_mount_offset_body_m=coverage.camera_mount_offset_body_m,
+            )
+            previous = CameraPose.from_values(
+                xyz_w=initial_camera_xyz,
+                quat_w_world=cameras[0].quat_w_world,
+            )
+            agent_samples: list[CameraPose] = []
+            for destination in cameras:
+                distance = _distance3(previous.xyz_w, destination.xyz_w)
+                steps = max(1, int(math.ceil(distance / spacing_m)))
+                for step in range(steps + 1):
+                    fraction = float(step) / float(steps)
+                    xyz = tuple(
+                        previous.xyz_w[axis]
+                        + fraction * (destination.xyz_w[axis] - previous.xyz_w[axis])
+                        for axis in range(3)
+                    )
+                    agent_samples.append(
+                        CameraPose.from_values(
+                            xyz_w=xyz,
+                            quat_w_world=destination.quat_w_world,
+                        )
+                    )
+                previous = destination
+            sampled.append(agent_samples)
+        return sampled
+
+    default_root_routes, default_camera_routes = materialize(ROLE_FIXED_DEFAULT)
+    _, survey_camera_routes = materialize(ROLE_OFF_DEFAULT_SURVEY)
+    default_camera_sweeps = sweep(
+        root_routes=default_root_routes, camera_routes=default_camera_routes
+    )
+    intrinsics = [coverage.intrinsics for _ in range(8)]
+    audit = {
+        "path": str(plan_path),
+        "sha256": str(binding["sha256"]),
+        "fleet_viewpoint_plan_sha256": str(normalized["fleet_viewpoint_plan_sha256"]),
+        "role_hashes": dict(normalized["role_hashes"]),
+        "camera_viewpoint_coverage_contract_hash": coverage.contract_hash,
+        "camera_viewpoint_coverage_calibration_sha256": str(coverage.calibration_sha256),
+        "agent_start_xyz_sha256": str(raw.get("agent_start_xyz_sha256") or ""),
+        "camera_viewpoint_sweep_sampling_spacing_m": 0.5,
+        "camera_viewpoint_default_sweep_pose_count_by_agent": [
+            int(len(route)) for route in default_camera_sweeps
+        ],
+        "agent_count": 8,
+        "target_coordinates_or_outcomes_consumed": False,
+    }
+    return (
+        default_root_routes,
+        default_camera_sweeps,
+        survey_camera_routes,
+        intrinsics,
+        float(coverage.maximum_depth_m),
+        audit,
+    )
+
+
+def _nondefault_bound_viewpoint_camera_witness_count(
+    point: tuple[float, float, float],
+    *,
+    camera_routes: list[list[CameraPose]],
+    intrinsics: CameraIntrinsics,
+    maximum_depth_m: float,
+    boxes: list[dict[str, Any]],
+    line_of_sight_clearance_m: float,
+    max_count: int | None = None,
+) -> int:
+    """Count target visibility from actual pre-registered v3 view poses only."""
+
+    count = 0
+    for route in camera_routes:
+        for camera in route:
+            if _camera_frustum_visible_from_pose(
+                camera,
+                intrinsics,
+                point,
+                boxes=boxes,
+                maximum_depth_m=float(maximum_depth_m),
+                line_of_sight_clearance_m=float(line_of_sight_clearance_m),
+            ):
+                count += 1
+                if max_count is not None and count >= int(max_count):
+                    return count
+    return count
 
 
 def _nondefault_public_camera_frustum_witness_count(
@@ -1339,6 +1627,7 @@ def _sample_bin_pool(
     camera_reference_routes: list[list[CameraPose]] | None,
     camera_intrinsics_by_agent: list[CameraIntrinsics] | None,
     camera_maximum_depth_m: float | None,
+    opportunity_camera_viewpoint_routes: list[list[CameraPose]] | None,
     minimum_3d_separation_m: float,
     pool_reserve_per_bin: int,
 ) -> tuple[list[tuple[tuple[float, float, float], tuple[float, float, float]]], dict[str, Any]]:
@@ -1393,8 +1682,11 @@ def _sample_bin_pool(
                 camera_reference_routes is None
                 or camera_intrinsics_by_agent is None
                 or camera_maximum_depth_m is None
+                or opportunity_camera_viewpoint_routes is None
             ):
-                raise TargetGeometryError("G0D requires a complete source-bound actual semantic-camera trace")
+                raise TargetGeometryError(
+                    "G0D requires actual default camera evidence and a pre-registered v3 opportunity viewpoint route"
+                )
             if _actual_camera_trace_frustum_exposure_count(
                 point,
                 camera_routes=camera_reference_routes,
@@ -1437,10 +1729,9 @@ def _sample_bin_pool(
             continue
         if profile == SPARSE_3D_STRESS_PROFILE:
             assert camera_intrinsics_by_agent is not None and camera_maximum_depth_m is not None
-            if not _nondefault_public_camera_frustum_witness_count(
+            if not _nondefault_bound_viewpoint_camera_witness_count(
                 point,
-                public_sensor_poses=public_sensor_poses,
-                reference_routes=reference_routes,
+                camera_routes=opportunity_camera_viewpoint_routes,
                 intrinsics=camera_intrinsics_by_agent[0],
                 maximum_depth_m=float(camera_maximum_depth_m),
                 boxes=boxes,
@@ -1514,7 +1805,7 @@ def _profile_contract(profile: str, *, actual_default_trace: bool = False) -> di
             "target_geometry_contract": f"city_lite_g0d_sparse_3d_camera_semantic_stress_{camera_suffix}",
             "observation_contract": CAMERA_SEMANTIC_DISCOVERY_SCHEMA,
             "default_exclusion_contract": "actual_tiled_camera_pose_quaternion_intrinsics_frustum_los_zero_exposure",
-            "nondefault_witness_contract": "public_grid_fixed_heading_camera_frustum_los_witness",
+            "nondefault_witness_contract": "pre_registered_camera_semantic_viewpoint_route_v3_frustum_los_witness",
             "paired_control": "same_32_target_hidden_manifest_for_all_actions_of_one_seed",
             "stress_task_only": True,
             "f1_altitude_layer_decoupling": {
@@ -1537,6 +1828,8 @@ def audit_is_current(
     final_usd: Path,
     profile: str,
     actual_default_reference_result: Path | None = None,
+    opportunity_viewpoint_route_plan: Path | None = None,
+    camera_viewpoint_route_plan: Path | None = None,
 ) -> bool:
     """Fail closed when an evaluator target audit is stale or source-unbound."""
 
@@ -1544,18 +1837,25 @@ def audit_is_current(
         source = dict(audit.get("target_sampler_source") or {})
         geometry_source = dict(audit.get("geometry_source") or {})
         actual_trace = actual_default_reference_result is not None
+        unified_camera_plan = camera_viewpoint_route_plan is not None
+        if actual_trace and unified_camera_plan:
+            return False
         expected_version = ACTUAL_TRACE_VERSION if actual_trace else VERSION
         profile_contract = _profile_contract(profile, actual_default_trace=actual_trace)
         camera_stress = profile == SPARSE_3D_STRESS_PROFILE
+        if camera_stress and not (opportunity_viewpoint_route_plan is not None or unified_camera_plan):
+            return False
         expected_predicate_source = (
             _binding(ROOT / "method" / "t32_qd_rl" / "camera_semantic_discovery.py")
             if camera_stress else _binding(TARGET_VISIBILITY_SOURCE)
         )
         base_checks = (
-            audit.get("target_generation") in {
-                expected_version,
-                f"{expected_version}_u150_semantic_smoke",
-            }
+            audit.get("target_generation")
+            in (
+                {expected_version, f"{expected_version}_u150_semantic_smoke"}
+                if not unified_camera_plan
+                else {"camera_semantic_viewpoint_route_v3_unified_public_plan"}
+            )
             and source == _binding(Path(__file__))
             and dict(geometry_source.get("final_usd") or {}) == _binding(final_usd)
             and dict(audit.get("profile") or {}) == profile_contract
@@ -1574,6 +1874,22 @@ def audit_is_current(
         )
         if not base_checks:
             return False
+        if unified_camera_plan:
+            plan_path = Path(camera_viewpoint_route_plan).resolve()
+            return (
+                dict(audit.get("unified_camera_viewpoint_route_plan") or {}).get("path")
+                == str(plan_path)
+                and dict(audit.get("unified_camera_viewpoint_route_plan") or {}).get("sha256")
+                == _binding(plan_path)["sha256"]
+                and audit.get("camera_viewpoint_default_frustum_exclusion_passed") is True
+                and int(audit.get("camera_viewpoint_default_frustum_exposure_count", -1)) == 0
+                and audit.get("camera_viewpoint_default_route_noncollapse_passed") is True
+                and dict(audit.get("public_feasibility_quota_allocator") or {}).get("allocator")
+                == "public_feasibility_aware_quota_allocator_v1"
+                and audit.get("feasibility_aware_quota_passed") is True
+                and audit.get("four_sector_diversity_preserved") is True
+                and audit.get("four_height_band_diversity_preserved") is True
+            )
         if actual_trace:
             reference_path = Path(actual_default_reference_result).resolve()
             return (
@@ -1591,6 +1907,12 @@ def audit_is_current(
                 and audit.get("feasibility_aware_quota_passed") is True
                 and audit.get("four_sector_diversity_preserved") is True
                 and audit.get("four_height_band_diversity_preserved") is True
+                and (
+                    dict(audit.get("pre_registered_opportunity_viewpoint_route") or {}).get("path")
+                    == str(Path(opportunity_viewpoint_route_plan).resolve())
+                    if camera_stress
+                    else True
+                )
             )
         return (
             dict(dict(audit.get("planned_default_sensor_tube") or {}).get("runner_parser") or {})
@@ -1610,6 +1932,8 @@ def generate(
     actual_default_reference_result: Path | None = None,
     reference_base_seed: int | None = None,
     actual_default_reference_policy_updates: int | None = None,
+    opportunity_viewpoint_route_plan: Path | None = None,
+    camera_viewpoint_route_plan: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Generate 32 deterministic, stratified and independently witnessable targets.
 
@@ -1626,6 +1950,11 @@ def generate(
     safety = _parser_defaults()
     boxes, obstacle_audit = _obstacle_boxes(final_usd=final_usd, geometry=geometry)
     actual_trace_mode = actual_default_reference_result is not None
+    unified_camera_plan_mode = camera_viewpoint_route_plan is not None
+    if profile == SPARSE_3D_STRESS_PROFILE and actual_trace_mode and unified_camera_plan_mode:
+        raise TargetGeometryError(
+            "G0D v3 accepts one unified public default/survey ViewPose plan, not a mixed old trace and plan"
+        )
     if actual_default_reference_policy_updates is not None and not actual_trace_mode:
         raise TargetGeometryError("a prefix trace horizon requires an actual target-free reference")
     actual_trace_updates = int(actual_default_reference_policy_updates or 500)
@@ -1668,7 +1997,23 @@ def generate(
     camera_reference_routes: list[list[CameraPose]] | None = None
     camera_intrinsics_by_agent: list[CameraIntrinsics] | None = None
     camera_maximum_depth_m: float | None = None
-    if actual_trace_mode:
+    opportunity_camera_viewpoint_routes: list[list[CameraPose]] | None = None
+    opportunity_viewpoint_route_contract: dict[str, Any] | None = None
+    if unified_camera_plan_mode:
+        if profile != SPARSE_3D_STRESS_PROFILE:
+            raise TargetGeometryError("unified camera viewpoint plans are defined only for the G0D camera-semantic stress profile")
+        (
+            reference_routes,
+            camera_reference_routes,
+            opportunity_camera_viewpoint_routes,
+            camera_intrinsics_by_agent,
+            camera_maximum_depth_m,
+            opportunity_viewpoint_route_contract,
+        ) = _load_unified_camera_viewpoint_route_plan(
+            plan_path=Path(camera_viewpoint_route_plan)
+        )
+        actual_reference_contract = None
+    elif actual_trace_mode:
         (
             reference_routes,
             actual_reference_contract,
@@ -1683,9 +2028,20 @@ def generate(
             expected_policy_updates=actual_trace_updates,
             require_camera_semantic_trace=(profile == SPARSE_3D_STRESS_PROFILE),
         )
+        if profile == SPARSE_3D_STRESS_PROFILE:
+            if opportunity_viewpoint_route_plan is None:
+                raise TargetGeometryError(
+                    "G0D v3 requires an explicit pre-registered opportunity_viewpoint_route_plan"
+                )
+            (
+                opportunity_camera_viewpoint_routes,
+                opportunity_viewpoint_route_contract,
+            ) = _load_pre_registered_viewpoint_camera_routes(
+                plan_path=Path(opportunity_viewpoint_route_plan)
+            )
     else:
         if profile == SPARSE_3D_STRESS_PROFILE:
-            raise TargetGeometryError("G0D requires a fresh actual semantic-camera U10...U500 default trace")
+            raise TargetGeometryError("G0D requires a fresh unified camera_semantic_viewpoint_route_v3 plan")
         reference_routes = planned_routes
     pool_grid: list[list[list[tuple[tuple[float, float, float], tuple[float, float, float]]]]] = [[[] for _ in range(4)] for _ in range(4)]
     feasibility_ledger: list[list[dict[str, Any]]] = [[{} for _ in range(4)] for _ in range(4)]
@@ -1708,6 +2064,7 @@ def generate(
                 camera_reference_routes=camera_reference_routes,
                 camera_intrinsics_by_agent=camera_intrinsics_by_agent,
                 camera_maximum_depth_m=camera_maximum_depth_m,
+                opportunity_camera_viewpoint_routes=opportunity_camera_viewpoint_routes,
                 # A rich G0D pool is deliberately not pre-thinned at the
                 # final 9 m threshold.  The global maximin selector below
                 # proves that final separation while retaining enough legal
@@ -1866,8 +2223,9 @@ def generate(
             camera_reference_routes is None
             or camera_intrinsics_by_agent is None
             or camera_maximum_depth_m is None
+            or opportunity_camera_viewpoint_routes is None
         ):
-            raise TargetGeometryError("G0D final audit lost its source-bound camera trace")
+            raise TargetGeometryError("G0D final audit lost its default trace or bound v3 viewpoint route")
         direct_detection_counts = [
             _actual_camera_trace_frustum_exposure_count(
                 point,
@@ -1880,10 +2238,9 @@ def generate(
             for point, _, _, _ in chosen
         ]
         alternative_visibility_witness_counts = [
-            _nondefault_public_camera_frustum_witness_count(
+            _nondefault_bound_viewpoint_camera_witness_count(
                 point,
-                public_sensor_poses=public_sensor_poses,
-                reference_routes=reference_routes,
+                camera_routes=opportunity_camera_viewpoint_routes,
                 intrinsics=camera_intrinsics_by_agent[0],
                 maximum_depth_m=float(camera_maximum_depth_m),
                 boxes=boxes,
@@ -1934,9 +2291,17 @@ def generate(
     for _, sector, band, _ in chosen:
         realized[sector][band] += 1
     audit = {
-        "schema": "md_qd_swarm_t32_city_lite_target_geometry_audit_v5" if actual_trace_mode else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3",
+        "schema": (
+            "md_qd_swarm_t32_city_lite_target_geometry_audit_v6"
+            if unified_camera_plan_mode
+            else "md_qd_swarm_t32_city_lite_target_geometry_audit_v5"
+            if actual_trace_mode
+            else "md_qd_swarm_t32_city_lite_target_geometry_audit_v3"
+        ),
         "target_generation": (
-            f"{ACTUAL_TRACE_VERSION}_u{actual_trace_updates}_semantic_smoke"
+            "camera_semantic_viewpoint_route_v3_unified_public_plan"
+            if unified_camera_plan_mode
+            else f"{ACTUAL_TRACE_VERSION}_u{actual_trace_updates}_semantic_smoke"
             if prefix_semantic_smoke
             else ACTUAL_TRACE_VERSION if actual_trace_mode else VERSION
         ),
@@ -2008,7 +2373,31 @@ def generate(
         "geometry_audit_source_bound": True,
         "target_coordinate_order_sha256": _canonical(targets),
     }
-    if actual_trace_mode:
+    if unified_camera_plan_mode:
+        audit.update(
+            {
+                "unified_camera_viewpoint_route_plan": dict(opportunity_viewpoint_route_contract or {}),
+                "camera_viewpoint_default_route_noncollapse_passed": sum(
+                    distance <= 1.0e-6 for distance in route_distances
+                ) == 0,
+                "camera_viewpoint_default_route_min_distance_m": min(route_distances),
+                "camera_viewpoint_default_route_median_distance_m": sorted(route_distances)[
+                    len(route_distances) // 2
+                ],
+                "camera_viewpoint_default_frustum_exclusion": True,
+                "camera_viewpoint_default_maximum_depth_m": float(camera_maximum_depth_m or 0.0),
+                "camera_viewpoint_default_frustum_exposure_count_by_target": direct_detection_counts,
+                "camera_viewpoint_default_frustum_exposure_count": int(sum(direct_detection_counts)),
+                "camera_viewpoint_default_frustum_exclusion_passed": all(
+                    count == 0 for count in direct_detection_counts
+                ),
+                "target_selection_rule": (
+                    "legal_free_space_camera_semantic_viewpoint_route_v3_"
+                    "public_default_exclusion_and_public_off_default_survey_witness"
+                ),
+            }
+        )
+    elif actual_trace_mode:
         actual_common = {
             "actual_default_reference_trace": dict(actual_reference_contract or {}),
             "actual_default_trace_min_distance_m": min(route_distances),
@@ -2033,7 +2422,10 @@ def generate(
                         count == 0 for count in direct_detection_counts
                     ),
                     "actual_default_camera_frustum_exposure_rejections": int(direct_detection_rejections),
-                    "target_selection_rule": "legal_free_space_off_target_free_actual_tiled_camera_pose_quaternion_intrinsics_frustum_with_nondefault_public_camera_heading_witness_and_confirmation_witness_v1",
+                    "pre_registered_opportunity_viewpoint_route": dict(
+                        opportunity_viewpoint_route_contract or {}
+                    ),
+                    "target_selection_rule": "legal_free_space_off_target_free_actual_tiled_camera_trace_with_pre_registered_camera_semantic_viewpoint_route_v3_witness_and_confirmation_witness_v1",
                 }
             )
         else:
@@ -2074,9 +2466,17 @@ def generate(
         "all_targets_have_visibility_witness",
         "minimum_3d_separation_passed",
         "stratified_quota_passed",
-        "actual_default_trace_noncollapse_passed" if actual_trace_mode else "planned_default_tube_noncollapse_passed",
         (
-            "actual_default_camera_frustum_exclusion_passed"
+            "camera_viewpoint_default_route_noncollapse_passed"
+            if unified_camera_plan_mode
+            else "actual_default_trace_noncollapse_passed"
+            if actual_trace_mode
+            else "planned_default_tube_noncollapse_passed"
+        ),
+        (
+            "camera_viewpoint_default_frustum_exclusion_passed"
+            if unified_camera_plan_mode
+            else "actual_default_camera_frustum_exclusion_passed"
             if profile == SPARSE_3D_STRESS_PROFILE
             else "actual_default_trace_direct_detection_exclusion_passed"
             if actual_trace_mode

@@ -25,7 +25,7 @@ import time
 import traceback
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping, Sequence
 
 import torch
 
@@ -64,6 +64,18 @@ from method.t32_qd_rl.route_planning import (  # noqa: E402
 from method.t32_qd_rl.route_chain_handoff import (  # noqa: E402
     validate_ordered_route_chain_handoff,
     validate_physical_route_response,
+)
+from method.t32_qd_rl.camera_viewpoint_route import (  # noqa: E402
+    active_view_pose_for_route_suffix,
+    validate_viewpoint_route_contract,
+)
+from method.t32_qd_rl.camera_viewpoint_coverage import (  # noqa: E402
+    PublicCameraViewpointCoverageContract,
+    coverage_for_view_pose,
+)
+from method.t32_qd_rl.camera_viewpoint_execution import (  # noqa: E402
+    CameraViewpointExecutionError,
+    load_fleet_viewpoint_execution_plan,
 )
 from method.t32_qd_rl.closed_loop_labels import (  # noqa: E402
     build_candidate_return_label,
@@ -157,6 +169,7 @@ from method.t32_qd_rl.camera_semantic_discovery import (  # noqa: E402
     CameraIntrinsics,
     CameraPose,
     CameraSemanticError,
+    camera_forward_yaw_deg,
     ConsecutiveObservationLedger,
     SemanticFrameEvidence,
     VISIBILITY_MODEL as CAMERA_SEMANTIC_VISIBILITY_MODEL,
@@ -216,8 +229,34 @@ def _low_level_thrust_target(
     robot: Any,
     current_target: Any,
     base_thrusts: Any,
+    *,
+    bound_camera_route_yaw_w: Any | None = None,
+    bound_camera_route_yaw_mask: Any | None = None,
 ) -> Any:
     controller = str(args.low_level_controller)
+    desired_yaw_w = None
+    if bool(getattr(args, "enable_camera_route_heading_control", False)):
+        current_xy = robot.data.root_pos_w[:, :2]
+        delta_xy = current_target[:, :2] - current_xy
+        desired_yaw_w = torch.atan2(delta_xy[:, 1], delta_xy[:, 0])
+        current_yaw = cf2x._euler_xyz(robot)[:, 2]
+        desired_yaw_w = torch.where(
+            torch.linalg.norm(delta_xy, dim=1) > 1.0e-3,
+            desired_yaw_w,
+            current_yaw,
+        )
+        if bound_camera_route_yaw_w is not None or bound_camera_route_yaw_mask is not None:
+            if bound_camera_route_yaw_w is None or bound_camera_route_yaw_mask is None:
+                raise ValueError("camera route yaw value and mask must be supplied together")
+            bound_yaw = bound_camera_route_yaw_w.to(
+                device=robot.device, dtype=desired_yaw_w.dtype
+            ).reshape(-1)
+            bound_mask = bound_camera_route_yaw_mask.to(
+                device=robot.device, dtype=torch.bool
+            ).reshape(-1)
+            if bound_yaw.numel() != robot.num_instances or bound_mask.numel() != robot.num_instances:
+                raise ValueError("camera route yaw schedule must contain one value and mask per robot")
+            desired_yaw_w = torch.where(bound_mask, bound_yaw, desired_yaw_w)
     if controller == LEGACY_HOVER_PD:
         return cf2x._hover_pd_target(
             robot,
@@ -229,6 +268,8 @@ def _low_level_thrust_target(
             attitude_kp=float(args.attitude_kp),
             attitude_kd=float(args.attitude_kd),
             yaw_rate_kd=float(args.yaw_rate_kd),
+            desired_yaw_w=desired_yaw_w,
+            yaw_kp=float(args.camera_route_heading_kp),
             lateral_kp=float(args.lateral_kp),
             lateral_kd=float(args.lateral_kd),
             max_tilt_rad=float(args.max_tilt_rad),
@@ -248,6 +289,108 @@ def _low_level_thrust_target(
             max_tilt_rad=float(args.phase0_max_tilt_rad),
         )
     raise ValueError(f"unsupported low-level controller: {controller}")
+
+
+def _bound_camera_route_yaw_schedule(
+    *,
+    decision_reports: list[dict[str, Any]],
+    assigned_cell_indices: list[int],
+    agent_route_cell_indices: list[list[int]],
+    fleet_route_contracts_by_agent: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[int, dict[str, Any]]:
+    """Resolve CandidateSet- or frozen-fleet-bound ViewPose yaw commands.
+
+    A scheduler advances one cell at a time.  Matching its exact active route
+    suffix prevents a repeated endpoint or a replanned route from borrowing a
+    yaw belonging to a different occurrence in the bound ViewPose sequence.
+    """
+
+    resolved: dict[int, dict[str, Any]] = {}
+    if fleet_route_contracts_by_agent is not None:
+        if len(fleet_route_contracts_by_agent) != len(assigned_cell_indices):
+            raise ValueError("fleet viewpoint contract count must match active agents")
+        for agent_id, contract_raw in enumerate(fleet_route_contracts_by_agent):
+            contract = dict(contract_raw)
+            active_suffix = [
+                int(assigned_cell_indices[agent_id]),
+                *[int(value) for value in agent_route_cell_indices[agent_id]],
+            ]
+            pose = active_view_pose_for_route_suffix(contract, active_route_cells=active_suffix)
+            if not bool(pose.get("valid", False)):
+                raise ValueError(
+                    f"frozen fleet ViewPose route {agent_id} does not match active scheduler suffix: "
+                    f"{pose.get('reason')}"
+                )
+            resolved[agent_id] = {
+                **pose,
+                "selected_action_id": f"frozen_fleet_viewpoint_agent_{agent_id}",
+                "decision_context": "frozen_fleet_viewpoint_route",
+                "active_route_cells": active_suffix,
+                "route_authority": "frozen_fleet_viewpoint_plan_v3",
+            }
+    for item in reversed(decision_reports):
+        raw_agent = item.get("actor_selected_agent_id", -1)
+        agent_id = int(-1 if raw_agent is None else raw_agent)
+        if agent_id in resolved or not (0 <= agent_id < len(assigned_cell_indices)):
+            continue
+        contract = item.get("actor_selected_public_route_contract")
+        if not isinstance(contract, dict) or not contract.get("camera_viewpoint_route_schema"):
+            continue
+        active_suffix = [
+            int(assigned_cell_indices[agent_id]),
+            *[int(value) for value in agent_route_cell_indices[agent_id]],
+        ]
+        pose = active_view_pose_for_route_suffix(contract, active_route_cells=active_suffix)
+        if bool(pose.get("valid", False)):
+            resolved[agent_id] = {
+                **pose,
+                "selected_action_id": str(item.get("actor_selected_action_id") or ""),
+                "decision_context": str(item.get("t32_candidate_action_decision_context") or ""),
+                "active_route_cells": active_suffix,
+            }
+    return resolved
+
+
+def _load_camera_viewpoint_coverage_contract(path_text: str) -> PublicCameraViewpointCoverageContract:
+    path = Path(str(path_text)).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"camera-viewpoint coverage contract is missing: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"camera-viewpoint coverage contract is not valid JSON: {path}") from exc
+    if not isinstance(raw, dict):
+        raise ValueError("camera-viewpoint coverage contract must be a JSON object")
+    return PublicCameraViewpointCoverageContract.from_mapping(raw)
+
+
+def _public_camera_viewpoint_visibility_query(
+    *,
+    public_cells: list[Any],
+    blocking_boxes: list[dict[str, Any]],
+    los_clearance_m: float,
+    contract: PublicCameraViewpointCoverageContract,
+) -> Callable[[Any], list[int]]:
+    """Build target-free public-cell coverage from a calibrated camera frustum."""
+
+    public_xyz = [tuple(float(value) for value in cell.xyz[:3]) for cell in public_cells]
+
+    def query(pose: Any) -> list[int]:
+        return list(
+            coverage_for_view_pose(
+                pose,
+                public_cell_xyz=public_xyz,
+                contract=contract,
+                line_of_sight_clear=lambda origin, target: _line_is_clear(
+                    origin,
+                    target,
+                    blocking_boxes,
+                    clearance_m=float(los_clearance_m),
+                ),
+            )
+        )
+
+    return query
 
 
 def _disable_referenced_presentation_drone_collisions() -> dict[str, Any]:
@@ -2509,6 +2652,11 @@ def _t32_candidate_action_route_start_selection(
     current_route_chains: list[list[int]] | None = None,
     max_distance_per_policy_update_m: float = 0.0,
     public_visibility_relation: dict[int, list[int]] | None = None,
+    public_viewpoint_visibility_query: Callable[[Any], list[int]] | None = None,
+    camera_frames_per_policy_update: int = 1,
+    camera_yaw_rate_deg_per_policy_update: float = 90.0,
+    camera_mount_offset_body_m: Sequence[float] = (0.12, 0.0, 0.04),
+    camera_optical_yaw_offset_deg: float = 0.0,
 ) -> tuple[list[int] | None, dict[str, Any]]:
     """Select one high-level candidate action under the new Phase03 contract."""
 
@@ -2539,9 +2687,9 @@ def _t32_candidate_action_route_start_selection(
         raise ValueError("Candidate-action route-start selection requires non-empty public cells")
     if len(starts) <= 0:
         raise ValueError("Candidate-action route-start selection requires at least one agent start")
-    if public_visibility_relation is None:
+    if public_visibility_relation is None and public_viewpoint_visibility_query is None:
         raise ValueError(
-            "Candidate-action route-start selection requires a public range/FOV/LoS visibility relation"
+            "Candidate-action route-start selection requires a public visibility relation"
         )
     selector = str(selector)
     if selector not in {"actor_off", "actor_on", "forced"}:
@@ -2599,6 +2747,11 @@ def _t32_candidate_action_route_start_selection(
         max_distance_per_policy_update_m=float(max_distance_per_policy_update_m),
         sensor_radius_m=float(sensor_radius_m),
         public_visibility_relation=public_visibility_relation,
+        public_viewpoint_visibility_query=public_viewpoint_visibility_query,
+        camera_frames_per_policy_update=int(camera_frames_per_policy_update),
+        camera_yaw_rate_deg_per_policy_update=float(camera_yaw_rate_deg_per_policy_update),
+        camera_mount_offset_body_m=camera_mount_offset_body_m,
+        camera_optical_yaw_offset_deg=float(camera_optical_yaw_offset_deg),
     )
     base_report["t32_candidate_action_source_route_feasibility_audit"] = dict(
         pool.get("candidate_source_route_feasibility_audit") or {}
@@ -2841,6 +2994,15 @@ def _t32_candidate_action_route_start_selection(
     selected_sources = sorted(str(value) for value in selected.get("candidate_sources", []))
     selected_metadata = dict(selected.get("metadata") or {})
     selected_public_route_contract = dict(selected_metadata.get("public_route_contract") or {})
+    selected_viewpoint_route = validate_viewpoint_route_contract(
+        selected_public_route_contract,
+        required=True,
+    )
+    if not bool(selected_viewpoint_route["valid"]):
+        raise ValueError(
+            "Candidate-action selection produced an unbound camera viewpoint route: "
+            f"{selected_viewpoint_route['reason']}"
+        )
     selected_action_id = str(contract_candidates[int(selected_index)].action_id)
     heuristic_action_id = str(contract_candidates[int(heuristic_index)].action_id)
     selector_decision = SelectorDecision(
@@ -2990,11 +3152,18 @@ def _t32_candidate_action_route_start_selection(
         "actor_selected_altitude_m": float(selected.get("altitude_m", 0.0)),
         "actor_selected_candidate_sources": selected_sources,
         "actor_selected_public_route_contract": selected_public_route_contract,
+        "actor_selected_camera_viewpoint_route": selected_viewpoint_route,
         "candidate_action_bound_proposal_route_cells": [
             int(value) for value in list(selected_public_route_contract.get("proposal_route_cells") or [])
         ],
         "candidate_action_bound_proposal_route_hash": str(
             selected_public_route_contract.get("proposal_route_hash") or ""
+        ),
+        "candidate_action_bound_route_heading_hash": str(
+            selected_public_route_contract.get("proposal_route_heading_hash") or ""
+        ),
+        "candidate_action_bound_viewpoint_route_hash": str(
+            selected_public_route_contract.get("proposal_viewpoint_route_hash") or ""
         ),
         "candidate_action_public_route_regret": selected_public_route_contract.get("public_route_regret"),
         "candidate_action_terminal_public_coverage_non_regression": selected_public_route_contract.get(
@@ -11998,6 +12167,64 @@ def build_argparser() -> argparse.ArgumentParser:
     parser.add_argument("--attitude-kp", type=float, default=0.015)
     parser.add_argument("--attitude-kd", type=float, default=0.006)
     parser.add_argument("--yaw-rate-kd", type=float, default=0.0015)
+    parser.add_argument(
+        "--enable-camera-route-heading-control",
+        action="store_true",
+        help="Track the public route waypoint heading with body yaw for camera-semantic viewpoint routes.",
+    )
+    parser.add_argument(
+        "--camera-route-heading-kp",
+        type=float,
+        default=0.015,
+        help="Yaw proportional gain used only with --enable-camera-route-heading-control.",
+    )
+    parser.add_argument(
+        "--require-camera-viewpoint-route",
+        action="store_true",
+        help="Fail closed unless candidate route view poses and yaw tracking are active.",
+    )
+    parser.add_argument(
+        "--camera-route-yaw-tolerance-deg",
+        type=float,
+        default=None,
+        help=(
+            "Pre-registered maximum absolute error between a CandidateSet-bound ViewPose yaw "
+            "and the actual TiledCamera optical-axis yaw. Required for a v3 viewpoint route."
+        ),
+    )
+    parser.add_argument(
+        "--camera-viewpoint-coverage-contract",
+        type=str,
+        default="",
+        help=(
+            "Public JSON produced from a passed actual-TiledCamera calibration. Required for a v3 "
+            "viewpoint route so planner coverage uses the same camera intrinsics as execution."
+        ),
+    )
+    parser.add_argument(
+        "--camera-viewpoint-fleet-plan",
+        type=str,
+        default="",
+        help=(
+            "Frozen public-only eight-agent v3 ViewPose plan.  When supplied, it is the "
+            "only initial route authority and is hash-bound to the runtime public grid."
+        ),
+    )
+    parser.add_argument(
+        "--camera-viewpoint-route-role",
+        choices=["fixed_default", "off_default_survey"],
+        default="fixed_default",
+        help="Named frozen-fleet role to execute with --camera-viewpoint-fleet-plan.",
+    )
+    parser.add_argument(
+        "--camera-route-max-yaw-rate-deg-per-policy-update",
+        type=float,
+        default=None,
+        help=(
+            "Pre-registered yaw-motion budget used by v3 public route regret. Required for a "
+            "camera viewpoint route and frozen before any U150 result is inspected."
+        ),
+    )
     parser.add_argument("--lateral-kp", type=float, default=1.2)
     parser.add_argument("--lateral-kd", type=float, default=0.8)
     parser.add_argument("--max-tilt-rad", type=float, default=0.25)
@@ -12047,6 +12274,48 @@ def build_argparser() -> argparse.ArgumentParser:
 def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
     run_started_at_utc = _utc_now_iso()
     run_started_perf = time.perf_counter()
+    if bool(args.require_camera_viewpoint_route) and not bool(
+        args.enable_camera_route_heading_control
+    ):
+        raise ValueError(
+            "--require-camera-viewpoint-route requires --enable-camera-route-heading-control"
+        )
+    if bool(args.require_camera_viewpoint_route) and not bool(
+        args.enable_city_rescue_semantic_camera
+    ):
+        raise ValueError(
+            "--require-camera-viewpoint-route requires --enable-city-rescue-semantic-camera"
+        )
+    if bool(args.require_camera_viewpoint_route) and (
+        args.camera_route_yaw_tolerance_deg is None
+        or not math.isfinite(float(args.camera_route_yaw_tolerance_deg))
+        or float(args.camera_route_yaw_tolerance_deg) <= 0.0
+    ):
+        raise ValueError(
+            "--require-camera-viewpoint-route requires a positive pre-registered "
+            "--camera-route-yaw-tolerance-deg"
+        )
+    if str(args.camera_viewpoint_fleet_plan).strip() and not bool(
+        args.require_camera_viewpoint_route
+    ):
+        raise ValueError(
+            "--camera-viewpoint-fleet-plan requires --require-camera-viewpoint-route"
+        )
+    if bool(args.require_camera_viewpoint_route) and not str(
+        args.camera_viewpoint_coverage_contract
+    ).strip():
+        raise ValueError(
+            "--require-camera-viewpoint-route requires --camera-viewpoint-coverage-contract"
+        )
+    if bool(args.require_camera_viewpoint_route) and (
+        args.camera_route_max_yaw_rate_deg_per_policy_update is None
+        or not math.isfinite(float(args.camera_route_max_yaw_rate_deg_per_policy_update))
+        or float(args.camera_route_max_yaw_rate_deg_per_policy_update) <= 0.0
+    ):
+        raise ValueError(
+            "--require-camera-viewpoint-route requires a positive pre-registered "
+            "--camera-route-max-yaw-rate-deg-per-policy-update"
+        )
     city_lite_modes = {
         "runtime_admission": bool(args.city_lite_runtime_admission_mode),
         "c3_candidate": bool(args.city_lite_c3_candidate_mode),
@@ -12417,6 +12686,41 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             or args.enable_t32_candidate_action_actor_runtime_retask
             or post_confirm_candidate_enabled
         )
+        frozen_fleet_viewpoint_requested = bool(
+            str(args.camera_viewpoint_fleet_plan).strip()
+        )
+        if frozen_fleet_viewpoint_requested:
+            incompatible_fleet_authority_flags = {
+                "--enable-t32-candidate-action-actor-route-starts": candidate_action_route_starts_enabled,
+                "--enable-t32-candidate-action-actor-runtime-retask": bool(
+                    args.enable_t32_candidate_action_actor_runtime_retask
+                ),
+                "--enable-t32-candidate-action-actor-post-confirm": post_confirm_candidate_enabled,
+                "--enable-t32-descriptor-cell-ranker-route-starts": bool(
+                    args.enable_t32_descriptor_cell_ranker_route_starts
+                ),
+                "--enable-t32-descriptor-override-ranker-route-starts": bool(
+                    args.enable_t32_descriptor_override_ranker_route_starts
+                ),
+                "--enable-actor-frontier-route-starts": bool(args.enable_actor_frontier_route_starts),
+                "--enable-route-level-teacher": bool(args.enable_route_level_teacher),
+                "--enable-dynamic-public-route-reseed": bool(args.enable_dynamic_public_route_reseed),
+                "--enable-post-confirm-sentinel-reassignment": bool(
+                    args.enable_post_confirm_sentinel_reassignment
+                ),
+            }
+            enabled_incompatible = [
+                flag for flag, enabled in incompatible_fleet_authority_flags.items() if enabled
+            ]
+            if enabled_incompatible:
+                raise ValueError(
+                    "frozen v3 fleet viewpoint execution forbids competing route authority: "
+                    + ", ".join(enabled_incompatible)
+                )
+            if not bool(args.enable_public_cell_route_planner):
+                raise ValueError(
+                    "frozen v3 fleet viewpoint execution requires --enable-public-cell-route-planner"
+                )
         runtime_selector_override = str(args.t32_candidate_action_runtime_selector or "").strip()
         runtime_selector_requested = str(
             runtime_selector_override or args.t32_candidate_action_selector
@@ -12709,6 +13013,28 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             los_blocking_boxes = full_city_motion_boxes
             los_geometry_source = "full_city_motion_boxes_v1"
         public_visibility_relation_cache: dict[str, dict[int, list[int]]] = {}
+        camera_viewpoint_coverage_contract: PublicCameraViewpointCoverageContract | None = None
+        frozen_fleet_viewpoint_execution: dict[str, Any] | None = None
+        if bool(args.require_camera_viewpoint_route):
+            camera_viewpoint_coverage_contract = _load_camera_viewpoint_coverage_contract(
+                str(args.camera_viewpoint_coverage_contract)
+            )
+            report["camera_viewpoint_coverage_contract"] = {
+                **camera_viewpoint_coverage_contract.to_dict(),
+                "contract_hash": camera_viewpoint_coverage_contract.contract_hash,
+                "path": str(Path(str(args.camera_viewpoint_coverage_contract)).resolve()),
+                "target_coordinates_used": False,
+            }
+
+        def camera_viewpoint_query_for(public_candidate_cells: list[Any]) -> Callable[[Any], list[int]] | None:
+            if camera_viewpoint_coverage_contract is None:
+                return None
+            return _public_camera_viewpoint_visibility_query(
+                public_cells=public_candidate_cells,
+                blocking_boxes=los_blocking_boxes,
+                los_clearance_m=float(args.los_clearance_m),
+                contract=camera_viewpoint_coverage_contract,
+            )
         desired_desc_cpu = COVERAGE_DESC.to(device="cpu", dtype=torch.float32)
         actor_input_desc_cpu = _desc_for_live_method(
             live_method,
@@ -12823,6 +13149,27 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         report["public_frontier_order_successor_distance_after"] = dict(
             public_frontier_order_stats_after
         )
+        if frozen_fleet_viewpoint_requested:
+            if camera_viewpoint_coverage_contract is None:
+                raise RuntimeError("frozen v3 fleet plan lacks loaded camera coverage contract")
+            try:
+                frozen_fleet_viewpoint_execution = load_fleet_viewpoint_execution_plan(
+                    plan_path=Path(str(args.camera_viewpoint_fleet_plan)),
+                    role=str(args.camera_viewpoint_route_role),
+                    runtime_public_cell_xyz=[
+                        tuple(float(value) for value in cell.xyz[:3])
+                        for cell in public_cells[:canonical_public_cell_count]
+                    ],
+                    runtime_agent_start_xyz=[
+                        tuple(float(value) for value in start[:3]) for start in starts
+                    ],
+                    runtime_coverage_contract=camera_viewpoint_coverage_contract,
+                )
+            except CameraViewpointExecutionError as exc:
+                raise RuntimeError(f"frozen v3 fleet viewpoint plan rejected: {exc}") from exc
+            report["camera_viewpoint_fleet_execution"] = dict(
+                frozen_fleet_viewpoint_execution
+            )
         report["public_frontier_staggered_fraction"] = float(args.public_frontier_staggered_fraction)
         report["public_schedule_local_continuity_lookahead_enabled"] = bool(
             args.enable_public_schedule_local_continuity_lookahead
@@ -13016,6 +13363,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 los_clearance_m=float(args.los_clearance_m),
                 cache=public_visibility_relation_cache,
             )
+            candidate_public_viewpoint_query = camera_viewpoint_query_for(candidate_public_cells)
+            if candidate_public_viewpoint_query is not None:
+                candidate_public_visibility_relation = None
             # Route graphs are normally initialized after route-start policy
             # selection.  The CandidateSet feasibility filter intentionally
             # needs the same graph *before* that selection, so construct this
@@ -13101,6 +13451,23 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         * float(args.dt)
                     ),
                     public_visibility_relation=candidate_public_visibility_relation,
+                    public_viewpoint_visibility_query=candidate_public_viewpoint_query,
+                    camera_frames_per_policy_update=int(args.steps_per_update),
+                    camera_yaw_rate_deg_per_policy_update=float(
+                        args.camera_route_max_yaw_rate_deg_per_policy_update
+                        if args.camera_route_max_yaw_rate_deg_per_policy_update is not None
+                        else 90.0
+                    ),
+                    camera_mount_offset_body_m=(
+                        camera_viewpoint_coverage_contract.camera_mount_offset_body_m
+                        if camera_viewpoint_coverage_contract is not None
+                        else (0.12, 0.0, 0.04)
+                    ),
+                    camera_optical_yaw_offset_deg=(
+                        float(camera_viewpoint_coverage_contract.camera_optical_yaw_offset_deg)
+                        if camera_viewpoint_coverage_contract is not None
+                        else 0.0
+                    ),
                 )
             )
             if candidate_action_route_assignments is not None:
@@ -13464,6 +13831,57 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         else:
             report["public_cell_route_planner_enabled"] = False
 
+        if frozen_fleet_viewpoint_execution is not None:
+            contracts = list(
+                frozen_fleet_viewpoint_execution["route_contracts_by_agent"]
+            )
+            if len(contracts) != len(starts):
+                raise RuntimeError("frozen v3 fleet plan agent count differs from active runtime")
+            for agent_id, contract_raw in enumerate(contracts):
+                contract = dict(contract_raw)
+                route_cells = [
+                    int(value) for value in list(contract.get("proposal_route_cells") or [])
+                ]
+                if not route_cells or any(
+                    not 0 <= value < len(scheduler_route_public_cells) for value in route_cells
+                ):
+                    raise RuntimeError("frozen v3 fleet plan contains an invalid runtime route cell")
+                assigned_cell_indices[agent_id] = int(route_cells[0])
+                agent_scan_goal_cell_indices[agent_id] = int(route_cells[-1])
+                agent_route_cell_indices[agent_id] = [int(value) for value in route_cells[1:]]
+                agent_route_sources[agent_id] = "frozen_fleet_viewpoint_plan_v3"
+                assigned_cell_ages[agent_id] = 0
+                route_planning_events.append(
+                    {
+                        "event": "frozen_fleet_viewpoint_route_initialized",
+                        "policy_update_index": -1,
+                        "time_s": 0.0,
+                        "agent_id": int(agent_id),
+                        "route_role": str(frozen_fleet_viewpoint_execution["role"]),
+                        "proposal_route_cells": route_cells,
+                        "proposal_viewpoint_route_hash": str(
+                            contract.get("proposal_viewpoint_route_hash") or ""
+                        ),
+                        "proposal_yaw_schedule_hash": str(
+                            contract.get("proposal_yaw_schedule_hash") or ""
+                        ),
+                        "target_coordinates_used": False,
+                    }
+                )
+            report["camera_viewpoint_fleet_execution"].update(
+                {
+                    "route_authority": "frozen_fleet_viewpoint_plan_v3",
+                    "route_substitution_allowed": False,
+                    "initial_route_cells_by_agent": [
+                        [
+                            int(assigned_cell_indices[agent_id]),
+                            *[int(value) for value in agent_route_cell_indices[agent_id]],
+                        ]
+                        for agent_id in range(len(starts))
+                    ],
+                }
+            )
+
         if candidate_action_authority_report:
             selected_agent = int(candidate_action_authority_report.get("actor_selected_agent_id", -1))
             if 0 <= selected_agent < len(agent_scan_goal_cell_indices):
@@ -13633,6 +14051,22 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             camera_shape = list(sensor_suite.semantic_camera.data.image_shape or [])
             if len(camera_shape) != 2 or len(camera_intrinsics) != int(robot.num_instances):
                 raise RuntimeError("semantic camera did not expose one intrinsic matrix per agent")
+            if bool(args.require_camera_viewpoint_route):
+                if camera_viewpoint_coverage_contract is None:
+                    raise RuntimeError("v3 viewpoint route lost its public camera coverage contract")
+                actual_intrinsics = [
+                    CameraIntrinsics.from_matrix(
+                        width=int(camera_shape[1]),
+                        height=int(camera_shape[0]),
+                        matrix=matrix,
+                    )
+                    for matrix in camera_intrinsics
+                ]
+                expected_intrinsics = camera_viewpoint_coverage_contract.intrinsics.to_dict()
+                if any(item.to_dict() != expected_intrinsics for item in actual_intrinsics):
+                    raise RuntimeError(
+                        "actual TiledCamera intrinsics differ from the pre-registered public viewpoint coverage contract"
+                    )
             report["camera_semantic_discovery_contract"].update(
                 {
                     "camera_image_shape_px": [int(value) for value in camera_shape],
@@ -13642,6 +14076,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             "image_shape_px": [int(value) for value in camera_shape],
                             "intrinsic_matrices": camera_intrinsics,
                         }
+                    ),
+                    "camera_viewpoint_coverage_contract_matches_actual_intrinsics": (
+                        True if not bool(args.require_camera_viewpoint_route) else True
                     ),
                 }
             )
@@ -13690,6 +14127,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
         last_trajectory_root_rows = robot.data.root_pos_w.detach().cpu().tolist()
         total_steps = int(effective_policy_updates) * int(args.steps_per_update)
         completed_policy_updates = 0
+        camera_route_dwell_state_by_agent: dict[int, dict[str, Any]] = {}
         early_success_stop = False
         last_discovery_update_index = -10_000
         effective_coverage_curriculum_alpha = float(args.coverage_curriculum_alpha)
@@ -13965,6 +14403,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         los_clearance_m=float(args.los_clearance_m),
                         cache=public_visibility_relation_cache,
                     )
+                    runtime_public_viewpoint_query = camera_viewpoint_query_for(candidate_public_cells)
+                    if runtime_public_viewpoint_query is not None:
+                        runtime_public_visibility_relation = None
                     runtime_heuristic_rank_guard_max_rank = int(
                         args.t32_candidate_action_runtime_heuristic_rank_guard_max_rank
                     )
@@ -14079,6 +14520,23 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                     * float(args.dt)
                                 ),
                                 public_visibility_relation=runtime_public_visibility_relation,
+                                public_viewpoint_visibility_query=runtime_public_viewpoint_query,
+                                camera_frames_per_policy_update=int(args.steps_per_update),
+                                camera_yaw_rate_deg_per_policy_update=float(
+                                    args.camera_route_max_yaw_rate_deg_per_policy_update
+                                    if args.camera_route_max_yaw_rate_deg_per_policy_update is not None
+                                    else 90.0
+                                ),
+                                camera_mount_offset_body_m=(
+                                    camera_viewpoint_coverage_contract.camera_mount_offset_body_m
+                                    if camera_viewpoint_coverage_contract is not None
+                                    else (0.12, 0.0, 0.04)
+                                ),
+                                camera_optical_yaw_offset_deg=(
+                                    float(camera_viewpoint_coverage_contract.camera_optical_yaw_offset_deg)
+                                    if camera_viewpoint_coverage_contract is not None
+                                    else 0.0
+                                ),
                             )
                         except ValueError as exc:
                             runtime_assignments = None
@@ -14610,6 +15068,18 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     update_index=int(update_index),
                     time_s=float(pre_policy_time_s),
                 )
+            camera_route_yaw_schedule = _bound_camera_route_yaw_schedule(
+                decision_reports=candidate_action_decision_reports,
+                assigned_cell_indices=assigned_cell_indices,
+                agent_route_cell_indices=agent_route_cell_indices,
+                fleet_route_contracts_by_agent=(
+                    None
+                    if frozen_fleet_viewpoint_execution is None
+                    else list(
+                        frozen_fleet_viewpoint_execution["route_contracts_by_agent"]
+                    )
+                ),
+            )
             actor_policy_disabled = bool(
                 city_lite_runtime_admission_mode
                 or uses_frontier_baseline_selector
@@ -14725,6 +15195,12 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         effective_actor_command_residual_gain_m
                     ),
                     "target_coordinates_used_by_planner": bool(live_method == ORACLE_LIVE_METHOD),
+                    "camera_route_bound_view_pose": camera_route_yaw_schedule.get(agent_id),
+                    "camera_route_heading_command_source": (
+                        "bound_candidate_view_pose_v3"
+                        if agent_id in camera_route_yaw_schedule
+                        else "dynamic_current_command_heading_or_disabled"
+                    ),
                 }
                 public_route_payload = {
                     **(enriched_row.get("public_route_planner_output") or {}),
@@ -14749,6 +15225,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 if camera_semantic_discovery_active and sensor_suite.semantic_camera is not None:
                     semantic_positions = sensor_suite.semantic_camera.data.pos_w.detach().cpu().tolist()
                     semantic_quaternions = sensor_suite.semantic_camera.data.quat_w_world.detach().cpu().tolist()
+                    root_quaternions = robot.data.root_quat_w.detach().cpu().tolist()
+                    if 0 <= agent_id < len(root_quaternions):
+                        enriched_row["root_quat_w"] = [
+                            float(value) for value in root_quaternions[agent_id][:4]
+                        ]
                     if 0 <= agent_id < len(semantic_positions) and 0 <= agent_id < len(semantic_quaternions):
                         enriched_row["semantic_camera_pose_w"] = [float(value) for value in semantic_positions[agent_id][:3]]
                         enriched_row["semantic_camera_quat_w_world"] = [float(value) for value in semantic_quaternions[agent_id][:4]]
@@ -14809,6 +15290,38 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     route_cells,
                     applied_public_cell,
                 )
+                selected_viewpoint_contract = dict(
+                    decision_item.get("actor_selected_public_route_contract") or {}
+                )
+                viewpoint_handoff = validate_viewpoint_route_contract(
+                    selected_viewpoint_contract,
+                    expected_route_cells=route_cells,
+                    required=True,
+                )
+                expected_route_yaw_deg = None
+                if viewpoint_handoff["valid"] and route_chain_witness["execution_index"] is not None:
+                    pose_rows = list(selected_viewpoint_contract.get("proposal_view_poses") or [])
+                    pose_index = int(route_chain_witness["execution_index"])
+                    if 0 <= pose_index < len(pose_rows):
+                        expected_route_yaw_deg = float(
+                            pose_rows[pose_index].get(
+                                "camera_yaw_deg", pose_rows[pose_index]["yaw_deg"]
+                            )
+                        )
+                active_yaw_binding = camera_route_yaw_schedule.get(selected_agent)
+                active_yaw_deg = (
+                    None
+                    if not isinstance(active_yaw_binding, dict)
+                    else active_yaw_binding.get("yaw_deg")
+                )
+                yaw_schedule_matches_bound_pose = bool(
+                    expected_route_yaw_deg is not None
+                    and active_yaw_deg is not None
+                    and abs(
+                        ((float(active_yaw_deg) - float(expected_route_yaw_deg) + 180.0) % 360.0)
+                        - 180.0
+                    ) <= 1.0e-6
+                )
                 selected_route_source = str(
                     decision_item.get("candidate_action_selected_route_source") or ""
                 )
@@ -14825,6 +15338,14 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                 )
                 handoff_applied = bool(
                     route_head_matches_command
+                    and (
+                        not bool(args.require_camera_viewpoint_route)
+                        or (
+                            viewpoint_handoff["valid"]
+                            and bool(args.enable_camera_route_heading_control)
+                            and yaw_schedule_matches_bound_pose
+                        )
+                    )
                     and len(command_xyz) == 3
                     and len(root_before_xyz) == 3
                 )
@@ -14855,6 +15376,26 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "physical_control_selected_route_source": selected_route_source,
                         "physical_control_applied_route_source": applied_route_source,
                         "physical_control_route_source_matches_command": route_source_matches_command,
+                        "physical_control_camera_viewpoint_route_valid": bool(
+                            viewpoint_handoff["valid"]
+                        ),
+                        "physical_control_camera_viewpoint_route_reason": str(
+                            viewpoint_handoff["reason"]
+                        ),
+                        "physical_control_camera_route_heading_control_enabled": bool(
+                            args.enable_camera_route_heading_control
+                        ),
+                        "physical_control_expected_route_yaw_deg": expected_route_yaw_deg,
+                        "physical_control_active_bound_route_yaw_deg": active_yaw_deg,
+                        "physical_control_yaw_schedule_matches_bound_pose": bool(
+                            yaw_schedule_matches_bound_pose
+                        ),
+                        "physical_control_route_heading_hash": str(
+                            selected_viewpoint_contract.get("proposal_route_heading_hash") or ""
+                        ),
+                        "physical_control_viewpoint_route_hash": str(
+                            selected_viewpoint_contract.get("proposal_viewpoint_route_hash") or ""
+                        ),
                         "physical_control_route_head_matches_command": route_head_matches_command,
                         "physical_control_command_target_xyz": command_xyz,
                         "physical_control_root_before_xyz": root_before_xyz,
@@ -14863,7 +15404,7 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "physical_control_response_max_updates": int(control_response_max_updates),
                         "physical_control_handoff_applied": handoff_applied,
                         "physical_control_handoff_failure_reason": (
-                            "" if handoff_applied else "selected_route_not_bound_to_current_physical_command"
+                            "" if handoff_applied else "selected_route_or_camera_viewpoint_not_bound_to_current_physical_command"
                         ),
                     }
                 )
@@ -14900,9 +15441,26 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             decision_item["physical_control_handoff_brake_update_index"] = int(update_index)
                 route_handoff_brake_agent_ids.clear()
 
+            bound_camera_route_yaw_w = torch.zeros(
+                (int(robot.num_instances),), dtype=torch.float32, device=robot.device
+            )
+            bound_camera_route_yaw_mask = torch.zeros(
+                (int(robot.num_instances),), dtype=torch.bool, device=robot.device
+            )
+            for agent_id, pose in camera_route_yaw_schedule.items():
+                if 0 <= int(agent_id) < int(robot.num_instances):
+                    bound_camera_route_yaw_w[int(agent_id)] = math.radians(float(pose["yaw_deg"]))
+                    bound_camera_route_yaw_mask[int(agent_id)] = True
             last_accepted_inner_root_state = robot.data.root_state_w.detach().clone()
             for inner_step in range(max(1, int(args.steps_per_update))):
-                hover_target = _low_level_thrust_target(args, robot, current_target, base_thrusts)
+                hover_target = _low_level_thrust_target(
+                    args,
+                    robot,
+                    current_target,
+                    base_thrusts,
+                    bound_camera_route_yaw_w=bound_camera_route_yaw_w,
+                    bound_camera_route_yaw_mask=bound_camera_route_yaw_mask,
+                )
                 low_level_controller_applied = low_level_controller_requested
                 robot.set_thrust_target(hover_target)
                 robot.write_data_to_sim()
@@ -15010,6 +15568,70 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     min_separation_xy_values.append(float(pairwise_xy.min().detach().cpu()))
                 if pairwise_3d.numel():
                     min_separation_3d_values.append(float(pairwise_3d.min().detach().cpu()))
+
+            if bool(args.require_camera_viewpoint_route):
+                if sensor_suite.semantic_camera is None:
+                    raise RuntimeError("v3 viewpoint route lost the required semantic camera")
+                camera_positions = sensor_suite.semantic_camera.data.pos_w.detach().cpu().tolist()
+                camera_quaternions = sensor_suite.semantic_camera.data.quat_w_world.detach().cpu().tolist()
+                for agent_id, bound_pose in camera_route_yaw_schedule.items():
+                    if not (0 <= int(agent_id) < len(camera_positions)):
+                        continue
+                    view_pose = dict(bound_pose.get("view_pose") or {})
+                    expected_xyz = list(view_pose.get("camera_xyz_m") or [])
+                    expected_yaw_deg = bound_pose.get("camera_yaw_deg", bound_pose.get("yaw_deg"))
+                    if len(expected_xyz) != 3 or expected_yaw_deg is None:
+                        raise RuntimeError("active v3 viewpoint route has no concrete ViewPose")
+                    actual_xyz = [float(value) for value in camera_positions[int(agent_id)][:3]]
+                    try:
+                        actual_yaw_deg = float(
+                            camera_forward_yaw_deg(
+                                CameraPose.from_values(
+                                    xyz_w=actual_xyz,
+                                    quat_w_world=camera_quaternions[int(agent_id)][:4],
+                                )
+                            )
+                        )
+                    except (CameraSemanticError, TypeError, ValueError, IndexError):
+                        actual_yaw_deg = float("nan")
+                    yaw_error_deg = (
+                        (actual_yaw_deg - float(expected_yaw_deg) + 180.0) % 360.0
+                    ) - 180.0 if math.isfinite(actual_yaw_deg) else float("inf")
+                    xy_error_m = math.hypot(
+                        actual_xyz[0] - float(expected_xyz[0]),
+                        actual_xyz[1] - float(expected_xyz[1]),
+                    )
+                    z_error_m = abs(actual_xyz[2] - float(expected_xyz[2]))
+                    pose_key = (
+                        f"{bound_pose.get('proposal_viewpoint_route_hash')}"
+                        f":{int(bound_pose.get('route_index', -1))}"
+                    )
+                    prior = dict(camera_route_dwell_state_by_agent.get(int(agent_id)) or {})
+                    stable = bool(
+                        xy_error_m <= float(args.waypoint_arrival_radius_m)
+                        and z_error_m <= float(args.waypoint_arrival_z_radius_m)
+                        and abs(yaw_error_deg) <= float(args.camera_route_yaw_tolerance_deg)
+                    )
+                    consecutive = (
+                        int(prior.get("consecutive_camera_frames", 0))
+                        + int(args.steps_per_update)
+                        if stable and str(prior.get("pose_key") or "") == pose_key
+                        else int(args.steps_per_update) if stable else 0
+                    )
+                    required_frames = int(bound_pose.get("dwell_camera_frames", 0))
+                    camera_route_dwell_state_by_agent[int(agent_id)] = {
+                        "pose_key": pose_key,
+                        "route_index": int(bound_pose.get("route_index", -1)),
+                        "required_camera_frames": required_frames,
+                        "consecutive_camera_frames": int(consecutive),
+                        "satisfied": bool(consecutive >= required_frames),
+                        "actual_camera_xyz_m": actual_xyz,
+                        "actual_camera_yaw_deg": actual_yaw_deg if math.isfinite(actual_yaw_deg) else None,
+                        "expected_yaw_deg": float(expected_yaw_deg),
+                        "yaw_error_deg": yaw_error_deg if math.isfinite(yaw_error_deg) else None,
+                        "xy_error_m": float(xy_error_m),
+                        "z_error_m": float(z_error_m),
+                    }
 
             current_trajectory_root_rows = robot.data.root_pos_w.detach().cpu().tolist()
             # Complete the per-decision physical-control evidence after the
@@ -15125,6 +15747,63 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         or semantic_goal_still_active
                     )
                 )
+                actual_body_yaw_deg = None
+                actual_camera_yaw_deg = None
+                expected_route_yaw_deg = decision_item.get(
+                    "physical_control_expected_route_yaw_deg"
+                )
+                yaw_error_deg = None
+                if 0 <= selected_agent < int(robot.num_instances):
+                    actual_body_yaw_deg = float(
+                        math.degrees(float(cf2x._euler_xyz(robot)[selected_agent, 2].detach().cpu()))
+                    )
+                    if expected_route_yaw_deg is not None:
+                        yaw_error_deg = (
+                            (actual_body_yaw_deg - float(expected_route_yaw_deg) + 180.0) % 360.0
+                        ) - 180.0
+                if (
+                    camera_semantic_discovery_active
+                    and sensor_suite.semantic_camera is not None
+                    and 0 <= selected_agent < int(robot.num_instances)
+                ):
+                    try:
+                        actual_camera_yaw_deg = float(
+                            camera_forward_yaw_deg(
+                                CameraPose.from_values(
+                                    xyz_w=sensor_suite.semantic_camera.data.pos_w[selected_agent]
+                                    .detach()
+                                    .cpu()
+                                    .tolist(),
+                                    quat_w_world=sensor_suite.semantic_camera.data.quat_w_world[
+                                        selected_agent
+                                    ]
+                                    .detach()
+                                    .cpu()
+                                    .tolist(),
+                                )
+                            )
+                        )
+                    except (CameraSemanticError, IndexError, TypeError, ValueError):
+                        actual_camera_yaw_deg = None
+                yaw_error_source = "body_yaw_fallback"
+                if actual_camera_yaw_deg is not None and expected_route_yaw_deg is not None:
+                    yaw_error_deg = (
+                        (float(actual_camera_yaw_deg) - float(expected_route_yaw_deg) + 180.0) % 360.0
+                    ) - 180.0
+                    yaw_error_source = "actual_tiled_camera_optical_axis"
+                requires_camera_yaw = bool(
+                    args.require_camera_viewpoint_route
+                    and decision_item.get("physical_control_camera_viewpoint_route_valid", False)
+                )
+                yaw_tracking_valid = bool(
+                    not requires_camera_yaw
+                    or (
+                        actual_camera_yaw_deg is not None
+                        and yaw_error_deg is not None
+                        and abs(float(yaw_error_deg)) <= float(args.camera_route_yaw_tolerance_deg)
+                    )
+                )
+                response_observed = bool(response_observed and yaw_tracking_valid)
                 response_payload = {
                     "schema": "t32_per_decision_control_response_v1",
                     "decision_context": decision_item.get("t32_candidate_action_decision_context"),
@@ -15144,6 +15823,12 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                     "root_before_xyz": root_before_xyz,
                     "root_after_xyz": root_after_xyz,
                     "trajectory_guard_intervened": guard_intervened,
+                    "expected_route_yaw_deg": expected_route_yaw_deg,
+                    "actual_body_yaw_deg": actual_body_yaw_deg,
+                    "actual_camera_yaw_deg": actual_camera_yaw_deg,
+                    "yaw_error_deg": yaw_error_deg,
+                    "yaw_error_source": yaw_error_source,
+                    "yaw_tracking_valid": yaw_tracking_valid,
                 }
                 execution_hash = _hash_json_payload(response_payload)
                 decision_item.update(
@@ -15160,6 +15845,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         ),
                         "physical_control_trajectory_guard_intervened": guard_intervened,
                         "physical_control_response_observed": response_observed,
+                        "physical_control_actual_body_yaw_deg": actual_body_yaw_deg,
+                        "physical_control_actual_camera_yaw_deg": actual_camera_yaw_deg,
+                        "physical_control_yaw_error_deg": yaw_error_deg,
+                        "physical_control_yaw_error_source": yaw_error_source,
+                        "physical_control_yaw_tracking_valid": bool(yaw_tracking_valid),
                         "physical_control_response_observation_pending": bool(
                             not response_observed
                             and semantic_goal_still_active
@@ -15505,6 +16195,11 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                 los_clearance_m=float(args.los_clearance_m),
                                 cache=public_visibility_relation_cache,
                             )
+                            post_confirm_public_viewpoint_query = camera_viewpoint_query_for(
+                                candidate_public_cells
+                            )
+                            if post_confirm_public_viewpoint_query is not None:
+                                post_confirm_public_visibility_relation = None
                             post_confirm_report: dict[str, Any] = {
                                 "event": "t32_candidate_action_actor_post_confirm",
                                 "policy_update_index": int(update_index),
@@ -15656,6 +16351,24 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                                             * float(args.dt)
                                         ),
                                         public_visibility_relation=post_confirm_public_visibility_relation,
+                                        public_viewpoint_visibility_query=post_confirm_public_viewpoint_query,
+                                        camera_frames_per_policy_update=int(args.steps_per_update),
+                                        camera_yaw_rate_deg_per_policy_update=float(
+                                            args.camera_route_max_yaw_rate_deg_per_policy_update
+                                            if args.camera_route_max_yaw_rate_deg_per_policy_update
+                                            is not None
+                                            else 90.0
+                                        ),
+                                        camera_mount_offset_body_m=(
+                                            camera_viewpoint_coverage_contract.camera_mount_offset_body_m
+                                            if camera_viewpoint_coverage_contract is not None
+                                            else (0.12, 0.0, 0.04)
+                                        ),
+                                        camera_optical_yaw_offset_deg=(
+                                            float(camera_viewpoint_coverage_contract.camera_optical_yaw_offset_deg)
+                                            if camera_viewpoint_coverage_contract is not None
+                                            else 0.0
+                                        ),
                                     )
                                 )
                             except ValueError as exc:
@@ -16755,9 +17468,62 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                             margin_updates=2,
                         )
                     timed_out = assigned_cell_ages[agent_id] >= int(waypoint_timeout_updates)
+                    viewpoint_dwell = dict(camera_route_dwell_state_by_agent.get(agent_id) or {})
+                    active_v3_viewpoint = bool(
+                        args.require_camera_viewpoint_route
+                        and agent_id in camera_route_yaw_schedule
+                    )
+                    if active_v3_viewpoint and not bool(viewpoint_dwell.get("satisfied", False)):
+                        coverage_assignment_events.append(
+                            {
+                                "event": "camera_viewpoint_dwell_hold",
+                                "policy_update_index": int(update_index),
+                                "time_s": float(time_s),
+                                "agent_id": int(agent_id),
+                                "timed_out_before_dwell": bool(timed_out),
+                                "target_coordinates_used": False,
+                                **viewpoint_dwell,
+                            }
+                        )
+                        # A route pose cannot be consumed until actual camera
+                        # position, optical-axis yaw, and dwell all satisfy the
+                        # CandidateSet-bound contract.  Holding is safer than
+                        # silently replacing it with the next endpoint.
+                        continue
                     if arrived or timed_out:
                         route_event: dict[str, Any] = {}
-                        if (
+                        if frozen_fleet_viewpoint_execution is not None:
+                            # This execution mode is a calibration/semantic-route
+                            # contract, not a coverage scheduler.  Replanning a
+                            # timed-out segment would make the recorded camera
+                            # pose cease to be the target-sampler's ViewPose.
+                            if agent_route_cell_indices[agent_id]:
+                                next_cell_index = int(agent_route_cell_indices[agent_id].pop(0))
+                                route_event = {
+                                    "route_event": "advance_frozen_fleet_viewpoint_route",
+                                    "route_source": "frozen_fleet_viewpoint_plan_v3",
+                                    "scan_goal_cell_index": int(
+                                        agent_scan_goal_cell_indices[agent_id]
+                                    ),
+                                    "remaining_route_tail_cell_indices": list(
+                                        agent_route_cell_indices[agent_id]
+                                    ),
+                                    "route_substitution": False,
+                                    "target_coordinates_used": False,
+                                }
+                            else:
+                                next_cell_index = int(cell_index)
+                                route_event = {
+                                    "route_event": "hold_completed_frozen_fleet_viewpoint_route",
+                                    "route_source": "frozen_fleet_viewpoint_plan_v3",
+                                    "scan_goal_cell_index": int(
+                                        agent_scan_goal_cell_indices[agent_id]
+                                    ),
+                                    "remaining_route_tail_cell_indices": [],
+                                    "route_substitution": False,
+                                    "target_coordinates_used": False,
+                                }
+                        elif (
                             bool(route_teacher_report.get("route_level_teacher_active"))
                             and agent_route_cell_indices[agent_id]
                             and str(agent_route_sources[agent_id]) == "route_level_teacher"
@@ -17275,6 +18041,10 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
                         "agent_scan_goal_cell_indices": list(agent_scan_goal_cell_indices),
                         "agent_route_tail_cell_indices": [list(route) for route in agent_route_cell_indices],
                         "agent_route_sources": list(agent_route_sources),
+                        "camera_viewpoint_route_dwell_state_by_agent": {
+                            str(agent_id): dict(state)
+                            for agent_id, state in sorted(camera_route_dwell_state_by_agent.items())
+                        },
                         "assigned_cell_ages": [int(value) for value in assigned_cell_ages],
                         "agent_route_chain_ages": [int(value) for value in agent_route_chain_ages],
                         "agent_sentinel_hold_updates": [int(value) for value in agent_sentinel_hold_updates],
@@ -17810,6 +18580,16 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             fixed_default_route_execution["city_lite_flight_envelope_respected"] = bool(
                 city_lite_flight_envelope_respected
             )
+        camera_viewpoint_dwell_gate = (
+            not bool(args.require_camera_viewpoint_route)
+            or (
+                bool(camera_route_dwell_state_by_agent)
+                and all(
+                    bool(dict(state).get("satisfied", False))
+                    for state in camera_route_dwell_state_by_agent.values()
+                )
+            )
+        )
         gate_checks = {
             **(
                 {
@@ -17879,6 +18659,9 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             "semantic_camera_mounted_when_required": (
                 not camera_semantic_discovery_active
                 or bool(sensor_suite.summary().get("mount_report", {}).get("mounted", {}).get("semantic_camera"))
+            ),
+            "camera_viewpoint_route_dwell_satisfied_when_required": bool(
+                camera_viewpoint_dwell_gate
             ),
             "lidar_has_finite_ranges": finite_lidar_hits > 0,
             "online_map_has_observed_cells": int(map_counts.get("observed_count", 0)) > 0,

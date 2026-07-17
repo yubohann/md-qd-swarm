@@ -22,6 +22,11 @@ from build_t32_candidate_action_dataset import (  # noqa: E402
     RL_OPPORTUNITY_SOURCES,
     build_live_candidate_action_pool,
 )
+from method.t32_qd_rl.camera_semantic_discovery import CameraIntrinsics  # noqa: E402
+from method.t32_qd_rl.camera_viewpoint_coverage import (  # noqa: E402
+    PublicCameraViewpointCoverageContract,
+    coverage_for_view_pose,
+)
 
 
 SCHEMA = "md_qd_swarm_t32_candidate_source_route_quota_smoke_v1"
@@ -58,8 +63,28 @@ def _cells() -> list[SimpleNamespace]:
     return result
 
 
-def _pool(predicate: object) -> dict[str, object]:
+def _pool(predicate: object, *, calibrated_camera: bool = False) -> dict[str, object]:
     cells = _cells()
+    mount_offset = (0.2, -0.1, 0.05) if calibrated_camera else (0.12, 0.0, 0.04)
+    optical_yaw_offset_deg = 7.0 if calibrated_camera else 0.0
+    camera = PublicCameraViewpointCoverageContract(
+        intrinsics=CameraIntrinsics(width=160, height=120, fx=100.0, fy=100.0, cx=80.0, cy=60.0),
+        maximum_depth_m=40.0,
+        calibration_sha256="c" * 64,
+        source="cpu_smoke_actual_camera_calibration",
+        camera_mount_offset_body_m=mount_offset,
+        camera_optical_yaw_offset_deg=optical_yaw_offset_deg,
+    )
+    xyz = [tuple(float(value) for value in cell.xyz[:3]) for cell in cells]
+    query = None
+    if calibrated_camera:
+        def query(pose: object) -> tuple[int, ...]:
+            return coverage_for_view_pose(
+                pose,
+                public_cell_xyz=xyz,
+                contract=camera,
+                line_of_sight_clear=lambda _origin, _query: True,
+            )
     return build_live_candidate_action_pool(
         layout_id="route_quota_smoke",
         descriptor_pool_index=0,
@@ -79,12 +104,34 @@ def _pool(predicate: object) -> dict[str, object]:
         allowed_agent_ids=[0],
         decision_context="runtime_retask",
         candidate_route_feasible=predicate,
+        candidate_route_details=lambda _agent, position: {
+            "route_cells": [int(position)],
+            "route_report": {
+                "route_found": True,
+                "route_mode": "cpu_smoke_direct_public_viewpoint",
+                "route_length_m": 1.0,
+                "route_cost_m": 1.0,
+                "fallback_used": False,
+                "failure_reason": "",
+            },
+        },
+        current_route_chains=[[0]],
+        max_distance_per_policy_update_m=2.0,
+        public_viewpoint_visibility_query=query,
+        camera_frames_per_policy_update=3,
+        camera_yaw_rate_deg_per_policy_update=90.0,
+        camera_mount_offset_body_m=mount_offset,
+        camera_optical_yaw_offset_deg=optical_yaw_offset_deg,
     )
 
 
 def run(output: Path) -> dict[str, object]:
     reachable_positions = {0, 4, 8}
     pool = _pool(lambda _agent, position: int(position) in reachable_positions)
+    calibrated_pool = _pool(
+        lambda _agent, position: int(position) in reachable_positions,
+        calibrated_camera=True,
+    )
     audit = dict(pool["candidate_source_route_feasibility_audit"])
     by_source = dict(audit["by_source"])
     by_source_agent = dict(audit["by_source_agent"])
@@ -114,6 +161,22 @@ def run(output: Path) -> dict[str, object]:
             int(row.get("agent_count", 0)) == 1
             and int(row.get("retained_position_count", -1)) >= 0
             for row in by_source.values()
+        ),
+        "calibrated_camera_viewpoint_query_reaches_candidate_contracts": all(
+            action.get("metadata", {}).get("public_route_contract", {}).get("public_visibility_utility_mode")
+            == "public_camera_intrinsic_frustum_yaw_los_v1"
+            for action in list(calibrated_pool.get("candidate_actions") or [])
+        ),
+        "calibrated_camera_extrinsics_reach_candidate_hash_contracts": all(
+            action.get("metadata", {}).get("public_route_contract", {}).get(
+                "camera_mount_offset_body_m"
+            )
+            == [0.2, -0.1, 0.05]
+            and action.get("metadata", {}).get("public_route_contract", {}).get(
+                "camera_optical_yaw_offset_deg"
+            )
+            == 7.0
+            for action in list(calibrated_pool.get("candidate_actions") or [])
         ),
     }
     fail_closed_error = ""

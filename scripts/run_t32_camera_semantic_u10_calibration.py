@@ -12,6 +12,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -31,6 +32,7 @@ import derive_t32_rivermark_city_lite as city_lite  # noqa: E402
 from method.t32_qd_rl.camera_semantic_discovery import (  # noqa: E402
     CameraIntrinsics,
     CameraPose,
+    camera_forward_yaw_deg,
     project_hidden_target,
 )
 
@@ -94,6 +96,70 @@ def _contains_forbidden_camera_coordinate_key(payload: Any) -> bool:
     elif isinstance(payload, list):
         return any(_contains_forbidden_camera_coordinate_key(value) for value in payload)
     return False
+
+
+def _wrap_degrees(value: float) -> float:
+    return ((float(value) + 180.0) % 360.0) - 180.0
+
+
+def _camera_mount_calibration(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Derive public camera extrinsics from actual root/camera telemetry.
+
+    The calculation contains only robot and camera poses.  It is deliberately
+    independent of the three evaluator-only calibration marker coordinates.
+    """
+
+    offsets: list[tuple[float, float, float]] = []
+    yaw_offsets: list[float] = []
+    camera_yaws: list[float] = []
+    for row in records:
+        try:
+            root_xyz = [float(value) for value in list(row["root_xyz"])[:3]]
+            root_quat = [float(value) for value in list(row["root_quat_w"])[:4]]
+            camera_xyz = [float(value) for value in list(row["semantic_camera_pose_w"])[:3]]
+            camera_quat = [float(value) for value in list(row["semantic_camera_quat_w_world"])[:4]]
+            body_yaw = camera_forward_yaw_deg(
+                CameraPose.from_values(xyz_w=root_xyz, quat_w_world=root_quat)
+            )
+            camera_yaw = camera_forward_yaw_deg(
+                CameraPose.from_values(xyz_w=camera_xyz, quat_w_world=camera_quat)
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        yaw_rad = math.radians(float(body_yaw))
+        dx, dy, dz = camera_xyz[0] - root_xyz[0], camera_xyz[1] - root_xyz[1], camera_xyz[2] - root_xyz[2]
+        offsets.append(
+            (
+                math.cos(yaw_rad) * dx + math.sin(yaw_rad) * dy,
+                -math.sin(yaw_rad) * dx + math.cos(yaw_rad) * dy,
+                dz,
+            )
+        )
+        yaw_offsets.append(_wrap_degrees(float(camera_yaw) - float(body_yaw)))
+        camera_yaws.append(float(camera_yaw))
+    if not offsets or not yaw_offsets:
+        return {
+            "valid": False,
+            "reason": "missing_actual_root_or_camera_pose",
+            "sample_count": 0,
+        }
+    offset_mean = [sum(row[axis] for row in offsets) / len(offsets) for axis in range(3)]
+    offset_spread = max(
+        math.sqrt(sum((row[axis] - offset_mean[axis]) ** 2 for axis in range(3)))
+        for row in offsets
+    )
+    yaw_mean = sum(yaw_offsets) / len(yaw_offsets)
+    yaw_residual = max(abs(_wrap_degrees(value - yaw_mean)) for value in yaw_offsets)
+    yaw_span = max(camera_yaws) - min(camera_yaws)
+    return {
+        "valid": True,
+        "sample_count": len(offsets),
+        "camera_mount_offset_body_m": [round(float(value), 6) for value in offset_mean],
+        "camera_mount_offset_max_residual_m": float(offset_spread),
+        "camera_optical_yaw_offset_deg": round(float(_wrap_degrees(yaw_mean)), 6),
+        "camera_optical_yaw_offset_max_residual_deg": float(yaw_residual),
+        "camera_optical_yaw_span_deg": float(yaw_span),
+    }
 
 
 def _plan(*, output_root: Path, scene_contract: Path, isaac_python: Path, seed: int) -> dict[str, Any]:
@@ -178,6 +244,7 @@ def _plan(*, output_root: Path, scene_contract: Path, isaac_python: Path, seed: 
         "--disable-static-presentation-drone-collisions",
         "--enable-proposed-neutral-public-sweep-base",
         "--enable-public-cell-route-planner",
+        "--enable-camera-route-heading-control",
         "--coverage-curriculum-alpha", "1.0",
         "--actor-command-residual-gain-m", "0.0",
         "--enable-distance-aware-public-route-timeout",
@@ -247,12 +314,17 @@ def _summarize_execution(
             == "isaaclab_tiled_camera_semantic_depth_continuity_v2"
         )
     ]
+    mount_calibration = _camera_mount_calibration([dict(row) for row in records])
     checks = {
         "child_exit_zero": bool(child_exit_zero),
         "u10_completed": int(gate.get("policy_update_count", -1)) == POLICY_UPDATES,
         "semantic_camera_contract_v2": contract.get("schema") == "md_qd_swarm_t32_camera_semantic_discovery_v2",
         "semantic_camera_mounted": bool(dict(gate.get("gate_checks") or {}).get("semantic_camera_mounted_when_required")),
         "actual_camera_pose_and_intrinsics_recorded": bool(first_agent_row.get("semantic_camera_pose_w")) and bool(first_agent_row.get("semantic_camera_quat_w_world")) and len(list(contract.get("camera_intrinsic_matrices") or [])) == 8,
+        "actual_root_pose_recorded_for_camera_extrinsics": bool(first_agent_row.get("root_quat_w")),
+        "camera_mount_extrinsics_stable": bool(mount_calibration.get("valid")) and int(mount_calibration.get("sample_count", 0)) >= 8 and float(mount_calibration.get("camera_mount_offset_max_residual_m", float("inf"))) <= 0.15,
+        "camera_optical_axis_tracks_body_yaw": bool(mount_calibration.get("valid")) and float(mount_calibration.get("camera_optical_yaw_offset_max_residual_deg", float("inf"))) <= 5.0,
+        "camera_optical_axis_exercises_yaw_motion": bool(mount_calibration.get("valid")) and float(mount_calibration.get("camera_optical_yaw_span_deg", 0.0)) >= 5.0,
         "front_projects_inside_actual_image": bool(dict(projections.get("calibration_front") or {}).get("visible_frustum")),
         "rear_rejected_by_actual_camera": not bool(dict(projections.get("calibration_rear") or {}).get("visible_frustum")),
         "edge_rejected_by_actual_camera": not bool(dict(projections.get("calibration_edge") or {}).get("visible_frustum")),
@@ -271,6 +343,7 @@ def _summarize_execution(
         "telemetry": _binding(telemetry_path) if telemetry_path.is_file() else None,
         "checks": checks,
         "camera_projection_audits": projections,
+        "camera_mount_calibration": mount_calibration,
         "semantic_discovery_event_count": len(camera_events),
         "status_name": "pass_camera_semantic_u10_calibration" if all(checks.values()) else "fail_camera_semantic_u10_calibration",
         "claim_boundary": plan["claim_boundary"],

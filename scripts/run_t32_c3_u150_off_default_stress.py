@@ -125,6 +125,11 @@ def _reference(reference_result: Path) -> tuple[dict[str, Any], dict[str, Any], 
 
 
 def _build(*, output_root: Path, reference_result: Path) -> dict[str, Any]:
+    raise StressError(
+        "RETIRED: this U150 plan binds only static fixed-heading camera witnesses. "
+        "Use camera_semantic_viewpoint_route_v3 with a pre-registered ViewPose route plan; "
+        "do not execute or rename this diagnostic entry point."
+    )
     output_root = output_root.resolve()
     if output_root.exists() or not output_root.is_relative_to(ROOT):
         raise StressError("output root must be fresh and project-local")

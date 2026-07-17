@@ -1,18 +1,18 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_g0d_sparse_3d_camera_semantic_u150_candidate_discovery",
-    "status": "pass_u150_off_default_stress_discovery",
+    "stage": "c3_camera_semantic_viewpoint_route_v3_cpu_revision",
+    "status": "pass_cpu_contract_preflight_u10_command_only_required",
     "scenario": "RIVERMARK_CITY_LITE_v1",
-    "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+    "protocol_id": "city_lite_sparse_3d_camera_semantic_viewpoint_route_v3_stress",
     "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
-    "mechanism": "sequential_default_integrity_interlock_v1+paired_diagnostic_executor_source_binding_v1",
+    "mechanism": "camera_semantic_viewpoint_route_v3: unified calibrated public ViewPose fleet route, fail-closed execution binding and default transit-sweep exclusion",
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_stage_result.json",
-      "sha256": "ab50aaa560a65e8c2c0c9f485efb98fa4458213011d282cc0bbc7e4b66483cda"
+      "path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_001/camera_semantic_viewpoint_route_v3_cpu_revision_stage_result.json",
+      "sha256": "95b0f9b1b1d6d8bbc59ac4a49fd0e9cb94e588b32f5ac77950343e9d52dc8c15"
     },
-    "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
+    "cpu_smokes": "py_compile; semantic camera continuity; ViewPose route transition/hash; camera frustum; fleet plan/execution binding; calibration mismatch fail-closed; default transit sweep; calibrated candidate regret; runner static parser; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
     "target_free_u150_reference": "pass: seed 643824124 completed 150/150 with parent-observed child exit 0, semantic-camera trace, no targets, no policy hidden-manifest load, collision count 0, and U10...U150=0 / U160...U500=null",
     "frozen_g0d_bundle": {
@@ -29,8 +29,8 @@
     "sequence_guard": "pass CPU smoke 3/3: executor binding exists; invalid default invokes no opportunity; valid default invokes exactly default then opportunity",
     "u50_paired_diagnostic_executor_bound_plan": "pass: executor SHA=fe26f660ffc75fc7789511c30cd87a4371966d090dd624632030ea3524eafdc0, source seed=643824124, runtime-retask CandidateSet=6b7936b0bf72110e, public state=309bc9053bb28f62, default then route-bound seven-cell stochastic opportunity, distinct fresh outputs, 50 curve points/action",
     "u50_paired_diagnostic_outcome": "complete noninformative prefix: default and bound stochastic opportunity are both execution-valid, both U50 confirmed/AUC=0, no semantic discovery; preserve evidence and promote only the horizon",
-    "next_allowed_action": "one executor-bound U150 paired-diagnostic plan from the valid U150 discovery",
-    "prohibited": "target regeneration, U50 repeat, premature U150 paired replay, parallel paired actions, retry/resume/restore/continue, descriptor/F9, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "next_allowed_action": "allocate one fresh calibration-only seed and write one source-bound U10 command-only plan; no Isaac before plan preflight",
+    "prohibited": "all static-yaw G0D bundles and U150 replays; U10 execution before its command-only plan; target generation; U150; collection; selector training; C4/C5; validation; blind; sealed-final; full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",

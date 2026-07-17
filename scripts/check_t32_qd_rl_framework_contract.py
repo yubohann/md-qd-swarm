@@ -79,7 +79,7 @@ def _toy_candidate_set() -> CandidateSet:
             public_cell_index=2,
             public_cell_xyz=(-30.0, 4.0, 10.0),
             altitude_m=10.0,
-            candidate_sources=("opening_los",),
+            candidate_sources=("descriptor_cell_ranker_candidate", "opening_los"),
             heuristic_score=0.5,
             teacher_score=0.65,
         ),
@@ -90,9 +90,29 @@ def _toy_candidate_set() -> CandidateSet:
             public_cell_index=3,
             public_cell_xyz=(-12.0, 18.0, 12.0),
             altitude_m=12.0,
-            candidate_sources=("exploration_random",),
+            candidate_sources=("graph_attention_candidate", "exploration_random"),
             heuristic_score=0.2,
             teacher_score=0.1,
+        ),
+        CandidateAction(
+            action_id="f9_myopic_a6_cell1",
+            action_type="search",
+            agent_id=6,
+            public_cell_index=1,
+            public_cell_xyz=(-16.0, 10.0, 9.0),
+            altitude_m=9.0,
+            candidate_sources=("myopic_confusable_candidate",),
+            heuristic_score=0.15,
+        ),
+        CandidateAction(
+            action_id="f9_myopic_a7_cell3",
+            action_type="search",
+            agent_id=7,
+            public_cell_index=3,
+            public_cell_xyz=(-10.0, 16.0, 12.0),
+            altitude_m=12.0,
+            candidate_sources=("myopic_confusable_candidate",),
+            heuristic_score=0.1,
         ),
     )
     return CandidateSet(
@@ -150,7 +170,7 @@ def run_check() -> dict[str, object]:
     topk = choose_topk_for_closed_loop_labeling(
         candidate_set.candidates,
         heuristic_default_action_id=candidate_set.heuristic_default_action_id,
-        config=TopKSelectionConfig(k=4, exploration_count=1, random_seed=11),
+        config=TopKSelectionConfig(k=6, exploration_count=1, random_seed=11),
     )
     heuristic_label = build_candidate_return_label(
         candidate_set=candidate_set,
