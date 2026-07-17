@@ -18,6 +18,13 @@ import tempfile
 from typing import Any
 
 
+SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in os.sys.path:
+    os.sys.path.insert(0, str(SCRIPTS))
+
+import supervise_t32_target_free_reference as supervision
+
+
 ROOT = Path(__file__).resolve().parents[1]
 CURVE_INTERVAL_UPDATES = 10
 CURVE_HORIZON_UPDATES = 500
@@ -103,7 +110,6 @@ def audit(*, bundle_path: Path, reference_seed: int | None = None) -> dict[str, 
     curve = dict(gate.get("confirmed_return_curve") or {})
     curve_contract = dict(gate.get("confirmed_return_curve_contract") or {})
     route_rows = list(trace.get("root_pose_routes") or [])
-    expected_curve = {f"U{point}" for point in range(10, 501, 10)}
     matrix_checks = dict(gate.get("matrix_execution_checks") or {})
     runner_path = Path(str(dict(bundle.get("runner") or {}).get("path") or "")).resolve()
     supervisor_path = Path(str(dict(bundle.get("supervisor") or {}).get("path") or "")).resolve()
@@ -152,8 +158,10 @@ def audit(*, bundle_path: Path, reference_seed: int | None = None) -> dict[str, 
         and int(gate.get("targets_confirmed", -1)) == 0
         and int(trace.get("discovery_event_count", -1)) == 0
         and int(trace.get("target_state_event_count", -1)) == 0,
-        "honest_common_return_curve": set(curve) == expected_curve
-        and all(float(value) == 0.0 for value in curve.values())
+        "honest_common_return_curve": supervision.target_free_curve_is_honest_prefix(
+            curve=curve,
+            expected_policy_updates=expected_updates,
+        )
         and int(curve_contract.get("curve_interval_updates", -1)) == CURVE_INTERVAL_UPDATES
         and int(curve_contract.get("curve_horizon_updates", -1)) == CURVE_HORIZON_UPDATES
         and int(curve_contract.get("completed_policy_updates", -1)) == expected_updates

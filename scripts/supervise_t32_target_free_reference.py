@@ -98,6 +98,51 @@ def _validate_child_command(
         raise SupervisionError("child command seed drifted")
 
 
+def target_free_curve_is_honest_prefix(
+    *,
+    curve: dict[str, Any],
+    expected_policy_updates: int,
+) -> bool:
+    """Validate the common U10...U500 prefix-curve contract.
+
+    A target-free reference has no confirmations, so every *observed* point is
+    exactly zero.  A deliberately short U50/U150 reference must nevertheless
+    retain the common U10...U500 schema, where horizons beyond the actual run
+    are ``null`` rather than fabricated zeros.  Keeping this rule in the
+    parent finalizer prevents an incomplete prefix from being promoted under a
+    stale all-zero U500 assumption.
+    """
+
+    if (
+        int(expected_policy_updates) < CURVE_INTERVAL_UPDATES
+        or int(expected_policy_updates) > CURVE_REPORTING_HORIZON_UPDATES
+        or int(expected_policy_updates) % CURVE_INTERVAL_UPDATES != 0
+    ):
+        return False
+    expected_curve = {
+        f"U{index}"
+        for index in range(
+            CURVE_INTERVAL_UPDATES,
+            CURVE_REPORTING_HORIZON_UPDATES + 1,
+            CURVE_INTERVAL_UPDATES,
+        )
+    }
+    if set(curve) != expected_curve:
+        return False
+    for horizon in range(
+        CURVE_INTERVAL_UPDATES,
+        CURVE_REPORTING_HORIZON_UPDATES + 1,
+        CURVE_INTERVAL_UPDATES,
+    ):
+        value = curve[f"U{horizon}"]
+        if horizon <= int(expected_policy_updates):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or float(value) != 0.0:
+                return False
+        elif value is not None:
+            return False
+    return True
+
+
 def completed_reference_checks(
     *,
     gate: dict[str, Any],
@@ -127,14 +172,6 @@ def completed_reference_checks(
     curve = dict(gate.get("confirmed_return_curve") or {})
     curve_contract = dict(gate.get("confirmed_return_curve_contract") or {})
     routes = list(trace.get("root_pose_routes") or [])
-    expected_curve = {
-        f"U{index}"
-        for index in range(
-            CURVE_INTERVAL_UPDATES,
-            CURVE_REPORTING_HORIZON_UPDATES + 1,
-            CURVE_INTERVAL_UPDATES,
-        )
-    }
     route_lengths_valid = len(routes) == 8 and all(
         int(dict(route).get("agent_id", -1)) == index
         and list(dict(route).get("policy_update_indices") or [])
@@ -181,8 +218,10 @@ def completed_reference_checks(
         and int(trace.get("base_seed", -1)) == int(expected_seed)
         and int(trace.get("policy_update_count", -1)) == int(expected_policy_updates)
         and route_lengths_valid,
-        "target_free_curve_complete": set(curve) == expected_curve
-        and all(float(value) == 0.0 for value in curve.values())
+        "target_free_curve_complete": target_free_curve_is_honest_prefix(
+            curve=curve,
+            expected_policy_updates=int(expected_policy_updates),
+        )
         and curve_contract.get("curve_interval_updates") == CURVE_INTERVAL_UPDATES
         and curve_contract.get("curve_horizon_updates") == CURVE_REPORTING_HORIZON_UPDATES
         and int(curve_contract.get("completed_policy_updates", -1)) == int(expected_policy_updates)
@@ -216,14 +255,6 @@ def _promote_after_child_exit(
     # deliberately short physical smoke.  A U50 smoke is *not* allowed to
     # pretend it completed U500, but it must retain the common, target-free
     # evaluator event source and report an honest incomplete-horizon marker.
-    expected_curve = {
-        f"U{index}"
-        for index in range(
-            CURVE_INTERVAL_UPDATES,
-            CURVE_REPORTING_HORIZON_UPDATES + 1,
-            CURVE_INTERVAL_UPDATES,
-        )
-    }
     curve = dict(gate.get("confirmed_return_curve") or {})
     routes = list(trace.get("root_pose_routes") or [])
     route_lengths_valid = len(routes) == 8 and all(
@@ -254,8 +285,10 @@ def _promote_after_child_exit(
         and int(trace.get("base_seed", -1)) == int(expected_seed)
         and int(trace.get("policy_update_count", -1)) == int(expected_policy_updates)
         and route_lengths_valid,
-        "target_free_curve_complete": set(curve) == expected_curve
-        and all(float(value) == 0.0 for value in curve.values())
+        "target_free_curve_complete": target_free_curve_is_honest_prefix(
+            curve=curve,
+            expected_policy_updates=int(expected_policy_updates),
+        )
         and dict(gate.get("confirmed_return_curve_contract") or {}).get(
             "curve_interval_updates"
         ) == CURVE_INTERVAL_UPDATES

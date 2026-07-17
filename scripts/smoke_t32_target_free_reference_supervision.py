@@ -60,7 +60,10 @@ def _payload(*, seed: int, updates: int, candidate_count: int = 0) -> tuple[dict
         "target_coordinates_emitted": False,
         "root_pose_routes": routes,
     }
-    curve = {f"U{point}": 0.0 for point in range(10, 501, 10)}
+    curve = {
+        f"U{point}": 0.0 if point <= updates else None
+        for point in range(10, 501, 10)
+    }
     gate = {
         "city_lite_execution_mode": "target_free_default_reference",
         "target_free_default_reference_mode": True,
@@ -83,6 +86,7 @@ def _payload(*, seed: int, updates: int, candidate_count: int = 0) -> tuple[dict
             "completed_policy_updates": updates,
             "complete_through_curve_horizon": updates == 500,
             "hidden_coordinates_consumed": False,
+            "unobserved_horizon_encoding": "null",
         },
         "live_run_state": "payload_written_close_pending",
     }
@@ -98,6 +102,10 @@ def _case(*, root: Path, name: str, seed: int, updates: int, returncode: int, mu
     gate, status = _payload(seed=seed, updates=updates)
     if mutate == "incomplete_curve":
         gate["confirmed_return_curve"].pop("U500")
+    elif mutate == "future_zero":
+        gate["confirmed_return_curve"]["U60"] = 0.0
+    elif mutate == "observed_null":
+        gate["confirmed_return_curve"][f"U{updates}"] = None
     elif mutate == "candidate_action":
         gate["fixed_default_route_execution"]["candidate_action_decision_count"] = 1
     _write_json(output / "gate_decision.json", gate)
@@ -141,6 +149,14 @@ def main() -> int:
             "incomplete_reporting_curve_never_promotes": _case(
                 root=temporary, name="curve_bad", seed=615904323, updates=50, returncode=0,
                 mutate="incomplete_curve",
+            ),
+            "unobserved_prefix_point_must_be_null": _case(
+                root=temporary, name="future_zero", seed=615904326, updates=50, returncode=0,
+                mutate="future_zero",
+            ),
+            "observed_prefix_point_must_be_numeric_zero": _case(
+                root=temporary, name="observed_null", seed=615904327, updates=50, returncode=0,
+                mutate="observed_null",
             ),
             "candidate_action_never_promotes": _case(
                 root=temporary, name="candidate_bad", seed=615904324, updates=50, returncode=0,
