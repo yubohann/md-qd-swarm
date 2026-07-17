@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_command_only_stage_result.json",
-      "sha256": "293890ff79c91cf528ad938e37f11f3ccbc628f3b0e3b9d70a078636428543a4",
-      "gate": "pass_u50_paired_diagnostic_command_only"
+      "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_sequence_guard_stage_result.json",
+      "sha256": "7d72856855dd0c29d67038e254c154f94d0fe4ebbffe5aaf88bdcf6e9eaf0f55",
+      "gate": "pass_default_failure_blocks_opportunity_cpu_smoke"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -87,20 +87,30 @@
         "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_command_only_stage_result.json",
         "sha256": "293890ff79c91cf528ad938e37f11f3ccbc628f3b0e3b9d70a078636428543a4"
       },
-      "authorization": "execute_exact_bound_plan_once",
-      "g0_live": true,
+      "authorization": "revoked_before_execution_by_sequence_integrity_repair",
+      "g0_live": false,
       "retry": 0,
       "policy_updates_per_action": 50,
       "order": ["heuristic_default", "diffusion_opportunity"],
       "candidate_set_hash": "6b7936b0bf72110e",
       "public_state_hash": "309bc9053bb28f62"
     },
-    "next_allowed_action": "execute exactly one detached sequential U50 paired diagnostic from u50_paired_diagnostic; it must complete fixed default before it may start the bound stochastic opportunity.",
+    "paired_diagnostic_sequence_guard": {
+      "stage_result": {
+        "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_sequence_guard_stage_result.json",
+        "sha256": "7d72856855dd0c29d67038e254c154f94d0fe4ebbffe5aaf88bdcf6e9eaf0f55"
+      },
+      "mechanism": "sequential_default_integrity_interlock_v1",
+      "runner_sha256": "90b0fc472ccd48eb271325be4699b0d3c3535c10d4c7e2fa81bd485a7011374f",
+      "smoke": "2/2: invalid default blocks opportunity; valid default permits ordered opportunity",
+      "isaac_started": false
+    },
+    "next_allowed_action": "build exactly one fresh CPU-only U50 paired-diagnostic plan from the same immutable prefix result using the repaired sequence interlock; no Isaac process may start until it is hash-bound and authorized.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
-      "paired_diagnostic_plan": false,
-      "paired_diagnostic_execute": true,
+      "paired_diagnostic_plan": true,
+      "paired_diagnostic_execute": false,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,

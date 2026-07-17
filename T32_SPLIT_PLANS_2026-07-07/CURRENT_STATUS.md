@@ -56,17 +56,20 @@ actor-off fixed-default control under the off-default construction, not an
 opportunity loss or a C3 label. The frozen four-action slate is complete,
 including the seven-cell route-bound stochastic opportunity at public cell 167.
 
-The CPU-only U50 paired-diagnostic plan now passes source/hash preflight. It
-binds source seed `643824124`, U24 CandidateSet `6b7936b0bf72110e`, public
-state `309bc9053bb28f62`, identical episode-start manifests, default action
-first, then the exact seven-cell stochastic route hash `a84af80b268fdb13`.
-It requires 50 curve points per action and distinct output roots.
+The initial CPU-only paired plan was deliberately **not executed**. Code review
+found that its executor unconditionally iterated over default and opportunity,
+so an invalid default could still consume the opportunity action. The single
+repair adds `sequential_default_integrity_interlock_v1`: the opportunity is
+structurally not started unless the same-manifest default returns
+`execution_valid=true`. A CPU smoke passed both falsifiable cases: invalid
+default calls only default; valid default calls default then opportunity. No
+Isaac process started and no target, route, manifest, score or metric changed.
 
-The sole allowed next action is to execute that exact plan once under detached
-supervision. Default must finish integrity-validly before opportunity starts;
-any failure stops the sequence. Target regeneration, repeated discovery,
-parallel actions, retry/resume, descriptor/F9, collection, selector training,
-C4/C5, validation, blind, sealed-final, and full City remain closed.
+The sole allowed next action is one fresh CPU-only U50 paired-diagnostic plan
+using that repaired executor and the same immutable prefix result. Target
+regeneration, repeated discovery, a live paired replay before the new plan is
+authorized, parallel actions, retry/resume, descriptor/F9, collection, selector
+training, C4/C5, validation, blind, sealed-final, and full City remain closed.
 
 ## Current C3-S3 visibility-route utility revision
 

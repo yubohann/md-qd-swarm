@@ -358,6 +358,27 @@ def _action_result(plan: dict[str, Any], action: dict[str, Any]) -> dict[str, An
     return result
 
 
+def _run_actions_sequentially(
+    plan: dict[str, Any],
+    actions: list[dict[str, Any]],
+    *,
+    action_runner: Any = _action_result,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Run the opportunity only after its same-manifest default is valid.
+
+    A bounded diagnostic is still a live action sequence.  Starting the
+    opportunity after an invalid default would consume a target-bearing replay
+    with no admissible paired control, so it must be structurally impossible.
+    """
+
+    if [item.get("role") for item in actions] != [DEFAULT_ROLE, OPPORTUNITY_ROLE]:
+        raise DiagnosticError("sequential paired action order drifted")
+    default = dict(action_runner(plan, actions[0]))
+    if default.get("execution_valid") is not True:
+        return default, None
+    return default, dict(action_runner(plan, actions[1]))
+
+
 def _execute(plan_path: Path) -> dict[str, Any]:
     plan = _read(plan_path, label="prefix diagnostic plan")
     if plan.get("schema") != SCHEMA or plan.get("mode") != "command_only":
@@ -371,26 +392,27 @@ def _execute(plan_path: Path) -> dict[str, Any]:
     actions = [dict(item) for item in list(plan.get("actions") or [])]
     if [item.get("role") for item in actions] != [DEFAULT_ROLE, OPPORTUNITY_ROLE]:
         raise DiagnosticError("diagnostic plan action order drifted")
-    results = [_action_result(plan, action) for action in actions]
-    default, opportunity = results
+    default, opportunity = _run_actions_sequentially(plan, actions)
+    results = [default] if opportunity is None else [default, opportunity]
     comparison = {
         f"default_confirmed_u{policy_updates}": default.get("confirmed_at_horizon"),
-        f"opportunity_confirmed_u{policy_updates}": opportunity.get("confirmed_at_horizon"),
+        f"opportunity_confirmed_u{policy_updates}": None if opportunity is None else opportunity.get("confirmed_at_horizon"),
         f"delta_confirmed_u{policy_updates}": (
             None
-            if default.get("confirmed_at_horizon") is None or opportunity.get("confirmed_at_horizon") is None
+            if opportunity is None or default.get("confirmed_at_horizon") is None or opportunity.get("confirmed_at_horizon") is None
             else float(opportunity["confirmed_at_horizon"] - default["confirmed_at_horizon"])
         ),
         f"default_auc_confirmed_u{policy_updates}": default.get("auc_confirmed_at_horizon"),
-        f"opportunity_auc_confirmed_u{policy_updates}": opportunity.get("auc_confirmed_at_horizon"),
+        f"opportunity_auc_confirmed_u{policy_updates}": None if opportunity is None else opportunity.get("auc_confirmed_at_horizon"),
         f"delta_auc_confirmed_u{policy_updates}": (
             None
-            if default.get("auc_confirmed_at_horizon") is None or opportunity.get("auc_confirmed_at_horizon") is None
+            if opportunity is None or default.get("auc_confirmed_at_horizon") is None or opportunity.get("auc_confirmed_at_horizon") is None
             else float(opportunity["auc_confirmed_at_horizon"] - default["auc_confirmed_at_horizon"])
         ),
     }
     comparison["opportunity_strictly_exceeds_default"] = (
-        all(bool(row.get("execution_valid")) for row in results)
+        opportunity is not None
+        and all(bool(row.get("execution_valid")) for row in results)
         and comparison[f"delta_confirmed_u{policy_updates}"] is not None
         and comparison[f"delta_auc_confirmed_u{policy_updates}"] is not None
         and float(comparison[f"delta_confirmed_u{policy_updates}"]) > 0.0
@@ -404,9 +426,16 @@ def _execute(plan_path: Path) -> dict[str, Any]:
         "policy_updates": policy_updates,
         "actions": results,
         "comparison": comparison,
-        "status": f"pass_u{policy_updates}_opportunity_strictly_exceeds_default"
-        if comparison["opportunity_strictly_exceeds_default"]
-        else f"fail_u{policy_updates}_opportunity_does_not_strictly_exceed_default",
+        "opportunity_not_started_reason": (
+            "same_manifest_default_execution_invalid" if opportunity is None else None
+        ),
+        "status": (
+            f"fail_u{policy_updates}_default_execution_invalid_opportunity_not_started"
+            if opportunity is None
+            else f"pass_u{policy_updates}_opportunity_strictly_exceeds_default"
+            if comparison["opportunity_strictly_exceeds_default"]
+            else f"fail_u{policy_updates}_opportunity_does_not_strictly_exceed_default"
+        ),
         "formal_gate_authority": False,
         "training_authority": False,
         "claim_boundary": plan["claim_boundary"],
