@@ -67,17 +67,19 @@ Isaac process started and no target, route, manifest, score or metric changed.
 The executor itself is now also SHA-bound into every new command-only plan and
 is verified again before execution, so a later code drift fails before Isaac.
 
-The replacement U50 paired plan now passes all source, executor, CandidateSet,
-public-state, order and route-chain checks: seed `643824124`, U24 CandidateSet
-`6b7936b0bf72110e`, public state `309bc9053bb28f62`, executor SHA
-`fe26f660…eafdc0`, fixed default first, then seven-cell stochastic route
-`a84af80b268fdb13`, retry=0 and distinct output roots.
+The executor-bound U50 paired run is complete and both actions are valid:
+default and the exact seven-cell stochastic route passed forced-hash, route,
+physical-response, safety, hidden-isolation, curve and durable-completion
+checks. Both nevertheless finished with zero semantic discovery, zero
+`confirmed@U50` and zero `AUC-confirmed@U50`; this is a noninformative short
+prefix, not a method loss and not permission to change targets.
 
-The sole allowed next action is that one detached sequential execution. Default
-must be `execution_valid=true` before opportunity can start. Target regeneration,
-repeated discovery, parallel actions, retry/resume, descriptor/F9, collection,
-selector training, C4/C5, validation, blind, sealed-final, and full City remain
-closed.
+The sole allowed next action is one target-bearing U150 candidate-discovery
+prefix from the same frozen G0D manifest. It will construct the correct U150
+CandidateSet before any U150 paired replay. Target regeneration, U50 repeat,
+premature paired U150 action, parallel actions, retry/resume, descriptor/F9,
+collection, selector training, C4/C5, validation, blind, sealed-final, and full
+City remain closed.
 
 ## Current C3-S3 visibility-route utility revision
 

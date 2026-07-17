@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_command_only_stage_result.json",
-      "sha256": "a431ef44be3f5e54ed86fcad0567fe1c68aa2fc78647aaec4995682abd0ed001",
-      "gate": "pass_u50_paired_diagnostic_command_only_executor_bound"
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_stage_result.json",
+      "sha256": "d098482a03712e54f963f9a928f713d931810a8d8d98bce037796b3777c6cc6b",
+      "gate": "fail_u50_opportunity_does_not_strictly_exceed_default"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -124,8 +124,8 @@
         "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_command_only_stage_result.json",
         "sha256": "a431ef44be3f5e54ed86fcad0567fe1c68aa2fc78647aaec4995682abd0ed001"
       },
-      "authorization": "execute_exact_executor_bound_plan_once",
-      "g0_live": true,
+      "authorization": "completed_once_execution_valid_but_noninformative",
+      "g0_live": false,
       "retry": 0,
       "policy_updates_per_action": 50,
       "order": ["heuristic_default", "diffusion_opportunity"],
@@ -133,12 +133,23 @@
       "public_state_hash": "309bc9053bb28f62",
       "executor_sha256": "fe26f660ffc75fc7789511c30cd87a4371966d090dd624632030ea3524eafdc0"
     },
-    "next_allowed_action": "execute exactly one detached sequential U50 paired diagnostic from u50_paired_diagnostic_executor_bound; default must pass execution_valid before the bound stochastic opportunity may start.",
+    "u50_paired_diagnostic_outcome": {
+      "stage_result": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_stage_result.json",
+        "sha256": "d098482a03712e54f963f9a928f713d931810a8d8d98bce037796b3777c6cc6b"
+      },
+      "result": "complete_noninformative_prefix",
+      "default": {"confirmed_u50": 0, "auc_confirmed_u50": 0},
+      "stochastic_opportunity": {"confirmed_u50": 0, "auc_confirmed_u50": 0},
+      "interpretation": "both actions were execution-valid, with no semantic discovery or confirmation by U50; promote horizon without changing target geometry"
+    },
+    "next_allowed_action": "execute exactly one target-bearing U150 candidate-discovery prefix from frozen_g0d_sparse_3d_stress_bundle; then inspect it before a new executor-bound U150 paired diagnostic.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
       "paired_diagnostic_plan": false,
-      "paired_diagnostic_execute": true,
+      "paired_diagnostic_execute": false,
+      "target_bearing_u150_discovery": true,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,

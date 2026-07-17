@@ -1,7 +1,7 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_g0d_sparse_3d_camera_semantic_u50_paired_diagnostic_command_only_executor_bound",
-    "status": "pass_u50_paired_diagnostic_command_only_executor_bound",
+    "stage": "c3_g0d_sparse_3d_camera_semantic_u50_paired_diagnostic",
+    "status": "complete_noninformative_prefix",
     "scenario": "RIVERMARK_CITY_LITE_v1",
     "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
     "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
@@ -9,8 +9,8 @@
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_command_only_stage_result.json",
-      "sha256": "a431ef44be3f5e54ed86fcad0567fe1c68aa2fc78647aaec4995682abd0ed001"
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_stage_result.json",
+      "sha256": "d098482a03712e54f963f9a928f713d931810a8d8d98bce037796b3777c6cc6b"
     },
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
@@ -28,8 +28,9 @@
     "u50_paired_diagnostic_plan": "the first command-only plan was never executed and is superseded before Isaac launch because the executor lacked a default-failure stop; its source/target/route evidence remains immutable",
     "sequence_guard": "pass CPU smoke 3/3: executor binding exists; invalid default invokes no opportunity; valid default invokes exactly default then opportunity",
     "u50_paired_diagnostic_executor_bound_plan": "pass: executor SHA=fe26f660ffc75fc7789511c30cd87a4371966d090dd624632030ea3524eafdc0, source seed=643824124, runtime-retask CandidateSet=6b7936b0bf72110e, public state=309bc9053bb28f62, default then route-bound seven-cell stochastic opportunity, distinct fresh outputs, 50 curve points/action",
-    "next_allowed_action": "execute one detached sequential U50 paired diagnostic using the executor-bound command-only plan",
-    "prohibited": "target regeneration, repeated discovery, parallel paired actions, retry/resume/restore/continue, descriptor/F9, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "u50_paired_diagnostic_outcome": "complete noninformative prefix: default and bound stochastic opportunity are both execution-valid, both U50 confirmed/AUC=0, no semantic discovery; preserve evidence and promote only the horizon",
+    "next_allowed_action": "one target-bearing U150 candidate-discovery prefix from the same frozen manifest",
+    "prohibited": "target regeneration, U50 repeat, premature U150 paired replay, parallel paired actions, retry/resume/restore/continue, descriptor/F9, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",
