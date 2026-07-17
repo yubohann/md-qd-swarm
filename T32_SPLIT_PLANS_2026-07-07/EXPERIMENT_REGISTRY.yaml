@@ -1,11 +1,16 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_camera_semantic_marker_spawner_repair_command_only_preflight",
-    "status": "pass_semantic_marker_spawner_repair_u10_ready",
+    "stage": "c3_low_cost_camera_sensor_and_fresh_confirmation_revision",
+    "status": "pass_empty_stage_renderer_and_public_sensor_contract_short_city_plan_ready",
     "scenario": "RIVERMARK_CITY_LITE_v1",
     "protocol_id": "city_lite_sparse_3d_camera_semantic_viewpoint_route_v3_stress",
-    "failure_class_repaired": "rendered_semantic_metadata_missing_after_manual_schema_tag",
-    "mechanism": "camera_semantic_viewpoint_route_v3 plus framework_owned_semantic_marker_spawner_v1: unified calibrated public ViewPose fleet route, fail-closed execution binding, default transit-sweep exclusion and framework-owned Replicator marker tags",
+    "failure_class_repaired": "stale_camera_frame_confirmation_and_unscheduled_sensor_runtime_cost",
+    "mechanism": "public_viewpoint_dwell_sensor_duty_cycle_with_fresh_confirmation_v1: semantic/depth-only public ViewPose dwell, fixed-cadence no-map local LiDAR protection, and a separate public-reading-bound three-frame confirmation render ledger",
+    "low_cost_camera_sensor_confirmation_stage_result": {
+      "path": "debug/t32_c3_low_cost_camera_sensor_revision_20260717_001/camera_sensor_confirmation_stage_result.json",
+      "sha256": "8d9cf568ba3becf83b1f736ec11a687f88e19b3fd637bf1061ad0fb27c7b93f4",
+      "renderer": "front=492px, depth=4.748946666717529m, rear=edge=occluded=0px, RGB absent, peak_cuda=8856576 bytes, elapsed=1.566s"
+    },
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
@@ -31,8 +36,8 @@
     "u50_paired_diagnostic_outcome": "complete noninformative prefix: default and bound stochastic opportunity are both execution-valid, both U50 confirmed/AUC=0, no semantic discovery; preserve evidence and promote only the horizon",
     "u10_calibration_failure": "seed=2026071711 is retired: post-reset real camera/yaw geometry passed but real idToLabels lacked rescue_target after five rendered frames; it is a perception ABI failure, not C3 outcome evidence",
     "u10_calibration_plan": "pass command-only: seed=2026071712, SHA-256=d4e71901eddad4b735e0dac20327c7ab28ebfc72a96a0e0f11fd9c1fc953af02, framework-owned SphereCfg semantic_tags smoke=pass and marker-mount/semantic-parser hashes are execute-bound",
-    "next_allowed_action": "execute exactly once the source-bound evaluator-only U10 plan; classify actual semantic mapping, camera/yaw/depth telemetry before any fleet plan or target generation",
-    "prohibited": "all static-yaw G0D bundles and U150 replays; a second U10 or target generation before the authorized U10 is evaluated; U150; collection; selector training; C4/C5; validation; blind; sealed-final; full City",
+    "next_allowed_action": "build one fresh source-bound short City-Lite camera-viewpoint discovery plan; execute only after its parser/source/hash/seed-exclusion CPU preflight. It must report U0,U10,...,U500 (future points null), resource counters, local-lidar safety events, ViewPose/yaw evidence and semantic events without target coordinates.",
+    "prohibited": "all static-yaw G0D bundles and U150 replays; stale U10 authorization seed 2026071712; U150 before valid short nonzero-opportunity screen; collection; selector training; C4/C5; validation; blind; sealed-final; full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",

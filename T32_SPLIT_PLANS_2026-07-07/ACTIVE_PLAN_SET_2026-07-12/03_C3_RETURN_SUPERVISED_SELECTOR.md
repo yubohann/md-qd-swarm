@@ -2,6 +2,69 @@
 
 Status: active
 
+## C3-Sensor-1 — low-cost semantic-viewpoint and fresh-confirmation repair (2026-07-17)
+
+**Decision and prediction.** The expensive full-time semantic-camera path and
+the confirmation reuse of a previous camera frame are material observation
+contract defects: the latter can confirm without a new public observation and
+the former makes routine screens unnecessarily costly. Replace them with one
+publicly scheduled ViewPose dwell mechanism. Prediction: pure-compute checks
+will permit zero transit frames, exactly three bound dwell frames and a
+separate three-frame confirmation chain; a real empty-stage renderer will show
+the target class and finite depth only in front of the camera.
+
+**Read set.** `method/t32_qd_rl/camera_semantic_discovery.py`,
+`method/t32_qd_rl/sensor_duty_cycle.py`,
+`scripts/run_s4_s5_e8g_live_cf2x_city_policy_smoke.py`,
+`scripts/s4_s5_city_rescue_sensor_mounts.py`,
+`scripts/smoke_t32_public_sensor_duty_cycle.py`,
+`scripts/smoke_t32_camera_viewpoint_sensor_runtime_contract.py`,
+`scripts/smoke_t32_semantic_marker_spawner_contract.py`, and the two prior
+semantic marker ABI artifacts in `debug/t32_c3_semantic_marker_renderer_abi_20260717_00[1-2]/`.
+
+**Write set.**
+
+- `method/t32_qd_rl/camera_semantic_discovery.py` — public-measurement-bound
+  confirmation ViewPose and coordinate-free audit payload.
+- `method/t32_qd_rl/sensor_duty_cycle.py` — exact dwell scheduler and
+  transient local-LiDAR safety reduction with no map state.
+- `scripts/run_s4_s5_e8g_live_cf2x_city_policy_smoke.py` — route/yaw-gated
+  semantic rendering, fresh confirmation frames and low-frequency LiDAR
+  protection; no candidate ranking, target sampler, controller or reward edit.
+- `scripts/s4_s5_city_rescue_sensor_mounts.py` — semantic/depth-only camera,
+  explicit update flags and current LabelsAPI marker annotation.
+- `scripts/smoke_t32_public_sensor_duty_cycle.py` — duty-cycle/LiDAR CPU
+  assertions.
+- `scripts/smoke_t32_public_confirmation_camera_protocol.py` — new public
+  confirmation CPU assertions.
+- `scripts/smoke_t32_camera_viewpoint_sensor_runtime_contract.py` — static
+  runner assertions.
+- `scripts/smoke_t32_semantic_marker_spawner_contract.py` and
+  `scripts/smoke_t32_semantic_marker_renderer_abi.py` — marker ABI checks.
+- `debug/t32_c3_low_cost_camera_sensor_revision_20260717_001/camera_sensor_confirmation_stage_result.json`
+  — compact stage evidence only; no city log, target manifest or checkpoint.
+
+**Command/output set.** Run `py_compile`, the four listed CPU/static smokes,
+`git diff --check`, then exactly one IsaacLab-launched empty-stage renderer
+command. Parallelism is one only for the empty stage; retry is zero; no city,
+vehicle, route, seed, target manifest or C3 result is allowed. The deciding
+artifacts are the renderer result and the stage-result envelope above.
+
+**Acceptance and stop rule.** Pass only if front semantic pixels and finite
+depth are present, rear/edge/occluded are absent, RGB is absent, transit has no
+semantic frame, a bound dwell has exactly three frames, missing public bindings
+fail closed, confirmation has a fresh same-agent three-frame chain, and local
+LiDAR does not retain a map. Any failure permits one source-backed repair of
+the failing mechanism only; it does not authorize a city rerun.
+
+**After-action record.** Passed. Empty-stage live rendering produced 492 front
+pixels at 4.748946666717529 m and zero rear/edge/occluded pixels; peak CUDA
+allocation was 8,856,576 bytes and elapsed renderer time 1.566 s. All CPU and
+static checks passed. The old U10 authorization (`2026071712`) is stale and
+retired. The only released action is construction of one fresh short City-Lite
+viewpoint-discovery plan; four-seed U150, collection, training and C4--C6 stay
+closed.
+
 ## Authoritative execution slice -- 2026-07-17
 
 ### Superseding v3 camera viewpoint route revision

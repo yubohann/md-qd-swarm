@@ -70,6 +70,12 @@ def add_city_rescue_sensor_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sensor-lidar-vertical-fov-max-deg", type=float, default=20.0)
     parser.add_argument("--sensor-lidar-max-distance-m", type=float, default=35.0)
     parser.add_argument(
+        "--sensor-lidar-update-interval-inner-steps",
+        type=int,
+        default=4,
+        help="Fixed local-safety LiDAR cadence during motion. It never enables online mapping.",
+    )
+    parser.add_argument(
         "--enable-city-rescue-rgbd-camera",
         action="store_true",
         help="Also attach an RGB-D TiledCamera. Default off because it requires RTX rendering and is heavier.",
@@ -80,7 +86,7 @@ def add_city_rescue_sensor_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--enable-city-rescue-semantic-camera",
         action="store_true",
-        help="Mount the evaluator-only forward RGB/semantic/depth TiledCamera required by camera_semantic_discovery_v2.",
+        help="Mount the evaluator-only forward semantic/depth TiledCamera required by camera_semantic_discovery_v2.",
     )
     parser.add_argument("--semantic-camera-width", type=int, default=160)
     parser.add_argument("--semantic-camera-height", type=int, default=120)
@@ -138,17 +144,45 @@ class MountedCityRescueSensors:
     rgbd_camera: TiledCamera | None = None
     semantic_camera: TiledCamera | None = None
     last_update_report: dict[str, Any] = field(default_factory=dict)
+    update_counts: dict[str, int] = field(default_factory=dict)
 
     def reset(self) -> None:
         for sensor in (self.lidar, self.imu, self.contact, self.rgbd_camera, self.semantic_camera):
             if sensor is not None:
                 sensor.reset()
 
-    def update(self, dt: float) -> dict[str, Any]:
+    def update(
+        self,
+        dt: float,
+        *,
+        update_lidar: bool = True,
+        update_imu: bool = True,
+        update_contact: bool = True,
+        update_rgbd_camera: bool = False,
+        update_semantic_camera: bool = False,
+        force_recompute: bool = False,
+    ) -> dict[str, Any]:
+        """Update only the explicitly scheduled sensors.
+
+        Semantic camera updates must follow an explicit rendered public
+        viewpoint dwell.  The generic physics-step path never renders it.
+        """
         if not self.enabled:
             self.last_update_report = {"enabled": False}
             return self.last_update_report
-        report: dict[str, Any] = {"enabled": True, "updated": {}}
+        requested = {
+            "lidar": bool(update_lidar),
+            "imu": bool(update_imu),
+            "contact": bool(update_contact),
+            "rgbd_camera": bool(update_rgbd_camera),
+            "semantic_camera": bool(update_semantic_camera),
+        }
+        report: dict[str, Any] = {
+            "enabled": True,
+            "updated": {},
+            "requested": requested,
+            "force_recompute": bool(force_recompute),
+        }
         for name, sensor in (
             ("lidar", self.lidar),
             ("imu", self.imu),
@@ -156,12 +190,13 @@ class MountedCityRescueSensors:
             ("rgbd_camera", self.rgbd_camera),
             ("semantic_camera", self.semantic_camera),
         ):
-            if sensor is None:
+            if sensor is None or not requested[name]:
                 report["updated"][name] = False
                 continue
             try:
-                sensor.update(dt=float(dt), force_recompute=True)
+                sensor.update(dt=float(dt), force_recompute=bool(force_recompute))
                 report["updated"][name] = True
+                self.update_counts[name] = int(self.update_counts.get(name, 0)) + 1
             except Exception as exc:
                 report["updated"][name] = False
                 report[f"{name}_update_error"] = repr(exc)
@@ -189,6 +224,10 @@ class MountedCityRescueSensors:
             "requires_render": bool(self.requires_render),
             "mount_report": self.mount_report,
             "last_update_report": self.last_update_report,
+            "update_counts": {name: int(count) for name, count in sorted(self.update_counts.items())},
+            "online_mapping": False,
+            "point_cloud_retained": False,
+            "semantic_camera_schedule": "explicit_public_viewpoint_dwell_only",
         }
         payload["latest_sample"] = self.sample()
         return payload
@@ -315,9 +354,15 @@ def create_city_rescue_sensor_suite(args: argparse.Namespace) -> MountedCityResc
     suite = MountedCityRescueSensors(
         enabled=enabled,
         strict=strict,
+        # A semantic camera may be mounted without authorizing perpetual
+        # rendering.  Callers must explicitly request its rendered dwell
+        # frames after a public ViewPose reaches its bound position and yaw.
         requires_render=(
             bool(getattr(args, "enable_city_rescue_rgbd_camera", False))
-            or bool(getattr(args, "enable_city_rescue_semantic_camera", False))
+            or (
+                bool(getattr(args, "enable_city_rescue_semantic_camera", False))
+                and not bool(getattr(args, "require_camera_viewpoint_route", False))
+            )
         ),
         mount_report=report,
     )
@@ -472,7 +517,7 @@ def _make_semantic_camera(args: argparse.Namespace) -> TiledCamera:
         spawn=sim_utils.PinholeCameraCfg(clipping_range=(0.05, max_depth)),
         width=width,
         height=height,
-        data_types=["rgb", "semantic_segmentation", "distance_to_image_plane"],
+        data_types=["semantic_segmentation", "distance_to_image_plane"],
         colorize_semantic_segmentation=False,
         depth_clipping_behavior="max",
         debug_vis=bool(getattr(args, "sensor_debug_vis", False)),
@@ -497,23 +542,31 @@ def spawn_evaluator_semantic_target_markers(
     marker_cfg = sim_utils.SphereCfg(
         radius=radius_m,
         visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.16, 0.08), emissive_color=(0.35, 0.03, 0.01)),
-        # Use IsaacLab's documented spawner path so Replicator sees the
-        # semantic tag while it creates the visual prim.  The manual
-        # post-spawn schema write was absent from the actual TiledCamera
-        # idToLabels mapping in the U10 integration run.
-        semantic_tags=[("class", "rescue_target")],
     )
+    # IsaacLab's shape spawner still emits the legacy SemanticsAPI for its
+    # semantic_tags field.  Isaac Sim 5.1's live TiledCamera emitted that
+    # geometry as UNLABELLED in both direct and spawner-owned variants.  Use
+    # Isaac Sim's current LabelsAPI helper--the same path its camera tests use.
+    from isaacsim.core.utils.semantics import add_labels
+    import isaacsim.core.utils.stage as stage_utils
+
     paths: list[str] = []
     for target_index, xyz in enumerate(target_xyz_w):
         path = f"/World/Mission/EvaluatorSemanticTargets/target_{target_index:02d}"
-        marker_cfg.func(path, marker_cfg, translation=tuple(float(value) for value in xyz))
+        prim = marker_cfg.func(path, marker_cfg, translation=tuple(float(value) for value in xyz))
+        add_labels(prim, labels=["rescue_target"], instance_name="class")
         paths.append(path)
+    # The official Isaac Sim camera tests flush stage updates after applying
+    # LabelsAPI annotations and before camera reset.  Do the same here so a
+    # TiledCamera render product cannot snapshot an unlabelled prim list.
+    stage_utils.update_stage()
+    stage_utils.update_stage()
     return {
         "schema": "md_qd_swarm_t32_evaluator_semantic_target_marker_v1",
         "target_count": len(paths),
         "radius_m": radius_m,
         "semantic_class": "rescue_target",
-        "semantic_label_api": "IsaacLab_SphereCfg.semantic_tags.class_rescue_target",
+        "semantic_label_api": "isaacsim.core.utils.semantics.add_labels.LabelsAPI.class",
         "non_colliding": True,
         "policy_target_coordinates_available": False,
         "marker_paths": paths,

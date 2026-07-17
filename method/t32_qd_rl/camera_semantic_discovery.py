@@ -15,6 +15,7 @@ actual ``TiledCamera.data.pos_w``, ``quat_w_world`` and
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import math
 from typing import Any, Iterable
@@ -22,6 +23,7 @@ from typing import Any, Iterable
 
 SCHEMA = "md_qd_swarm_t32_camera_semantic_discovery_v2"
 VISIBILITY_MODEL = "isaaclab_tiled_camera_semantic_depth_continuity_v2"
+CONFIRMATION_VIEWPOSE_SCHEMA = "md_qd_swarm_t32_public_confirmation_viewpose_v1"
 
 
 class CameraSemanticError(ValueError):
@@ -449,3 +451,141 @@ def executor_waypoint_from_public_measurement(
     up = distance * math.sin(elevation)
     world_delta = _rotate_camera_to_world((forward, -right, up), camera.quat_w_world)
     return tuple(camera.xyz_w[index] + world_delta[index] for index in range(3))
+
+
+@dataclass(frozen=True)
+class PublicConfirmationViewPose:
+    """A confirmation dwell derived solely from an already-public camera reading.
+
+    ``approach_xyz_w`` is a transient executor setpoint reconstructed from the
+    quantized reading; it is never broadcast or written into public evidence.
+    The hashes bind the confirmer, source reading, reconstructed pose and yaw
+    without exporting a target coordinate.  A caller must still verify the
+    real TiledCamera pose after every newly rendered frame.
+    """
+
+    target_index: int
+    agent_id: int
+    approach_xyz_w: tuple[float, float, float]
+    expected_yaw_deg: float
+    dwell_camera_frames: int
+    source_measurement_sha256: str
+    confirmation_pose_sha256: str
+    yaw_schedule_sha256: str
+
+    def __post_init__(self) -> None:
+        if int(self.target_index) < 0 or int(self.agent_id) < 0:
+            raise CameraSemanticError("confirmation target and agent ids must be non-negative")
+        _triple(self.approach_xyz_w, name="confirmation approach waypoint")
+        yaw = _finite(self.expected_yaw_deg, name="confirmation yaw")
+        if not -360.0 <= yaw <= 360.0:
+            raise CameraSemanticError("confirmation yaw must be a degree angle")
+        if int(self.dwell_camera_frames) <= 0:
+            raise CameraSemanticError("confirmation dwell camera frames must be positive")
+        if len(str(self.source_measurement_sha256)) != 64:
+            raise CameraSemanticError("confirmation source measurement hash is invalid")
+        if len(str(self.confirmation_pose_sha256)) != 64:
+            raise CameraSemanticError("confirmation pose hash is invalid")
+        if len(str(self.yaw_schedule_sha256)) != 64:
+            raise CameraSemanticError("confirmation yaw schedule hash is invalid")
+
+    @property
+    def pose_key(self) -> str:
+        return f"confirm:{self.confirmation_pose_sha256}"
+
+    def audit_payload(self) -> dict[str, Any]:
+        """Emit binding evidence without a reconstructed or hidden coordinate."""
+
+        return {
+            "schema": CONFIRMATION_VIEWPOSE_SCHEMA,
+            "target_index": int(self.target_index),
+            "agent_id": int(self.agent_id),
+            "source_measurement_sha256": str(self.source_measurement_sha256),
+            "confirmation_pose_sha256": str(self.confirmation_pose_sha256),
+            "yaw_schedule_sha256": str(self.yaw_schedule_sha256),
+            "expected_yaw_deg": float(self.expected_yaw_deg),
+            "dwell_camera_frames": int(self.dwell_camera_frames),
+            "target_coordinates_emitted": False,
+        }
+
+
+def public_confirmation_view_pose(
+    *,
+    target_index: int,
+    agent_id: int,
+    discovery_camera: CameraPose,
+    public_measurement: dict[str, Any],
+    confirmer_xyz_w: Iterable[float],
+    hover_above_estimate_m: float,
+    dwell_camera_frames: int,
+) -> PublicConfirmationViewPose:
+    """Bind a new confirmation viewpoint using only a public discovery reading.
+
+    This intentionally reconstructs the navigation waypoint from the same
+    quantized range/bearing/elevation message that the policy receives.  It
+    does not accept a hidden target position, evaluator result, or old camera
+    frame.  The final yaw faces that public reconstructed waypoint from the
+    confirmer's current public position.
+    """
+
+    target_index = int(target_index)
+    agent_id = int(agent_id)
+    confirmer = _triple(confirmer_xyz_w, name="confirmer xyz")
+    hover_above_estimate_m = _finite(hover_above_estimate_m, name="confirmation hover offset")
+    dwell_camera_frames = int(dwell_camera_frames)
+    if dwell_camera_frames <= 0:
+        raise CameraSemanticError("confirmation dwell camera frames must be positive")
+    estimate = executor_waypoint_from_public_measurement(
+        camera=discovery_camera,
+        measurement=dict(public_measurement),
+    )
+    approach = (float(estimate[0]), float(estimate[1]), float(estimate[2] + hover_above_estimate_m))
+    delta_x = float(estimate[0] - confirmer[0])
+    delta_y = float(estimate[1] - confirmer[1])
+    if math.hypot(delta_x, delta_y) <= 1.0e-6:
+        raise CameraSemanticError("confirmation heading is undefined at the public estimate")
+    yaw_deg = math.degrees(math.atan2(delta_y, delta_x))
+    source_measurement_sha256 = hashlib.sha256(
+        json.dumps(
+            {
+                "schema": CONFIRMATION_VIEWPOSE_SCHEMA,
+                "camera_pose_w": list(discovery_camera.xyz_w),
+                "camera_quat_w_world": list(discovery_camera.quat_w_world),
+                "public_measurement": dict(public_measurement),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    pose_payload = {
+        "schema": CONFIRMATION_VIEWPOSE_SCHEMA,
+        "target_index": target_index,
+        "agent_id": agent_id,
+        "source_measurement_sha256": source_measurement_sha256,
+        "approach_xyz_w": list(approach),
+        "expected_yaw_deg": yaw_deg,
+        "dwell_camera_frames": dwell_camera_frames,
+    }
+    confirmation_pose_sha256 = hashlib.sha256(
+        json.dumps(pose_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    yaw_schedule_sha256 = hashlib.sha256(
+        json.dumps(
+            {
+                "confirmation_pose_sha256": confirmation_pose_sha256,
+                "expected_yaw_deg": yaw_deg,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    return PublicConfirmationViewPose(
+        target_index=target_index,
+        agent_id=agent_id,
+        approach_xyz_w=approach,
+        expected_yaw_deg=yaw_deg,
+        dwell_camera_frames=dwell_camera_frames,
+        source_measurement_sha256=source_measurement_sha256,
+        confirmation_pose_sha256=confirmation_pose_sha256,
+        yaw_schedule_sha256=yaw_schedule_sha256,
+    )

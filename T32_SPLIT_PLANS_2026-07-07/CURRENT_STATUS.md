@@ -4,6 +4,29 @@ Updated: 2026-07-17 Asia/Shanghai
 
 ## Authoritative current C3 execution -- 2026-07-17
 
+**Current low-cost sensor revision supersedes the old U10 authorization.**
+`public_viewpoint_dwell_sensor_duty_cycle_with_fresh_confirmation_v1` passed
+its CPU contracts and a real one-camera/one-marker empty-stage Isaac renderer
+check at
+`debug/t32_c3_low_cost_camera_sensor_revision_20260717_001/`. The live check
+found 492 front semantic pixels with finite 4.749 m depth, and zero pixels for
+rear, edge and occluded placements; it requested semantic/depth only (no RGB),
+used 8.86 MB peak CUDA allocation and took 1.566 s. This is renderer evidence,
+not a City-Lite return or opportunity result.
+
+Transit now renders no semantic camera frame. Arrived public ViewPoses receive
+exactly three frames; local LiDAR remains a fixed-cadence, no-map safety ring
+that reports nearest range/direction and requests slow/hover protection. A
+semantic discovery binds a new confirmation ViewPose from its public quantized
+bearing/elevation/range; confirmation must pass a separate same-agent fresh
+three-frame render ledger with actual camera yaw validation. It cannot reuse a
+discovery or transit image. Seeds `2026071710`, `2026071711` and `2026071712`
+are retired; the old U10 authorization is revoked because its source binding
+predates this contract. The sole next action is to build a fresh, source-bound
+short City-Lite viewpoint-discovery plan; it may run only after its exact
+parser/source/hash/seed-exclusion preflight. U150, paired screening,
+collection, training and C4--C6 remain closed.
+
 **Superseding v3 revision.** The prior G0D U150 plan is retired for new work:
 it had route-cell binding but no executable eight-agent ViewPose/yaw plan. The
 only current mechanism is `camera_semantic_viewpoint_route_v3`, recorded in

@@ -26,12 +26,13 @@ def main() -> int:
         and node.func.attr == "SphereCfg"
     ]
     assert len(sphere_calls) == 1
-    semantic_keyword = next(keyword for keyword in sphere_calls[0].keywords if keyword.arg == "semantic_tags")
-    assert ast.literal_eval(semantic_keyword.value) == [("class", "rescue_target")]
     source = SOURCE.read_text(encoding="utf-8")
-    assert "Semantics.SemanticsAPI.Apply(prim" not in source
-    assert "IsaacLab_SphereCfg.semantic_tags.class_rescue_target" in source
-    print(json.dumps({"result": "pass", "framework_owned_semantic_tag": True}, sort_keys=True))
+    assert "from isaacsim.core.utils.semantics import add_labels" in source
+    assert 'add_labels(prim, labels=["rescue_target"], instance_name="class")' in source
+    assert source.count("stage_utils.update_stage()") == 2
+    assert "semantic_tags=[" not in ast.get_source_segment(source, sphere_calls[0])
+    assert "isaacsim.core.utils.semantics.add_labels.LabelsAPI.class" in source
+    print(json.dumps({"result": "pass", "labels_api_and_stage_refresh_bound": True}, sort_keys=True))
     return 0
 
 
