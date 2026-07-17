@@ -14102,6 +14102,29 @@ def run_live_smoke(args: argparse.Namespace) -> dict[str, Any]:
             sensor_suite.update(sim.cfg.dt)
             public_start_pose_reset_applied = True
 
+        # U10 camera calibration markers are expressed relative to the public
+        # identity start pose.  Preserve the actual renderer-reported pose
+        # immediately after that reset, before route planning or heading
+        # control can rotate the vehicle.  This contains no hidden target
+        # coordinate and is also useful evidence that a calibration failure is
+        # a mount/extrinsic issue rather than an unrelated route-yaw change.
+        if camera_semantic_discovery_active:
+            if sensor_suite.semantic_camera is None:
+                raise RuntimeError("active camera semantic contract lost its camera before initial-pose audit")
+            camera_positions = sensor_suite.semantic_camera.data.pos_w
+            camera_quaternions = sensor_suite.semantic_camera.data.quat_w_world
+            if camera_positions is None or camera_quaternions is None or int(camera_positions.shape[0]) < 1:
+                raise RuntimeError("semantic camera did not expose an initial camera pose")
+            report["camera_semantic_initial_pose"] = {
+                "source": "post_reset_pre_route_tiled_camera_and_robot_state",
+                "agent_id": 0,
+                "root_xyz": [float(value) for value in robot.data.root_state_w[0, :3].detach().cpu().tolist()],
+                "root_quat_w": [float(value) for value in robot.data.root_state_w[0, 3:7].detach().cpu().tolist()],
+                "semantic_camera_pose_w": [float(value) for value in camera_positions[0].detach().cpu().tolist()],
+                "semantic_camera_quat_w_world": [float(value) for value in camera_quaternions[0].detach().cpu().tolist()],
+                "target_coordinates_emitted": False,
+            }
+
         base_thrusts = torch.full((len(starts),), float(args.target_thrust), device=robot.device, dtype=torch.float32)
         desired_desc = desired_desc_cpu.to(device=robot.device, dtype=torch.float32)
         actor_input_desc = actor_input_desc_cpu.to(device=robot.device, dtype=torch.float32)

@@ -14,10 +14,14 @@ both `fixed_default` and `off_default_survey`. The same contract now drives
 candidate scoring, target sampling and runner execution. Default target
 exclusion includes camera transit from each start and between viewpoints, not
 only route endpoints; a CPU counterexample confirmed that an endpoint-only
-audit would miss such an exposure. No Isaac process, fresh seed or new target
-manifest has been started. The sole permitted successor is one fresh U10
-**command-only** calibration plan; U10 execution, unified fleet-plan building,
-target generation and U150 remain closed.
+audit would miss such an exposure. The U10 calibration preflight now binds the
+real post-reset/pre-route camera pose: a 90-degree start-yaw fixture is rejected
+instead of being misreported as a mount failure. Its fresh plan is seed
+`2026071711`, SHA-256 `d1f0ec330b30a62036feabd2a9c6c7fa07a4f084113e04f4794aa5ebd1c1998f`;
+the earlier unrun seed `2026071710` is retired after its stale runner binding
+was rejected before Isaac started. The sole permitted successor is that one
+evaluator-only U10 execution. Fleet-plan building, target generation and U150
+remain closed until its actual camera/yaw/depth telemetry passes.
 
 This section supersedes every earlier “current C3” narrative below; those
 entries remain immutable history. C3 now uses only the **City-Lite sparse-3D

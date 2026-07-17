@@ -102,6 +102,58 @@ def _wrap_degrees(value: float) -> float:
     return ((float(value) + 180.0) % 360.0) - 180.0
 
 
+def _initial_camera_calibration_audit(
+    *,
+    initial_snapshot: dict[str, Any],
+    intrinsics: CameraIntrinsics,
+    targets: dict[str, Any],
+    expected_reset_body_yaw_deg: float,
+) -> dict[str, Any]:
+    """Audit the pre-route camera pose used by the U10 calibration fixture.
+
+    The calibration markers are deliberately placed relative to the public
+    start pose.  That is valid only because the runner resets every vehicle to
+    a registered identity quaternion *before* route scheduling.  Reading the
+    pose after the first route-control update would silently turn a yaw-control
+    failure into a false camera-mount failure, so the runner records this
+    snapshot immediately after reset and this helper validates that premise.
+    """
+
+    try:
+        root = CameraPose.from_values(
+            xyz_w=initial_snapshot["root_xyz"],
+            quat_w_world=initial_snapshot["root_quat_w"],
+        )
+        camera = CameraPose.from_values(
+            xyz_w=initial_snapshot["semantic_camera_pose_w"],
+            quat_w_world=initial_snapshot["semantic_camera_quat_w_world"],
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        return {"valid": False, "reason": f"missing_initial_camera_or_root_pose:{exc!r}"}
+    projections: dict[str, Any] = {}
+    try:
+        for role, xyz in targets.items():
+            projections[str(role)] = project_hidden_target(
+                camera=camera,
+                intrinsics=intrinsics,
+                target_xyz_w=xyz,
+                max_depth_m=8.0,
+            ).to_audit()
+    except (TypeError, ValueError) as exc:
+        return {"valid": False, "reason": f"invalid_calibration_target_geometry:{exc!r}"}
+    body_yaw = camera_forward_yaw_deg(root)
+    camera_yaw = camera_forward_yaw_deg(camera)
+    return {
+        "valid": True,
+        "root_body_yaw_deg": float(body_yaw),
+        "camera_optical_yaw_deg": float(camera_yaw),
+        "camera_minus_body_yaw_deg": float(_wrap_degrees(camera_yaw - body_yaw)),
+        "expected_reset_body_yaw_deg": float(expected_reset_body_yaw_deg),
+        "reset_body_yaw_error_deg": float(_wrap_degrees(body_yaw - expected_reset_body_yaw_deg)),
+        "projections": projections,
+    }
+
+
 def _camera_mount_calibration(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Derive public camera extrinsics from actual root/camera telemetry.
 
@@ -207,6 +259,12 @@ def _plan(*, output_root: Path, scene_contract: Path, isaac_python: Path, seed: 
         "target_coordinates_available_to_policy": False,
         "hidden_outcome_available_to_policy": False,
         "camera_semantic_calibration_only": True,
+        "camera_calibration_geometry": {
+            "marker_frame": "registered_public_start_pose_identity_world_axes",
+            "expected_reset_body_yaw_deg": 0.0,
+            "requires_post_reset_pre_route_camera_snapshot": True,
+            "target_coordinates_available_to_policy": False,
+        },
     }
     hidden = {
         "schema": "md_qd_swarm_t32_rivermark_layout_hidden_target_manifest_v1",
@@ -290,16 +348,22 @@ def _summarize_execution(
     hidden = _read(Path(str(dict(plan["hidden_manifest_evaluator_only"])["path"])), label="calibration hidden manifest")
     targets = {str(row["target_id"]): row["xyz_m"] for row in list(hidden.get("targets") or [])}
     first_agent_row = next((row for row in records if int(row.get("agent_id", -1)) == 0 and int(row.get("policy_update_index", -1)) == 0), {})
-    projections: dict[str, Any] = {}
+    initial_snapshot = dict(gate.get("camera_semantic_initial_pose") or {})
+    initial_audit: dict[str, Any] = {}
     try:
         matrices = list(contract.get("camera_intrinsic_matrices") or [])
         shape = list(contract.get("camera_image_shape_px") or [])
-        camera = CameraPose.from_values(xyz_w=first_agent_row["semantic_camera_pose_w"], quat_w_world=first_agent_row["semantic_camera_quat_w_world"])
         intrinsics = CameraIntrinsics.from_matrix(width=int(shape[1]), height=int(shape[0]), matrix=matrices[0])
-        for role, xyz in targets.items():
-            projections[role] = project_hidden_target(camera=camera, intrinsics=intrinsics, target_xyz_w=xyz, max_depth_m=float(contract["maximum_depth_m"])).to_audit()
+        geometry = dict(_read(Path(str(dict(plan["public_manifest"])["path"])), label="calibration public manifest").get("camera_calibration_geometry") or {})
+        initial_audit = _initial_camera_calibration_audit(
+            initial_snapshot=initial_snapshot,
+            intrinsics=intrinsics,
+            targets=targets,
+            expected_reset_body_yaw_deg=float(geometry.get("expected_reset_body_yaw_deg", float("nan"))),
+        )
     except (KeyError, TypeError, ValueError) as exc:
-        projections = {"calibration_error": repr(exc)}
+        initial_audit = {"valid": False, "reason": f"calibration_error:{exc!r}"}
+    projections = dict(initial_audit.get("projections") or {})
     discovery_events = list(telemetry.get("discovery_events") or [])
     # Discovery events keep their top-level payload public-only.  The
     # evaluator's visibility-model tag therefore belongs to the nested sensor
@@ -320,6 +384,8 @@ def _summarize_execution(
         "u10_completed": int(gate.get("policy_update_count", -1)) == POLICY_UPDATES,
         "semantic_camera_contract_v2": contract.get("schema") == "md_qd_swarm_t32_camera_semantic_discovery_v2",
         "semantic_camera_mounted": bool(dict(gate.get("gate_checks") or {}).get("semantic_camera_mounted_when_required")),
+        "post_reset_pre_route_camera_snapshot_recorded": bool(initial_audit.get("valid")),
+        "registered_start_body_yaw_matches_fixture": bool(initial_audit.get("valid")) and abs(float(initial_audit.get("reset_body_yaw_error_deg", float("inf")))) <= 5.0,
         "actual_camera_pose_and_intrinsics_recorded": bool(first_agent_row.get("semantic_camera_pose_w")) and bool(first_agent_row.get("semantic_camera_quat_w_world")) and len(list(contract.get("camera_intrinsic_matrices") or [])) == 8,
         "actual_root_pose_recorded_for_camera_extrinsics": bool(first_agent_row.get("root_quat_w")),
         "camera_mount_extrinsics_stable": bool(mount_calibration.get("valid")) and int(mount_calibration.get("sample_count", 0)) >= 8 and float(mount_calibration.get("camera_mount_offset_max_residual_m", float("inf"))) <= 0.15,
@@ -343,6 +409,7 @@ def _summarize_execution(
         "telemetry": _binding(telemetry_path) if telemetry_path.is_file() else None,
         "checks": checks,
         "camera_projection_audits": projections,
+        "initial_camera_calibration_audit": initial_audit,
         "camera_mount_calibration": mount_calibration,
         "semantic_discovery_event_count": len(camera_events),
         "status_name": "pass_camera_semantic_u10_calibration" if all(checks.values()) else "fail_camera_semantic_u10_calibration",
