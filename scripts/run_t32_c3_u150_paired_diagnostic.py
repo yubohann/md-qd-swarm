@@ -35,6 +35,8 @@ from t32_confirmed_return_curve import build_confirmed_return_curve  # noqa: E40
 
 SCHEMA = "md_qd_swarm_t32_c3_prefix_paired_diagnostic_v2"
 SUPPORTED_POLICY_UPDATES = frozenset({50, 150})
+PREFIX_DISCOVERY_SCHEMA = "md_qd_swarm_t32_c3_prefix_horizon_discovery_smoke_v1"
+U150_DISCOVERY_SCHEMA = "md_qd_swarm_t32_c3_u150_off_default_sparse_3d_stress_discovery_result_v2"
 CURVE_KEYS = tuple(f"U{update}" for update in range(10, 501, 10))
 DEFAULT_ROLE = "heuristic_default"
 OPPORTUNITY_ROLE = "diffusion_opportunity"
@@ -128,10 +130,10 @@ def _selected(source: dict[str, Any], role: str) -> dict[str, Any]:
 
 def _source_contract(source_path: Path, *, policy_updates: int) -> tuple[dict[str, Any], dict[str, Any]]:
     source = _read(source_path, label="prefix discovery result")
-    if source.get("schema") != "md_qd_swarm_t32_c3_prefix_horizon_discovery_smoke_v1":
-        raise DiagnosticError("source is not a prefix-horizon discovery result")
-    if source.get("status") != "pass_c3_prefix_horizon_discovery_smoke":
-        raise DiagnosticError("prefix discovery must pass before any paired replay")
+    expected_schema = PREFIX_DISCOVERY_SCHEMA if int(policy_updates) < 150 else U150_DISCOVERY_SCHEMA
+    expected_status = "pass_c3_prefix_horizon_discovery_smoke" if int(policy_updates) < 150 else "pass_u150_off_default_stress_discovery"
+    if source.get("schema") != expected_schema or source.get("status") != expected_status:
+        raise DiagnosticError("source discovery schema/status does not match paired diagnostic horizon")
     if int(source.get("policy_updates", -1)) != int(policy_updates):
         raise DiagnosticError("source discovery horizon differs from paired diagnostic horizon")
     command = [str(value) for value in list(source.get("command") or [])]
