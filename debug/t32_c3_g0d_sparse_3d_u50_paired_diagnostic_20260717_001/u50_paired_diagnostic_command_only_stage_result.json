@@ -1,0 +1,87 @@
+{
+  "schema": "md_qd_swarm_t32_c3_stage_result_v1",
+  "stage": "c3_g0d_sparse_3d_camera_semantic_u50_paired_diagnostic_command_only",
+  "result": "pass",
+  "gate": "pass_u50_paired_diagnostic_command_only",
+  "failure_class": "none",
+  "scenario": "RIVERMARK_CITY_LITE_v1",
+  "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+  "observation_contract": "camera_semantic_discovery_v2",
+  "seed": 643824124,
+  "split": "non_cohort_paired_diagnostic",
+  "action": "sequential_forced_fixed_default_then_stochastic_opportunity",
+  "runtime": {
+    "gpu": "cuda:0",
+    "parallelism": 1,
+    "retry": 0,
+    "policy_updates_per_action": 50,
+    "action_order": ["heuristic_default", "diffusion_opportunity"],
+    "reported_curve": "each action writes U0,U10,...,U500; U0...U50 may become observed and U60...U500 must remain null"
+  },
+  "bindings": {
+    "plan": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_plan.json",
+      "sha256": "b84fdd1ea5ecf3a001bfec5399333753f4c7b81601734cc0e56b608d3df0d529",
+      "size_bytes": 10768
+    },
+    "paired_diagnostic_runner": {
+      "path": "scripts/run_t32_c3_u150_paired_diagnostic.py",
+      "sha256": "010c8b1ef511e10447e8dd1528d35008f949083163da9fdac87fbd29ee10ee08"
+    },
+    "source_prefix_result": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_smoke_result.json",
+      "sha256": "aba833028a4eb2e5e42ba49d8fe3d8b9d455c2526372c88a46e71afa0380d548"
+    },
+    "source_gate": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/run/candidate_discovery_u50/gate_decision.json",
+      "sha256": "3397ec5445f2e1d62002ae63b8836ae0a339ce4d591b6c1030321a188fe130e9"
+    },
+    "paired_replay_candidate_set": {
+      "hash": "6b7936b0bf72110e",
+      "public_state_hash": "309bc9053bb28f62",
+      "decision_context": "runtime_retask",
+      "decision_update_index": 24
+    },
+    "fixed_default": {
+      "action_id": "RIVERMARK_CITY_LITE_v1|d0|a2|p247|continue_current_route+nearest_frontier+route_continuity",
+      "proposal_route_hash": "2aa15ba34fdc8878",
+      "output_root": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/forced_replays/action_00_heuristic_default"
+    },
+    "stochastic_opportunity": {
+      "action_id": "RIVERMARK_CITY_LITE_v1|d0|a6|p167|diffusion_route_proposal",
+      "proposal_route_hash": "a84af80b268fdb13",
+      "proposal_route_cells": [79, 156, 233, 234, 235, 236, 167],
+      "output_root": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/forced_replays/action_01_diffusion_opportunity"
+    }
+  },
+  "command_only_checks": {
+    "source_prefix_passes": true,
+    "same_seed_and_same_manifests": true,
+    "source_result_hash_matches": true,
+    "selected_runtime_retask_candidate_set_hash_matches": true,
+    "public_state_hash_matches": true,
+    "action_order_default_then_opportunity": true,
+    "forced_selector_and_hash_required_for_each_action": true,
+    "opportunity_route_is_non_endpoint_multi_cell": true,
+    "action_output_roots_distinct_and_fresh": true,
+    "fifty_curve_keys_required_for_each_action": true,
+    "no_active_isaac_or_project_python": true
+  },
+  "claim_boundary": "Command-only binding for one sequential U50 same-manifest fixed-default versus route-bound stochastic-opportunity diagnostic. It has no C3 gate, training, generalization, C4/C5, validation, blind, sealed-final, or full-City authority.",
+  "next_allowed_action": "execute this exact plan once under detached supervision. Do not start the opportunity action if the default action fails any integrity check; inspect both authoritative results before any further action.",
+  "prohibited_actions": [
+    "modify target coordinates, manifests, source result, route chains, runner or plan after authorization",
+    "run the two actions in parallel",
+    "start descriptor or F9",
+    "retry, resume, restore or continue either action",
+    "collection",
+    "selector training",
+    "C4",
+    "C5",
+    "validation",
+    "blind",
+    "sealed-final",
+    "full City"
+  ],
+  "created_utc": "2026-07-17T02:40:00+00:00"
+}

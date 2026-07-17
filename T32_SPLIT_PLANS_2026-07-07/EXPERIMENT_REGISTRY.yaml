@@ -1,7 +1,7 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_g0d_sparse_3d_camera_semantic_u50_candidate_discovery",
-    "status": "pass_c3_prefix_horizon_discovery_smoke",
+    "stage": "c3_g0d_sparse_3d_camera_semantic_u50_paired_diagnostic_command_only",
+    "status": "pass_u50_paired_diagnostic_command_only",
     "scenario": "RIVERMARK_CITY_LITE_v1",
     "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
     "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
@@ -9,8 +9,8 @@
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_stage_result.json",
-      "sha256": "0bd9370bd15017fc1c2b2a122c73e7aa0ad385e6cbe91cd585f833ec7e8b99be"
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_command_only_stage_result.json",
+      "sha256": "293890ff79c91cf528ad938e37f11f3ccbc628f3b0e3b9d70a078636428543a4"
     },
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
@@ -25,8 +25,9 @@
       "retry": 0
     },
     "u50_candidate_discovery": "pass: 50/50, process_exit_ready, parent-observed child exit 0, semantic-camera v2, 3-frame continuity, policy hidden-manifest false, no LiDAR target semantics, contact 0, collision segments 0, route binding match, stderr empty; U0/U10...U50=0 and U60...U500=null; initial CandidateSet=39e4217c4d9a8462, selected replay CandidateSet=6b7936b0bf72110e at U24 runtime retask",
-    "next_allowed_action": "one CPU-only U50 paired-diagnostic plan from the bound prefix result",
-    "prohibited": "target regeneration, repeated discovery, live paired replay before command-only plan authorization, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "u50_paired_diagnostic_plan": "pass: source SHA=aba833028a4eb2e5e42ba49d8fe3d8b9d455c2526372c88a46e71afa0380d548, source seed=643824124, runtime-retask CandidateSet=6b7936b0bf72110e, public state=309bc9053bb28f62, default then route-bound seven-cell stochastic opportunity, distinct fresh outputs, 50 curve points/action",
+    "next_allowed_action": "execute one detached sequential U50 paired diagnostic using the frozen command-only plan",
+    "prohibited": "target regeneration, repeated discovery, parallel paired actions, retry/resume/restore/continue, descriptor/F9, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",

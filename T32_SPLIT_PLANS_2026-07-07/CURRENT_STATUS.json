@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_stage_result.json",
-      "sha256": "0bd9370bd15017fc1c2b2a122c73e7aa0ad385e6cbe91cd585f833ec7e8b99be",
-      "gate": "pass_c3_prefix_horizon_discovery_smoke"
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_command_only_stage_result.json",
+      "sha256": "293890ff79c91cf528ad938e37f11f3ccbc628f3b0e3b9d70a078636428543a4",
+      "gate": "pass_u50_paired_diagnostic_command_only"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -78,11 +78,29 @@
       "confirmed_targets": 0,
       "integrity": "semantic camera v2, strict 3-frame recognition, no raw LiDAR semantics, policy hidden-manifest=false, contact=0, collision segments=0, bound-route match=true, outer stderr empty"
     },
-    "next_allowed_action": "create exactly one CPU-only U50 paired-diagnostic plan from the frozen u50_candidate_discovery result; no Isaac process may start until that plan is hash-bound and authorized.",
+    "u50_paired_diagnostic": {
+      "plan": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_plan.json",
+        "sha256": "b84fdd1ea5ecf3a001bfec5399333753f4c7b81601734cc0e56b608d3df0d529"
+      },
+      "stage_result": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_001/u50_paired_diagnostic_command_only_stage_result.json",
+        "sha256": "293890ff79c91cf528ad938e37f11f3ccbc628f3b0e3b9d70a078636428543a4"
+      },
+      "authorization": "execute_exact_bound_plan_once",
+      "g0_live": true,
+      "retry": 0,
+      "policy_updates_per_action": 50,
+      "order": ["heuristic_default", "diffusion_opportunity"],
+      "candidate_set_hash": "6b7936b0bf72110e",
+      "public_state_hash": "309bc9053bb28f62"
+    },
+    "next_allowed_action": "execute exactly one detached sequential U50 paired diagnostic from u50_paired_diagnostic; it must complete fixed default before it may start the bound stochastic opportunity.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
-      "paired_diagnostic_plan": true,
+      "paired_diagnostic_plan": false,
+      "paired_diagnostic_execute": true,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,

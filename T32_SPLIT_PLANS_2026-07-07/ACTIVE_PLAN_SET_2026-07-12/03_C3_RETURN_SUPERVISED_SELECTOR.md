@@ -33,13 +33,18 @@ meaning. Its four-action slate is complete and the route-bound stochastic
 opportunity is action `a6`, public cell 167, route hash `a84af80b268fdb13`
 over seven graph cells.
 
-The sole next action is CPU-only: construct one source-bound U50 paired
-diagnostic plan, then audit its command/hash bindings. Only that plan can
-release a sequential same-manifest forced fixed-default replay followed by the
-exact forced stochastic opportunity. The later sequence remains U150 →
-four-seed U120 screen → collection → selector → disjoint development gate. No
-paired cohort, target regeneration, collection, selector label, C4/C5,
-validation, blind, sealed-final, or full-City work is authorized now.
+The source-bound U50 paired-diagnostic plan has passed CPU preflight. It binds
+seed `643824124`, U24 CandidateSet `6b7936b0bf72110e`, public-state hash
+`309bc9053bb28f62`, identical episode-start manifests, fixed default first and
+the exact seven-cell stochastic route `a84af80b268fdb13` second. It requires
+all `U10...U500` curve keys per action, distinct output roots and zero retry.
+
+The only live authorization is one detached execution of that plan. The default
+must finish integrity-validly before the opportunity can start; any failure
+stops the sequence. The later sequence remains U150 → four-seed U120 screen →
+collection → selector → disjoint development gate. No paired cohort, target
+regeneration, collection, selector label, C4/C5, validation, blind,
+sealed-final, or full-City work is authorized now.
 
 ## C3-S5 -- efficient stochastic-route admission and negative-label collection
 
