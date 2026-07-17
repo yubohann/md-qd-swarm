@@ -44,10 +44,13 @@ scene, controller, reward or metrics.
 Every fresh command-only plan also binds the executor SHA and execution rejects
 an executor drift before it can start Isaac.
 
-The sole next action is a new CPU-only plan binding the repaired executor to
-the same seed, U24 CandidateSet and seven-cell route. The later sequence remains
-U150 → four-seed U120 screen → collection → selector → disjoint development
-gate. No live paired action, target regeneration, collection, selector label,
+The replacement U50 paired plan now binds the repaired executor, seed
+`643824124`, U24 CandidateSet `6b7936b0bf72110e`, public-state hash
+`309bc9053bb28f62`, default first and the exact seven-cell opportunity route
+`a84af80b268fdb13`. The only live authorization is one detached execution;
+default must pass `execution_valid` before opportunity starts. The later
+sequence remains U150 → four-seed U120 screen → collection → selector →
+disjoint development gate. No target regeneration, collection, selector label,
 C4/C5, validation, blind, sealed-final, or full-City work is authorized now.
 
 ## C3-S5 -- efficient stochastic-route admission and negative-label collection

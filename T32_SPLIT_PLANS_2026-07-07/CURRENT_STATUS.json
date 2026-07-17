@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_paired_diagnostic_sequence_guard_20260717/paired_diagnostic_executor_binding_stage_result.json",
-      "sha256": "da7f7eda13721032387cb2c64e5eebf4d5dcfb2447b1d67205740b2fdae9e71d",
-      "gate": "pass_executor_drift_rejection_cpu_smoke"
+      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_command_only_stage_result.json",
+      "sha256": "a431ef44be3f5e54ed86fcad0567fe1c68aa2fc78647aaec4995682abd0ed001",
+      "gate": "pass_u50_paired_diagnostic_command_only_executor_bound"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -115,12 +115,30 @@
       "smoke": "3/3: executor binding exists; invalid default blocks opportunity; valid default preserves ordering",
       "isaac_started": false
     },
-    "next_allowed_action": "build exactly one fresh CPU-only U50 paired-diagnostic plan from the same immutable prefix result using the repaired sequence interlock; no Isaac process may start until it is hash-bound and authorized.",
+    "u50_paired_diagnostic_executor_bound": {
+      "plan": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_plan.json",
+        "sha256": "1179d783e3f4de01c554f53797f409d4e5e357ba3fb9fe575dd0f8e462903d86"
+      },
+      "stage_result": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_command_only_stage_result.json",
+        "sha256": "a431ef44be3f5e54ed86fcad0567fe1c68aa2fc78647aaec4995682abd0ed001"
+      },
+      "authorization": "execute_exact_executor_bound_plan_once",
+      "g0_live": true,
+      "retry": 0,
+      "policy_updates_per_action": 50,
+      "order": ["heuristic_default", "diffusion_opportunity"],
+      "candidate_set_hash": "6b7936b0bf72110e",
+      "public_state_hash": "309bc9053bb28f62",
+      "executor_sha256": "fe26f660ffc75fc7789511c30cd87a4371966d090dd624632030ea3524eafdc0"
+    },
+    "next_allowed_action": "execute exactly one detached sequential U50 paired diagnostic from u50_paired_diagnostic_executor_bound; default must pass execution_valid before the bound stochastic opportunity may start.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
-      "paired_diagnostic_plan": true,
-      "paired_diagnostic_execute": false,
+      "paired_diagnostic_plan": false,
+      "paired_diagnostic_execute": true,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,

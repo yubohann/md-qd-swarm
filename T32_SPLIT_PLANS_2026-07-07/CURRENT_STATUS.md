@@ -67,11 +67,17 @@ Isaac process started and no target, route, manifest, score or metric changed.
 The executor itself is now also SHA-bound into every new command-only plan and
 is verified again before execution, so a later code drift fails before Isaac.
 
-The sole allowed next action is one fresh CPU-only U50 paired-diagnostic plan
-using that repaired executor and the same immutable prefix result. Target
-regeneration, repeated discovery, a live paired replay before the new plan is
-authorized, parallel actions, retry/resume, descriptor/F9, collection, selector
-training, C4/C5, validation, blind, sealed-final, and full City remain closed.
+The replacement U50 paired plan now passes all source, executor, CandidateSet,
+public-state, order and route-chain checks: seed `643824124`, U24 CandidateSet
+`6b7936b0bf72110e`, public state `309bc9053bb28f62`, executor SHA
+`fe26f660…eafdc0`, fixed default first, then seven-cell stochastic route
+`a84af80b268fdb13`, retry=0 and distinct output roots.
+
+The sole allowed next action is that one detached sequential execution. Default
+must be `execution_valid=true` before opportunity can start. Target regeneration,
+repeated discovery, parallel actions, retry/resume, descriptor/F9, collection,
+selector training, C4/C5, validation, blind, sealed-final, and full City remain
+closed.
 
 ## Current C3-S3 visibility-route utility revision
 
