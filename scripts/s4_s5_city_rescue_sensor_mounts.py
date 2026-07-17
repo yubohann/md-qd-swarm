@@ -497,29 +497,23 @@ def spawn_evaluator_semantic_target_markers(
     marker_cfg = sim_utils.SphereCfg(
         radius=radius_m,
         visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.16, 0.08), emissive_color=(0.35, 0.03, 0.01)),
+        # Use IsaacLab's documented spawner path so Replicator sees the
+        # semantic tag while it creates the visual prim.  The manual
+        # post-spawn schema write was absent from the actual TiledCamera
+        # idToLabels mapping in the U10 integration run.
+        semantic_tags=[("class", "rescue_target")],
     )
-    # The installed IsaacLab release predates the public ``sim.add_labels``
-    # re-export, although it supports the underlying Isaac Sim semantic schema.
-    # Apply exactly the same class/data pair through that version-compatible
-    # API instead of pretending the marker has a semantic label.
-    try:
-        import Semantics  # type: ignore[import-not-found]
-    except ModuleNotFoundError:
-        from pxr import Semantics  # type: ignore[no-redef]
     paths: list[str] = []
     for target_index, xyz in enumerate(target_xyz_w):
         path = f"/World/Mission/EvaluatorSemanticTargets/target_{target_index:02d}"
-        prim = marker_cfg.func(path, marker_cfg, translation=tuple(float(value) for value in xyz))
-        semantic = Semantics.SemanticsAPI.Apply(prim, "class_rescue_target")
-        semantic.CreateSemanticTypeAttr().Set("class")
-        semantic.CreateSemanticDataAttr().Set("rescue_target")
+        marker_cfg.func(path, marker_cfg, translation=tuple(float(value) for value in xyz))
         paths.append(path)
     return {
         "schema": "md_qd_swarm_t32_evaluator_semantic_target_marker_v1",
         "target_count": len(paths),
         "radius_m": radius_m,
         "semantic_class": "rescue_target",
-        "semantic_label_api": "Semantics.SemanticsAPI.class_rescue_target",
+        "semantic_label_api": "IsaacLab_SphereCfg.semantic_tags.class_rescue_target",
         "non_colliding": True,
         "policy_target_coordinates_available": False,
         "marker_paths": paths,

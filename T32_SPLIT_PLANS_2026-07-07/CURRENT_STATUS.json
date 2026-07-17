@@ -15,17 +15,22 @@
       "camera_semantic_u10_command_only_stage_result": {
         "path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_002/u10_camera_calibration_command_only_stage_result.json",
         "sha256": "62d31769fd31dba590b2c3333eaca8b28e78b740265e32fa52b2f0cbb3afa84f"
+      },
+      "semantic_marker_spawner_repair_stage_result": {
+        "path": "debug/t32_c3_camera_semantic_marker_spawner_repair_20260717_001/semantic_marker_spawner_repair_command_only_stage_result.json",
+        "sha256": "f6f6563cd01b42c431f9efc4b214d06310cb45f79546ed774f70321e3311fb37"
       }
     },
     "retired_or_consumed_reference_seeds": [
       953761284,
       862516353,
-      2026071710
+      2026071710,
+      2026071711
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_002/u10_camera_calibration_command_only_stage_result.json",
-      "sha256": "62d31769fd31dba590b2c3333eaca8b28e78b740265e32fa52b2f0cbb3afa84f",
-      "gate": "pass_u10_command_only_preflight_ready"
+      "path": "debug/t32_c3_camera_semantic_marker_spawner_repair_20260717_001/semantic_marker_spawner_repair_command_only_stage_result.json",
+      "sha256": "f6f6563cd01b42c431f9efc4b214d06310cb45f79546ed774f70321e3311fb37",
+      "gate": "pass_semantic_marker_spawner_repair_u10_ready"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -153,9 +158,10 @@
       "interpretation": "both actions were execution-valid, with no semantic discovery or confirmation by U50; promote horizon without changing target geometry"
     },
     "u150_candidate_discovery": {"result": {"path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_result.json", "sha256": "5649162b71233b10a8bb940f263e9f543485003ef8695a9f98fc69308160cfe3"}, "candidate_set_hash": "6b7936b0bf72110e", "public_state_hash": "309bc9053bb28f62", "update": 24, "completion": "process_exit_ready", "status": "retired_static_yaw_diagnostic_not_v3_compatible"},
-    "camera_semantic_viewpoint_route_v3": {"mechanism": "unified public ViewPose route with calibrated camera extrinsics, execution binding and transit-sweep target exclusion", "old_static_yaw_u150": "retired", "u10_runtime": "command_only_preflight_passed"},
-    "u10_camera_calibration_command_only": {"seed": 2026071711, "plan": {"path": "debug/t32_c3_camera_semantic_u10_calibration_20260717_002/u10_camera_calibration_plan.json", "sha256": "d1f0ec330b30a62036feabd2a9c6c7fa07a4f084113e04f4794aa5ebd1c1998f"}, "stage_result": {"path": "debug/t32_c3_camera_semantic_viewpoint_route_v3_20260717_002/u10_camera_calibration_command_only_stage_result.json", "sha256": "62d31769fd31dba590b2c3333eaca8b28e78b740265e32fa52b2f0cbb3afa84f"}, "authorization": "execute_exactly_once", "g0_live": false, "retry": 0, "target_count": 3, "semantic_camera": true},
-    "next_allowed_action": "execute exactly once the source-bound evaluator-only U10 calibration plan for seed 2026071711; then classify actual camera/yaw/depth telemetry before any fleet plan, target manifest or U150 action.",
+    "camera_semantic_viewpoint_route_v3": {"mechanism": "unified public ViewPose route with calibrated camera extrinsics, execution binding and transit-sweep target exclusion", "old_static_yaw_u150": "retired", "u10_runtime": "semantic_marker_spawner_repair_preflight_passed"},
+    "u10_camera_calibration_2026071711": {"result": {"path": "debug/t32_c3_camera_semantic_u10_calibration_20260717_002/u10_camera_calibration_result.json", "sha256": "06f95642a56b5929d71ded086c39cfe457f1176dd24b4f1c461bff23c9bc325c"}, "status": "fail_semantic_renderer_mapping_missing", "execution_valid_for_perception": false, "reusable": false, "root_cause": "manual post-spawn semantic schema tag absent from TiledCamera idToLabels"},
+    "u10_camera_calibration_command_only": {"seed": 2026071712, "plan": {"path": "debug/t32_c3_camera_semantic_u10_calibration_20260717_003/u10_camera_calibration_plan.json", "sha256": "d4e71901eddad4b735e0dac20327c7ab28ebfc72a96a0e0f11fd9c1fc953af02"}, "stage_result": {"path": "debug/t32_c3_camera_semantic_marker_spawner_repair_20260717_001/semantic_marker_spawner_repair_command_only_stage_result.json", "sha256": "f6f6563cd01b42c431f9efc4b214d06310cb45f79546ed774f70321e3311fb37"}, "authorization": "execute_exactly_once", "g0_live": false, "retry": 0, "target_count": 3, "semantic_camera": true, "imported_semantic_sources_hash_bound": true},
+    "next_allowed_action": "execute exactly once the source-bound evaluator-only U10 calibration plan for seed 2026071712; inspect its actual semantic class mapping, pixels, depth and yaw telemetry before any fleet plan, target manifest or U150 action.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
@@ -3938,5 +3944,5 @@
       "validation": false
     }
   },
-  "updated_utc": "2026-07-17T01:31:26.467364+00:00"
+  "updated_utc": "2026-07-17T07:41:58.6668330Z"
 }

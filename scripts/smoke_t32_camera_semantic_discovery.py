@@ -118,6 +118,7 @@ def _main() -> dict:
             "semantic_segmentation_keys": ["idToLabels"],
             "semantic_id_mapping_key": "idToLabels",
             "semantic_id_mapping_count": 2,
+            "semantic_label_payloads": ['{"class": "BACKGROUND"}', '{"class": "rescue_target"}'],
         },
     }
     return {

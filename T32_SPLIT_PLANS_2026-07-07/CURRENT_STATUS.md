@@ -16,12 +16,21 @@ exclusion includes camera transit from each start and between viewpoints, not
 only route endpoints; a CPU counterexample confirmed that an endpoint-only
 audit would miss such an exposure. The U10 calibration preflight now binds the
 real post-reset/pre-route camera pose: a 90-degree start-yaw fixture is rejected
-instead of being misreported as a mount failure. Its fresh plan is seed
-`2026071711`, SHA-256 `d1f0ec330b30a62036feabd2a9c6c7fa07a4f084113e04f4794aa5ebd1c1998f`;
-the earlier unrun seed `2026071710` is retired after its stale runner binding
-was rejected before Isaac started. The sole permitted successor is that one
-evaluator-only U10 execution. Fleet-plan building, target generation and U150
-remain closed until its actual camera/yaw/depth telemetry passes.
+instead of being misreported as a mount failure. The unrun seed `2026071710`
+is retired after its stale runner binding was rejected before Isaac started.
+The first U10 execution and its perception-ABI classification are recorded
+below; fleet-plan building, target generation and U150 remain closed.
+
+That U10 (seed `2026071711`) then started and exited cleanly, but is an
+execution-invalid perception result: the real camera geometry passed (front
+in-frame; rear/edge rejected; camera/body yaw aligned), while the renderer's
+`idToLabels` omitted `rescue_target`. The seed is retired. The single repair
+uses IsaacLab's documented `SphereCfg.semantic_tags` spawner path and hash-binds
+both the marker-mount and semantic-parser sources into the fresh evaluator-only
+U10 plan: seed `2026071712`, SHA-256
+`d4e71901eddad4b735e0dac20327c7ab28ebfc72a96a0e0f11fd9c1fc953af02`.
+Its sole authorized action is one execution; no stress target, C3 action or
+U150 may start first.
 
 This section supersedes every earlier “current C3” narrative below; those
 entries remain immutable history. C3 now uses only the **City-Lite sparse-3D

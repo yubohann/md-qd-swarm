@@ -279,6 +279,8 @@ def _plan(*, output_root: Path, scene_contract: Path, isaac_python: Path, seed: 
     _write_new(public_path, public)
     _write_new(hidden_path, hidden)
     runner = ROOT / "scripts" / "run_s4_s5_e8g_live_cf2x_city_policy_smoke.py"
+    semantic_marker_mount = ROOT / "scripts" / "s4_s5_city_rescue_sensor_mounts.py"
+    semantic_discovery = ROOT / "method" / "t32_qd_rl" / "camera_semantic_discovery.py"
     command = [
         str(isaac_python), str(runner),
         "--city-lite-scene-contract", str(scene_contract),
@@ -320,6 +322,8 @@ def _plan(*, output_root: Path, scene_contract: Path, isaac_python: Path, seed: 
         "scene_contract": _binding(scene_contract),
         "isaac_python": _binding(isaac_python),
         "runner": _binding(runner),
+        "semantic_marker_mount": _binding(semantic_marker_mount),
+        "semantic_discovery": _binding(semantic_discovery),
         "public_manifest": _binding(public_path),
         "hidden_manifest_evaluator_only": _binding(hidden_path),
         "target_roles": ["calibration_front", "calibration_rear", "calibration_edge"],
@@ -421,7 +425,15 @@ def _execute(plan_path: Path) -> dict[str, Any]:
     plan = _read(plan_path, label="camera calibration plan")
     if plan.get("schema") != SCHEMA or plan.get("mode") != "command_only":
         raise CalibrationError("unsupported camera calibration plan")
-    for key in ("scene_contract", "isaac_python", "runner", "public_manifest", "hidden_manifest_evaluator_only"):
+    for key in (
+        "scene_contract",
+        "isaac_python",
+        "runner",
+        "semantic_marker_mount",
+        "semantic_discovery",
+        "public_manifest",
+        "hidden_manifest_evaluator_only",
+    ):
         binding = dict(plan.get(key) or {})
         if binding != _binding(Path(str(binding.get("path") or ""))):
             raise CalibrationError(f"source binding drifted: {key}")

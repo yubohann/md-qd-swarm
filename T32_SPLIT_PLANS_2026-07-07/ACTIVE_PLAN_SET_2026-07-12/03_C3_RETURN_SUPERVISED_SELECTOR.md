@@ -21,13 +21,21 @@ plan/execution ordering, calibration mismatch fail-closed, transit-sweep
 exclusion and calibrated CandidateSet extrinsics checks. The calibration repair
 also binds its front/rear/edge marker audit to a real post-reset, pre-route
 TiledCamera pose; the 90-degree rotated-start CPU fixture fails closed. The
-fresh command-only U10 plan is seed `2026071711`, SHA-256
-`d1f0ec330b30a62036feabd2a9c6c7fa07a4f084113e04f4794aa5ebd1c1998f`.
-The stale unrun plan/seed `2026071710` is retired after its runner source
-binding was rejected before Isaac. Next: execute this U10 once, classify its
-actual telemetry, then and only then consider coverage/fleet planning. Target
-sampling, U150, collection, training, C4/C5, validation, blind, sealed-final
-and full City stay closed.
+stale unrun plan/seed `2026071710` is retired after its runner source binding
+was rejected before Isaac. The first U10 and its repaired successor are
+recorded below. Target sampling, U150, collection, training, C4/C5, validation,
+blind, sealed-final and full City stay closed.
+
+The first calibrated U10 (`2026071711`) is immutable runtime-failure evidence,
+not a C3 outcome: the real post-reset camera/yaw projection was correct but the
+manual post-spawn schema tag never appeared in TiledCamera `idToLabels`.
+`framework_owned_semantic_marker_spawner_v1` replaces only that marker-label
+creation path with IsaacLab `SphereCfg.semantic_tags`; its source, plus the
+semantic parser, is now execute-hash-bound. The fresh plan is seed
+`2026071712`, SHA-256
+`d4e71901eddad4b735e0dac20327c7ab28ebfc72a96a0e0f11fd9c1fc953af02`.
+Execute this U10 once and inspect real semantic mapping before coverage/fleet
+construction; it does not authorize targets, U150, labels or training.
 
 The active protocol is `city_lite_sparse_3d_camera_semantic_viewpoint_route_v3_stress`.
 This supersedes the historical C3-S5 execution narrative below without deleting

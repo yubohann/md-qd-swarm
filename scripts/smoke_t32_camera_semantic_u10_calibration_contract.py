@@ -60,7 +60,14 @@ def main() -> int:
     assert rotated["valid"]
     assert abs(float(rotated["reset_body_yaw_error_deg"]) - 90.0) < 1.0e-6
     assert not rotated["projections"]["calibration_front"]["visible_frustum"]
-    print(json.dumps({"result": "pass", "rotated_start_rejected_by_registered_yaw_check": True}, sort_keys=True))
+    calibration_source = (ROOT / "scripts" / "run_t32_camera_semantic_u10_calibration.py").read_text(encoding="utf-8")
+    assert '"semantic_marker_mount"' in calibration_source
+    assert '"semantic_discovery"' in calibration_source
+    print(json.dumps({
+        "result": "pass",
+        "rotated_start_rejected_by_registered_yaw_check": True,
+        "imported_semantic_sources_hash_bound_before_execute": True,
+    }, sort_keys=True))
     return 0
 
 

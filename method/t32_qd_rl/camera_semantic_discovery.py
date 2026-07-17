@@ -49,6 +49,13 @@ def semantic_metadata_diagnostics(info: Any) -> dict[str, Any]:
                 if isinstance(value, dict):
                     summary["semantic_id_mapping_key"] = key
                     summary["semantic_id_mapping_count"] = len(value)
+                    # Class names diagnose renderer/schema ABI mismatches
+                    # without exposing coordinates, counts, pixels or target
+                    # identity associations.
+                    summary["semantic_label_payloads"] = sorted(
+                        json.dumps(labels, sort_keys=True)
+                        for labels in value.values()
+                    )
                     break
     elif isinstance(info, (list, tuple)):
         summary["sequence_length"] = len(info)
