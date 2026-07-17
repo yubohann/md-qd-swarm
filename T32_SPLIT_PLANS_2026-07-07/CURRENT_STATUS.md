@@ -28,19 +28,29 @@ target-free U50 canary (seed `862516353`) then passed: 50/50 updates,
 empty stderr, U10...U50=0, and U60...U500=`null`. It is transport evidence
 only; it has no targets, label, or method-comparison result.
 
-The new source-bound U150 plan is frozen and explicitly authorized once:
-seed `643824124`, `cuda:0`, one worker, retry=0, real semantic TiledCamera and
-strict sensors. Its plan SHA-256 is
-`fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb`;
-the command-only checks confirm no earlier project match for the seed, current
-runner/supervisor/scene/manifest hashes, and a fresh output root.
+The source-bound U150 plan has now completed validly: seed `643824124`,
+150/150 updates, parent-observed clean child exit, complete eight-drone
+TiledCamera pose/intrinsics trace, collision count zero, no policy hidden
+manifest load, and `U10...U150=0` with `U160...U500=null`. It is a target-free
+reference, not a method result.
 
-The sole allowed next action is one **fresh semantic-camera target-free U150
-reference**. On a valid parent-supervised completion, its actual eight-drone
-camera/root trace will build a new frozen 32-target G0D sparse-3D manifest;
-only then may the sequential same-manifest U50 default/opportunity diagnostic
-be constructed. Target-bearing paired runs, collection, selector training,
-C4/C5, validation, blind, sealed-final, and full City remain closed.
+From that actual trace, a CPU-only **frozen G0D sparse-3D stress bundle** now
+exists at `debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/` with bundle
+SHA-256 `83d1b8083f30d47601faf83a074b613de4fd90a8b6ffbed9476e12a075cd659e`.
+It binds 32 evaluator-only targets, four height bands/sectors, zero actual
+default camera-frustum exposure, a non-default camera and confirmation witness
+for every target, and no LiDAR target semantics. Reusing seed `643824124` is
+the intentional paired-control rule: the frozen target-bearing task must share
+the deterministic target-free default trajectory, not create a second random
+reference.
+
+The sole allowed next action is one **target-bearing U50 candidate-discovery
+prefix** from that exact bundle, on one `cuda:0` worker with retry=0. Inspect
+its result, gate, durable completion, semantic-camera trace, CandidateSet and
+`U0,U10,...,U500` prefix curve before any default or opportunity action.
+Target regeneration, repeated discovery, paired comparison, collection,
+selector training, C4/C5, validation, blind, sealed-final, and full City remain
+closed.
 
 ## Current C3-S3 visibility-route utility revision
 

@@ -6,25 +6,30 @@ Status: active
 
 The active protocol is `city_lite_sparse_3d_camera_semantic_off_default_stress_v1`.
 This supersedes the historical C3-S5 execution narrative below without deleting
-its negative evidence. The current only allowed action is a fresh
-semantic-camera, target-free U150 fixed-default reference. It follows a
-completed U50 transport canary (seed `862516353`) that established the repaired
-prefix-curve parent supervision: observed U10...U50 are zero and U60...U500
-are null, with parent-observed clean child exit. The prior U150 seed
-`953761284` is retired because its child payload was complete but the stale
-parent `float(null)` validator failed before durable promotion.
+its negative evidence. The U50 transport canary (seed `862516353`) established
+the repaired prefix-curve supervision, and the fresh U150 target-free reference
+(seed `643824124`) now completed validly: 150/150 updates, parent-observed
+child exit 0, complete semantic TiledCamera trace, no target events or policy
+hidden-manifest load, zero collision/contact, and `U10...U150=0` with future
+points null. It is reference evidence only.
 
-The exact next plan is frozen: seed `643824124`, one `cuda:0` worker, retry=0,
-150 updates, strict sensor mode, semantic TiledCamera, zero targets, and plan
-SHA-256 `fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb`.
-No source, manifest, route, supervisor or output substitution is permitted.
+The actual reference trace has generated and frozen the G0D sparse-3D
+camera-semantic off-default bundle. Its SHA-256 is
+`83d1b8083f30d47601faf83a074b613de4fd90a8b6ffbed9476e12a075cd659e` and it
+binds the same control seed, 32 evaluator-only targets, zero default
+camera-frustum exposure, every target's non-default camera/confirmation
+witness, the manifests, runner, scene and source hashes. No source, target,
+route or output substitution is permitted.
 
-Do not create a target-bearing manifest, paired diagnostic, collection row or
-selector label until the new actual U150 semantic camera/root trace is both
-source-bound and `process_exit_ready`. The next sequence is fixed:
-fresh target-free U150 → frozen sparse-3D G0D manifest → command-only binding
-audit → sequential same-manifest U50 default/opportunity → informative U150 →
-four-seed U120 screening → collection → selector → disjoint development gate.
+The only live authorization is exactly one target-bearing U50 candidate
+discovery prefix from that bundle: one `cuda:0` worker, retry=0, semantic
+TiledCamera and strict sensors. It must be audited before a sequential
+same-manifest U50 fixed-default then forced stochastic-opportunity diagnostic;
+only an informative integrity-valid U50 can release that diagnostic. The later
+sequence remains U150 → four-seed U120 screen → collection → selector →
+disjoint development gate. No paired cohort, target regeneration, collection,
+selector label, C4/C5, validation, blind, sealed-final, or full-City work is
+authorized now.
 
 ## C3-S5 -- efficient stochastic-route admission and negative-label collection
 

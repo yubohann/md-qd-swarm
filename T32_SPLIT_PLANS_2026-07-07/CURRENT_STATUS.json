@@ -14,11 +14,11 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_target_free_supervisor_u50_canary_20260717_001/target_free_supervisor_prefix_contract_repair_stage_result.json",
-      "sha256": "cd22d54174e4961d75756d86f22123e1a0ed915229ea966dedd3b750d1efcd6e",
-      "gate": "pass_target_free_prefix_curve_parent_supervision"
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_command_only_stage_result.json",
+      "sha256": "e8df41cab2744143fdf3ae3cf9599af5e9b8f53a9381d56a51fee31680a5d04e",
+      "gate": "pass_frozen_g0d_bundle_authorization"
     },
-    "active_target_free_u150_reference": {
+    "completed_target_free_u150_reference": {
       "seed": 643824124,
       "plan": {
         "path": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",
@@ -28,8 +28,8 @@
         "path": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_command_only_stage_result.json",
         "sha256": "876235956bac934d6574fc212838c97919edddcd2bc024b0acf872605a60fd9a"
       },
-      "authorization": "execute_exact_bound_plan_once",
-      "g0_live": true,
+      "authorization": "completed_once_parent_supervised",
+      "g0_live": false,
       "retry": 0,
       "target_count": 0,
       "semantic_camera": true
@@ -43,10 +43,27 @@
       "curve": "U10...U50=0; U60...U500=null",
       "safety": "matrix checks pass; collision count=0; contact_force_max_n=0.0; hidden policy load=false"
     },
-    "next_allowed_action": "execute the explicit fresh semantic-camera target-free U150 plan once; on valid completion, build the frozen G0D sparse-3D manifest from its actual trace.",
+    "frozen_g0d_sparse_3d_stress_bundle": {
+      "seed": 643824124,
+      "bundle": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_bundle.json",
+        "sha256": "83d1b8083f30d47601faf83a074b613de4fd90a8b6ffbed9476e12a075cd659e"
+      },
+      "stage_result": {
+        "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_command_only_stage_result.json",
+        "sha256": "e8df41cab2744143fdf3ae3cf9599af5e9b8f53a9381d56a51fee31680a5d04e"
+      },
+      "authorization": "execute_exact_bound_u50_candidate_discovery_once",
+      "g0_live": true,
+      "retry": 0,
+      "target_count": 32,
+      "semantic_camera": true,
+      "paired_control_rule": "same seed and actual target-free default trace; target coordinates and bundle hashes are frozen before target-bearing execution"
+    },
+    "next_allowed_action": "execute exactly one target-bearing U50 candidate-discovery prefix from frozen_g0d_sparse_3d_stress_bundle; inspect result integrity before default or opportunity execution.",
     "permissions": {
-      "fresh_target_free_u150_reference": true,
-      "target_bearing_u50": false,
+      "fresh_target_free_u150_reference": false,
+      "target_bearing_u50": true,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,

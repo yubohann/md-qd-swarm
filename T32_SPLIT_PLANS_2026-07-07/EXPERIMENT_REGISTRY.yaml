@@ -1,21 +1,31 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_target_free_supervisor_prefix_contract_repair_u50_canary",
-    "status": "pass_target_free_prefix_curve_parent_supervision",
+    "stage": "c3_g0d_sparse_3d_camera_semantic_stress_command_only",
+    "status": "pass_frozen_g0d_bundle_authorization",
     "scenario": "RIVERMARK_CITY_LITE_v1",
     "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
     "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
-    "mechanism": "target_free_prefix_curve_parent_validation_v1",
+    "mechanism": "camera_semantic_sparse_3d_off_default_stress_v1",
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
-      "path": "debug/t32_c3_target_free_supervisor_u50_canary_20260717_001/target_free_supervisor_prefix_contract_repair_stage_result.json",
-      "sha256": "cd22d54174e4961d75756d86f22123e1a0ed915229ea966dedd3b750d1efcd6e"
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_command_only_stage_result.json",
+      "sha256": "e8df41cab2744143fdf3ae3cf9599af5e9b8f53a9381d56a51fee31680a5d04e"
     },
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
-    "next_allowed_action": "one fresh semantic-camera target-free U150 reference only",
-    "prohibited": "target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "target_free_u150_reference": "pass: seed 643824124 completed 150/150 with parent-observed child exit 0, semantic-camera trace, no targets, no policy hidden-manifest load, collision count 0, and U10...U150=0 / U160...U500=null",
+    "frozen_g0d_bundle": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_bundle.json",
+      "sha256": "83d1b8083f30d47601faf83a074b613de4fd90a8b6ffbed9476e12a075cd659e",
+      "seed": 643824124,
+      "target_count": 32,
+      "default_camera_exposure": 0,
+      "authorization": "execute_exact_bound_u50_candidate_discovery_once",
+      "retry": 0
+    },
+    "next_allowed_action": "one target-bearing U50 candidate-discovery prefix using frozen_g0d_bundle only",
+    "prohibited": "target regeneration, default/opportunity before valid discovery, target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",
