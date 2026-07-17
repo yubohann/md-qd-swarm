@@ -35,9 +35,16 @@
       "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/run/candidate_discovery_u50/live_run_status.json",
       "sha256": "d7f2e5dcfe2f2622564270b6c74e94995c3cfa7fb4510e45d7a39a8362541590"
     },
-    "candidate_set": {
+    "initial_candidate_set": {
       "hash": "39e4217c4d9a8462",
-      "decision_update_index": 0
+      "decision_update_index": 0,
+      "context": "initial_route_start"
+    },
+    "selected_replay_candidate_set": {
+      "hash": "6b7936b0bf72110e",
+      "public_state_hash": "309bc9053bb28f62",
+      "decision_update_index": 24,
+      "context": "runtime_retask"
     },
     "fixed_default_action": {
       "id": "RIVERMARK_CITY_LITE_v1|d0|a2|p247|continue_current_route+nearest_frontier+route_continuity",

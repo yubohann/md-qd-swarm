@@ -10,7 +10,7 @@
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
       "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_stage_result.json",
-      "sha256": "5a78857811cf4ac843ebc73efb987cf2287c24e6b33c58eae3e6b3c5c0823af8"
+      "sha256": "0bd9370bd15017fc1c2b2a122c73e7aa0ad385e6cbe91cd585f833ec7e8b99be"
     },
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
@@ -24,7 +24,7 @@
       "authorization": "completed_once_integrity_valid",
       "retry": 0
     },
-    "u50_candidate_discovery": "pass: 50/50, process_exit_ready, parent-observed child exit 0, semantic-camera v2, 3-frame continuity, policy hidden-manifest false, no LiDAR target semantics, contact 0, collision segments 0, route binding match, stderr empty; U0/U10...U50=0 and U60...U500=null; CandidateSet=39e4217c4d9a8462",
+    "u50_candidate_discovery": "pass: 50/50, process_exit_ready, parent-observed child exit 0, semantic-camera v2, 3-frame continuity, policy hidden-manifest false, no LiDAR target semantics, contact 0, collision segments 0, route binding match, stderr empty; U0/U10...U50=0 and U60...U500=null; initial CandidateSet=39e4217c4d9a8462, selected replay CandidateSet=6b7936b0bf72110e at U24 runtime retask",
     "next_allowed_action": "one CPU-only U50 paired-diagnostic plan from the bound prefix result",
     "prohibited": "target regeneration, repeated discovery, live paired replay before command-only plan authorization, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
     "fresh_u150_reference_command_only": {

@@ -46,7 +46,8 @@ reference.
 
 That target-bearing U50 actor-off candidate-discovery prefix is now complete
 and integrity-valid: 50/50 updates, `process_exit_ready`, parent-observed
-child exit 0, CandidateSet `39e4217c4d9a8462`, semantic-camera v2 with actual
+child exit 0, initial CandidateSet `39e4217c4d9a8462`, and selected U24 runtime
+retask replay CandidateSet `6b7936b0bf72110e`, semantic-camera v2 with actual
 TiledCamera pose/intrinsics and three-frame continuity, no LiDAR target
 semantics, policy hidden-manifest=false, contact force 0, collision segments
 0, bound route match, and empty outer stderr. Its curve is

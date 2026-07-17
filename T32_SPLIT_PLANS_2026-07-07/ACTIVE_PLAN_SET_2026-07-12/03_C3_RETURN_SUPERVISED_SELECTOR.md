@@ -23,7 +23,8 @@ route or output substitution is permitted.
 
 The target-bearing U50 actor-off discovery prefix from that bundle has passed
 its integrity audit: 50/50 updates, parent-observed exit 0,
-`process_exit_ready`, CandidateSet `39e4217c4d9a8462`, semantic-camera v2,
+`process_exit_ready`, initial CandidateSet `39e4217c4d9a8462` and selected U24
+replay CandidateSet `6b7936b0bf72110e`, semantic-camera v2,
 three-frame continuity, no LiDAR target semantics, policy hidden-manifest=false,
 zero contact/collision, bound-route match and empty outer stderr. Its
 `U0,U10,...,U50` curve is zero because this is the intentionally target-free
