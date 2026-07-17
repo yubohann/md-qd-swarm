@@ -21,15 +21,24 @@ camera-frustum exposure, every target's non-default camera/confirmation
 witness, the manifests, runner, scene and source hashes. No source, target,
 route or output substitution is permitted.
 
-The only live authorization is exactly one target-bearing U50 candidate
-discovery prefix from that bundle: one `cuda:0` worker, retry=0, semantic
-TiledCamera and strict sensors. It must be audited before a sequential
-same-manifest U50 fixed-default then forced stochastic-opportunity diagnostic;
-only an informative integrity-valid U50 can release that diagnostic. The later
-sequence remains U150 → four-seed U120 screen → collection → selector →
-disjoint development gate. No paired cohort, target regeneration, collection,
-selector label, C4/C5, validation, blind, sealed-final, or full-City work is
-authorized now.
+The target-bearing U50 actor-off discovery prefix from that bundle has passed
+its integrity audit: 50/50 updates, parent-observed exit 0,
+`process_exit_ready`, CandidateSet `39e4217c4d9a8462`, semantic-camera v2,
+three-frame continuity, no LiDAR target semantics, policy hidden-manifest=false,
+zero contact/collision, bound-route match and empty outer stderr. Its
+`U0,U10,...,U50` curve is zero because this is the intentionally target-free
+default trajectory; this has no opportunity-performance or training-label
+meaning. Its four-action slate is complete and the route-bound stochastic
+opportunity is action `a6`, public cell 167, route hash `a84af80b268fdb13`
+over seven graph cells.
+
+The sole next action is CPU-only: construct one source-bound U50 paired
+diagnostic plan, then audit its command/hash bindings. Only that plan can
+release a sequential same-manifest forced fixed-default replay followed by the
+exact forced stochastic opportunity. The later sequence remains U150 →
+four-seed U120 screen → collection → selector → disjoint development gate. No
+paired cohort, target regeneration, collection, selector label, C4/C5,
+validation, blind, sealed-final, or full-City work is authorized now.
 
 ## C3-S5 -- efficient stochastic-route admission and negative-label collection
 

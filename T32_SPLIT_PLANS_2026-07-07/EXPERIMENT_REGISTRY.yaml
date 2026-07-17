@@ -1,7 +1,7 @@
 {
   "c3_semantic_sparse_3d_protocol_20260717": {
-    "stage": "c3_g0d_sparse_3d_camera_semantic_stress_command_only",
-    "status": "pass_frozen_g0d_bundle_authorization",
+    "stage": "c3_g0d_sparse_3d_camera_semantic_u50_candidate_discovery",
+    "status": "pass_c3_prefix_horizon_discovery_smoke",
     "scenario": "RIVERMARK_CITY_LITE_v1",
     "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
     "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
@@ -9,8 +9,8 @@
     "partial_reference_seed_retired": 953761284,
     "fresh_canary_seed_consumed": 862516353,
     "stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_command_only_stage_result.json",
-      "sha256": "e8df41cab2744143fdf3ae3cf9599af5e9b8f53a9381d56a51fee31680a5d04e"
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_stage_result.json",
+      "sha256": "5a78857811cf4ac843ebc73efb987cf2287c24e6b33c58eae3e6b3c5c0823af8"
     },
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
@@ -21,11 +21,12 @@
       "seed": 643824124,
       "target_count": 32,
       "default_camera_exposure": 0,
-      "authorization": "execute_exact_bound_u50_candidate_discovery_once",
+      "authorization": "completed_once_integrity_valid",
       "retry": 0
     },
-    "next_allowed_action": "one target-bearing U50 candidate-discovery prefix using frozen_g0d_bundle only",
-    "prohibited": "target regeneration, default/opportunity before valid discovery, target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "u50_candidate_discovery": "pass: 50/50, process_exit_ready, parent-observed child exit 0, semantic-camera v2, 3-frame continuity, policy hidden-manifest false, no LiDAR target semantics, contact 0, collision segments 0, route binding match, stderr empty; U0/U10...U50=0 and U60...U500=null; CandidateSet=39e4217c4d9a8462",
+    "next_allowed_action": "one CPU-only U50 paired-diagnostic plan from the bound prefix result",
+    "prohibited": "target regeneration, repeated discovery, live paired replay before command-only plan authorization, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
     "fresh_u150_reference_command_only": {
       "seed": 643824124,
       "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",

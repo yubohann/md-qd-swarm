@@ -1,0 +1,89 @@
+{
+  "schema": "md_qd_swarm_t32_c3_stage_result_v1",
+  "stage": "c3_g0d_sparse_3d_camera_semantic_u50_candidate_discovery",
+  "result": "pass",
+  "gate": "pass_c3_prefix_horizon_discovery_smoke",
+  "failure_class": "none",
+  "scenario": "RIVERMARK_CITY_LITE_v1",
+  "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+  "observation_contract": "camera_semantic_discovery_v2",
+  "seed": 643824124,
+  "split": "non_cohort_paired_diagnostic",
+  "action": "actor_off_candidate_discovery",
+  "runtime": {
+    "gpu": "cuda:0",
+    "parallelism": 1,
+    "retry": 0,
+    "policy_updates": 50,
+    "wall_time_sec": 1018.36,
+    "reported_curve": "U0=0; U10,U20,U30,U40,U50=0; U60...U500=null"
+  },
+  "bindings": {
+    "bundle": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_bundle.json",
+      "sha256": "83d1b8083f30d47601faf83a074b613de4fd90a8b6ffbed9476e12a075cd659e"
+    },
+    "prefix_result": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u50_prefix_discovery_smoke_result.json",
+      "sha256": "aba833028a4eb2e5e42ba49d8fe3d8b9d455c2526372c88a46e71afa0380d548"
+    },
+    "gate": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/run/candidate_discovery_u50/gate_decision.json",
+      "sha256": "3397ec5445f2e1d62002ae63b8836ae0a339ce4d591b6c1030321a188fe130e9"
+    },
+    "live_status": {
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/run/candidate_discovery_u50/live_run_status.json",
+      "sha256": "d7f2e5dcfe2f2622564270b6c74e94995c3cfa7fb4510e45d7a39a8362541590"
+    },
+    "candidate_set": {
+      "hash": "39e4217c4d9a8462",
+      "decision_update_index": 0
+    },
+    "fixed_default_action": {
+      "id": "RIVERMARK_CITY_LITE_v1|d0|a2|p247|continue_current_route+nearest_frontier+route_continuity",
+      "proposal_route_hash": "2aa15ba34fdc8878"
+    },
+    "stochastic_opportunity_action": {
+      "id": "RIVERMARK_CITY_LITE_v1|d0|a6|p167|diffusion_route_proposal",
+      "proposal_route_hash": "a84af80b268fdb13",
+      "proposal_route_cells": [79, 156, 233, 234, 235, 236, 167]
+    }
+  },
+  "integrity_checks": {
+    "all_prefix_checks_pass": true,
+    "process_exit_ready": true,
+    "parent_observed_child_exit_zero": true,
+    "semantic_camera_v2": true,
+    "camera_pose_source_is_tiled_camera": true,
+    "continuous_frames": 3,
+    "lidar_semantic_discovery": false,
+    "policy_target_coordinates_available": false,
+    "hidden_manifest_loaded_by_policy": false,
+    "contact_force_max_n": 0.0,
+    "trajectory_segment_collision_count": 0,
+    "route_matches_bound_proposal": true,
+    "four_action_slate_complete": true,
+    "outer_stderr_empty": true
+  },
+  "observed_outcome": {
+    "discovered_targets": 0,
+    "confirmed_targets": 0,
+    "interpretation": "Expected actor-off fixed-default control prefix under the frozen off-default target construction; it is not an opportunity-family loss or a C3 label."
+  },
+  "claim_boundary": "One integrity-valid actor-off U50 candidate discovery on the frozen off-default sparse-3D camera-semantic stress task. It establishes neither paired method performance nor C3, collection, training, C4/C5, validation, blind, sealed-final, or full-City evidence.",
+  "next_allowed_action": "create one CPU-only, source-bound U50 paired diagnostic plan from this exact prefix result; it must execute fixed default before the bound stochastic opportunity, with no target or route substitution.",
+  "prohibited_actions": [
+    "regenerate targets or source discovery",
+    "start descriptor or F9",
+    "run a paired diagnostic before its command-only plan is hash-bound",
+    "collection",
+    "selector training",
+    "C4",
+    "C5",
+    "validation",
+    "blind",
+    "sealed-final",
+    "full City"
+  ],
+  "created_utc": "2026-07-17T02:35:00+00:00"
+}

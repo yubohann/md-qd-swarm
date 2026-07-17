@@ -44,13 +44,23 @@ the intentional paired-control rule: the frozen target-bearing task must share
 the deterministic target-free default trajectory, not create a second random
 reference.
 
-The sole allowed next action is one **target-bearing U50 candidate-discovery
-prefix** from that exact bundle, on one `cuda:0` worker with retry=0. Inspect
-its result, gate, durable completion, semantic-camera trace, CandidateSet and
-`U0,U10,...,U500` prefix curve before any default or opportunity action.
-Target regeneration, repeated discovery, paired comparison, collection,
-selector training, C4/C5, validation, blind, sealed-final, and full City remain
-closed.
+That target-bearing U50 actor-off candidate-discovery prefix is now complete
+and integrity-valid: 50/50 updates, `process_exit_ready`, parent-observed
+child exit 0, CandidateSet `39e4217c4d9a8462`, semantic-camera v2 with actual
+TiledCamera pose/intrinsics and three-frame continuity, no LiDAR target
+semantics, policy hidden-manifest=false, contact force 0, collision segments
+0, bound route match, and empty outer stderr. Its curve is
+`U0,U10,U20,U30,U40,U50=0`, with `U60...U500=null`; this is the expected
+actor-off fixed-default control under the off-default construction, not an
+opportunity loss or a C3 label. The frozen four-action slate is complete,
+including the seven-cell route-bound stochastic opportunity at public cell 167.
+
+The sole allowed next action is a **CPU-only U50 paired-diagnostic plan** from
+that immutable prefix result. It will bind the same episode-start manifest,
+fixed default first and that exact stochastic route second. Target regeneration,
+repeated discovery, a live paired replay before this plan is authorized,
+collection, selector training, C4/C5, validation, blind, sealed-final, and full
+City remain closed.
 
 ## Current C3-S3 visibility-route utility revision
 
