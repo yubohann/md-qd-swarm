@@ -50,9 +50,9 @@ safety, leakage, curve and durable-completion checks, but both have zero
 semantic discovery, `confirmed@U50=0` and `AUC-confirmed@U50=0`. This is an
 honest noninformative short-horizon result, not a method loss or a target change.
 
-The only live authorization is one target-bearing U150 discovery from the same
-frozen manifest; it must build the matching U150 CandidateSet before a later
-executor-bound paired U150 replay. The later sequence remains U150 → four-seed
+The target-bearing U150 discovery has completed validly, binding its U24
+CandidateSet `6b7936b0bf72110e` and U10...U150 zero control curve. The sole
+next action is one executor-bound paired U150 plan. The later sequence remains U150 → four-seed
 U120 screen → collection → selector → disjoint development gate. No target
 regeneration, collection, selector label, C4/C5, validation, blind,
 sealed-final, or full-City work is authorized now.

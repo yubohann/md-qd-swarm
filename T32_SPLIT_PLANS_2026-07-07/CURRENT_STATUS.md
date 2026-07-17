@@ -74,9 +74,10 @@ checks. Both nevertheless finished with zero semantic discovery, zero
 `confirmed@U50` and zero `AUC-confirmed@U50`; this is a noninformative short
 prefix, not a method loss and not permission to change targets.
 
-The sole allowed next action is one target-bearing U150 candidate-discovery
-prefix from the same frozen G0D manifest. It will construct the correct U150
-CandidateSet before any U150 paired replay. Target regeneration, U50 repeat,
+The target-bearing U150 discovery has completed validly: 150/150, all semantic,
+curve, four-action, hidden-policy and durable checks pass; U10...U150=0, while
+the source-bound U24 CandidateSet is `6b7936b0bf72110e`. The sole next action
+is one executor-bound U150 paired plan from that result. Target regeneration, U50 repeat,
 premature paired U150 action, parallel actions, retry/resume, descriptor/F9,
 collection, selector training, C4/C5, validation, blind, sealed-final, and full
 City remain closed.

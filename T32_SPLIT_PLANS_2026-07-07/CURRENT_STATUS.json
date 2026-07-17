@@ -14,9 +14,9 @@
       862516353
     ],
     "latest_stage_result": {
-      "path": "debug/t32_c3_g0d_sparse_3d_u50_paired_diagnostic_20260717_002/u50_paired_diagnostic_stage_result.json",
-      "sha256": "d098482a03712e54f963f9a928f713d931810a8d8d98bce037796b3777c6cc6b",
-      "gate": "fail_u50_opportunity_does_not_strictly_exceed_default"
+      "path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_stage_result.json",
+      "sha256": "ab50aaa560a65e8c2c0c9f485efb98fa4458213011d282cc0bbc7e4b66483cda",
+      "gate": "pass_u150_off_default_stress_discovery"
     },
     "completed_target_free_u150_reference": {
       "seed": 643824124,
@@ -143,13 +143,15 @@
       "stochastic_opportunity": {"confirmed_u50": 0, "auc_confirmed_u50": 0},
       "interpretation": "both actions were execution-valid, with no semantic discovery or confirmation by U50; promote horizon without changing target geometry"
     },
-    "next_allowed_action": "execute exactly one target-bearing U150 candidate-discovery prefix from frozen_g0d_sparse_3d_stress_bundle; then inspect it before a new executor-bound U150 paired diagnostic.",
+    "u150_candidate_discovery": {"result": {"path": "debug/t32_c3_g0d_sparse_3d_u150_stress_20260717_004/u150_off_default_stress_discovery_result.json", "sha256": "5649162b71233b10a8bb940f263e9f543485003ef8695a9f98fc69308160cfe3"}, "candidate_set_hash": "6b7936b0bf72110e", "public_state_hash": "309bc9053bb28f62", "update": 24, "completion": "process_exit_ready"},
+    "next_allowed_action": "build one executor-bound U150 paired-diagnostic plan from u150_candidate_discovery; no Isaac action before plan authorization.",
     "permissions": {
       "fresh_target_free_u150_reference": false,
       "target_bearing_u50": false,
       "paired_diagnostic_plan": false,
       "paired_diagnostic_execute": false,
-      "target_bearing_u150_discovery": true,
+      "target_bearing_u150_discovery": false,
+      "paired_u150_plan": true,
       "paired_u150": false,
       "four_seed_u120": false,
       "collection": false,
