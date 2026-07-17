@@ -1,4 +1,48 @@
 {
+  "c3_semantic_sparse_3d_protocol_20260717": {
+    "authority": "This is the authoritative active C3 record. It supersedes the legacy active_c3_execution branch for all new C3 actions; that branch remains immutable history only.",
+    "scenario": "RIVERMARK_CITY_LITE_v1",
+    "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+    "observation_contract": "camera_semantic_discovery_v2",
+    "claim_boundary": "City-Lite sparse-3D camera-semantic off-default stress protocol only; no full-City or general-navigation claim.",
+    "source_revisions": {
+      "semantic_protocol_commit": "df820315a1c8d58b4b779537ad7f91e1699a27ec",
+      "prefix_supervision_fix_commit": "17000554acea98d7de9259bee559322eecd79e44"
+    },
+    "retired_or_consumed_reference_seeds": [
+      953761284,
+      862516353
+    ],
+    "latest_stage_result": {
+      "path": "debug/t32_c3_target_free_supervisor_u50_canary_20260717_001/target_free_supervisor_prefix_contract_repair_stage_result.json",
+      "sha256": "cd22d54174e4961d75756d86f22123e1a0ed915229ea966dedd3b750d1efcd6e",
+      "gate": "pass_target_free_prefix_curve_parent_supervision"
+    },
+    "u50_target_free_transport_canary": {
+      "seed": 862516353,
+      "completed_updates": 50,
+      "result": "pass",
+      "completion": "process_exit_ready",
+      "child_returncode": 0,
+      "curve": "U10...U50=0; U60...U500=null",
+      "safety": "matrix checks pass; collision count=0; contact_force_max_n=0.0; hidden policy load=false"
+    },
+    "next_allowed_action": "build and execute exactly one fresh semantic-camera target-free U150 reference; on valid completion, build the frozen G0D sparse-3D manifest from its actual trace.",
+    "permissions": {
+      "fresh_target_free_u150_reference": true,
+      "target_bearing_u50": false,
+      "paired_u150": false,
+      "four_seed_u120": false,
+      "collection": false,
+      "c3_training": false,
+      "c4": false,
+      "c5": false,
+      "validation": false,
+      "blind": false,
+      "sealed_final": false,
+      "full_city": false
+    }
+  },
   "active_c3_execution": {
     "canary_default_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/forced_returns/action_00/c3_forced_return_result.json",
@@ -161,7 +205,7 @@
       "sha256": "9f3f4e560362fca69edf0aa983051aeb19bf9632b6f5c9ffe66cb8ce390bf73d"
     }
   },
-  "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; historical pilot facts remain immutable.",
+  "authority_rule": "CURRENT_STATUS.json and the machine contract are dynamic authority; c3_semantic_sparse_3d_protocol_20260717 is the sole active C3 record and all older active_c3_execution entries are immutable history.",
   "behavior_pressure_combinations": {
     "frozen_v2b_control": {
       "actoroff_micro_probe_allowed": false,
@@ -3759,5 +3803,5 @@
       "validation": false
     }
   },
-  "updated_utc": "2026-07-16T02:12:17+00:00"
+  "updated_utc": "2026-07-17T01:31:26.467364+00:00"
 }

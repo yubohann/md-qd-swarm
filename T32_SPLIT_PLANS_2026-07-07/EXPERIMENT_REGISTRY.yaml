@@ -1,4 +1,22 @@
 {
+  "c3_semantic_sparse_3d_protocol_20260717": {
+    "stage": "c3_target_free_supervisor_prefix_contract_repair_u50_canary",
+    "status": "pass_target_free_prefix_curve_parent_supervision",
+    "scenario": "RIVERMARK_CITY_LITE_v1",
+    "protocol_id": "city_lite_sparse_3d_camera_semantic_off_default_stress_v1",
+    "failure_class_repaired": "runtime_completion_validator_stale_all_zero_curve_assumption",
+    "mechanism": "target_free_prefix_curve_parent_validation_v1",
+    "partial_reference_seed_retired": 953761284,
+    "fresh_canary_seed_consumed": 862516353,
+    "stage_result": {
+      "path": "debug/t32_c3_target_free_supervisor_u50_canary_20260717_001/target_free_supervisor_prefix_contract_repair_stage_result.json",
+      "sha256": "cd22d54174e4961d75756d86f22123e1a0ed915229ea966dedd3b750d1efcd6e"
+    },
+    "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
+    "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
+    "next_allowed_action": "one fresh semantic-camera target-free U150 reference only",
+    "prohibited": "target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City"
+  },
   "active_c3_execution": {
     "canary_default_result": {
       "path": "debug/t32_c3_route_regret_forced_diffusion_canary_lineagefix_inputs_20260716_235000/dispatch/runs/seed840020112/g0t1/forced_returns/action_00/c3_forced_return_result.json",

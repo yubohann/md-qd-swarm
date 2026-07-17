@@ -2,6 +2,25 @@
 
 Status: active
 
+## Authoritative execution slice -- 2026-07-17
+
+The active protocol is `city_lite_sparse_3d_camera_semantic_off_default_stress_v1`.
+This supersedes the historical C3-S5 execution narrative below without deleting
+its negative evidence. The current only allowed action is a fresh
+semantic-camera, target-free U150 fixed-default reference. It follows a
+completed U50 transport canary (seed `862516353`) that established the repaired
+prefix-curve parent supervision: observed U10...U50 are zero and U60...U500
+are null, with parent-observed clean child exit. The prior U150 seed
+`953761284` is retired because its child payload was complete but the stale
+parent `float(null)` validator failed before durable promotion.
+
+Do not create a target-bearing manifest, paired diagnostic, collection row or
+selector label until the new actual U150 semantic camera/root trace is both
+source-bound and `process_exit_ready`. The next sequence is fixed:
+fresh target-free U150 → frozen sparse-3D G0D manifest → command-only binding
+audit → sequential same-manifest U50 default/opportunity → informative U150 →
+four-seed U120 screening → collection → selector → disjoint development gate.
+
 ## C3-S5 -- efficient stochastic-route admission and negative-label collection
 
 **Decision.** Implement one compact method revision before any further Isaac

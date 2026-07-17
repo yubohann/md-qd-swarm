@@ -1,6 +1,39 @@
 # MD-QD-Swarm Current Status
 
-Updated: 2026-07-16 Asia/Shanghai
+Updated: 2026-07-17 Asia/Shanghai
+
+## Authoritative current C3 execution -- 2026-07-17
+
+This section supersedes every earlier “current C3” narrative below; those
+entries remain immutable history. C3 now uses only the **City-Lite sparse-3D
+camera-semantic off-default stress protocol** and
+`camera_semantic_discovery_v2`. It retains the same hidden manifest for every
+default/opportunity/selector comparison, uses real TiledCamera semantic
+observations rather than the retired 360-degree range proxy, binds stochastic
+route chains rather than endpoints, and reports one confirmation event source
+at `U0,U10,...,U500`. Future horizons of a prefix run are `null`, never zero.
+
+The semantic protocol source is `df820315`; the completion-validator repair is
+`1700055`. A fresh U150 target-free semantic-camera reference (seed
+`953761284`) completed its child payload but is retired as a transport failure:
+its old parent validator attempted `float(null)` for U160...U500 and therefore
+never observed/promoted the child exit. It creates no target or C3 label.
+
+The one permitted single-mechanism repair makes parent supervision require
+numeric zero at observed prefix points and `null` at future points. CPU checks
+passed: parent supervision 7/7, confirmed-return curve 15/15, target-free
+contract 9/9, syntax, and `git diff --check`. The fresh non-cohort
+target-free U50 canary (seed `862516353`) then passed: 50/50 updates,
+`process_exit_ready`, parent-observed child exit 0, all route/safety checks,
+empty stderr, U10...U50=0, and U60...U500=`null`. It is transport evidence
+only; it has no targets, label, or method-comparison result.
+
+The sole allowed next action is one **fresh semantic-camera target-free U150
+reference**. On a valid parent-supervised completion, its actual eight-drone
+camera/root trace will build a new frozen 32-target G0D sparse-3D manifest;
+only then may the sequential same-manifest U50 default/opportunity diagnostic
+be constructed. Target-bearing paired runs, collection, selector training,
+C4/C5, validation, blind, sealed-final, and full City remain closed.
 
 ## Current C3-S3 visibility-route utility revision
 
