@@ -28,6 +28,13 @@ target-free U50 canary (seed `862516353`) then passed: 50/50 updates,
 empty stderr, U10...U50=0, and U60...U500=`null`. It is transport evidence
 only; it has no targets, label, or method-comparison result.
 
+The new source-bound U150 plan is frozen and explicitly authorized once:
+seed `643824124`, `cuda:0`, one worker, retry=0, real semantic TiledCamera and
+strict sensors. Its plan SHA-256 is
+`fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb`;
+the command-only checks confirm no earlier project match for the seed, current
+runner/supervisor/scene/manifest hashes, and a fresh output root.
+
 The sole allowed next action is one **fresh semantic-camera target-free U150
 reference**. On a valid parent-supervised completion, its actual eight-drone
 camera/root trace will build a new frozen 32-target G0D sparse-3D manifest;

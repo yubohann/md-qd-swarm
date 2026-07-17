@@ -15,7 +15,16 @@
     "cpu_smokes": "py_compile; supervision 7/7; confirmed-return curve 15/15; target-free contract 9/9; git diff --check",
     "live_canary": "U50 target-free fixed-default, process_exit_ready, child returncode 0, U10...U50=0 and U60...U500=null, collision count=0, stderr empty",
     "next_allowed_action": "one fresh semantic-camera target-free U150 reference only",
-    "prohibited": "target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City"
+    "prohibited": "target-bearing paired runs, collection, selector training, C4/C5, validation, blind, sealed-final, full City",
+    "fresh_u150_reference_command_only": {
+      "seed": 643824124,
+      "plan": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",
+      "plan_sha256": "fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb",
+      "stage_result": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_command_only_stage_result.json",
+      "stage_result_sha256": "876235956bac934d6574fc212838c97919edddcd2bc024b0acf872605a60fd9a",
+      "result": "pass_source_bound_fresh_u150_target_free_reference_plan",
+      "next_allowed_action": "execute_exact_bound_plan_once"
+    }
   },
   "active_c3_execution": {
     "canary_default_result": {

@@ -14,6 +14,11 @@ are null, with parent-observed clean child exit. The prior U150 seed
 `953761284` is retired because its child payload was complete but the stale
 parent `float(null)` validator failed before durable promotion.
 
+The exact next plan is frozen: seed `643824124`, one `cuda:0` worker, retry=0,
+150 updates, strict sensor mode, semantic TiledCamera, zero targets, and plan
+SHA-256 `fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb`.
+No source, manifest, route, supervisor or output substitution is permitted.
+
 Do not create a target-bearing manifest, paired diagnostic, collection row or
 selector label until the new actual U150 semantic camera/root trace is both
 source-bound and `process_exit_ready`. The next sequence is fixed:

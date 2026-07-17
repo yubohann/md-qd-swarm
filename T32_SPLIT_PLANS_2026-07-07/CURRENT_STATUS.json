@@ -18,6 +18,22 @@
       "sha256": "cd22d54174e4961d75756d86f22123e1a0ed915229ea966dedd3b750d1efcd6e",
       "gate": "pass_target_free_prefix_curve_parent_supervision"
     },
+    "active_target_free_u150_reference": {
+      "seed": 643824124,
+      "plan": {
+        "path": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_plan.json",
+        "sha256": "fde482af1a57e6faa34e384e18b7f8052c95827c50a11fdc6296336be532babb"
+      },
+      "stage_result": {
+        "path": "debug/t32_c3_u150_off_default_reference_20260717_005/u150_target_free_reference_command_only_stage_result.json",
+        "sha256": "876235956bac934d6574fc212838c97919edddcd2bc024b0acf872605a60fd9a"
+      },
+      "authorization": "execute_exact_bound_plan_once",
+      "g0_live": true,
+      "retry": 0,
+      "target_count": 0,
+      "semantic_camera": true
+    },
     "u50_target_free_transport_canary": {
       "seed": 862516353,
       "completed_updates": 50,
@@ -27,7 +43,7 @@
       "curve": "U10...U50=0; U60...U500=null",
       "safety": "matrix checks pass; collision count=0; contact_force_max_n=0.0; hidden policy load=false"
     },
-    "next_allowed_action": "build and execute exactly one fresh semantic-camera target-free U150 reference; on valid completion, build the frozen G0D sparse-3D manifest from its actual trace.",
+    "next_allowed_action": "execute the explicit fresh semantic-camera target-free U150 plan once; on valid completion, build the frozen G0D sparse-3D manifest from its actual trace.",
     "permissions": {
       "fresh_target_free_u150_reference": true,
       "target_bearing_u50": false,
