@@ -1,4 +1,40 @@
 {
+  "fast_qdr_forward_authority_20260719": {
+    "schema": "md_qd_swarm_fast_qdr_machine_authority_v2",
+    "status": "active_prephysics_canary_revision",
+    "sole_forward_authority_path": "T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/00_FAST_QD_RL_CORE_AUTHORITY_2026-07-19.md",
+    "authority_sha256": "7a3dac79b944594557bf10404bbd5b6e424646943dbacc62e0f0f5993a750db5",
+    "core_path": "method/t32_qd_rl/qdr_high_level_core.py",
+    "core_sha256": "4d870779f23136ba73cf95d54826b4e5883932fda7b2f05378328c2ed4d46d40",
+    "task_id": "city_lite_final_qdr_v2_20260719_pending_build",
+    "single_start_layout": true,
+    "macro_decision_boundaries": [0, 34, 67],
+    "resource_contract": {
+      "team_size": 8,
+      "update_horizon": 100,
+      "semantic_depth_frames": 3
+    },
+    "completed_cpu_gates": {
+      "coupled_core_smoke": {
+        "path": "debug/t32_qdr_high_level_core_smoke_20260719_002/report.json",
+        "sha256": "b791dea29ca9a9014aa997259471da5e6dd335dc4eb35fca0469d64911953686"
+      },
+      "public_team_route_adapter_smoke": {
+        "path": "debug/t32_qdr_candidate_adapter_smoke_20260719_001/report.json",
+        "sha256": "7ccb4d8aa9e8aa09451c3e08a07601679b3e331bb605387aaef593802314ed6a"
+      }
+    },
+    "next_gate": "target_free_unit_scale_u20_canary",
+    "prior_c3_status_is_historical": true,
+    "forbidden_before_next_gate": [
+      "target_bearing_u100",
+      "training",
+      "formal_evaluation",
+      "u150_u220_u500",
+      "full_city",
+      "blind_or_sealed_final"
+    ]
+  },
   "c3_semantic_sparse_3d_protocol_20260717": {
     "authority": "This is the authoritative active C3 record. camera_semantic_viewpoint_route_v3 supersedes the prior static-yaw G0D branch for all new C3 actions; every earlier bundle, seed and result remains immutable diagnostic history only.",
     "scenario": "RIVERMARK_CITY_LITE_v1",
