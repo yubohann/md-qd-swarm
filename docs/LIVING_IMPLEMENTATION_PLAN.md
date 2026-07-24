@@ -1,8 +1,8 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（原生资产审计）
+- 最后更新：2026-07-25（原生 N0/N1 适配层审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：本地 `HEAD`（文档状态提交；`origin/main` 最后确认到 `4822769`）
+- 当前审计基线：本轮本地工作树；提交后核对 `origin/main`
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -47,8 +47,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 ### 已验证
 
-- `ScenarioSpec`、方法独立的 `EpisodeSpec` 与单独 `MethodSpec` 已实现；N0/目标 ID 只绑定
-  `scenario_hash`，fleet/sensor/communication/budget 改变 `episode_hash`，方法 arm 只改变 `method_hash`。
+- `ScenarioSpec`、方法独立的 `EpisodeSpec` 与单独 `MethodSpec` 已实现；N0/目标 ID 绑定
+  `scenario_hash` 和目标生成 seed，fleet/sensor/communication/budget 改变 `episode_hash`，方法 arm 只改变 `method_hash`。
 - `generate_targets` 只有 `scenario` 和 `catalogue` 两个输入，固定 generation visibility
   contract 不再读取实验 sensor；scene/layout/overlay 字段和 canonical catalogue 内容摘要均验证。
 - 方法只接收 seed-free public spec 和 PublicContext，输出无私有身份的 ActionProposal；
@@ -63,7 +63,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 复核：81 个 pytest case、23 文件 repository checker 和 Ruff 全部通过；
+- 2026-07-25 复核：87 个 pytest case、25 文件 repository checker 和 Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
@@ -75,6 +75,14 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 8-step 原生 target-free smoke 已通过；receipt 哈希和有限 claim boundary 见
   [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md)。它没有目标，
   `formal_episode=false`，所以只关闭 runtime compatibility 子门，不关闭 B/E/G/H。
+- 新增 `native_evidence.py`、`native_n0_n1.py` 和原生证据回归测试：只接受带
+  mesh/voxel/raycast 证据类型、protected geometry、scene content hash 的 native scan；
+  目标 ID 现在绑定 `scenario_hash + generation seed`，manifest 必须可从 seed 完整再生成；
+  N1 强制 `coarse/medium/fine`、每目标每分辨率唯一一行、raycast/rendered-depth witness
+  一致且 fine-medium 面积变化在容差内。所有产物明确 `formal=false`。
+- 当前外部 native `scene.json` 只有 13 个保守 AABB，没有 mesh/voxel occupancy；它会被
+  `NativeGeometryScan` 拒绝。因此本轮没有生成正式 native manifest 或 N1 receipt，不能把
+  CPU/AABB fixture 误报为 City-Lite N0/N1。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -109,7 +117,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 | 事实 | CPU 生成和 N0→N1 审计已经完成；这不等于原生 Isaac 的 N4/N5 搜索确认。 |
 | 事实 | 当前 ScenarioSpec/EpisodeSpec/MethodSpec 接受 1/2/4/8 机、8/16/24/32/48/64 目标和四个方法 arm；`stratified-4` 仅诊断。 |
 | 假设 | 1/2/4/8 机足以回答单机、多机协作和 8 机扩展性问题；12/16 机暂不增加。 |
-| 事实 | `scenario_hash` 与 `episode_hash` 已拆分；跨 fleet/sensor 条件复用同一 ScenarioSpec 时 N0 和目标 ID 稳定。 |
+| 事实 | `scenario_hash` 与 `episode_hash` 已拆分；跨 fleet/sensor 条件复用同一 ScenarioSpec 和 generation seed 时 N0 和目标 ID 稳定；换 seed 会得到新 ID。 |
 | 事实 | Q1R1/Q1R0/Q0R1/Q0R0 共享同一物理 `episode_hash`，只改变 `method_hash`。 |
 | 事实 | 生成器使用固定 generation visibility；Episode sensor 只影响 N1-N5。 |
 | 事实 | PublicContext、heading、proposal/token/receipt/outcome 和 evaluator 绑定的对抗反例均已成为回归测试。 |
@@ -123,7 +131,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 | 层 | 严格定义 | 必须保存的证据 | 当前状态 |
 | --- | --- | --- | --- |
-| N0 | 冻结 `scenario_hash` 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、稳定目标 ID | CPU 合同已验证；原生资产域待 Gate B/D |
+| N0 | 冻结 `scenario_hash` + generation seed 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、generation seed、稳定目标 ID | CPU 合同已验证；原生资产域待 Gate B/D |
 | N1 | 在指定 EpisodeSpec 传感器下，由版本化、多分辨率收敛验证的合法 ViewPose 近似集合判定为可见的 N0 子集 | 采样版本/分辨率、误差区间、ray/depth、FOV、姿态、可见面积、遮挡指标 | CPU bundle audit 已实现且标记 `formal=false`；Isaac 收敛证据待 B/E |
 | N2 | 目标知情的理想多机在同一 EpisodeSpec 的起点、时间、动力学、安全和返航预算下可达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | `not-started`，依赖 E |
 | N3 | evaluator 将方法选出的一个纯几何多机动作链私下投影到 N2/ViewPose 后得到的机会子集 | 一个 token、每机完整 waypoint-heading 链、候选预算、archive/version；路线中无 target ID | CPU 几何投影已验证；原生执行待 Gate G |
@@ -150,7 +158,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 | 层 | 只允许包含 | 明确禁止 | 身份 |
 | --- | --- | --- | --- |
-| `ScenarioSpec` / `TargetScenario` | scene/layout/overlay 内容 hash、生成器版本与 seed、目标数量与分布、结构/高度/聚簇参数、固定的 generation visibility contract | fleet、实验 sensor、communication、time budget、method arm、路线/archive | `scenario_hash`；目标 ID 只由该 hash 派生 |
+| `ScenarioSpec` / `TargetScenario` | scene/layout/overlay 内容 hash、生成器版本与 seed、目标数量与分布、结构/高度/聚簇参数、固定的 generation visibility contract | fleet、实验 sensor、communication、time budget、method arm、路线/archive | `scenario_hash` + generation seed；目标 ID 由两者派生 |
 | `EpisodeSpec` / `ResourceCondition` | `scenario_hash`、起点、physics seed、fleet、sensor、communication、时间/能量/计算预算 | method arm、目标坐标、witness 对应、oracle 路线、N0-N5 loss set | `episode_hash`；一个方法独立的物理实验单元 |
 | `MethodSpec` / `TreatmentCondition` | `episode_public_hash`、method ID/version、descriptor/context bins、Q1R1/Q1R0/Q0R1/Q0R0 arm | physics seed、目标真值、oracle/N0-N5 | `method_hash`；四个 arm 共享同一 `episode_hash`，配置变化必须改 hash |
 
@@ -214,7 +222,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
   完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
   target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
   manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
-  均已实现并进入 81 个 pytest case。静态边界不是进程隔离。
+  均已实现并进入 87 个 pytest case。静态边界不是进程隔离。
 - 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
   fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
@@ -561,7 +569,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 81 个用例通过 | `python -m pytest -q`；收集器输出 81 行 |
+| CPU pytest | 87 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；本轮新增 native evidence 回归 |
 | repository checker | 通过，27 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -578,15 +586,16 @@ used for capture. The smoke therefore ran only from the clean checkout and is
 recorded as compatibility evidence, not a formal episode.
 
 本轮没有生成新的 task 或 private manifest；native smoke receipt 只保留在外部
-运行目录，其哈希已记录在证据文档中。反思结论是：静态资产已经足以开始 B
-的证据接线，但不能跳过
+运行目录，其哈希已记录在证据文档中。`native_evidence` 适配层已完成 fail-closed
+输入合同，但当前外部 `scene.json` 只有 AABB，缺少 mesh/voxel occupancy，故没有
+伪造 native N0/N1。反思结论是：静态资产已经足以开始 B 的证据接线，但不能跳过
 结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
 结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
 
-原生 smoke 文档提交先后遇到两次 GitHub TLS/连接失败，第三次使用
-`git -c http.version=HTTP/1.1 push origin main` 成功；当前远端已到
-`4822769`。其后的本地提交仅修正文档中的发布状态，尚未发布，后续 push
-因连接重置/超时失败；没有使用 force push 或改写历史。
+本轮提交前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
+N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
+修复后 manifest 必须从 scan、scenario hash、seed 和参数完整重生成，N1 未收敛或
+raycast/depth 不一致会 fail closed。提交和远端状态以本轮 ship-log 为准。
 
 ## 13. 下一段可执行工作
 

@@ -4,7 +4,7 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: final audit-reference commit pending remote push
+Status: native N0/N1 adapter change prepared for local verification and push
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -22,6 +22,8 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 - PASS: contract fixtures expose and validate explicit non-admission metadata
 - PASS: bounded 8-step native target-free smoke; receipt is compatibility-only
 - PASS: tracked Markdown links and `git diff --check`
+- PASS: native evidence adapter tests cover seed-bound IDs, manifest regeneration,
+  required resolution IDs, convergence, and raycast/depth agreement
 
 These checks do not admit a formal benchmark. Native City-Lite assets, true
 spatial/occlusion distributions, certified N2, and physical Isaac N4/N5 remain
@@ -29,11 +31,9 @@ open before training or method ranking.
 
 ## Publication
 
-- Published commit: `4822769`
-- Remote: `origin/main` (last confirmed)
-- Local unpublished commits after `4822769` are documentation-only status
-  records; see `git log` for the current local HEAD. Subsequent pushes failed
-  with connection reset/timeout errors. No force push or history rewrite was used.
+- Previous published baseline: `6864202`
+- This change is local until the verification and push below complete; no force
+  push or history rewrite is permitted.
 
 ## 2024-2026 evidence review and contract correction
 

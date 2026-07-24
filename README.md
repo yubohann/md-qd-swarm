@@ -11,7 +11,7 @@ The confirmed design fault was circular benchmark construction: an evaluated rou
 1. evaluator-private `ScenarioSpec` identity and a seed-free public projection;
 2. method-independent `EpisodeSpec` physics/resources and a seed-free public projection;
 3. public `MethodSpec` treatment identity, separate from the paired episode;
-4. route-independent targets bound only to `scenario_hash`;
+4. route-independent targets bound only to `scenario_hash` plus the generation seed;
 5. public method proposals authorized into private runtime action tokens;
 6. complete episode/token-bound receipts projected to count-only method outcomes
    only after evaluator-private N3 admission;

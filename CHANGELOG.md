@@ -4,6 +4,17 @@
 
 ### Changed
 
+- Added a fail-closed native N0/N1 evidence adapter and CLI. Native geometry scans
+  must carry mesh/voxel/raycast evidence, protected geometry, and content hashes;
+  AABB-only fixtures are rejected and every generated artifact remains explicitly
+  non-formal until native admission.
+- Bound native target IDs and reproducible private manifests to both the scenario
+  hash and generation seed. Manifest validation now regenerates coordinates and
+  checks the target hash instead of trusting submitted rows.
+- Required N1 coarse/medium/fine resolution IDs, one row per target at each
+  resolution, raycast/rendered-depth witness agreement, and convergence within the
+  declared tolerance. Unconverged evidence fails closed.
+
 - Constrained the development `build` extra below 1.4 so editable installation
   does not replace IsaacLab's required `packaging==23.0`.
 - Added explicit `benchmark_admission` and `geometry_evidence_kind` fields to
