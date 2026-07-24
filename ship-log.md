@@ -4,7 +4,7 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: local native-smoke commit pending remote push
+Status: published
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -29,9 +29,10 @@ open before training or method ranking.
 
 ## Publication
 
-- Published commit: `8ba3f03`
-- Remote: `origin/main` (last confirmed)
-- Local unpublished commit: `e25da37` (push failed twice due GitHub TLS/network errors)
+- Published commit: `936ccd6`
+- Remote: `origin/main`
+- The first two push attempts failed with GitHub TLS/network errors; the third
+  retry with HTTP/1.1 succeeded. No force push or history rewrite was used.
 
 ## 2024-2026 evidence review and contract correction
 

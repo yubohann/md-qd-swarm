@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生资产审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@e25da37`（本地；`origin/main` 已确认到 `8ba3f03`）
+- 当前审计基线：`main@936ccd6`（本地与 `origin/main` 一致）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -583,9 +583,9 @@ recorded as compatibility evidence, not a formal episode.
 结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
 结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
 
-原生 smoke 文档提交 `e25da37` 已在本地完成但尚未发布：两次 `git push origin
-main` 分别因 GitHub TLS `missing close_notify` 和连接失败退出。最后确认的
-远端提交是 `8ba3f03`；没有使用 force push 或改写历史。
+原生 smoke 文档提交先后遇到两次 GitHub TLS/连接失败，第三次使用
+`git -c http.version=HTTP/1.1 push origin main` 成功；当前远端已到
+`936ccd6`，没有使用 force push 或改写历史。
 
 ## 13. 下一段可执行工作
 
