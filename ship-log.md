@@ -4,7 +4,7 @@
 
 Date: 2026-07-24
 Branch: `cleanup/stage-e-forward-20260723`
-Status: locally verified; not pushed
+Status: published to the single remote `main` branch
 
 This snapshot retires the route-conditioned benchmark chain and introduces the
 method-independent TaskSpec, 3-D target generator, public ViewPose catalogue,
@@ -21,8 +21,9 @@ receipts. It is a benchmark reconstruction, not a paper-result release.
 - PASS: wheel and sdist build
 - PASS: `git diff --check`
 
-## Publication gate
+## Publication
 
-Remote publication is intentionally pending explicit user confirmation. The
-required confirmation phrase is `SHIP IT`; until then this branch remains a
-local review artifact.
+- Published commit: `d367ca5`
+- Remote: `origin/main`
+- Retired remote branch: `cleanup/stage-e-forward-20260723`
+- Remote branch count after cleanup: one (`main`)
