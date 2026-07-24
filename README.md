@@ -1,6 +1,6 @@
 # MD-QD-Swarm
 
-Research foundations for a method-independent Rivermark City-Lite search-and-rescue benchmark and a contextual online quality-diversity plus reinforcement-learning method.
+Research foundations for a method-independent Rivermark City-Lite search-and-rescue benchmark and a context-conditioned online quality-diversity archive plus constrained reinforcement-learning selector. The shorter "contextual online QD+RL" label remains a hypothesis until native paired episodes establish it.
 
 ## Current Status
 

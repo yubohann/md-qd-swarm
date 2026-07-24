@@ -4,11 +4,13 @@ Date: 2026-07-24
 
 This review was performed after the benchmark-independence audit. The local
 corpus is outside this repository at
-`C:\Users\Administrator\mdqd_literature_20260724`. For every entry below, the
-PDF and the available arXiv source archive were downloaded. The TeX source was
-extracted and read section by section, then checked against the PDF metadata.
-The corpus includes 11 papers and their source trees; it does not turn an
-arXiv preprint into a peer-reviewed result.
+`C:\Users\Administrator\mdqd_literature_20260724`. Full text was lawfully
+downloaded and reviewed for 18 entries; available arXiv source archives were
+also extracted and checked section by section against the PDF metadata. Three
+peer-reviewed entries could not be obtained lawfully and are used only at the
+level of DOI metadata and published abstracts. The evidence labels below keep
+that distinction explicit and do not turn an arXiv preprint into a
+peer-reviewed result.
 
 ## Evidence status
 
@@ -16,11 +18,11 @@ arXiv preprint into a peer-reviewed result.
 | --- | --- | --- | --- |
 | Latif and Parasuraman, "Communication-Efficient Multi-Robot Exploration Using Coverage-Biased Distributed Q-Learning," RA-L 2024, DOI `10.1109/LRA.2024.3358095` | peer-reviewed | Selective Q-value/frontier sharing can reduce communication and computation in 2-D occupancy-grid exploration. | Three/six robots, Gazebo indoor maps, full Wi-Fi assumptions in the reported setup; intermittent harsh wireless is listed as future work. Coverage is not semantic target confirmation. |
 | Chen et al., "Communication-Constrained Multi-Robot Exploration with Intermittent Rendezvous," IROS 2024, DOI `10.1109/IROS58592.2024.10802343` | peer-reviewed | A DEC-POMDP plus rendezvous scheduling models opportunistic map exchange under communication constraints. | The rendezvous schedule, waiting/connectivity and completion time must be explicit; a categorical communication label is insufficient. |
-| Sun et al., "Safe Multi-Robot Exploration using Symbolic Control," ICRA 2024, DOI `10.1109/ICRA57147.2024.10610520` | peer-reviewed | Symbolic distance-function controllers can enforce obstacle and inter-robot safety. | Safety must be a checkable constraint and metric, not only a receipt field. |
+| Sun et al., "Safe Multi-Robot Exploration using Symbolic Control," ICRA 2024, DOI `10.1109/ICRA57147.2024.10610520` | peer-reviewed; abstract/metadata only | The published abstract reports symbolic distance-function controllers for obstacle and inter-robot safety. | This supports making safety a checkable constraint and metric, but no implementation detail or quantitative claim from the unavailable full text is relied upon. |
 | Tang and Ma, "Multi-Robot Connected Fermat Spiral Coverage," ICAPS 2024, DOI `10.1609/ICAPS.V34I1.31520` | peer-reviewed | Smooth connected 2-D coverage paths optimize makespan, curvature and overlap in polygonal workspaces. | This is a target-free 2-D coverage baseline, not a 3-D camera/FOV or semantic-search baseline. |
 | Tang and Ma, "Large-Scale Multi-Robot Coverage Path Planning via Local Search," AAAI 2024, DOI `10.1609/AAAI.V38I16.29707` | peer-reviewed | Graph local search scales 2-D multi-robot coverage to very large grids. | Its coverage percentage cannot be compared directly with N5 confirmed targets. |
 | Kim et al., "TaskExp: Enhancing Generalization of Multi-Robot Exploration with Multi-Task Pre-Training," ICRA 2025, DOI `10.1109/ICRA55743.2025.11128456` | peer-reviewed | Decision imitation, map prediction and location estimation reduce overfitting to maps and fixed starts. | Held-out maps alone are not enough; starts, fleet, sensors and task factors must also be held out. |
-| Li et al., "A Multi-Robot Exploration Planner for Space Applications," RA-L 2025, DOI `10.1109/LRA.2025.3532158` | peer-reviewed | A local grid/graph plus a global sparse graph supports hierarchical planning and periodic synchronization. | We need map/pose consistency and synchronization metrics in addition to route length. |
+| Li et al., "A Multi-Robot Exploration Planner for Space Applications," RA-L 2025, DOI `10.1109/LRA.2025.3532158` | peer-reviewed; abstract/metadata only | The published abstract reports a hierarchical local-grid/global-sparse-graph planner with periodic synchronization for space exploration. | This motivates measuring map/pose consistency and synchronization, but no implementation detail or quantitative claim from the unavailable full text is relied upon. |
 | Tang et al., "Heterogeneous Multi-Robot Graph Coverage with Proximity and Movement Constraints," AAAI 2025, DOI `10.1609/AAAI.V39I14.33605` | peer-reviewed | Heterogeneous capability, proximity and movement constraints can be represented formally. | A homogeneous CF2X-only claim is too narrow for search-and-rescue; heterogeneous capability is a required extension. |
 | Bai et al., "Realm: Real-Time Line-of-Sight Maintenance in Multi-Robot Navigation with Unknown Obstacles," ICRA 2025, arXiv:2502.15162 | peer-reviewed | Point-cloud visibility, a time-varying connectivity graph and its Fiedler eigenvalue can enforce continuous line-of-sight connectivity in unknown environments. | Gazebo uses 2-D 360-degree LiDAR; the Tello demonstration uses simulated 2-D laser. It supports an LoS/connectivity baseline, not camera-based target confirmation. |
 | Kim et al., "MARVEL: Multi-Agent Reinforcement Learning for constrained field-of-View multi-robot Exploration in Large-scale environments," arXiv:2502.20217 | preprint | Graph-attention MARL with information-driven waypoint-heading pruning improves 2-D constrained-FOV exploration. | It assumes perfect communication/shared map, 2-D occupancy and a fixed start region; the paper explicitly leaves full 3-D for future work. Use as a 2-D method baseline, not as 3-D evidence. |
@@ -30,6 +32,11 @@ arXiv preprint into a peer-reviewed result.
 | "Enhancing Multi-Robot Exploration Using Probabilistic Frontier Prioritization with Dirichlet Process Gaussian Mixtures," arXiv:2604.03042 | accepted RA-L preprint | Probabilistic frontier priorities improve 2-D exploration across clutter, team size and communication settings, with a dual-drone demonstration. | It is frontier information gain, not hidden-object semantic confirmation; uncertainty must be measured rather than inferred from geometry. |
 | "PRoID: Predicted Rate of Information Delivery in Multi-Robot Exploration and Relaying," arXiv:2604.10433 | preprint | Explore-versus-relay decisions and failure-aware predicted information delivery matter under mission time limits. | Return, relay, base-station delivery and failure accounting should be optional benchmark factors. |
 | "COMRES-VLM: Coordinated Multi-Robot Exploration and Search using Vision Language Models," arXiv:2509.26324 | preprint | A centralized VLM can assign high-level waypoints from 2-D topological/semantic inputs and language priors. | It uses 2-D grids, six robots at most and simulated object search; VLM is an ablation after geometric and physical bottlenecks are measured, not a replacement for the benchmark. |
+| Grillotti et al., "Quality-Diversity Actor-Critic: Learning High-Performing and Diverse Behaviors via Value and Successor Features Critics," ICML 2024, arXiv:2403.09930 | peer-reviewed (ICML 2024) | QDAC uses a task-provided feature/skill descriptor, successor-features critic, value critic and adaptive Lagrange constraint to learn high-return, diverse policies; it reports few-shot adaptation to perturbed dynamics. | It is single-agent continuous control with no 3-D camera, communication or semantic target confirmation. We borrow the explicit descriptor/quality separation and constrained update, not its locomotion result. |
+| Wang et al., "Quality-Diversity with Limited Resources," arXiv:2406.03731 | preprint | RefQD shares a representation across archive decision parts and uses periodic re-evaluation, a deep decision archive, top-k re-evaluation and representation learning-rate decay to limit memory/GPU cost and reduce archive mismatch. | Our online archive needs immutable representation/version IDs, re-evaluation receipts and resource metrics; an old descriptor or fitness record cannot silently survive a changed policy representation. |
+| Han et al., "Collaborative Task Allocation and Optimization Solution for Unmanned Aerial Vehicles in Search and Rescue," *Drones* 2024, 8:138, DOI `10.3390/drones8040138` | peer-reviewed | The paper formulates a homogeneous multi-UAV rescue mission as a routing problem with time windows, load capacity, flight range and return-to-base constraints, and compares a PSO/GWO hybrid against PSO and GWO. Its target locations and demands are known before planning. | This is a useful allocation/capacity baseline, not a search benchmark: it assumes fixed inter-target paths, static known targets, constant speed, no communication failure, no camera FOV, and no semantic/depth confirmation. We must not count a visited task point as an observed victim. |
+| Tan et al., "4CNet: A Diffusion Approach to Map Prediction for Decentralized Multi-Robot Exploration," arXiv:2402.17904 (later IEEE T-RO version) | preprint | 4CNet conditions a consistency-model map predictor on partial maps and nearby robots' communicated trajectories, and trains a confidence map to steer exploration toward uncertain regions. The experiments vary 2--6 robots, energy budgets and communication success probability, with 2-D heightmaps and hardware demonstrations. | The contribution belongs in the public belief/context layer: record communication success, trajectory staleness, prediction confidence and prediction error. It is not a 3-D UAV/camera or object-recognition result; trajectories are aggregated into a 2-D binary image, so N4 frustum entry and N5 semantic confirmation remain independent. |
+| "Sharing three-dimensional occupancy grid maps to support multi-UAVs cooperative navigation systems," *Journal of Field Robotics* 2024, DOI `10.1002/rob.22333` | peer-reviewed; abstract/metadata only | The abstract/metadata describe sharing 3-D occupancy-grid maps to support cooperative multi-UAV navigation. | The result supports treating map-version consistency and 3-D map exchange as explicit benchmark state. The publisher copy returned 403 during this audit, so no full-text implementation or quantitative claim is used. |
 
 ## GitHub implementations inspected
 
@@ -45,6 +52,13 @@ commits. Their READMEs and relevant source/configuration files were inspected.
 | `tkkim-robot/seamlis` | `ed9a280027e26866bf49541322e47f0dad58cafb` | Runtime safety gatekeeper/CBF implementation and benchmark scripts; planar sensing and unknown-obstacle safety are explicit. |
 | `marmotlab/MARVEL` | `318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c` | Code confirms 2-D map sensing, fixed drone height and discrete waypoint-heading candidates despite horizontal/vertical FOV parameters. |
 | `bairuofei/LoS_constrained_navigation` | `cc67f16a5f6de093722cd919e20b6b0a9fe564ec` | ICRA 2025 Realm implementation; communication-radius and LoS connectivity constraints are explicit. |
+| `adaptive-intelligent-robotics/QDAC` | `91bee025c23da6bd8598d05adc23bc2b7efd1c39` | Code exposes task feature functions, skill-conditioned actor, value/successor-feature critics, Lagrange update and QD metrics; its environments are Brax locomotion, not multi-UAV SAR. |
+| `lamda-bbo/RefQD` | `f40929ba64931a846c26852d05223e08c4d9553d` | Code implements shared representation, deep decision archive and periodic/top-k re-evaluation on QDax/Atari; it does not provide an Isaac or 3-D search runtime. |
+
+Paper-specific GitHub searches for the Han *Drones* paper and the 4CNet
+preprint did not yield an author-linked, reproducible repository that could be
+verified against the paper metadata. They are therefore represented by their
+lawfully downloaded PDFs and not by an unpinned third-party implementation.
 
 ## Tests run before and after the review
 
@@ -53,7 +67,7 @@ interpreter and has no pytest. The project was then tested with
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe` (Python 3.11):
 
 ```text
-python -m pytest -q             10 passed
+python -m pytest -q             11 passed
 python tools/check_repository.py REPOSITORY CHECK PASSED (21 Python files)
 ```
 
@@ -66,7 +80,31 @@ clearance and valid 3-D witnesses, changed density, and inspected
 `generate_targets(task, catalogue)` to confirm there is no route input surface.
 
 These are CPU contract tests, not native Isaac episodes. No N3-N5 paper result
-is claimed by them.
+is claimed by them. A follow-up CLI sweep over all 81 combinations of density,
+recognition range, camera pitch and fleet size passed build and validation for
+all 81 cases; the representative 32-target task hash was
+`41d93f66e53e4d000c32891b612bb50219461153b67acd91257931508461b778`.
+
+## Search and evidence audit
+
+The online search was run on 2026-07-24 against OpenAlex works search,
+Semantic Scholar paper search, Crossref works/DOI lookup, Unpaywall DOI lookup,
+and the arXiv Atom API. Queries covered `multi robot exploration 3D search
+rescue`, `multi-UAV semantic object search`, `communication constrained
+multi-robot exploration field of view`, `quality diversity reinforcement
+learning robotics`, `contextual quality diversity`, and `online quality
+diversity reinforcement learning`, filtered to 2024-01-01 through 2026-07-24.
+OpenAlex returned 3,144 broad matches for the first query, 353 for
+communication-constrained exploration, and zero exact matches for the quoted
+phrase `contextual quality diversity` plus robotics. The exact QD-RL search
+found QDAC (arXiv:2403.09930) and RefQD (arXiv:2406.03731); Crossref verified
+the journal/conference DOI records in the table, while the arXiv Atom records
+verified the two QD preprints and their versions.
+The corpus contains the lawful PDFs and pinned GitHub snapshots listed above;
+the three metadata-only records are intentionally not described as fully read.
+GitHub repository and code searches for `4CNet`, `multi-UAV SAR task
+allocation`, and the corresponding paper titles were also attempted on
+2026-07-24; no author-linked repository was verified for those two additions.
 
 ## Three-dimensional search audit
 
@@ -129,8 +167,13 @@ scientifically sufficient:
    SEAMLiS-style safety as separate baselines, with their dimensional limits
    stated in every table.
 6. Build TaskExp-style splits over map, start pose, fleet, sensor, density,
-   occlusion, communication and budget. Only then run paired Q1R1/Q1R0/Q0R1/Q0R0
-   contextual online QD+RL episodes and archive realized descriptors.
+   occlusion, communication and budget. Define the method as **context-conditioned
+   online QD archive generation plus constrained RL selection** until a native
+   implementation and paired causal study justify the shorter label
+   "contextual online QD+RL". The context must be public; descriptors must be
+   realized route/coverage/communication/safety/confirmation outcomes, never
+   hidden target coordinates. Run paired Q1R1/Q1R0/Q0R1/Q0R0 episodes and store
+   archive/version/re-evaluation receipts.
 7. Consider COMRES-VLM or another VLM only as a high-level semantic-prior
    ablation after the geometric, communication and execution bottlenecks are
    measured. It is not a substitute for a valid benchmark.

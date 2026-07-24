@@ -64,7 +64,7 @@ catalogue, fleet/budget contract, source hash, and evaluator version.
 | Layer | Meaning | Current contract |
 | --- | --- | --- |
 | N0 | Generated hidden targets | `TargetManifest` |
-| N1 | Targets with legal public ViewPose witnesses | `Target.witness_pose_ids` |
+| N1 | Targets with at least two legal public 3-D ViewPose witnesses | `Target.witness_pose_ids` |
 | N2 | Ideal target-aware fleet under the same budget | `IdealFleetResult` |
 | N3 | One compatible candidate route chain | evaluator route input |
 | N4 | Actual rendered camera-frustum entry | `ActionReceipt.inside_frustum_ids` |
@@ -89,7 +89,7 @@ execution, and perception failures cannot be conflated.
   `src/md_qd_swarm/evaluator/funnel.py`.
 - Ordered action lifecycle and immutable receipt:
   `src/md_qd_swarm/runtime/receipts.py`.
-- Contextual online QD+RL archive and physical confirmation reward:
+- Context-conditioned QD archive/selector scaffold and physical confirmation reward:
   `src/md_qd_swarm/method/qdr.py`.
 - Reproducible CLI bundle with public mission and private evaluator files:
   `src/md_qd_swarm/cli.py`.

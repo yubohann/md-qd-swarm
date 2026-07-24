@@ -51,10 +51,15 @@ def evaluate_funnel(
     if task.task_hash != manifest.task_hash or task.task_hash != ideal.task_hash:
         raise ValueError("funnel inputs do not share one TaskSpec hash")
     n0 = manifest.ids()
-    n1 = frozenset(target.target_id for target in manifest.targets if target.witness_pose_ids)
+    n1 = frozenset(
+        target.target_id for target in manifest.targets if len(target.witness_pose_ids) >= 2
+    )
     n2 = ideal.reachable_ids & n1
     n3 = n2 & _route_ids(candidate_routes)
     receipt_list = tuple(receipts)
+    token_digests = {receipt.token_digest for receipt in receipt_list}
+    if len(token_digests) > 1:
+        raise ValueError("N4/N5 cannot union receipts from multiple action tokens")
     n4 = n3 & frozenset(item for receipt in receipt_list for item in receipt.inside_frustum_ids)
     n5 = n4 & frozenset(
         item for receipt in receipt_list for item in receipt.semantic_depth_confirmed_ids

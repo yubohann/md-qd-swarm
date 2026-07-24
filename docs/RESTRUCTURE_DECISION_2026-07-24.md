@@ -8,7 +8,14 @@ The literature-backed correction is [LITERATURE_REVIEW_2024_2026.md](LITERATURE_
 
 The project requires structural reconstruction. The old target generator accepted targets through an evaluated route family's camera frusta. That made the hidden task depend on the method being evaluated and invalidated benchmark comparisons. Threshold tuning cannot repair this circularity.
 
-The benchmark is rebuilt first. Contextual online QD+RL remains the proposed method because the current evidence identifies benchmark construction and execution observability, not QD or RL, as the demonstrated bottleneck. A VLA is not substituted without evidence that language-conditioned perception or planning is required.
+The benchmark is rebuilt first. QD/RL is retained as a hypothesis, not as an
+already demonstrated result: current evidence identifies benchmark
+construction and execution observability, not QD or RL, as the demonstrated
+bottleneck. The defensible working name is **context-conditioned online QD
+archive generation plus constrained RL selection**; the shorter
+"contextual online QD+RL" label requires a native two-episode learning loop
+and paired causal evidence. A VLA is not substituted without evidence that
+language-conditioned perception or planning is required.
 
 ## Architecture
 
@@ -17,7 +24,7 @@ Dependencies flow through shared immutable contracts:
 ```text
 public scene -> TaskSpec -> method-independent target generation
              -> complete ViewPose catalogue -> evaluator-only ideal fleet oracle
-public mission + observations -> contextual online QD+RL -> execution token
+public mission + observations -> context-conditioned QD/RL -> execution token
 execution token -> controller/guard/sensors -> immutable receipt
 private targets + receipts -> N0-N5 evaluator
 ```
@@ -27,7 +34,7 @@ Task generation cannot import the method. The method cannot read target truth, w
 ## N0-N5 Funnel
 
 - N0: generated targets.
-- N1: targets with at least one legal ViewPose witness in the complete catalogue.
+- N1: targets with at least two legal 3-D ViewPose witnesses in the complete catalogue.
 - N2: targets reachable by an evaluator-only ideal target-aware fleet under the same budget.
 - N3: targets exposed by one compatible route chain from the evaluated candidate family.
 - N4: targets actually measured inside the rendered camera frustum.
@@ -41,7 +48,13 @@ Targets are generated from SAR support sites and complete ViewPose witnesses. Th
 
 ## Method Claim
 
-The proposed method emits safe executable multi-UAV ViewPose-route repertoires with contextual online QD and selects/retasks them with constrained RL from public belief, fleet, sensor, safety, and remaining-budget context. Archive updates use realized descriptors; learning rewards use physical confirmation outcomes.
+The proposed method emits safe executable multi-UAV ViewPose-route repertoires
+with a context-conditioned online QD archive and selects/retasks them with
+constrained RL from public belief, fleet, sensor, safety, communication, and
+remaining-budget context. Archive entries are versioned and updated only from
+realized descriptors; learning rewards use physical confirmation outcomes.
+The current CPU implementation is a selector/archive contract scaffold, not a
+trained repertoire or native RL result.
 
 Required causal arms are Q1R1, Q1R0, Q0R1, and Q0R0, plus context and realized-descriptor ablations. The claim remains blocked until paired held-out Isaac episodes close execution and perception and show a preregistered gain.
 

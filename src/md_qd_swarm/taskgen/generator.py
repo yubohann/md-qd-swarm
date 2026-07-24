@@ -44,6 +44,13 @@ def _candidate_points(task: TaskSpec, catalogue: SceneCatalogue) -> list[_Candid
                     site.center.y + radius * math.sin(angle) + jitter,
                     z + (rng.random() - 0.5) * 0.45,
                 )
+                structural_distance = _horizontal_distance(site.center, point)
+                clearance = structural_distance - site.radius_m
+                # Reject samples that are too close to the support geometry before
+                # visibility selection; otherwise a later target assertion can
+                # fail after the candidate has already entered the route-independent pool.
+                if not (clearance >= 0.75 and 2.0 <= structural_distance <= 8.0):
+                    continue
                 witnesses = _witnesses(point, task, catalogue)
                 if len(witnesses) >= 2:
                     result.append(_Candidate(point, site, band, witnesses))

@@ -70,15 +70,31 @@ selected -> admitted -> commanded -> guarded -> applied -> arrival
 Guard modifications need a derived token with a parent and reason; they cannot
 be silently reported as execution of the original route.
 
-## Contextual Online QD+RL
+## Context-Conditioned QD and RL
 
-The proposed contribution remains contextual online QD+RL. QD emits executable
-multi-UAV ViewPose route candidates and archives realized descriptors rather
-than intended descriptors. The constrained RL selector retasks candidates from
-public map/belief, fleet, sensor, safety, communication, and remaining-budget
-context. Reward is physical semantic/depth confirmation AUC with preregistered
-penalties for false confirmation, collision, guard intervention, energy,
-duplicate sensing, and timeout.
+The exact phrase "contextual online QD+RL" is provisional: the 2024-2026
+search found no established robotics method under that name. The implementable
+claim is **context-conditioned online QD archive generation plus constrained RL
+selection**:
+
+1. A candidate generator maps public context to complete multi-UAV
+   ViewPose/heading chains. It cannot see hidden target IDs or witness maps.
+2. A QD archive stores immutable candidate/representation versions indexed by
+   realized route, coverage, communication and safety descriptors. It must not
+   archive intended descriptors as if they were outcomes.
+3. A constrained RL selector retasks candidates using public map/belief, fleet,
+   sensor, safety, communication and remaining-budget context. It learns only
+   from physical receipts and semantic/depth confirmation AUC, with
+   preregistered penalties for false confirmation, collision, guard
+   intervention, energy, duplicate sensing and timeout.
+
+QDAC (ICML 2024) supports separating quality from a task-provided realized
+descriptor through value and successor-feature critics with an adaptive
+constraint. RefQD (2024) shows that changing a shared representation can make
+archived decision parts stale; therefore every online archive entry needs a
+representation/version ID, re-evaluation event and resource accounting. The
+current `qdr.py` is only a CPU-testable selector/archive scaffold: it is not a
+trained candidate generator, native policy, or paper result.
 
 Required causal arms are Q1R1, Q1R0, Q0R1, and Q0R0, plus context and
 realized-versus-intended descriptor ablations. A VLA is not a substitute until
@@ -93,7 +109,8 @@ evidence shows language-conditioned perception or planning is the bottleneck.
    native Isaac.
 4. Perception-aware safety guard plus separate physical N4 and semantic/depth
    N5 evidence.
-5. One real two-episode Q1R1 update with a changed next action.
+5. One real two-episode Q1R1 update with a changed next action, including an
+   archive/version receipt and a changed realized descriptor.
 6. Paired train-side causal arms and strong classical baselines.
 7. Frozen validation, then one blind evaluation with complete funnel and
    failure/resource accounting.
