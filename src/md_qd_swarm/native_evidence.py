@@ -21,7 +21,11 @@ from typing import Any
 NATIVE_SCAN_SCHEMA = "md-qd-swarm.native-geometry-scan.v1"
 NATIVE_MANIFEST_SCHEMA = "md-qd-swarm.native-private-target-manifest.v1"
 NATIVE_RECEIPT_SCHEMA = "md-qd-swarm.native-n0-n1-receipt.v1"
-NATIVE_GEOMETRY_KIND = "native-mesh-voxel-raycast-v1"
+# A geometry scan only proves native USD mesh/voxel extraction.  Raycast and
+# rendered-depth evidence is a separate N1 artifact and must not be implied by
+# the scan's kind string.
+NATIVE_GEOMETRY_KIND = "native-mesh-voxel-v1"
+NATIVE_RAYCAST_GEOMETRY_KIND = "native-mesh-voxel-raycast-v1"
 _HEX = frozenset("0123456789abcdef")
 _FORBIDDEN_DEPENDENCIES = frozenset(
     {"method", "route", "policy", "evaluator", "discovery", "episode_sensor", "target_ids"}
@@ -167,9 +171,12 @@ class NativeGeometryScan:
     def from_payload(cls, payload: Mapping[str, Any]) -> NativeGeometryScan:
         if payload.get("schema") != NATIVE_SCAN_SCHEMA:
             raise NativeEvidenceError("native geometry scan schema mismatch")
-        if payload.get("geometry_evidence_kind") != NATIVE_GEOMETRY_KIND:
+        if payload.get("geometry_evidence_kind") not in {
+            NATIVE_GEOMETRY_KIND,
+            NATIVE_RAYCAST_GEOMETRY_KIND,
+        }:
             raise NativeEvidenceError(
-                "native scan must carry mesh/voxel occupancy and native raycast evidence"
+                "native scan must carry native mesh/voxel occupancy evidence"
             )
         dependencies = payload.get("conditioning_dependencies", [])
         if not isinstance(dependencies, list) or any(
@@ -412,7 +419,7 @@ def validate_n1_observations(
     if (
         not isinstance(observations, Mapping)
         or observations.get("schema") != "md-qd-swarm.native-viewpose-sweep.v1"
-        or observations.get("geometry_evidence_kind") != NATIVE_GEOMETRY_KIND
+        or observations.get("geometry_evidence_kind") != NATIVE_RAYCAST_GEOMETRY_KIND
     ):
         raise NativeEvidenceError("N1 observations must carry native raycast/depth evidence")
     resolutions = observations.get("resolutions")
@@ -527,7 +534,7 @@ def native_receipt(
         "scene_id": scan.scene_id,
         "scene_content_sha256": scan.scene_content_sha256,
         "scan_sha256": scan.scan_sha256,
-        "geometry_evidence_kind": NATIVE_GEOMETRY_KIND,
+        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
         "n0_count": len(targets),
         "n0_ids": ids,
         "n1": dict(n1),

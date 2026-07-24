@@ -1,8 +1,8 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（原生 N0/N1 适配层审计）
+- 最后更新：2026-07-25（原生 City-Lite 几何扫描竖切）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@d6e1a7b`（已推送 `origin/main`）
+- 当前审计基线：`main`（本轮原生几何扫描修复待提交）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -76,13 +76,22 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md)。它没有目标，
   `formal_episode=false`，所以只关闭 runtime compatibility 子门，不关闭 B/E/G/H。
 - 新增 `native_evidence.py`、`native_n0_n1.py` 和原生证据回归测试：只接受带
-  mesh/voxel/raycast 证据类型、protected geometry、scene content hash 的 native scan；
+  mesh/voxel 证据类型、protected geometry、scene content hash 的 native scan；
   目标 ID 现在绑定 `scenario_hash + generation seed`，manifest 必须可从 seed 完整再生成；
   N1 强制 `coarse/medium/fine`、每目标每分辨率唯一一行、raycast/rendered-depth witness
   一致且 fine-medium 面积变化在容差内。所有产物明确 `formal=false`。
-- 当前外部 native `scene.json` 只有 13 个保守 AABB，没有 mesh/voxel occupancy；它会被
-  `NativeGeometryScan` 拒绝。因此本轮没有生成正式 native manifest 或 N1 receipt，不能把
-  CPU/AABB fixture 误报为 City-Lite N0/N1。
+- 新增 `tools/native_geometry_scan.py`：从外部 benchmark 的 City-Lite selective
+  composition 读取原生 USD `Cube`/`Mesh`，通过 stage traversal、`UsdGeom.XformCache`
+  和有界三角面表面采样生成 13 个结构域的 mesh hash、保护几何和 voxel occupancy。
+  该工具绕开 Isaac Sim 5.1 中会导致 Kit 进程退出的 `Prim.GetDescendants`、
+  `BBoxCache.GetLocalToWorldTransform` 和薄片网格 solid-fill 路径；这只是 native
+  geometry scan，仍不是 N1/N2/N3-N5 或 formal admission。
+- 原生扫描 artifact（外部运行目录，不提交私有数据）：
+  `E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json`，
+  文件 SHA-256=`941a8a2a00fb958f71a0107d6a25df5438464f4c3881ea76660852df89d6b28d`，
+  内部 `scan_sha256=c9e40e5ee8d9f30f34bf8ee152b2ed2e82f5111e49fc0037ec9e184ca2b29bee`。
+  `NativeGeometryScan.from_payload()` 已通过；8/16/24/32/48/64 目标生成试验均可
+  返回指定数量，但低 occupancy 结构域会按阈值排除，且尚无 raycast/depth witness。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -585,12 +594,13 @@ against the user's dirty external worktree returned `valid=false` and was not
 used for capture. The smoke therefore ran only from the clean checkout and is
 recorded as compatibility evidence, not a formal episode.
 
-本轮没有生成新的 task 或 private manifest；native smoke receipt 只保留在外部
-运行目录，其哈希已记录在证据文档中。`native_evidence` 适配层已完成 fail-closed
-输入合同，但当前外部 `scene.json` 只有 AABB，缺少 mesh/voxel occupancy，故没有
-伪造 native N0/N1。反思结论是：静态资产已经足以开始 B 的证据接线，但不能跳过
-结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
-结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
+本轮没有生成 formal task 或 private manifest；native smoke receipt 和 geometry
+scan 只保留在外部运行目录，其哈希已记录在本页。`native_evidence` 适配层已完成
+fail-closed 输入合同，旧的外部 `scene.json` 仍只有 AABB，不能拿它冒充 native
+几何；新的 scanner artifact 已提供 mesh/voxel occupancy，但尚无 raycast/depth
+witness。反思结论是：静态资产和几何扫描已经足以开始 B/D 的证据接线，但不能跳过
+独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类结构、8 个目标、
+raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
 
 本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
@@ -598,12 +608,29 @@ N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任�
 raycast/depth 不一致会 fail closed。该提交已推送到 `origin/main`；远端分支核对仍只有
 `main`。
 
+### 12.3 2026-07-25 原生几何扫描竖切
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| Isaac stage composition | PASS，City-Lite selective composition 成功，13 个结构域 | scanner stdout：`city-composed`、`domains=13` |
+| 原生 USD 几何读取 | PASS，4 个 task obstacle Cube 和 9 个结构 Mesh 被读取 | artifact `domains[*].mesh_prim_paths` |
+| 有界 voxel occupancy | PASS，13 个域均有正 occupancy；低于 0.08 的域仍保留在 scan，但默认 target adapter 不选它们 | artifact `occupancy_fraction` |
+| scan 内容校验 | PASS，`NativeGeometryScan.from_payload()` 与 `scan_sha256` 一致；类型为 `native-mesh-voxel-v1` | `geometry_scan_final_clean.json` |
+| N0 target smoke | PASS，8/16/24/32/48/64 均能生成指定数量 | Isaac Python 调用 `generate_native_targets` |
+| N1/N2/N3-N5 | NOT STARTED；无 raycast/rendered-depth、理想多机路线或物理 receipt | 不能据此训练、排名或正式 admission |
+
+新增失败记录：同一 native scanner 进程曾连续复现三类退出，均已定位并修复：
+`GetDescendants`、`BBoxCache.GetLocalToWorldTransform` 和 `trimesh.fill`；另修复
+`CityLiteAuthority.scene_id` 不存在的普通 Python 异常。保留的扫描器现在使用 stage
+遍历、`XformCache` 和原生三角面采样，并有 2,000,000 voxel grid 上限。最小回归测试
+覆盖确定性、非三角面拒绝和超大网格 fail-closed。
+
 ## 13. 下一段可执行工作
 
 1. A/C 的 CPU 合同已通过 F-006 至 F-024 回归；原生进程隔离仍在 G/H 验证，不再重复扩写合同脚手架。
-2. 将 [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) 中的静态 authority
-   接入 B 的结构支撑域导出；在没有 mesh/voxel occupancy 和合法容量证据前，不声明
-   48/64 目标可用，也不把 CPU catalogue 当成 native overlay。
+2. 将本轮 native geometry scan 接入 B/D 的结构支撑域导出；先对低 occupancy 域、
+   目标 clearance 和真实结构 provenance 做容量审计，不把“能生成 64 个坐标”写成
+   “64 个目标可见或可达”。
 3. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
    ViewPose 收敛，先证明指标链正确。
 4. 在小规模 1/2 机任务实现精确 N2，再扩展到 4/8 机有界 oracle。

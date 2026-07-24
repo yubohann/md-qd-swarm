@@ -7,6 +7,7 @@ import pytest
 
 from md_qd_swarm.native_evidence import (
     NATIVE_GEOMETRY_KIND,
+    NATIVE_RAYCAST_GEOMETRY_KIND,
     NATIVE_SCAN_SCHEMA,
     NativeEvidenceError,
     NativeGeometryScan,
@@ -148,7 +149,7 @@ def test_n1_requires_three_resolutions_and_matching_native_visibility() -> None:
         )
     observations = {
         "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-        "geometry_evidence_kind": NATIVE_GEOMETRY_KIND,
+        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
         "resolutions": [
             {"resolution_id": "coarse", "targets": rows},
             {"resolution_id": "medium", "targets": rows},
@@ -174,7 +175,7 @@ def test_n1_does_not_accept_two_resolution_sweep() -> None:
             targets,
             {
                 "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-                "geometry_evidence_kind": NATIVE_GEOMETRY_KIND,
+                "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
                 "resolutions": [
                     {"resolution_id": "coarse", "targets": []},
                     {"resolution_id": "fine", "targets": []},
@@ -198,7 +199,7 @@ def test_n1_rejects_missing_required_resolution_and_unconverged_target() -> None
     ]
     base = {
         "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-        "geometry_evidence_kind": NATIVE_GEOMETRY_KIND,
+        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
     }
     missing = dict(base, resolutions=[{"resolution_id": "coarse", "targets": rows}])
     with pytest.raises(NativeEvidenceError, match="coarse, medium, and fine"):

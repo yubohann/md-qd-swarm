@@ -70,6 +70,22 @@ rivermark-task validate --bundle task_bundle
 
 The public mission is safe for a method to read. The private target manifest and N0-N5 loss sets are evaluator-only.
 
+The Isaac-only native geometry scanner is a separate, non-admission step. It
+composes the pinned external City-Lite authority, reads USD mesh/cube prims,
+and writes a native mesh/voxel scan outside this repository:
+
+```powershell
+$isaacPython = "C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe"
+& $isaacPython tools/native_geometry_scan.py `
+  --scene-contract isaaclab_high_fidelity_scenes\hi_fi_search_rescue_rivermark_city_lite_v1_r2\rivermark_city_lite_scene_contract_v1.json `
+  --output E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan.json `
+  --bounds -46 46 -48 44 8.9 15 --voxel-resolution-m 0.75 --headless
+```
+
+The scan is evidence for native geometry and candidate N0 support domains only;
+raycast/depth ViewPose convergence, N2, and physical N3-N5 are still required
+before training, ranking, or formal benchmark admission.
+
 ## Repository Layout
 
 ```text

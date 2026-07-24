@@ -4,8 +4,15 @@
 
 ### Changed
 
+- Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
+  reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and
+  protected geometry, and computes bounded triangle-surface voxel occupancy.
+  The scanner avoids unstable Kit descendant/AABB-transform/solid-fill paths
+  and remains explicitly non-formal until N1 raycast/depth convergence and the
+  N2-N5 chain are complete.
 - Added a fail-closed native N0/N1 evidence adapter and CLI. Native geometry scans
-  must carry mesh/voxel/raycast evidence, protected geometry, and content hashes;
+  must carry native mesh/voxel occupancy, protected geometry, and content hashes;
+  the separate N1 sweep must carry collider-raycast/rendered-depth agreement.
   AABB-only fixtures are rejected and every generated artifact remains explicitly
   non-formal until native admission.
 - Bound native target IDs and reproducible private manifests to both the scenario

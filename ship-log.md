@@ -4,7 +4,26 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: native N0/N1 adapter published; native geometry remains blocked
+Status: native geometry scan implemented; N1/N2/N3-N5 and formal admission remain blocked
+
+## 2026-07-25 native geometry scan
+
+The Isaac-only `tools/native_geometry_scan.py` now composes the external
+City-Lite authority and reads native USD geometry directly. The implementation
+uses stage traversal instead of the unstable `Prim.GetDescendants` binding,
+`UsdGeom.XformCache` instead of the crashing BBox transform path, and bounded
+triangle-surface voxel sampling instead of `trimesh.fill` on thin facade meshes.
+The external artifact contains 13 domains and 13 protected prims:
+
+- File: `E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json`
+- File SHA-256: `941a8a2a00fb958f71a0107d6a25df5438464f4c3881ea76660852df89d6b28d`
+- Internal scan SHA-256: `c9e40e5ee8d9f30f34bf8ee152b2ed2e82f5111e49fc0037ec9e184ca2b29bee`
+- Geometry evidence kind: `native-mesh-voxel-v1` (mesh/voxel only; N1 raycast/depth is separate)
+
+`NativeGeometryScan.from_payload()` passed, and the native target adapter
+generated 8/16/24/32/48/64 candidates from the same frozen scan. This is
+geometry/N0 smoke evidence only. It does not establish N1 visibility, N2
+reachability, physical N4/N5, or a formal benchmark admission.
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -14,8 +33,8 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 
 ## Verification
 
-- PASS: 81 CPU contract/adversarial pytest cases (`pytest -q`)
-- PASS: repository boundary checker over 27 Python files
+- PASS: 90 CPU contract/adversarial pytest cases (`pytest -q`)
+- PASS: repository boundary checker over 32 Python files
 - PASS: Ruff lint over `src tests tools`
 - PASS: wheel and sdist build with isolated build dependencies
 - PASS: editable install after constraining `build<1.4` for Isaac packaging compatibility
