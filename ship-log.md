@@ -25,6 +25,10 @@ generated 8/16/24/32/48/64 candidates from the same frozen scan. This is
 geometry/N0 smoke evidence only. It does not establish N1 visibility, N2
 reachability, physical N4/N5, or a formal benchmark admission.
 
+The follow-up Isaac API probe confirmed that `PhysXSceneQuery` exposes
+`raycast_closest`, `raycast_all`, and `raycast_any`. It did not cast against the
+composed City-Lite stage or create an N1 artifact; Gate E remains open.
+
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
 physical evidence. It also closes the adversarial manifest, N2, JSON envelope,

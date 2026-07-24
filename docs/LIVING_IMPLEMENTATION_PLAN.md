@@ -625,6 +625,18 @@ raycast/depth 不一致会 fail closed。该提交已推送到 `origin/main`；�
 遍历、`XformCache` 和原生三角面采样，并有 2,000,000 voxel grid 上限。最小回归测试
 覆盖确定性、非三角面拒绝和超大网格 fail-closed。
 
+### 12.4 2026-07-25 N1 scene-query 接口探测
+
+使用项目实际的 `env_isaaclab` Python 启动 headless Isaac Sim 5.1，探测
+`omni.physx.get_physx_scene_query_interface()`。结果为
+`omni.physx.bindings._physx.PhysXSceneQuery`，并确认存在
+`raycast_closest`、`raycast_all`、`raycast_any` 以及 sphere/box sweep 接口。
+这只证明原生 collider raycast 的 API 可用；本次没有在 composed City-Lite
+场景上发射射线，没有生成 raycast 命中记录，也没有生成 N1 receipt，因此
+不能关闭 Gate E 或把接口探测写成 N1 完成。下一步最小实验是固定同一份
+native N0，在两类结构上执行一个目标、三档 ViewPose 分辨率的 raycast 与
+rendered-depth 对照，并把候选 ViewPose 采样范围和相机标定写入 artifact。
+
 ## 13. 下一段可执行工作
 
 1. A/C 的 CPU 合同已通过 F-006 至 F-024 回归；原生进程隔离仍在 G/H 验证，不再重复扩写合同脚手架。
