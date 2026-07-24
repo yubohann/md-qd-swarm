@@ -17,6 +17,8 @@ The confirmed design fault was circular benchmark construction: an evaluated rou
 
 The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), and the implementation sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
+The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
+
 ## Install
 
 Python 3.11 or newer is required.

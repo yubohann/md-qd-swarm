@@ -1,5 +1,26 @@
 # Ship Log
 
+## 2024-2026 evidence review and contract correction
+
+Date: 2026-07-24
+Branch: `main`
+Status: verified locally; publication recorded by the commit containing this entry
+
+The downloaded paper/source corpus and pinned GitHub implementations are
+recorded in `docs/LITERATURE_REVIEW_2024_2026.md`. The review corrected
+distance-only visibility, communication labels, route-pool unions and
+single-chain action tokens without claiming native Isaac N3-N5 completion.
+
+## Verification
+
+- PASS: 10 CPU unit tests
+- PASS: 81-case density/range/pitch/fleet parameter sweep
+- PASS: method-independent 32-target CLI build and validation
+- PASS: repository boundary checker
+- PASS: Ruff lint
+- PASS: wheel and sdist build
+- PASS: `git diff --check`
+
 ## 0.1.0 local reconstruction
 
 Date: 2026-07-24

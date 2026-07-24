@@ -33,6 +33,13 @@ def _task(args: argparse.Namespace, catalogue: SceneCatalogue) -> TaskSpec:
         communication=args.communication,
         confirmation_frames=args.confirmation_frames,
         split_role=args.split_role,
+        camera_horizontal_fov_deg=args.camera_horizontal_fov_deg,
+        camera_vertical_fov_deg=args.camera_vertical_fov_deg,
+        fleet_profile=args.fleet_profile,
+        communication_bandwidth_kbps=args.communication_bandwidth_kbps,
+        communication_latency_ms=args.communication_latency_ms,
+        communication_packet_loss_rate=args.communication_packet_loss_rate,
+        communication_range_m=args.communication_range_m,
     )
 
 
@@ -157,8 +164,21 @@ def _parser() -> argparse.ArgumentParser:
         "--recognition-range-m", type=float, choices=(6.0, 10.0, 14.0), required=True
     )
     build.add_argument("--camera-pitch-deg", type=float, choices=(0.0, 15.0, 30.0), required=True)
+    build.add_argument(
+        "--camera-horizontal-fov-deg", type=float, choices=(60.0, 90.0, 120.0), default=90.0
+    )
+    build.add_argument(
+        "--camera-vertical-fov-deg", type=float, choices=(45.0, 60.0, 90.0), default=60.0
+    )
     build.add_argument("--time-budget-s", type=float, choices=(120.0, 300.0, 600.0), required=True)
     build.add_argument("--communication", choices=("full", "delayed", "limited"), required=True)
+    build.add_argument(
+        "--fleet-profile", choices=("homogeneous-cf2x",), default="homogeneous-cf2x"
+    )
+    build.add_argument("--communication-bandwidth-kbps", type=float)
+    build.add_argument("--communication-latency-ms", type=float)
+    build.add_argument("--communication-packet-loss-rate", type=float)
+    build.add_argument("--communication-range-m", type=float)
     build.add_argument("--confirmation-frames", type=int, choices=(1, 3, 5), default=3)
     build.add_argument("--split-role", choices=("train", "validation", "test"), default="train")
     build.add_argument("--output", required=True)

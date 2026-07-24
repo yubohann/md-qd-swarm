@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased - 2026-07-24
+
+### Changed
+
+- Bound camera horizontal/vertical FOV and resolved communication conditions
+  into TaskSpec and the CLI.
+- Replaced distance-only CPU witnesses with FOV, camera-pitch and conservative
+  support-geometry line-of-sight checks.
+- Required one waypoint/heading chain per agent and added realized communication
+  fields to runtime receipts.
+- Rejected candidate-route pool unions at N3.
+- Made the four QD/RL factor arms causally distinct in selection and updates;
+  renamed realized descriptor fields to match the evidence they contain.
+- Added the 2024-2026 literature/GitHub evidence review and revised build gates.
+
+### Verified
+
+- Ten CPU tests, an 81-case parameter sweep, repository boundary checks,
+  Ruff lint, CLI build/validation, and wheel/sdist build.
+
 ## 0.1.0 - 2026-07-24
 
 ### Added

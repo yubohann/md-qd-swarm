@@ -93,6 +93,10 @@ execution, and perception failures cannot be conflated.
   `src/md_qd_swarm/method/qdr.py`.
 - Reproducible CLI bundle with public mission and private evaluator files:
   `src/md_qd_swarm/cli.py`.
+- Literature-driven CPU safeguards: FOV/line-of-sight witness checks,
+  resolved communication assumptions and receipt metrics, per-agent action
+  chain fields, and rejection of N3 route-pool unions. See
+  `LITERATURE_REVIEW_2024_2026.md` for evidence and remaining limits.
 
 ## Still Open
 

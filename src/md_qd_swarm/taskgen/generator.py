@@ -18,15 +18,12 @@ class _Candidate:
     witness_ids: tuple[str, ...]
 
 
-def _witnesses(
-    point: Vec3, region: str, band: int, task: TaskSpec, catalogue: SceneCatalogue
-) -> tuple[str, ...]:
+def _witnesses(point: Vec3, task: TaskSpec, catalogue: SceneCatalogue) -> tuple[str, ...]:
     return tuple(
         pose.pose_id
         for pose in catalogue.legal_viewposes()
-        if pose.region == region
-        and pose.altitude_band == band
-        and pose.position.distance(point) <= task.recognition_range_m
+        if pose.visible_from(point, task)
+        and catalogue.line_of_sight_clear(pose.position, point)
     )
 
 
@@ -47,7 +44,7 @@ def _candidate_points(task: TaskSpec, catalogue: SceneCatalogue) -> list[_Candid
                     site.center.y + radius * math.sin(angle) + jitter,
                     z + (rng.random() - 0.5) * 0.45,
                 )
-                witnesses = _witnesses(point, site.region, band, task, catalogue)
+                witnesses = _witnesses(point, task, catalogue)
                 if len(witnesses) >= 2:
                     result.append(_Candidate(point, site, band, witnesses))
     return result
@@ -139,8 +136,14 @@ def validate_manifest(task: TaskSpec, catalogue: SceneCatalogue, manifest: Targe
         raise ValueError("stratified-4 requires all four non-empty altitude bands")
     seen: list[Vec3] = []
     for target in manifest.targets:
-        if not target.witness_pose_ids:
-            raise ValueError(f"target {target.target_id} has no ViewPose witness")
+        witnesses = {
+            pose.pose_id
+            for pose in catalogue.legal_viewposes()
+            if pose.visible_from(target.position, task)
+            and catalogue.line_of_sight_clear(pose.position, target.position)
+        }
+        if len(witnesses) < 2 or not set(target.witness_pose_ids).issubset(witnesses):
+            raise ValueError(f"target {target.target_id} lacks two valid 3-D ViewPose witnesses")
         if target.local_occupancy < 0.08:
             raise ValueError(f"target {target.target_id} is in open space")
         if target.obstacle_clearance_m < 0.75 or not 2.0 <= target.structural_distance_m <= 8.0:

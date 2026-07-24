@@ -29,8 +29,11 @@ class FunnelReport:
 
 
 def _route_ids(routes: Iterable[object]) -> frozenset[str]:
+    route_list = tuple(routes)
+    if len(route_list) > 1:
+        raise ValueError("N3 requires one compatible multi-agent route chain, not a route union")
     result: set[str] = set()
-    for route in routes:
+    for route in route_list:
         if isinstance(route, Mapping):
             result.update(str(item) for item in route.get("target_ids", ()))
         else:

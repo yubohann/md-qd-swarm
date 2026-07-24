@@ -20,5 +20,16 @@ def test_receipt_requires_ordered_lifecycle() -> None:
         "observation",
     ):
         builder.advance(stage)
-    receipt = builder.observe({"t0"}, {"t0"}, 2.0).build()
+    receipt = builder.observe(
+        {"t0"},
+        {"t0"},
+        2.0,
+        communication_bytes=1024,
+        communication_latency_ms=35.0,
+        communication_packet_loss_rate=0.1,
+        map_staleness_s=0.5,
+        connectivity_edges=(("uav-0", "uav-1"),),
+    ).build()
     assert receipt.is_complete()
+    assert receipt.communication_bytes == 1024
+    assert receipt.connectivity_edges == (("uav-0", "uav-1"),)

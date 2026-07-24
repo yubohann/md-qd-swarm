@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,35 @@ class SceneCatalogue:
             key=lambda item: item[1],
         )
         return site, distance
+
+    def line_of_sight_clear(self, origin: Vec3, target: Vec3) -> bool:
+        """Conservative CPU ray test against support-site cylinders.
+
+        Native Isaac validation must replace this approximation with rendered
+        depth/raycast evidence. The fixture nevertheless rejects targets that
+        are hidden behind an occupied support site instead of treating range
+        alone as visibility.
+        """
+        for site in self.support_sites:
+            dx = target.x - origin.x
+            dy = target.y - origin.y
+            length_sq = dx * dx + dy * dy
+            if length_sq == 0.0:
+                closest_t = 0.0
+            else:
+                closest_t = (
+                    (site.center.x - origin.x) * dx + (site.center.y - origin.y) * dy
+                ) / length_sq
+                closest_t = max(0.0, min(1.0, closest_t))
+            closest_x = origin.x + closest_t * dx
+            closest_y = origin.y + closest_t * dy
+            horizontal_distance = math.hypot(closest_x - site.center.x, closest_y - site.center.y)
+            z_at_closest = origin.z + closest_t * (target.z - origin.z)
+            bottom = site.center.z - site.height_m / 2.0
+            top = site.center.z + site.height_m / 2.0
+            if horizontal_distance < site.radius_m and bottom <= z_at_closest <= top:
+                return False
+        return True
 
     def as_dict(self) -> dict:
         return {

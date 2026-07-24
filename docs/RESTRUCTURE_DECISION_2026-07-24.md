@@ -2,6 +2,7 @@
 
 The detailed audit is [ROOT_CAUSE_AUDIT_2026-07-24.md](ROOT_CAUSE_AUDIT_2026-07-24.md).
 The implementation sequence is [RESTRUCTURE_BLUEPRINT_2026-07-24.md](RESTRUCTURE_BLUEPRINT_2026-07-24.md).
+The literature-backed correction is [LITERATURE_REVIEW_2024_2026.md](LITERATURE_REVIEW_2024_2026.md).
 
 ## Decision
 
@@ -43,6 +44,13 @@ Targets are generated from SAR support sites and complete ViewPose witnesses. Th
 The proposed method emits safe executable multi-UAV ViewPose-route repertoires with contextual online QD and selects/retasks them with constrained RL from public belief, fleet, sensor, safety, and remaining-budget context. Archive updates use realized descriptors; learning rewards use physical confirmation outcomes.
 
 Required causal arms are Q1R1, Q1R0, Q0R1, and Q0R0, plus context and realized-descriptor ablations. The claim remains blocked until paired held-out Isaac episodes close execution and perception and show a preregistered gain.
+
+The 2024-2026 evidence changes the implementation contract in four concrete
+ways: 3-D FOV and line-of-sight rather than distance-only witnesses; measured
+communication rather than mode labels; one per-agent waypoint-heading chain
+rather than candidate-route unions; and a perception-aware safety layer with
+explicit braking/unknown-obstacle metrics. These are contract requirements,
+not optional paper embellishments.
 
 ## Build Gates
 
