@@ -20,7 +20,7 @@ peer-reviewed result.
 | Paper | Status | What it actually establishes | Boundary relevant to this project |
 | --- | --- | --- | --- |
 | Latif and Parasuraman, "Communication-Efficient Multi-Robot Exploration Using Coverage-Biased Distributed Q-Learning," RA-L 2024, DOI `10.1109/LRA.2024.3358095` | peer-reviewed | Selective Q-value/frontier sharing can reduce communication and computation in 2-D occupancy-grid exploration. | Three/six robots, Gazebo indoor maps, full Wi-Fi assumptions in the reported setup; intermittent harsh wireless is listed as future work. Coverage is not semantic target confirmation. |
-| Chen et al., "Communication-Constrained Multi-Robot Exploration with Intermittent Rendezvous," IROS 2024, DOI `10.1109/IROS58592.2024.10802343` | peer-reviewed | A DEC-POMDP plus rendezvous scheduling models opportunistic map exchange under communication constraints. | The rendezvous schedule, waiting/connectivity and completion time must be explicit; a categorical communication label is insufficient. |
+| Da Silva et al., "Communication-Constrained Multi-Robot Exploration with Intermittent Rendezvous," IROS 2024, DOI `10.1109/IROS58592.2024.10802343` | peer-reviewed | A DEC-POMDP plus rendezvous scheduling models opportunistic map exchange under communication constraints. | The rendezvous schedule, waiting/connectivity and completion time must be explicit; a categorical communication label is insufficient. |
 | Sun et al., "Safe Multi-Robot Exploration using Symbolic Control," ICRA 2024, DOI `10.1109/ICRA57147.2024.10610520` | peer-reviewed; abstract/metadata only | The published abstract reports symbolic distance-function controllers for obstacle and inter-robot safety. | This supports making safety a checkable constraint and metric, but no implementation detail or quantitative claim from the unavailable full text is relied upon. |
 | Tang and Ma, "Multi-Robot Connected Fermat Spiral Coverage," ICAPS 2024, DOI `10.1609/ICAPS.V34I1.31520` | peer-reviewed | Smooth connected 2-D coverage paths optimize makespan, curvature and overlap in polygonal workspaces. | This is a target-free 2-D coverage baseline, not a 3-D camera/FOV or semantic-search baseline. |
 | Tang and Ma, "Large-Scale Multi-Robot Coverage Path Planning via Local Search," AAAI 2024, DOI `10.1609/AAAI.V38I16.29707` | peer-reviewed | Graph local search scales 2-D multi-robot coverage to very large grids. | Its coverage percentage cannot be compared directly with N5 confirmed targets. |
@@ -32,7 +32,7 @@ peer-reviewed result.
 | Kim et al., "SEAMLiS: Visibility-Aware Safety for Perception-Limited Multi-Robot Exploration," arXiv:2607.09959 | preprint | A gatekeeper plus CBF execution layer preserves braking-distance visibility under finite FOV and limited communication. | The benchmark is planar; Crazyflie hardware uses fixed `z=1 m` and geometrically modeled sensing from Vicon rather than onboard camera evidence. It motivates a separate safety layer, not N5 semantic search. |
 | Nguyen et al., "A Hierarchical Region-Based Approach for Efficient Multi-Robot Exploration," arXiv:2503.12876 | preprint | Region graphs and asynchronous center/client replanning preserve region-level unknown-space structure. | The evaluation is 2-D with perfect communication; region-level allocation is structural inspiration, not a 3-D result. |
 | "Multi-Robot System for Cooperative Exploration in Unknown Environments: A Survey," arXiv:2503.07278 | survey/preprint | The stack separates mapping/localization, target generation, allocation, motion and communication; stale/conflicting maps degrade planning. | The benchmark needs layer-specific metrics and should not collapse all failure into final target count. |
-| "Enhancing Multi-Robot Exploration Using Probabilistic Frontier Prioritization with Dirichlet Process Gaussian Mixtures," arXiv:2604.03042 | accepted RA-L preprint | Probabilistic frontier priorities improve 2-D exploration across clutter, team size and communication settings, with a dual-drone demonstration. | It is frontier information gain, not hidden-object semantic confirmation; uncertainty must be measured rather than inferred from geometry. |
+| Devassy et al., "Enhancing Multi-Robot Exploration Using Probabilistic Frontier Prioritization with Dirichlet Process Gaussian Mixtures," IEEE RA-L 2026, DOI `10.1109/LRA.2026.3703222`, arXiv:2604.03042v2 | peer-reviewed; Crossref publication metadata and full arXiv text verified | Probabilistic frontier priorities improve 2-D exploration across clutter, team size and communication settings, with a dual-drone demonstration. | It is frontier information gain, not hidden-object semantic confirmation; uncertainty must be measured rather than inferred from geometry. |
 | "PRoID: Predicted Rate of Information Delivery in Multi-Robot Exploration and Relaying," arXiv:2604.10433 | preprint | Explore-versus-relay decisions and failure-aware predicted information delivery matter under mission time limits. | Return, relay, base-station delivery and failure accounting should be optional benchmark factors. |
 | "COMRES-VLM: Coordinated Multi-Robot Exploration and Search using Vision Language Models," arXiv:2509.26324 | preprint | A centralized VLM can assign high-level waypoints from 2-D topological/semantic inputs and language priors. | It uses 2-D grids, six robots at most and simulated object search; VLM is an ablation after geometric and physical bottlenecks are measured, not a replacement for the benchmark. |
 | Grillotti et al., "Quality-Diversity Actor-Critic: Learning High-Performing and Diverse Behaviors via Value and Successor Features Critics," ICML 2024, arXiv:2403.09930 | peer-reviewed (ICML 2024) | QDAC uses a task-provided feature/skill descriptor, successor-features critic, value critic and adaptive Lagrange constraint to learn high-return, diverse policies; it reports few-shot adaptation to perturbed dynamics. | It is single-agent continuous control with no 3-D camera, communication or semantic target confirmation. We borrow the explicit descriptor/quality separation and constrained update, not its locomotion result. |
@@ -40,6 +40,20 @@ peer-reviewed result.
 | Han et al., "Collaborative Task Allocation and Optimization Solution for Unmanned Aerial Vehicles in Search and Rescue," *Drones* 2024, 8:138, DOI `10.3390/drones8040138` | peer-reviewed | The paper formulates a homogeneous multi-UAV rescue mission as a routing problem with time windows, load capacity, flight range and return-to-base constraints, and compares a PSO/GWO hybrid against PSO and GWO. Its target locations and demands are known before planning. | This is a useful allocation/capacity baseline, not a search benchmark: it assumes fixed inter-target paths, static known targets, constant speed, no communication failure, no camera FOV, and no semantic/depth confirmation. We must not count a visited task point as an observed victim. |
 | Tan et al., "4CNet: A Diffusion Approach to Map Prediction for Decentralized Multi-Robot Exploration," arXiv:2402.17904 (later IEEE T-RO version) | preprint | 4CNet conditions a consistency-model map predictor on partial maps and nearby robots' communicated trajectories, and trains a confidence map to steer exploration toward uncertain regions. The experiments vary 2--6 robots, energy budgets and communication success probability, with 2-D heightmaps and hardware demonstrations. | The contribution belongs in the public belief/context layer: record communication success, trajectory staleness, prediction confidence and prediction error. It is not a 3-D UAV/camera or object-recognition result; trajectories are aggregated into a 2-D binary image, so N4 frustum entry and N5 semantic confirmation remain independent. |
 | "Sharing three-dimensional occupancy grid maps to support multi-UAVs cooperative navigation systems," *Journal of Field Robotics* 2024, DOI `10.1002/rob.22333` | peer-reviewed; abstract/metadata only | The abstract/metadata describe sharing 3-D occupancy-grid maps to support cooperative multi-UAV navigation. | The result supports treating map-version consistency and 3-D map exchange as explicit benchmark state. The publisher copy returned 403 during this audit, so no full-text implementation or quantitative claim is used. |
+
+## Experiment-design audit
+
+The following details were checked in the local full text/source, not inferred
+from abstracts. They are the concrete experimental-design precedents used by
+the living plan.
+
+| Work | Experimental unit and scale | Comparisons and metrics | Consequence for MD-QD-Swarm | Claim boundary |
+| --- | --- | --- | --- | --- |
+| QDAC, ICML 2024 | Walker, Ant and Humanoid tasks with four task-feature/descriptor families; 10 random seeds; distance and return for each requested skill estimated with 10 rollouts | QD evolutionary, QD-RL and ablation baselines; interquartile mean and estimated 95% confidence intervals; descriptor error and return are separate | Report descriptor/opportunity attainment separately from quality; make Q1R1/Q1R0/Q0R1/Q0R0 behaviorally distinct; use robust episode-level summaries and intervals | Single-agent Brax locomotion provides no evidence for multi-robot communication, 3-D camera execution or semantic N5 |
+| Communication-Constrained MRE, IROS 2024 | 20 city maps; four robots; 10 runs per condition; random clustered starts; 50,000 steps; five-cell observation and four-cell communication diameter | Base-station and one/two-relay baselines; completion time, area/time, distance, reward, standard deviation/IQR; separate two-run Gazebo proof-of-concept | Freeze map/start/communication/trial pairing; report waiting, rendezvous, map exchange and completion time separately; do not use proof-of-concept runs as the statistical main result | Planar grid exploration and map coverage are not 3-D hidden-target confirmation |
+| Probabilistic Frontier Prioritization, RA-L 2026 | Four `50 m x 50 m x 2 m` forests; clutter `0.10/0.15/0.20 trees/m^2` plus mixed; fleets `1/3/4/6/8/10`; 10 runs per condition; communication `10/20/30 m` | FAME, FroShe and RACER plus hard/soft clustering; exploration time, path overlap, total distance and computational load; dual-drone `18 m x 36 m x 3 m` real test repeated three times with 95% coverage threshold | Pre-register fleet x clutter and fleet x communication interactions; measure redundancy, saturation and compute, not only speed | Coverage and three real runs establish feasibility, not hidden-object N5 or strong hardware statistics |
+| SEAMLiS, 2026 preprint | `1/2/3` robots; 100 randomized environments per setting; 10-15 known and 5-25 hidden obstacles; methods within a trial share obstacles and initial states | Four attitude policies and two allocators; success, collision, unknown-overlap violation and successful-only time; representative Isaac and Crazyflie demonstrations | Pair safety trials on identical hidden obstacles/starts; retain distinct failure types; show successful-only timing beside all-trial failure rates | The hardware fixes `z=1 m` and models finite FOV geometrically from Vicon; it is not onboard-camera 3-D N5 evidence |
+| PRoID, 2026 preprint | KTH floor-plan train/test split; five test maps x five starts = 25 configurations per fleet; `2/3/4/5` robots; horizon 1000; communication range 10 m | Two failure settings; periodic relay at `100/200/300` and final-only baselines; trajectory sharing, handoff and threshold ablations; final coverage delivered to base station | Separate target scenario, start, fleet and failure factors; record discovered, buffered, relayed and delivered information as distinct states | The domain is 2-D occupancy information delivery, not semantic target confirmation |
 
 ## GitHub implementations inspected
 
@@ -70,7 +84,7 @@ DOI `10.1109/LRA.2025.3627118`), the cellular-enabled SAR planning paper
 (ICRA 2024, DOI `10.1109/ICRA57147.2024.10611179`), the multi-UAV SAR task
 allocation review (2024, DOI `10.3390/jsan13050047`), and communication-
 restricted frontier rendezvous (IROS 2024, DOI
-`10.1109/IROS58592.2024.10801321`). These records support 3-D mapping,
+`10.1109/IROS58592.2024.10802343`). These records support 3-D mapping,
 explicit network conditions, allocation baselines, and rendezvous experiments;
 none establishes semantic N5 confirmation.
 
@@ -90,8 +104,21 @@ was retained as a preprint-level benchmark lead. No author-linked GitHub
 repository was verified in this audit, so no reproducibility claim is made.
 OpenAlex broad searches were high-noise (3,144, 745, and 11,021 results for
 the three recorded query families); only manually verified records were added.
-Semantic Scholar and the incremental arXiv call returned HTTP 429, which is
-recorded rather than silently treated as an empty result.
+Semantic Scholar returned HTTP 429 in the earlier incremental audit and was
+recorded rather than silently treated as an empty result. On 2026-07-25 an
+arXiv `id_list` retry succeeded for `2604.03042v2`, `2604.10433v1` and
+`2607.09959v1`; Crossref exact DOI queries confirmed
+`10.1109/LRA.2026.3703222` and `10.1109/IROS58592.2024.10802343`.
+
+Exact online verification endpoints used on 2026-07-25 were Crossref
+`/works/10.1109%2FLRA.2026.3703222`, Crossref
+`/works/10.1109%2FIROS58592.2024.10802343`, and arXiv
+`/api/query?id_list=2604.03042,2604.10433,2607.09959&max_results=3`.
+An OpenAlex full-text search for `multi robot exploration`, filtered to
+2024-01-01 through 2026-07-25 and sorted by citation count, returned 85,361
+records whose top results were mostly unrelated LLM/health papers. That raw
+result is evidence that broad hit counts must not be treated as a screened
+robotics corpus; only exact-title/DOI records and read full text inform the plan.
 
 ## Tests run before and after the review
 
@@ -102,6 +129,8 @@ interpreter and has no pytest. The project was then tested with
 ```text
 python -m pytest -q             11 passed
 python tools/check_repository.py REPOSITORY CHECK PASSED (21 Python files)
+python -m ruff check .          All checks passed
+python -m build                 sdist and wheel built successfully
 ```
 
 The CLI test used a fixture-only, method-independent task with 32 targets,

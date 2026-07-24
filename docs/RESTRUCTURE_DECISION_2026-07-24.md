@@ -22,29 +22,53 @@ language-conditioned perception or planning is required.
 Dependencies flow through shared immutable contracts:
 
 ```text
-public scene -> TaskSpec -> method-independent target generation
-             -> complete ViewPose catalogue -> evaluator-only ideal fleet oracle
-public mission + observations -> context-conditioned QD/RL -> execution token
+public scene -> ScenarioSpec -> method-independent target generation -> frozen N0
+ScenarioSpec + resource/method condition -> EpisodeSpec
+EpisodeSpec -> converged ViewPose approximation -> evaluator-only ideal fleet oracle
+public episode + observations -> context-conditioned QD/RL -> execution token
 execution token -> controller/guard/sensors -> immutable receipt
 private targets + receipts -> N0-N5 evaluator
 ```
 
 Task generation cannot import the method. The method cannot read target truth, witness maps, oracle routes, or evaluator-private losses.
 
+`ScenarioSpec` owns scene/layout/overlay content hashes, target generator
+version/seed and distribution parameters. It alone defines `scenario_hash`,
+the private manifest and stable target IDs. `EpisodeSpec` references that
+scenario and adds starts, physics seed, fleet, sensor, communication, resource
+budgets and method arm to define `episode_hash`. Changing fleet or sensor may
+change N1-N5, but it must never regenerate N0. PublicContext is constructed
+from the validated EpisodeSpec, not trusted from a caller-provided hash.
+Both contracts have a private canonical record and a method-visible public
+projection. Target seed, physics seed, manifest, witness mapping and evaluator
+losses remain private during execution; the method sees the scenario identity,
+public factors, resource condition and online observations.
+
 ## N0-N5 Funnel
 
 - N0: generated targets.
-- N1: targets with at least two legal 3-D ViewPose witnesses in the complete catalogue.
+- N1: targets visible under the episode sensor in a versioned, multi-resolution
+  ViewPose approximation whose convergence error is reported.
 - N2: targets reachable by an evaluator-only ideal target-aware fleet under the same budget.
-- N3: targets exposed by one compatible route chain from the evaluated candidate family.
+- N3: targets exposed when the evaluator privately projects one compatible,
+  target-ID-free geometric route chain onto N2/ViewPose witnesses.
 - N4: targets actually measured inside the rendered camera frustum.
 - N5: targets confirmed by semantic/depth evidence and deduplication.
 
-Every layer uses one scene, TaskSpec, target manifest, sensor profile, ViewPose universe, fleet budget, evaluator version, and source binding. Counts from different tasks or revisions cannot be combined.
+Every layer uses one ScenarioSpec, EpisodeSpec, target manifest, sensor profile,
+ViewPose approximation version, fleet budget, evaluator version, action-token
+digest and source binding. Counts from different scenarios, episodes or
+revisions cannot be combined. Visibility and resource difficulty are reported
+separately as `N1/N0` and `N2/N1`, with `T_oracle/T_budget` as time pressure.
 
 ## Target Rules
 
-Targets are generated from SAR support sites and complete ViewPose witnesses. They must satisfy collision clearance, maximum structural distance, local occupied context, three-dimensional separation, four nonempty altitude bands, joint region-height diversity, and the requested density/occlusion profile. Route-family inputs are not part of the CLI or TaskSpec.
+Targets are generated from SAR support sites under a fixed generation-visibility
+contract owned by ScenarioSpec, never the sensor varied in EpisodeSpec. They
+must satisfy collision clearance, maximum structural distance, measured local
+occupied context, three-dimensional separation, vertical diversity and the
+requested density/occlusion profile. Route-family inputs are not part of the
+CLI or ScenarioSpec.
 
 ## Method Claim
 
@@ -67,7 +91,7 @@ not optional paper embellishments.
 
 ## Build Gates
 
-1. Benchmark independence and validated CLI.
+1. Scenario/Episode independence, adversarial contract tests and validated CLI.
 2. Target legality, ViewPose convergence, and N2 calibration.
 3. Selected/admitted/applied token identity for 2/4/8 UAVs.
 4. Separate N4 projection and N5 semantic/depth confirmation.
