@@ -1,2 +1,0 @@
-"""IsaacLab adapter placeholders."""
-

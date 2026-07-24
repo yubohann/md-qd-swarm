@@ -1,7 +1,0 @@
-{
-  "extends": "md_qd_swarm.yaml",
-  "algorithm": {
-    "name": "cma_me",
-    "population_size": 8
-  }
-}

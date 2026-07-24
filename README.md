@@ -1,101 +1,75 @@
-# MD-QD Swarm: QD + RL Research Code
+# MD-QD-Swarm
 
-Private, publication-oriented research code for the complete MD-QD-Swarm
-quality-diversity and reinforcement-learning project. The current GitHub name
-is a legacy City-Lite working label; the repository scope is the full QD + RL
-stack, including algorithms, environments, baselines, learning components,
-experiment builders, evaluation tools, and the City-Lite execution contract.
+Research foundations for a method-independent Rivermark City-Lite search-and-rescue benchmark and a contextual online quality-diversity plus reinforcement-learning method.
 
-## Current Paper Mainline
+## Current Status
 
-The active environment is `RIVERMARK_CITY_LITE_v1`, a task-specific derivative
-of NVIDIA's Rivermark City scene for an eight-UAV, 32-target urban search task.
-The repository does not claim results on the complete official Rivermark City.
+This repository is at the benchmark-reconstruction stage. It does **not** contain an admitted formal dataset, a completed Isaac benchmark, or paper-grade method results. Earlier MARVEL, S4/S5, C3, Candidate, Stage-E/Stage-G, and route-conditioned target pipelines were retired from the current tree on 2026-07-24. Git history remains the archive for that work.
 
-City-Lite retains roads, buildings, parking structures, curbs, and core
-collision geometry. Foliage, grass, decorative street assets, and named clutter
-that do not participate in the task contract are explicitly removed. Official
-NVIDIA assets, checkpoints, generated USD files, experiment logs, and datasets
-are intentionally not committed.
+The confirmed design fault was circular benchmark construction: an evaluated route family influenced which hidden targets were accepted. The current code forbids method inputs in task generation and separates:
 
-## Current Gate
+1. public scene and task contracts;
+2. evaluator-private target generation;
+3. a complete public ViewPose catalogue;
+4. contextual online QD+RL using public context only;
+5. immutable physical action receipts;
+6. evaluator-only N0-N5 accounting.
 
-The corrected local build revision `v1_r2` passes the final-location static
-composition gate:
+The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
-- 20,316 active prims;
-- 276 used layers;
-- zero unresolved active references;
-- 184 clean retained structural instances;
-- zero stale `.staging-*` arcs.
+## Install
 
-The City-Lite dispatch CPU smoke passes 21 checks. Runtime collision,
-LiDAR/visibility, target legality, route execution, safety, runtime stability,
-paired opportunity headroom, collection, and C3 training are not yet admitted.
+Python 3.11 or newer is required.
+
+```powershell
+python -m pip install -e ".[dev]"
+```
+
+No NVIDIA assets, generated USD files, checkpoints, datasets, or run artifacts are committed.
+
+## Quickstart
+
+Build the small contract fixture. It exercises the real CLI and validation rules but is not a formal City-Lite benchmark episode.
+
+```powershell
+rivermark-task build `
+  --catalogue examples/citylite_sar_contract_fixture.json `
+  --layout fixture-l0 --seed 2026072401 `
+  --target-count 8 --density mixed --occlusion medium `
+  --vertical-profile stratified-4 --fleet-size 8 `
+  --recognition-range-m 14 --camera-pitch-deg 15 `
+  --time-budget-s 300 --communication full `
+  --output task_bundle
+
+rivermark-task validate --bundle task_bundle
+```
+
+The public mission is safe for a method to read. The private target manifest and N0-N5 loss sets are evaluator-only.
 
 ## Repository Layout
 
 ```text
-algorithms/                        MD-QD-Swarm search implementation
-baselines/                         QD and multi-objective comparison methods
-configs/                           Versioned algorithm and mission configs
-envs/                              Mission contracts and simulator adapters
-mdqd/                              Archive, descriptors, operators, and metrics
-method/                            QD-RL policies, safety, and T32 contracts
-rl/                                RL learner interfaces and implementations
-scripts/                           Builders, runners, training, and analysis tools
-isaaclab_high_fidelity_scenes/     Versioned City-Lite inventory only
-T32_SPLIT_PLANS_2026-07-07/        Active publication and execution boundaries
+src/md_qd_swarm/contracts.py     Shared immutable task, target and ViewPose contracts
+src/md_qd_swarm/scene/          Public SAR scene/support catalogue validation
+src/md_qd_swarm/taskgen/        Method-independent 3D target generation
+src/md_qd_swarm/oracle/         Evaluator-only ideal-fleet result contracts
+src/md_qd_swarm/method/         Contextual online QD+RL core
+src/md_qd_swarm/runtime/        Executable tokens and physical receipts
+src/md_qd_swarm/evaluator/      N0-N5 funnel validation
+tests/                           Unit and boundary tests
+tools/check_repository.py       Stale-code, import-boundary and repository checks
 ```
 
-The `scripts/` tree includes historical experiment code for reproducibility.
-Historical fixed paths, seed ranges, and dispatch builders are not current
-launch authority. New execution commands must be generated from the current
-parser and an explicit manifest; do not resume R13/R14 or a full-City dispatch.
-
-## Local Requirements
-
-- Windows with Git and PowerShell
-- Isaac Sim 5.1 / Isaac Lab environment
-- Python 3.11 used by the local Isaac Lab environment
-- A locally installed official Rivermark asset package
-- An explicit short source alias to avoid Windows path-length failures
-
-No official asset path is inferred. The derivation command requires the source
-USD, short alias, task USD, inventory, and a new output directory explicitly.
-
-## CPU Verification
-
-After producing a local City-Lite artifact, validate its immutable contract:
+## Verification
 
 ```powershell
-python scripts/derive_t32_rivermark_city_lite.py validate `
-  --contract <city-lite-output>/rivermark_city_lite_scene_contract_v1.json
+python tools/check_repository.py
+python -m pytest
+python -m build
 ```
 
-Run the fail-closed pipeline smoke with a new output path:
+CI runs the same repository and test checks. A change that reintroduces method-conditioned task generation, obsolete stage runners, missing local imports, hardcoded workstation paths, or generated artifacts fails closed.
 
-```powershell
-python scripts/smoke_t32_city_lite_pipeline.py `
-  --output debug/city_lite_pipeline_cpu_smoke_local.json
-```
+## Claim Boundary
 
-Neither command authorizes or starts a C3 rollout. The derivation/validation
-path uses CPU/OpenUSD only and does not start `SimulationApp`.
-
-## Execution Rules
-
-1. Generate commands from current parsers and explicit machine inputs.
-2. Never load R13/R14 or old collection dispatch schemas through the current loader.
-3. Use one fresh paired job, one Isaac process, and `retry=0` at the first gate.
-4. Evaluate default, diffusion opportunity, descriptor opportunity, and F9 from independent episode starts.
-5. If either opportunity fails to beat the same-contract default, stop before G1, collection, or training.
-6. Change one evidenced mechanism at a time; never lower thresholds or inspect validation/blind data.
-
-## Data Policy
-
-This private repository tracks the complete self-authored QD + RL Python source,
-compact configs and contracts, active plans, and small audit receipts. It
-excludes official NVIDIA assets, model weights, generated USD files, large
-datasets, runtime logs, screenshots, videos, caches, environments, generated
-source bundles, third-party checkouts, and historical experiment directories.
+The current code establishes contracts and CPU-testable mechanisms only. Contextual online QD+RL becomes a research contribution only after independent tasks pass N0-N2 admission, native Isaac execution closes N3-N5, and held-out paired Q1R1/Q1R0/Q0R1/Q0R0 experiments demonstrate causal gains.

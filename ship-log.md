@@ -1,22 +1,28 @@
 # Ship Log
 
-Artifact: MD-QD-Swarm research source snapshot
-Deploy target: private GitHub repository `yubohann/md-qd-swarm`
-Source commit: `59c2078`
+## 0.1.0 local reconstruction
+
+Date: 2026-07-24
+Branch: `cleanup/stage-e-forward-20260723`
+Status: locally verified; not pushed
+
+This snapshot retires the route-conditioned benchmark chain and introduces the
+method-independent TaskSpec, 3-D target generator, public ViewPose catalogue,
+N0-N5 evaluator contracts, contextual online QD+RL core, and immutable action
+receipts. It is a benchmark reconstruction, not a paper-result release.
 
 ## Verification
 
-- PASS: worktree clean before publish
-- PASS: local Git object database (`git fsck --no-dangling`)
-- PASS: tracked-source secret scan for common GitHub/OpenAI/AWS token forms
-- PASS: target repository exists, is private, and is empty before publish
-- PASS: current snapshot contains no runtime assets, checkpoints, caches, or logs outside tracked source
-- WARNING: no complete runtime test suite was run; this publish is a source snapshot, not a paper-result release
-- WARNING: Git smart-HTTP was unavailable; GitHub Git Data API is used for publication
+- PASS: repository boundary checker
+- PASS: 4 CPU unit tests
+- PASS: 8/16/32/48 targets across all density and recognition-range settings
+- PASS: public/private CLI bundle validation
+- PASS: Ruff lint
+- PASS: wheel and sdist build
+- PASS: `git diff --check`
 
-## Publication
+## Publication gate
 
-The complete source snapshot is uploaded to `main`. Local commit history remains
-authoritative in the local repository; the GitHub API normalizes commit dates to
-UTC, so later remote commit IDs may differ while trees and file blobs remain
-identical. The uploaded snapshot is rooted at source commit `59c2078`.
+Remote publication is intentionally pending explicit user confirmation. The
+required confirmation phrase is `SHIP IT`; until then this branch remains a
+local review artifact.

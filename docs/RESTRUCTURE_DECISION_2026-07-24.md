@@ -1,0 +1,52 @@
+# Benchmark and Method Restructure Decision
+
+## Decision
+
+The project requires structural reconstruction. The old target generator accepted targets through an evaluated route family's camera frusta. That made the hidden task depend on the method being evaluated and invalidated benchmark comparisons. Threshold tuning cannot repair this circularity.
+
+The benchmark is rebuilt first. Contextual online QD+RL remains the proposed method because the current evidence identifies benchmark construction and execution observability, not QD or RL, as the demonstrated bottleneck. A VLA is not substituted without evidence that language-conditioned perception or planning is required.
+
+## Architecture
+
+Dependencies flow through shared immutable contracts:
+
+```text
+public scene -> TaskSpec -> method-independent target generation
+             -> complete ViewPose catalogue -> evaluator-only ideal fleet oracle
+public mission + observations -> contextual online QD+RL -> execution token
+execution token -> controller/guard/sensors -> immutable receipt
+private targets + receipts -> N0-N5 evaluator
+```
+
+Task generation cannot import the method. The method cannot read target truth, witness maps, oracle routes, or evaluator-private losses.
+
+## N0-N5 Funnel
+
+- N0: generated targets.
+- N1: targets with at least one legal ViewPose witness in the complete catalogue.
+- N2: targets reachable by an evaluator-only ideal target-aware fleet under the same budget.
+- N3: targets exposed by one compatible route chain from the evaluated candidate family.
+- N4: targets actually measured inside the rendered camera frustum.
+- N5: targets confirmed by semantic/depth evidence and deduplication.
+
+Every layer uses one scene, TaskSpec, target manifest, sensor profile, ViewPose universe, fleet budget, evaluator version, and source binding. Counts from different tasks or revisions cannot be combined.
+
+## Target Rules
+
+Targets are generated from SAR support sites and complete ViewPose witnesses. They must satisfy collision clearance, maximum structural distance, local occupied context, three-dimensional separation, four nonempty altitude bands, joint region-height diversity, and the requested density/occlusion profile. Route-family inputs are not part of the CLI or TaskSpec.
+
+## Method Claim
+
+The proposed method emits safe executable multi-UAV ViewPose-route repertoires with contextual online QD and selects/retasks them with constrained RL from public belief, fleet, sensor, safety, and remaining-budget context. Archive updates use realized descriptors; learning rewards use physical confirmation outcomes.
+
+Required causal arms are Q1R1, Q1R0, Q0R1, and Q0R0, plus context and realized-descriptor ablations. The claim remains blocked until paired held-out Isaac episodes close execution and perception and show a preregistered gain.
+
+## Build Gates
+
+1. Benchmark independence and validated CLI.
+2. Target legality, ViewPose convergence, and N2 calibration.
+3. Selected/admitted/applied token identity for 2/4/8 UAVs.
+4. Separate N4 projection and N5 semantic/depth confirmation.
+5. One real two-episode learning loop with changed checkpoint and next action.
+6. Paired train-side pilot across causal arms and strong classical baselines.
+7. Frozen validation and one-time blind evaluation.

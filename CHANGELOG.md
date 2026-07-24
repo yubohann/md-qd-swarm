@@ -1,22 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-07-24
 
 ### Added
 
-- Complete self-authored MD-QD-Swarm QD + RL Python source across algorithms,
-  baselines, environments, archives, methods, learners, builders, runners,
-  training, smoke checks, analyses, and audits.
-- Versioned algorithm and mission configurations required by the full source
-  tree; generated artifacts, datasets, checkpoints, and third-party code remain
-  outside Git.
-- Parameterized `RIVERMARK_CITY_LITE_v1` derivation with explicit source and short-alias bindings.
-- Final-location OpenUSD validation with zero-unresolved-reference and stale-staging-arc guards.
-- Fail-closed City-Lite paired-dispatch builder and City-Lite-only dispatch loader.
-- CPU pipeline smoke covering current parser ABI, historical input rejection, retry zero, closed permissions, and four-action order.
-- Publication-first active plan and dynamic status bindings for the City-Lite path.
+- One validated TaskSpec and `rivermark-task` command line.
+- Method-independent 3D target generation from a public scene/ViewPose catalogue.
+- Evaluator-only ideal-fleet result and N0-N5 funnel contracts.
+- Contextual online QD+RL transaction and immutable execution receipts.
+- CI, repository boundary checks, contribution rules, and retirement policy.
 
-### Retired
+### Removed
 
-- The first City-Lite output revision, whose derived USD layers retained absolute staging paths.
-- R7/R13/R14 and historical collection schemas as inputs to the current dispatch loader.
+- Historical MARVEL, S4/S5, C3, Candidate, Stage-E/Stage-G and one-off experiment runners.
+- Route-conditioned target generation and its downstream final-task pipeline.
+- Historical plans, mutable status monoliths, generated receipts, stale configs, and debug artifacts.
+- Legacy environment adapters and learning prototypes not used by the current architecture.
+
+All removed source remains recoverable from Git history. It is not supported by the current release.

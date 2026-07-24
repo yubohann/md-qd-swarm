@@ -1,96 +1,59 @@
-# Closed-by-default research repository. Track self-authored QD + RL source,
-# compact configs, and the active publication contract. Keep local experiment
-# state, generated artifacts, and third-party material outside Git.
+# Closed-by-default. Only the reviewed repository surface is admitted below.
 /*
 
-!/.gitignore
 !/.gitattributes
-!/README.md
+!/.gitignore
+!/.github/
+!/.github/**
 !/CHANGELOG.md
+!/CONTRIBUTING.md
+!/LICENSE
+!/README.md
+!/SECURITY.md
+!/pyproject.toml
+!/ship-log.md
 
-# Project source packages. Only Python source is admitted from these trees.
-!/algorithms/
-!/algorithms/**/
-!/algorithms/**/*.py
-!/baselines/
-!/baselines/**/
-!/baselines/**/*.py
-!/envs/
-!/envs/**/
-!/envs/**/*.py
-!/mdqd/
-!/mdqd/**/
-!/mdqd/**/*.py
-!/method/
-!/method/**/
-!/method/**/*.py
-!/rl/
-!/rl/**/
-!/rl/**/*.py
+!/docs/
+!/docs/**
+!/examples/
+!/examples/**
+!/src/
+!/src/**
+!/tests/
+!/tests/**
+!/tools/
+!/tools/**
 
-# Versioned experiment and mission configuration. Runtime outputs do not live
-# under this directory and remain ignored by default.
-!/configs/
-!/configs/**/
-!/configs/**/*.json
-!/configs/**/*.yaml
-!/configs/**/*.yml
-
-!/scripts/
-!/scripts/**/
-!/scripts/**/*.py
-
-# Generated monoliths duplicate the canonical runtime source and must be
-# rebuilt locally. Historical PowerShell launchers and backups remain ignored.
-/scripts/generated/
-/scripts/**/*.bak
-/scripts/**/*.ps1
-
-!/isaaclab_high_fidelity_scenes/
-/isaaclab_high_fidelity_scenes/**
-!/isaaclab_high_fidelity_scenes/rivermark_city_lite_v1_inventory.json
-
-!/T32_SPLIT_PLANS_2026-07-07/
-/T32_SPLIT_PLANS_2026-07-07/**
-!/T32_SPLIT_PLANS_2026-07-07/CURRENT_STATUS.md
-!/T32_SPLIT_PLANS_2026-07-07/CURRENT_STATUS.json
-!/T32_SPLIT_PLANS_2026-07-07/EXPERIMENT_REGISTRY.yaml
-!/T32_SPLIT_PLANS_2026-07-07/C3_CITY_LITE_DIRECT_HANDOFF_2026-07-15.md
-!/T32_SPLIT_PLANS_2026-07-07/ACTIVE_AUTHORITY_CONSISTENCY_AUDIT.json
-!/T32_SPLIT_PLANS_2026-07-07/T32_ACTIVE_DOCUMENT_AUTHORITY_2026-07-12.json
-!/T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/
-/T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/**
-!/T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/*.md
-!/T32_SPLIT_PLANS_2026-07-07/ACTIVE_PLAN_SET_2026-07-12/PLAN_SET_AUDIT.json
-
-!/debug/
-/debug/**
-!/debug/t32_city_lite_pipeline_cpu_smoke_20260715_r4.json
-
-# Never commit local runtime state even if a future whitelist expands.
+# Generated and local state is never admitted, including under allowlisted trees.
 **/__pycache__/
 **/*.py[cod]
 **/.pytest_cache/
 **/.mypy_cache/
 **/.ruff_cache/
+**/*.egg-info/
+**/.coverage
+**/htmlcov/
+**/build/
+**/dist/
 **/.venv/
 **/venv/
 **/.env
 **/.env.*
+**/*.log
 **/*.pt
 **/*.pth
 **/*.ckpt
-**/*.pkl
+**/*.onnx
 **/*.npy
 **/*.npz
-**/*.onnx
+**/*.pkl
 **/*.usd
-**/*.usdc
 **/*.usda
-**/*.log
+**/*.usdc
 **/*.mp4
 **/*.avi
 **/*.mov
 **/*.png
 **/*.jpg
 **/*.jpeg
+**/*.pdf

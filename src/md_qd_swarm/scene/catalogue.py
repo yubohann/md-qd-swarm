@@ -1,0 +1,143 @@
+"""Small CPU representation of the frozen Rivermark City-Lite support geometry."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..contracts import Vec3, ViewPose
+
+
+@dataclass(frozen=True, slots=True)
+class SupportSite:
+    site_id: str
+    region: str
+    center: Vec3
+    radius_m: float
+    height_m: float
+    occupancy: float = 0.25
+
+
+@dataclass(frozen=True, slots=True)
+class SceneCatalogue:
+    scene_id: str
+    layout_hash: str
+    overlay_hash: str
+    support_sites: tuple[SupportSite, ...]
+    viewposes: tuple[ViewPose, ...]
+    bounds_min: Vec3 = Vec3(-30.0, -30.0, 0.0)
+    bounds_max: Vec3 = Vec3(30.0, 30.0, 20.0)
+
+    def legal_viewposes(self) -> tuple[ViewPose, ...]:
+        return tuple(pose for pose in self.viewposes if pose.legal)
+
+    def nearest_support(self, point: Vec3) -> tuple[SupportSite, float]:
+        site, distance = min(
+            ((site, site.center.distance(point)) for site in self.support_sites),
+            key=lambda item: item[1],
+        )
+        return site, distance
+
+    def as_dict(self) -> dict:
+        return {
+            "scene_id": self.scene_id,
+            "layout_hash": self.layout_hash,
+            "overlay_hash": self.overlay_hash,
+            "bounds_min": self.bounds_min.as_tuple(),
+            "bounds_max": self.bounds_max.as_tuple(),
+            "support_sites": [
+                {
+                    "site_id": s.site_id,
+                    "region": s.region,
+                    "center": s.center.as_tuple(),
+                    "radius_m": s.radius_m,
+                    "height_m": s.height_m,
+                    "occupancy": s.occupancy,
+                }
+                for s in self.support_sites
+            ],
+            "viewposes": [
+                {
+                    "pose_id": p.pose_id,
+                    "position": p.position.as_tuple(),
+                    "look_at": p.look_at.as_tuple(),
+                    "region": p.region,
+                    "altitude_band": p.altitude_band,
+                    "legal": p.legal,
+                }
+                for p in self.viewposes
+            ],
+        }
+
+
+def default_citylite_catalogue() -> SceneCatalogue:
+    """Return a deterministic, genuinely 3-D SAR support catalogue."""
+    sites: list[SupportSite] = []
+    for index, (region, x, y) in enumerate(
+        (
+            ("north", -12.0, 10.0),
+            ("east", 12.0, 10.0),
+            ("south", 12.0, -10.0),
+            ("west", -12.0, -10.0),
+        )
+    ):
+        sites.append(SupportSite(f"site-{index}", region, Vec3(x, y, 7.0), 2.2, 14.0, 0.22))
+
+    poses: list[ViewPose] = []
+    for site in sites:
+        for band, z in enumerate((2.5, 6.5, 10.5, 14.5)):
+            for angle_index in range(8):
+                angle = angle_index * 3.141592653589793 / 4.0
+                position = Vec3(
+                    site.center.x + 7.5 * __import__("math").cos(angle),
+                    site.center.y + 7.5 * __import__("math").sin(angle),
+                    z,
+                )
+                poses.append(
+                    ViewPose(
+                        f"{site.site_id}-vp-{band}-{angle_index}",
+                        position,
+                        Vec3(site.center.x, site.center.y, z),
+                        site.region,
+                        band,
+                    )
+                )
+    return SceneCatalogue(
+        "rivermark-city-lite", "layout-citylite-v1", "overlay-sar-v1", tuple(sites), tuple(poses)
+    )
+
+
+def load_catalogue(path: str | Path) -> SceneCatalogue:
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    sites = tuple(
+        SupportSite(
+            item["site_id"],
+            item["region"],
+            Vec3(*item["center"]),
+            float(item["radius_m"]),
+            float(item["height_m"]),
+            float(item.get("occupancy", 0.22)),
+        )
+        for item in payload["support_sites"]
+    )
+    poses = tuple(
+        ViewPose(
+            item["pose_id"],
+            Vec3(*item["position"]),
+            Vec3(*item["look_at"]),
+            item["region"],
+            int(item["altitude_band"]),
+            bool(item.get("legal", True)),
+        )
+        for item in payload["viewposes"]
+    )
+    return SceneCatalogue(
+        payload["scene_id"],
+        payload["layout_hash"],
+        payload["overlay_hash"],
+        sites,
+        poses,
+        Vec3(*payload.get("bounds_min", (-30.0, -30.0, 0.0))),
+        Vec3(*payload.get("bounds_max", (30.0, 30.0, 20.0))),
+    )

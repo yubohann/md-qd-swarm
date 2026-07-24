@@ -1,2 +1,0 @@
-"""MD-QD-Swarm algorithms."""
-
