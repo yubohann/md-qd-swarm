@@ -52,6 +52,9 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert public_method["method"]["episode_public_hash"] == public_episode[
         "episode_public_hash"
     ]
+    metadata = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
+    assert metadata["benchmark_admission"] == "not-admitted"
+    assert metadata["geometry_evidence_kind"] == "cpu-cylinder-ray-v2"
     assert private_manifest["scenario_hash"]
     assert not (bundle / "public" / "targets.json").exists()
     assert not (bundle / "public" / "task.json").exists()

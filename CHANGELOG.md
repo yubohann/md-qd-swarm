@@ -6,6 +6,9 @@
 
 - Constrained the development `build` extra below 1.4 so editable installation
   does not replace IsaacLab's required `packaging==23.0`.
+- Added explicit `benchmark_admission` and `geometry_evidence_kind` fields to
+  contract-fixture envelopes so CPU bundles cannot be mistaken for native
+  benchmark admissions.
 - Replaced radius-only density sampling with continuous three-dimensional
   dispersed, mixed, and clustered point processes. Added bounded cluster,
   separation, clearance, and vertical-profile parameters to `ScenarioSpec`.

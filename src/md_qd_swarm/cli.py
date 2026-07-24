@@ -185,6 +185,8 @@ def build_bundle(args: argparse.Namespace) -> int:
                 "method_hash": method.method_hash,
                 "manifest_hash": manifest.manifest_hash,
                 "status": "generated-contract-fixture",
+                "benchmark_admission": "not-admitted",
+                "geometry_evidence_kind": catalogue.geometry_evidence_kind,
             },
         )
         # The final directory is created only after every contract file succeeds.
@@ -351,6 +353,8 @@ def validate_bundle(args: argparse.Namespace) -> int:
         "method_hash": method.method_hash,
         "manifest_hash": manifest.manifest_hash,
         "status": "generated-contract-fixture",
+        "benchmark_admission": "not-admitted",
+        "geometry_evidence_kind": catalogue.geometry_evidence_kind,
     }
     if metadata != expected_metadata:
         raise ValueError("bundle metadata hashes are inconsistent")

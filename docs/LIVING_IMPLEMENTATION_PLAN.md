@@ -61,6 +61,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   使用 scenario 目标数，不再固定除以 8。
 - CLI 已分开输出 public/private scenario、episode、public method 和 private manifest；验证时重新生成 manifest、
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
+- CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
+  和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
 - 2026-07-25 复核：81 个 pytest case、23 文件 repository checker 和 Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
@@ -561,6 +563,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
+| bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
 | City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
 | native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false` |
 
