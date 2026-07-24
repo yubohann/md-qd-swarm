@@ -5,7 +5,7 @@ Date: 2026-07-24
 This review was performed after the benchmark-independence audit. The local
 corpus is outside this repository at
 `C:\Users\Administrator\mdqd_literature_20260724`. Full text was lawfully
-downloaded and reviewed for 18 entries; available arXiv source archives were
+downloaded and reviewed for 17 entries; available arXiv source archives were
 also extracted and checked section by section against the PDF metadata. Three
 peer-reviewed entries could not be obtained lawfully and are used only at the
 level of DOI metadata and published abstracts. The evidence labels below keep
