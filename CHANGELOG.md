@@ -9,6 +9,7 @@
 - Evaluator-only ideal-fleet result and N0-N5 funnel contracts.
 - Contextual online QD+RL transaction and immutable execution receipts.
 - CI, repository boundary checks, contribution rules, and retirement policy.
+- Canonical root-cause audit and restructure blueprint moved into tracked `docs/`.
 
 ### Removed
 

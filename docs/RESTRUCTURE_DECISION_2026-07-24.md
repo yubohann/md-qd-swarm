@@ -1,5 +1,8 @@
 # Benchmark and Method Restructure Decision
 
+The detailed audit is [ROOT_CAUSE_AUDIT_2026-07-24.md](ROOT_CAUSE_AUDIT_2026-07-24.md).
+The implementation sequence is [RESTRUCTURE_BLUEPRINT_2026-07-24.md](RESTRUCTURE_BLUEPRINT_2026-07-24.md).
+
 ## Decision
 
 The project requires structural reconstruction. The old target generator accepted targets through an evaluated route family's camera frusta. That made the hidden task depend on the method being evaluated and invalidated benchmark comparisons. Threshold tuning cannot repair this circularity.
