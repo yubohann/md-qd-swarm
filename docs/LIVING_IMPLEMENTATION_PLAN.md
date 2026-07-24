@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生资产审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：本次 native-audit commit（以 `git log -1` 为准）
+- 当前审计基线：`main@e25da37`（本地；`origin/main` 已确认到 `8ba3f03`）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -577,10 +577,15 @@ against the user's dirty external worktree returned `valid=false` and was not
 used for capture. The smoke therefore ran only from the clean checkout and is
 recorded as compatibility evidence, not a formal episode.
 
-本轮没有生成新的 task、manifest、capture 或 native receipt，因此没有可提交
-的正式实验 hash。反思结论是：静态资产已经足以开始 B 的证据接线，但不能跳过
+本轮没有生成新的 task 或 private manifest；native smoke receipt 只保留在外部
+运行目录，其哈希已记录在证据文档中。反思结论是：静态资产已经足以开始 B
+的证据接线，但不能跳过
 结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
 结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
+
+原生 smoke 文档提交 `e25da37` 已在本地完成但尚未发布：两次 `git push origin
+main` 分别因 GitHub TLS `missing close_notify` 和连接失败退出。最后确认的
+远端提交是 `8ba3f03`；没有使用 force push 或改写历史。
 
 ## 13. 下一段可执行工作
 

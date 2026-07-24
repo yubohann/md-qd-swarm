@@ -4,7 +4,7 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: published
+Status: local native-smoke commit pending remote push
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -29,8 +29,9 @@ open before training or method ranking.
 
 ## Publication
 
-- Published commit: this native-audit commit (see `git log -1`)
-- Remote: `origin/main`
+- Published commit: `8ba3f03`
+- Remote: `origin/main` (last confirmed)
+- Local unpublished commit: `e25da37` (push failed twice due GitHub TLS/network errors)
 
 ## 2024-2026 evidence review and contract correction
 
