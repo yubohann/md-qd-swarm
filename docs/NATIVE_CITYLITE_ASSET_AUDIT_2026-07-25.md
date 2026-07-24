@@ -1,7 +1,7 @@
 # Native City-Lite Asset Audit
 
-Date: 2026-07-25  
-Audit commit: `6ea1a9e`  
+Date: 2026-07-25
+Audit baseline: `6ea1a9e`
 Authority: `RIVERMARK_CITY_LITE_v1` / `pass_city_lite_static_construction`
 
 This is a provenance and claim-boundary record for the native Isaac asset. It
