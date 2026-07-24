@@ -4,7 +4,7 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: published
+Status: final audit-reference commit pending remote push
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -30,9 +30,9 @@ open before training or method ranking.
 ## Publication
 
 - Published commit: `4822769`
-- Remote: `origin/main`
-- The first two push attempts failed with GitHub TLS/network errors; the third
-  retry with HTTP/1.1 succeeded. No force push or history rewrite was used.
+- Remote: `origin/main` (last confirmed)
+- Local unpublished commit: `ff5dc2b`; subsequent pushes failed with connection
+  reset/timeout errors. No force push or history rewrite was used.
 
 ## 2024-2026 evidence review and contract correction
 
