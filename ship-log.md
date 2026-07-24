@@ -1,5 +1,36 @@
 # Ship Log
 
+## Scenario, episode, method, and evidence boundaries
+
+Date: 2026-07-25
+Branch: `main`
+Status: published
+
+This publication separates hidden scenario identity, physical episode identity,
+method treatment identity, public proposals, private action authorization, and
+physical evidence. It also closes the adversarial manifest, N2, JSON envelope,
+mutable-hash, online-outcome, and method-import boundary failures documented in
+`docs/CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md`.
+
+## Verification
+
+- PASS: 67 CPU contract/adversarial pytest cases
+- PASS: repository boundary checker over 23 Python files
+- PASS: Ruff lint
+- PASS: wheel and sdist build
+- PASS: README CLI build and validation
+- PASS: 54/54 generation-capacity conditions
+- PASS: tracked Markdown links and `git diff --check`
+
+These checks do not admit a formal benchmark. Native City-Lite assets, true
+spatial/occlusion distributions, certified N2, and physical Isaac N4/N5 remain
+open before training or method ranking.
+
+## Publication
+
+- Published commit: `325aa21`
+- Remote: `origin/main`
+
 ## 2024-2026 evidence review and contract correction
 
 Date: 2026-07-24
