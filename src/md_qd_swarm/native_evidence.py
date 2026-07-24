@@ -171,10 +171,7 @@ class NativeGeometryScan:
     def from_payload(cls, payload: Mapping[str, Any]) -> NativeGeometryScan:
         if payload.get("schema") != NATIVE_SCAN_SCHEMA:
             raise NativeEvidenceError("native geometry scan schema mismatch")
-        if payload.get("geometry_evidence_kind") not in {
-            NATIVE_GEOMETRY_KIND,
-            NATIVE_RAYCAST_GEOMETRY_KIND,
-        }:
+        if payload.get("geometry_evidence_kind") != NATIVE_GEOMETRY_KIND:
             raise NativeEvidenceError(
                 "native scan must carry native mesh/voxel occupancy evidence"
             )

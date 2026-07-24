@@ -13,6 +13,8 @@
 - Added a fail-closed native N0/N1 evidence adapter and CLI. Native geometry scans
   must carry native mesh/voxel occupancy, protected geometry, and content hashes;
   the separate N1 sweep must carry collider-raycast/rendered-depth agreement.
+  The scan validator rejects the ray-dependent N1 evidence kind, so a geometry
+  scan cannot self-attest ViewPose visibility.
   AABB-only fixtures are rejected and every generated artifact remains explicitly
   non-formal until native admission.
 - Bound native target IDs and reproducible private manifests to both the scenario

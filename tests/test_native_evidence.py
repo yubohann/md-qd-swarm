@@ -133,6 +133,19 @@ def test_native_scan_rejects_cpu_proxy_and_method_conditioning() -> None:
         NativeGeometryScan.from_payload(payload)
 
 
+def test_native_scan_rejects_ray_dependent_evidence_kind() -> None:
+    payload = _scan_payload()
+    payload["geometry_evidence_kind"] = NATIVE_RAYCAST_GEOMETRY_KIND
+    canonical = json.dumps(
+        {key: value for key, value in payload.items() if key != "scan_sha256"},
+        sort_keys=True,
+        separators=(",", ":"),
+    ) + "\n"
+    payload["scan_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    with pytest.raises(NativeEvidenceError, match="mesh/voxel"):
+        NativeGeometryScan.from_payload(payload)
+
+
 def test_n1_requires_three_resolutions_and_matching_native_visibility() -> None:
     scan = NativeGeometryScan.from_payload(_scan_payload())
     targets = generate_native_targets(scan, scenario_hash="f" * 64, target_count=8, seed=4)
