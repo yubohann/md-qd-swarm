@@ -1,0 +1,464 @@
+# MD-QD-Swarm 活实施计划
+
+- 最后更新：2026-07-25
+- 当前阶段：benchmark 重构
+- 当前代码基线：`main@2caeb9e`（本次文档提交前）
+- 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
+
+本文档是项目唯一的实时执行状态页。它不替代
+[重构决策](RESTRUCTURE_DECISION_2026-07-24.md)，而是把决策拆成可执行工作、
+实验、验收门和反思记录。架构变化先更新重构决策；进度、证据、阻塞和下一步
+在同一个提交中更新本文档。
+
+## 1. 更新规则
+
+这不是按日期锁死的甘特图。工作按依赖和证据推进，满足以下任一条件时立即更新：
+
+- 一个 Gate 通过、失败或被撤销；
+- 一批 pilot 结束，方差、失败类型或 N0-N5 漏斗发生实质变化；
+- 新论文、正式出版版本或作者 GitHub 推翻了关键假设；
+- 同类错误连续出现三次，需要进入失败账本；
+- TaskSpec、生成器、oracle、runtime、感知或方法合同发生改变；
+- 即使没有上述事件，距上次文献和 GitHub 增量审查也不得超过 14 天。
+
+每次更新必须同时改四处：状态快照、对应工作包、决策/失败日志、最后更新日期。
+不允许只把任务勾成完成而不附可复现实验、产物路径和内容哈希。
+
+## 2. 最终目标与不可破坏约束
+
+最终目标是建立一个方法独立、真正三维、可在原生 Isaac 中执行的
+Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
+**context-conditioned online QD archive generation plus constrained RL selection**
+方法。只有真实双 episode 更新和配对消融成立后，论文才使用简称
+“contextual online QD+RL”。
+
+以下约束优先级高于方法得分：
+
+1. 隐藏目标不得依赖任何被测路线、候选生成器、QD archive 或 RL policy。
+2. 方法只能读取公开任务、公开场景和在线观测；目标坐标、N0-N5 loss set
+   只对 evaluator 可见。
+3. 任务保持三维，不允许把高度、相机视锥、遮挡或飞行动力学压成二维代理。
+4. 覆盖、进入相机视锥和语义确认是三件事，分别报告，不能互相代替。
+5. 所有方法在同一隐藏任务、起点、物理随机种子和资源预算上配对比较。
+6. 失败 episode 必须保留；超时、碰撞、感知失败和通信失败不能从统计中删除。
+7. 论文结论由 Gate 和统计证据决定，不因预先选定了 QD、RL 或 VLA 而保留。
+
+## 3. 当前状态快照
+
+### 已验证
+
+- 已切断旧的“方法路线影响目标生成”循环依赖；`generate_targets` 只有
+  `task` 和 `catalogue` 两个输入。
+- 已有不可变 TaskSpec、私有 TargetManifest、公开 ViewPose、ActionToken、
+  ActionReceipt 和 N0-N5 CPU 合同。
+- 已支持相机水平/垂直 FOV、俯角、识别距离和通信带宽/延迟/丢包/范围的哈希绑定。
+- N3 已拒绝把多个互不兼容的候选路线取并集；四个 QD/RL 因子组在 CPU
+  选择和更新合同上已分开。
+- 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
+- 11 个 pytest、repository checker、构建和 81 组 CLI 生成器扫掠此前通过。
+  81 组仅是合同回归，不是论文实验。
+
+### 正在进行
+
+- `active`：定义 TaskSpec v2、真实三维分布诊断和 benchmark 校准协议。
+- `active`：持续核验 2024-2026 论文正式出版状态与作者代码。
+
+### 尚未完成或被阻塞
+
+- `blocked`：City-Lite 原生 SAR overlay、collider、结构语义和 no-fly/slow zone
+  尚未冻结，CPU 圆柱 catalogue 不能替代它。
+- `blocked`：N1 仍未用 Isaac raycast/rendered depth 做分辨率收敛验证。
+- `blocked`：N2 目前只是贪心上界脚手架，没有最优性界、动力学、通信、避碰和返航。
+- `blocked`：N3 到 N4 的原生多机动作执行及 token lineage 未闭环。
+- `blocked`：N5 没有正式 semantic/depth 确认、去重、误报和多帧证据。
+- `not-started`：1/2/4/8 机和经过 N2 校准的正式任务矩阵。
+- `not-started`：原生 contextual online QD+RL 双 episode、因果消融、盲测和功效分析。
+
+### 当前事实、假设和已排除说法
+
+| 类型 | 内容 |
+| --- | --- |
+| 事实 | 当前 `dispersed/mixed/clustered` 主要改变目标距支撑圆柱的半径，不是真正的全局点过程。 |
+| 事实 | 当前 `occlusion` 按目标索引赋值；`local_occupancy` 来自支撑点预设值。 |
+| 事实 | 当前高度约在 2.5/6.5/10.5/14.5 m 附近轮转，非二维但过于整齐。 |
+| 事实 | 当前 TaskSpec 只接受 2/4/8 机、8/16/32/48 目标和 `stratified-4`。 |
+| 假设 | 1/2/4/8 机足以回答单机、多机协作和 8 机扩展性问题；12/16 机暂不增加。 |
+| 假设 | 8/16/24/32/48/64 是合理候选数量，但只有通过 N2/N0 校准的配置才能进入正式实验。 |
+| 假设 | 平衡负载初值为 `0.65 <= N2/N0 < 0.90`；该阈值由 pilot 修订，不是永久真理。 |
+| 已排除 | “81 组 CLI 全通过，所以 benchmark 已完成”。它只证明当前合同没有崩溃。 |
+| 已排除 | “增加路线宽度、相机距离或换 VLA 就能修复目标过少”。这些不能修复 benchmark 循环依赖。 |
+| 已排除 | “地图覆盖率等于目标搜救成功率”。覆盖不等于 N4，更不等于 N5。 |
+
+## 4. N0-N5 可测漏斗
+
+| 层 | 严格定义 | 必须保存的证据 | 当前状态 |
+| --- | --- | --- | --- |
+| N0 | 冻结私有 manifest 中全部合法目标 | TaskSpec hash、manifest hash、生成器版本、目标 ID | CPU 合同 `validated`，原生生成未完成 |
+| N1 | 在完整合法公共 ViewPose 宇宙中至少有规定数量真实可见 witness 的目标 | ViewPose 版本、ray/depth、FOV、姿态、可见面积、遮挡指标 | `blocked` |
+| N2 | 目标知情的理想多机在同一时间、动力学、安全和返航预算下可到达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | `blocked` |
+| N3 | 被测方法选出的一个兼容多机动作链实际提供观测机会的 N2 子集 | 一个 token、每机 waypoint-heading 链、候选预算、archive/version | CPU 合同 `validated`，原生路线未完成 |
+| N4 | 物理执行后按实测相机 pose 和 frame timestamp 真正进入渲染视锥的 N3 子集 | applied action、相机 pose、RGB/depth/semantic frame、guard 变更 | `blocked` |
+| N5 | 满足语义、深度、多帧和去重规则后确认的 N4 子集 | 类别置信度、深度一致性、连续帧、目标匹配、误报记录 | `blocked` |
+
+每一层必须输出 retained ID 和相邻层 loss set，不能只存六个计数。正式主表至少报告：
+
+- `N5`、`N5/N0`、`N5/N2`；
+- `N3/N2` 路线机会效率；
+- `N4/N3` 物理执行兑现率；
+- `N5/N4` 感知确认率；
+- N1 的 ViewPose 数、可见角、可见面积、深度遮挡和最近 witness 距离；
+- makespan、每机路程/能量、重复覆盖、空闲时间和负载不均衡；
+- 通信字节、延迟、丢包、地图陈旧度、连通时间和 rendezvous/relay 成本；
+- 碰撞、最小间距、guard 干预、返航失败、假阳性和重复确认。
+
+## 5. TaskSpec v2 候选设计
+
+下表是需要实现并由校准确认的参数面，不是要求跑完整笛卡尔积。
+
+| 参数 | 初始允许值或范围 | 作用与限制 |
+| --- | --- | --- |
+| `fleet_size` | `{1,2,4,8}` | 1 是必要单机基线；8 未闭环前不增加 12/16。 |
+| `target_count` | `{8,16,24,32,48,64}` | 64 只有在合法空间、分离和 N1 witness 充足时启用。 |
+| `spatial_pattern` | `dispersed/mixed/clustered` | 改为真实抑制或聚簇点过程，不再代表支撑圆柱半径。 |
+| `cluster_count` | `{1,2,4,8}` | 必须不超过可用 SAR 结构中心数，且与 target_count 相容。 |
+| `cluster_radius_m` | `{3,6,10}` | 三维半径；受结构边界、clearance 和 target 间距裁剪。 |
+| `cluster_fraction` | `{0.25,0.50,0.75,1.00}` | `mixed` 中聚簇目标比例；`dispersed` 固定为 0。 |
+| `vertical_profile` | `low_heavy/balanced_3d/high_access/stratified-4` | 前三者用于正式任务；`stratified-4` 只做几何诊断。 |
+| `structural_context` | `rubble_edge/facade/alley/roof/entrance/elevated_platform` | 目标必须绑定一个可验证结构，不得来自路线。 |
+| `occlusion_target` | `low/medium/high` | 是生成后的几何筛选目标，不是按 ID 贴标签。 |
+| `recognition_range_m` | `{6,10,14}` | 单因素和遮挡交互变量，不能影响隐藏目标独立性。 |
+| `camera_pitch_deg` | `{0,15,30}` | 正值沿用当前“向下俯视”合同；原生相机外参必须核对。 |
+| `time_budget_s` | `{120,300,600}` | 最终难度由 N2/N0 和理想完成时间共同校准。 |
+| `confirmation_frames` | `{1,3,5}` | 3 为中心候选；必须报告延迟和误报权衡。 |
+| `communication` | `full/delayed/limited` 加连续参数 | 固定带宽、延迟、丢包、范围并保存实际 packet trace。 |
+
+生成器的固定合法性约束从当前值起步：目标间三维距离至少 1.75 m、障碍物
+clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原生 mesh 上
+重新测量；若 City-Lite 几何证明这些数值导致某类结构系统性不可生成，则通过
+决策日志调整，禁止为凑够数量静默放宽。
+
+### 分布实现原则
+
+- `dispersed`：在全部合法三维结构支撑域上使用 Poisson-disk/抑制点过程，
+  同时检查区域熵、最近邻距离和高度熵。
+- `clustered`：先从公开 SAR 结构中选中心，再在局部三维邻域采样；中心不得
+  来自候选路线、历史 archive 热点或隐藏方法输出。
+- `mixed`：按 `cluster_fraction` 组合独立的 clustered 和 dispersed 过程，
+  最后统一做几何合法性和分离验证。
+- 高度按 profile 的概率分布抽样，并要求正式 task 至少覆盖三个高度带；
+  不再强制每个带平均轮转。
+- 遮挡按 raycast 和 rendered depth 实测 witness 数、可见方向角、可见表面积、
+  深度遮挡比例、最近 witness 距离和俯仰敏感性，再分箱。
+- `local_occupancy` 由目标邻域 mesh/voxel 实测，不再复用 support-site 常量。
+
+## 6. A-J 工作包
+
+### A. 基线、合同和治理
+
+- 状态：`active`。
+- 科学问题：能否保证任务、方法和 evaluator 的信息边界不可被绕过？
+- 已完成：移除旧路线条件目标生成，建立 TaskSpec/hash、token/receipt 和仓库检查。
+- 待做：把 TaskSpec v2、计划更新规则、artifact hash 和 split 泄漏检查纳入 CI。
+- Gate A：方法包无法导入私有 manifest；同一公开任务可复现同一 hash；所有文档
+  只指向一个现行架构和一个活状态页。
+- 失败判据：任何方法输入改变 N0/N1，或生成数据被提交进仓库。
+- 替代路线：收紧包边界和 evaluator 进程隔离，在恢复实验前先补泄漏测试。
+
+### B. City-Lite SAR overlay
+
+- 状态：`blocked`，等待原生 Isaac 场景资产审计。
+- 科学问题：City-Lite 是否包含足够多、足够多样且可复现的 SAR 结构支撑域？
+- 实施：增加瓦砾边缘、倒塌入口、屋顶避难点、狭窄街道、立面/阳台、临时救援点，
+  冻结 collider、语义 class、no-fly/slow zone、起降区和公共结构 ID。
+- Gate B：overlay 与 layout 有内容哈希；六类结构均有合法三维支撑域；无漂浮、穿模、
+  贴障碍或极空旷目标；不同方法读取到完全相同的公开场景。
+- 失败判据：某结构只能靠放宽 clearance 生成，或 48/64 目标无法满足分离和 N1。
+- 替代路线：减少正式最大目标数或增加公开 SAR 结构，不能通过复制目标补数量。
+
+### C. TaskSpec v2 与统一 CLI
+
+- 状态：`active`。
+- 科学问题：一次命令能否完整、无歧义地定义任务难度、机群、传感器和通信预算？
+- 实施：加入 1 机、24/64 目标、独立空间/聚簇/高度/结构参数、连续通信参数和版本迁移；
+  CLI 构建后立即 validate，并输出公开 spec 与私有 manifest 的不同 hash。
+- Gate C：所有允许值有边界测试；非法组合 fail closed；help、schema、序列化和 hash 一致；
+  旧 `taskgen-1` bundle 不被静默解释为 v2。
+- 失败判据：同一任务存在两个规范表示，或私有 seed/target 泄漏进公开包。
+- 替代路线：先发布最小 v2 子集，未校准参数保持禁用而不是给默认假值。
+
+### D. 三维目标生成器
+
+- 状态：`not-started`。
+- 科学问题：分布标签是否真的对应可测的三维空间差异和 SAR 结构语义？
+- 实施：抑制点过程、结构中心聚簇、mixed 组合、概率高度 profile、mesh 邻域 occupancy、
+  ray/depth 遮挡筛选和失败原因账本。
+- Gate D：不同 pattern 的最近邻距离、区域熵、Ripley K/配对相关和高度熵方向正确；
+  同 seed 可复现；任何方法路线变化不改变 manifest；每个目标有结构与几何证据。
+- 失败判据：标签分类准确率接近随机、目标数靠重复/放宽约束补齐、或退化到少数高度平面。
+- 替代路线：使用预计算合法支撑域加条件点过程；仍不足则降低 task count，不伪造难度。
+
+### E. 完整 ViewPose 宇宙与 N1
+
+- 状态：`blocked`，依赖 B/D。
+- 科学问题：N1 是真实可见上限，还是离散 ViewPose 太稀造成的假漏失？
+- 实施：在公开可飞域中按位置、yaw、pitch 多分辨率采样；用 collider raycast 粗筛，
+  用 rendered depth/semantic 精验；保存 witness 几何和相机外参。
+- Gate E：加密 ViewPose 后 N1、每目标 witness 数和遮挡分箱收敛；独立渲染复核一致；
+  低/中/高遮挡在实测指标上显著可分。
+- 失败判据：N1 随分辨率持续大幅上升，或 raycast 与 depth 判定系统性冲突。
+- 替代路线：自适应细化边界 ViewPose，使用置信区间而不是宣称单一精确 N1。
+
+### F. N2 oracle 与任务负载校准
+
+- 状态：`blocked`，依赖 E。
+- 科学问题：在同一物理和时间预算下，理想目标知情机群究竟能到达多少目标？
+- 实施：建立含加速度、速度、避碰、相机姿态、通信/返航约束的多机 oracle；小实例求精确解，
+  大实例给可核验上下界和 optimality gap。
+- Gate F：小任务对精确 solver 一致；大任务重复稳定并报告 gap；任务分成可行、平衡、过载，
+  初始阈值分别为 `>=0.90`、`0.65-0.90`、`<0.65`，再由 pilot 冻结。
+- 失败判据：oracle 比可执行强基线更差，或 N2 对 solver seed/时间上限高度不稳定。
+- 替代路线：不称“ideal optimum”，改称有界 oracle 并把上下界都带入结论。
+
+### G. N3 候选动作与 N4 原生执行
+
+- 状态：`blocked`，依赖 C/F。
+- 科学问题：一个候选多机动作能否原样进入 controller、guard 和仿真，并留下完整因果链？
+- 实施：每架无人机 waypoint-heading、region subtask、通信/rendezvous 事件和时限写入单一 token；
+  保存 selected/admitted/commanded/guarded/applied 差异、相机 pose 和 frame timestamp。
+- Gate G：1/2/4/8 机均可重放同一 token；N3 只取一个兼容链；N4 由渲染帧计算；
+  guard 修改动作时仍可追溯；碰撞/超时也产出 receipt。
+- 失败判据：执行器暗中重规划却不记账，或多条路线取并集制造不存在的观测机会。
+- 替代路线：缩小动作 horizon、增加闭环 retask 频率，但每次重规划都生成新 token。
+
+### H. N5 感知、安全和通信
+
+- 状态：`blocked`，依赖 G。
+- 科学问题：进入视锥后能否可靠确认目标，并在有限视野、未知障碍和通信退化下安全完成？
+- 实施：semantic+depth+多帧确认、目标去重、误报注入；实现 perception-aware guard；保存 packet
+  trace、map staleness、连通图、relay/rendezvous 和 guard 干预。
+- Gate H：在标注帧上给出 precision/recall、校准误差和确认延迟；N5 必为 N4 子集；
+  full/delayed/limited 条件可复现；安全失败不被过滤。
+- 失败判据：只用真值 ID 确认、把进入半径当识别、或安全层改变任务却无 receipt。
+- 替代路线：先使用冻结且独立评测的视觉模型；VLM/VLA 只能作为感知或高层规划消融。
+
+### I. Context-conditioned online QD + constrained RL
+
+- 状态：CPU 合同 `validated`，原生学习 `not-started`。
+- 科学问题：多样候选 archive 和在线约束选择是否在相同计算/感知预算下产生互补因果收益？
+- 实施：公共 context 条件候选生成；以 realised descriptor 更新 archive；RL selector 只从 receipt
+  学习；archive 项绑定 representation/version 并周期复评；奖励显式处罚碰撞、误报、重复、能量和超时。
+- Gate I：真实 episode 1 的 receipt 改变 episode 2 的 archive/selector 和实际动作；Q1R1、Q1R0、
+  Q0R1、Q0R0 行为可区分；计算量配平；held-out 任务上 Q1R1 有预注册的实际效应。
+- 失败判据：archive 只改分数不改动作、R0 仍学习、Q0 仍调用 archive、或收益只来自更多计算。
+- 替代路线：先分别修正 QD 候选生成或约束 RL；若因果试验否定互补性，重定义方法，不靠改名掩盖。
+
+### J. 正式实验、统计和发布
+
+- 状态：`not-started`，依赖 A-I。
+- 科学问题：结论能否跨任务和随机性复现，而不是由少数目标、无人机或成功 episode 驱动？
+- 实施：冻结 train/validation/test、配对 seeds、pilot 方差、功效分析、正式矩阵、失败账本、
+  一次盲测和 artifact manifest。
+- Gate J：所有主结果可从冻结 TaskSpec 和 receipt 重算；报告配对差、95% CI、效应量、随机效应、
+  多重比较修正和所有失败；代码、配置、模型、数据与图表都有 hash。
+- 失败判据：目标或无人机被当独立样本、测试集用于调参、或只报告最好 seed。
+- 替代路线：减少因素、保留统计功效；不得用更多但低质量 episode 替代配对设计。
+
+## 7. 实验设计
+
+### 7.1 先做的合理测试：benchmark 校准
+
+不训练方法，先回答题目本身是否成立：
+
+1. **合法性测试**：每个目标的结构类型、clearance、局部 occupancy、三维分离和 mesh 接触。
+2. **分布辨识测试**：比较 pattern 的最近邻分布、区域熵、高度熵、cluster purity、Ripley K；
+   检验不同标签能否被这些指标区分。
+3. **N1 收敛测试**：逐级加密 ViewPose 位置和角度；当 N1 和 witness 分布变化低于预注册容差时停止。
+4. **遮挡真实性测试**：raycast 与 rendered depth 交叉验证；人工抽样复核低/中/高遮挡。
+5. **N2 负载测试**：对 target count、fleet、预算和分布分层求 oracle，建立可行/平衡/过载档。
+6. **复现与泄漏测试**：同 seed 同 hash；改变方法、archive 或路线不改变 N0/N1。
+
+该阶段才决定 32 目标、300 秒、10 m 和 15 度能否作为中心任务。任何中心值在 Gate F 前
+都只是候选配置。
+
+### 7.2 机群规模实验
+
+正式使用 `1/2/4/8`：1 机回答“协作是否必要”，2 机是最小协作，4 机是主要规模，
+8 机测试扩展性、重复覆盖、冲突和通信压力。
+
+两组实验不可混为一谈：
+
+- **固定任务规模**：同一批 32 目标分别用 1/2/4/8 机，比较时间、召回、重复覆盖、
+  通信和避碰成本。
+- **固定单机负载**：候选为 1机/8目标、2机/16目标、4机/32目标、8机/64目标，
+  比较单位无人机效率。64 目标必须先过 B-F；不通过就以 N2 校准后的最近规模替代。
+
+为了区分“协作算法”与“总传感器时间”，补充等资源分析：固定总飞行秒数、总候选评估数
+和总通信预算，报告原始结果与资源归一化结果。
+
+### 7.3 单因素实验
+
+校准后的中心任务一次只改一个因素：fleet size、target count、spatial pattern、
+vertical profile、真实遮挡、time budget、recognition range、camera pitch、通信条件、
+confirmation frames。候选中心为 4 机、32 目标、mixed、中遮挡、300 s、10 m、15 度、
+delayed、3 帧，但只有 Gate F 可以冻结它。
+
+### 7.4 关键交互实验
+
+优先研究三组有机制含义的交互，不跑完整笛卡尔积：
+
+1. `fleet_size x target_count`：协作增益、过载点和重复覆盖。
+2. `occlusion x recognition_range/camera_pitch`：几何机会与感知确认的耦合。
+3. `fleet_size x communication`：规模扩大后延迟、丢包、陈旧地图和 rendezvous 成本。
+
+发现强交互后才增加三阶实验；无效交互从主矩阵退休并记录依据。
+
+### 7.5 方法因果实验
+
+在完全相同的隐藏任务、起点、物理 seed 和预算上配对运行：
+
+| 组 | QD archive | RL selector | 要回答的问题 |
+| --- | --- | --- | --- |
+| Q1R1 | 有 | 有 | 完整方法是否最好，二者是否互补 |
+| Q1R0 | 有 | 无 | 多样候选本身贡献多少 |
+| Q0R1 | 无 | 有 | 在线约束选择本身贡献多少 |
+| Q0R0 | 无 | 无 | 无学习/无 archive 的匹配预算基线 |
+
+同时做 context 去除、intended/realised descriptor、archive 复评、计算预算和 reward penalty
+消融。强基线按问题分层：覆盖规划、frontier/region allocation、通信/rendezvous、
+FOV-aware exploration、安全 guard 和目标知情 oracle，禁止把二维覆盖方法称为 N5 基线。
+
+### 7.6 泛化、感知、安全和通信专项
+
+- 按地图/overlay、起点、目标 seed、机群、传感器、密度、遮挡、通信和预算隔离 split；
+  test 只运行一次盲评。
+- 感知专项改变光照、材质、距离、遮挡和误报干扰，报告 N4 到 N5 的独立变化。
+- 安全专项增加未知障碍、窄通道、制动距离和无人机交汇，报告 guard 代价和任务损失。
+- 通信专项改变带宽、延迟、丢包、范围、base-station 可达性和 robot failure，比较
+  always-connected、rendezvous 和 relay 策略。
+- 同质 CF2X 完成全部 Gate 后，才加入有真实每机 sensor/speed/energy/radio vector 的异构机群。
+
+## 8. 统计设计
+
+一个独立样本是：一个冻结 TaskSpec、私有 manifest、起点和物理随机种子下的完整多机
+episode。32 个目标不是 32 个样本，8 架无人机也不是 8 个样本。
+
+正式样本数不先拍成 10 或 30。流程是：
+
+1. 在 train split 跑小规模 paired pilot；
+2. 估计主要终点 `N5/N2` 的 episode 级方差、配对相关和失败率；
+3. 预注册最小实际效应和允许的 I/II 类错误；
+4. 做功效分析并冻结每个 block 的 seed 数；
+5. validation 只用于选择和校准，test 只运行一次。
+
+分析报告配对差、bootstrap 或模型型 95% CI、标准化和原始效应量；使用场景/任务 seed
+随机效应和方法、fleet、load 固定效应；对多个主终点预先排序，对次要比较做 FDR 或
+family-wise 修正。零目标、碰撞、超时、仿真崩溃分别编码，不得统一删除为 missing。
+
+## 9. 方法创新的保留、重构与停止条件
+
+核心创新候选不是“给现有路线套 QD+RL 名称”，而是：
+
+1. 以公开 scene/belief、机群、传感器、通信、安全和剩余预算为 context；
+2. 在线生成覆盖不同区域、风险、能量、通信和观测几何的完整多机候选；
+3. archive 只用 physical receipt 得到的 realised descriptor 和质量更新；
+4. constrained RL 在候选间选择/retask，并对碰撞、误报、重复、通信、能量和超时负责；
+5. representation/version 变化后强制重评 archive，旧 fitness 不得静默沿用。
+
+以下证据决定方法路线：
+
+- 若 Q1R0 提高 N3/N2 而 Q0R1 提高 N4/N3 或 N5/N4，保留组合并研究互补机制。
+- 若 Q1R1 只因更多候选计算获益，先配平预算；配平后无效则不能宣称 QD 增益。
+- 若在线更新不改变下一 episode 的动作，不能称 online RL，回到状态/奖励/更新链排查。
+- 若主要瓶颈稳定在 N0-N2，暂停学习，先修 benchmark/oracle；若在 N3-N4，先修执行；
+  若在 N4-N5，先修感知。
+- VLM/VLA 只有在语言指令、开放词汇目标或语义高层规划被实验证明是瓶颈时才加入。
+  它是可检验消融，不是对几何、执行或 benchmark 缺陷的替代品。
+
+## 10. 文献与 GitHub 证据循环
+
+证据审计使用 OpenAlex 发现、Crossref DOI 元数据核验、Semantic Scholar 引用/出版交叉核验、
+arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全文；预印本不写成顶会顶刊；
+作者仓库固定到 commit；无法合法取得全文时只使用摘要和元数据层面的结论。
+
+2026-07-25 的增量检索覆盖 `multi robot exploration 3D search rescue`、
+`multi UAV search rescue task allocation target distribution benchmark`、
+`quality diversity reinforcement learning robotics adaptation` 和对应标题检索。OpenAlex 的
+宽查询分别返回 3144、745 和 11021 个结果，噪声很高，因此只纳入人工核验记录。
+Semantic Scholar 和本轮 arXiv API 请求遇到 429；已有本地全文/版本记录不受影响，后续审查
+应限速重试并记录原始响应。
+
+| 新增证据 | 核验状态 | 对本计划的实际影响 |
+| --- | --- | --- |
+| SPACE, IEEE RA-L 2025, DOI `10.1109/LRA.2025.3627118` | Crossref 正式论文；作者仓库 `herolab-uga/SPACE-MAP@a96cd9e42eae23f6956e05edb3d2e4614edffeea` | 支持原生三维 mapping/coverage、动态 robot filtering 和重叠指标；不证明语义 N5。 |
+| Cellular-enabled Collaborative Robots Planning and Operations for SAR, ICRA 2024, DOI `10.1109/ICRA57147.2024.10611179` | Crossref 正式会议论文；相关 `herolab-uga/cqlite` 已固定 | 通信网络条件必须进入任务和 receipt，不能只用 `full/limited` 标签。 |
+| Communication-Constrained Multi-Robot Exploration with Intermittent Rendezvous, IROS 2024, DOI `10.1109/IROS58592.2024.10802343` | 既有全文审查；作者 sandbox 当前 HEAD `50e0d2079ca2abc56f8cea64932e0eb61f52b269` | 增加等待、连通、rendezvous 和完成时间，不把通信失败藏进最终得分。 |
+| A Review of Multi-UAV Task Allocation Algorithms for SAR, 2024, DOI `10.3390/jsan13050047` | Crossref 正式综述 | 支持系统化比较分配机制；许多已知目标分配设定不能冒充未知目标搜索。 |
+| Cooperative Aerial Robot Inspection Challenge, arXiv:2501.06566 | 预印本；本轮未核实作者 GitHub | 只作为异构 benchmark 和规模设计线索，正式出版/代码未核实前不作为强基线。 |
+| QDAC, ICML 2024, arXiv:2403.09930；RefQD, arXiv:2406.03731 | 既有全文与固定作者代码 | 支持 quality/descriptor 分离、约束更新、archive 版本和周期复评；不提供多机 SAR 证据。 |
+
+完整证据边界和本地 corpus 位置见
+[2024-2026 文献审查](LITERATURE_REVIEW_2024_2026.md)。每次增量审查必须回答：
+
+1. 新工作解决的是 coverage、mapping、allocation、communication、safety、perception 还是 search？
+2. 是二维、三维还是固定高度？是否有真实相机、semantic/depth 和多机物理执行？
+3. 它改变哪个 Gate、指标或基线？若不改变，为什么仍保留？
+4. 正式出版、预印本和 GitHub 是否一一对应？代码 commit 和 license 是什么？
+
+## 11. 决策日志
+
+| ID | 日期 | 决定 | 依据 | 再审触发器 |
+| --- | --- | --- | --- | --- |
+| D-001 | 2026-07-24 | benchmark 先于方法重建 | 路线条件目标导致循环评价 | 只有独立 N0/N1 证明失败才重开 |
+| D-002 | 2026-07-25 | 正式 fleet 候选改为 1/2/4/8 | 需要单机拆分协作收益；8 机尚未原生闭环 | Gate G 通过且 8 机不再是控制瓶颈 |
+| D-003 | 2026-07-25 | target count 候选为 8/16/24/32/48/64，但由 N2 校准准入 | 数量不等于难度，64 受合法空间限制 | Gate B-F 的容量与负载结果 |
+| D-004 | 2026-07-25 | `stratified-4` 降为诊断分布 | 当前平均轮转不符合自然 SAR 分布 | 三个正式 vertical profile 校准失败 |
+| D-005 | 2026-07-25 | 方法名称保持工作假设 | 现有 QD/RL 只有 CPU 合同，无原生因果证据 | Gate I 的 paired 结果 |
+
+## 12. 失败账本
+
+| ID | 症状 | 已确认根因 | 已排除 | 当前动作 | 关闭条件 |
+| --- | --- | --- | --- | --- | --- |
+| F-001 | 旧流程 3D 目标过少 | 目标接受依赖被测路线；合法 ViewPose、路线机会、物理视锥和感知被混在一起 | 单纯调大范围/路线宽度 | 用独立 N0-N5 重建 | 独立生成、N1 收敛、N2 校准通过 |
+| F-002 | 分布标签名义上变化但几何差异弱 | 半径档、round-robin 高度/区域、预设 occupancy | “已经是真实 dispersed/clustered” | D 中实现点过程和统计辨识 | 分布诊断达到预注册方向和效应 |
+| F-003 | 遮挡难度不可解释 | 按索引贴标签，没有 ray/depth 量测 | 用标签本身当真值 | E 中实测并分箱 | ray/depth/人工复核一致 |
+| F-004 | N2 可能被误称理想最优 | 当前只是贪心距离 scaffold | 用 N2 数字直接定义难度 | F 中做精确小实例和有界大实例 | 有 optimality gap 或明确改称上界 |
+| F-005 | 论文方法无法形成结果 | N3-N5 原生链和双 episode 未实现 | CPU 11 tests、81 sweep 不能替代 | 按 G-H-I 顺序闭环 | 四因子组在 held-out 物理 episode 可区分 |
+
+新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
+处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
+
+## 13. 下一段可执行工作
+
+1. 完成 A/C：把 TaskSpec v2 拆为向后不兼容的新版本，先增加 1 机、24/64 目标和独立
+   分布字段，补 CLI/schema/hash/边界测试。
+2. 完成 B 的资产审计：从原生 City-Lite 导出结构 ID、collider、可飞域和 SAR overlay
+   清单，确认 48/64 目标容量，不先写生成算法猜测场景。
+3. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
+   ViewPose 收敛，先证明指标链正确。
+4. 在小规模 1/2 机任务实现精确 N2，再扩展到 4/8 机有界 oracle。
+5. N0-N2 Gate 通过前不启动正式训练；可以写接口和单元测试，但不得产出方法排名。
+
+## 14. 项目完成定义
+
+项目不是在“代码能跑”时完成，而是同时满足：
+
+- A-J 的 Gate 全部通过且没有未处置的高严重度失败；
+- 至少一套独立、冻结、可复现的 City-Lite SAR benchmark 被正式 admit；
+- 1/2/4/8 机与可行/平衡/过载任务有完整 N0-N5、资源、安全和失败报告；
+- Q1R1/Q1R0/Q0R1/Q0R0 在相同任务上完成配对实验和功效充分的统计分析；
+- train/validation/test 隔离，盲测只执行一次；
+- 代码、配置、数据、模型、receipt、图表和论文表格均可由 hash 追溯；
+- 文献结论、GitHub commit 和论文 claim boundary 经过最终增量复核。
+
+## 15. 每次更新模板
+
+```text
+更新时间 / commit：
+工作包与状态变化：
+新证据或反证：
+运行的 task hash / seed / artifact hash：
+通过或失败的 Gate：
+新增失败及出现次数：
+这次反思改变了什么：
+下一步最小可证伪实验：
+```

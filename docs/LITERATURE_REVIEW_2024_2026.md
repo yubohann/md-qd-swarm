@@ -2,6 +2,9 @@
 
 Date: 2026-07-24
 
+Incremental review: 2026-07-25. The operational consequences of this evidence
+are tracked in [LIVING_IMPLEMENTATION_PLAN.md](LIVING_IMPLEMENTATION_PLAN.md).
+
 This review was performed after the benchmark-independence audit. The local
 corpus is outside this repository at
 `C:\Users\Administrator\mdqd_literature_20260724`. Full text was lawfully
@@ -59,6 +62,36 @@ Paper-specific GitHub searches for the Han *Drones* paper and the 4CNet
 preprint did not yield an author-linked, reproducible repository that could be
 verified against the paper metadata. They are therefore represented by their
 lawfully downloaded PDFs and not by an unpinned third-party implementation.
+
+## Incremental evidence audit on 2026-07-25
+
+Crossref DOI lookups verified the formal metadata of SPACE (IEEE RA-L 2025,
+DOI `10.1109/LRA.2025.3627118`), the cellular-enabled SAR planning paper
+(ICRA 2024, DOI `10.1109/ICRA57147.2024.10611179`), the multi-UAV SAR task
+allocation review (2024, DOI `10.3390/jsan13050047`), and communication-
+restricted frontier rendezvous (IROS 2024, DOI
+`10.1109/IROS58592.2024.10801321`). These records support 3-D mapping,
+explicit network conditions, allocation baselines, and rendezvous experiments;
+none establishes semantic N5 confirmation.
+
+The author repository `herolab-uga/SPACE-MAP` was verified at commit
+`a96cd9e42eae23f6956e05edb3d2e4614edffeea`. Its README exposes RTAB-Map,
+Kimera-Multi, RGB-D synchronization, dynamic-robot filtering, spatial map
+merging and 3-D/2-D frontiers. It is therefore a mapping/coverage reference,
+not a drop-in aerial SAR or semantic-search baseline. The communication
+sandbox is now `multirobotplayground/Noetic-Multi-Robot-Sandbox` and was
+verified at commit `50e0d2079ca2abc56f8cea64932e0eb61f52b269`; its README marks
+the Noetic repository as a legacy sandbox and recommends the ROS 2 successor.
+Use it as a reproducibility reference for rendezvous experiments, not as a
+maintained runtime dependency.
+
+The Cooperative Aerial Robot Inspection Challenge record (arXiv:2501.06566)
+was retained as a preprint-level benchmark lead. No author-linked GitHub
+repository was verified in this audit, so no reproducibility claim is made.
+OpenAlex broad searches were high-noise (3,144, 745, and 11,021 results for
+the three recorded query families); only manually verified records were added.
+Semantic Scholar and the incremental arXiv call returned HTTP 429, which is
+recorded rather than silently treated as an empty result.
 
 ## Tests run before and after the review
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - 2026-07-24
+## Unreleased - 2026-07-25
 
 ### Changed
 
@@ -14,10 +14,13 @@
 - Made the four QD/RL factor arms causally distinct in selection and updates;
   renamed realized descriptor fields to match the evidence they contain.
 - Added the 2024-2026 literature/GitHub evidence review and revised build gates.
+- Added the living A-J implementation and experiment plan with explicit status,
+  N0-N5 admission gates, failure criteria, reflection triggers, and evidence
+  updates for fleet/target redesign and native 3-D SAR calibration.
 
 ### Verified
 
-- Ten CPU tests, an 81-case parameter sweep, repository boundary checks,
+- Eleven CPU tests, an 81-case parameter sweep, repository boundary checks,
   Ruff lint, CLI build/validation, and wheel/sdist build.
 
 ## 0.1.0 - 2026-07-24

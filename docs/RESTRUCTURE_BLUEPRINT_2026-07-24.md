@@ -4,6 +4,9 @@ This is the implementation blueprint derived from the root-cause audit. It is
 deliberately narrower than a paper claim and is ordered to prevent benchmark
 and method from validating each other.
 
+Live status, experiment matrices, failure handling, and evidence-review
+triggers are maintained in [LIVING_IMPLEMENTATION_PLAN.md](LIVING_IMPLEMENTATION_PLAN.md).
+
 ## Dependency Boundary
 
 ```text
