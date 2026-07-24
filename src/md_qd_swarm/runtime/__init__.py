@@ -1,5 +1,21 @@
 """Executable action tokens and immutable physical receipts."""
 
-from .receipts import ActionReceipt, ActionToken, ReceiptBuilder
+from .receipts import (
+    ActionProposal,
+    ActionReceipt,
+    ActionToken,
+    PublicActionOutcome,
+    ReceiptBuilder,
+    authorize_action,
+    project_outcome,
+)
 
-__all__ = ["ActionReceipt", "ActionToken", "ReceiptBuilder"]
+__all__ = [
+    "ActionProposal",
+    "ActionReceipt",
+    "ActionToken",
+    "PublicActionOutcome",
+    "ReceiptBuilder",
+    "authorize_action",
+    "project_outcome",
+]

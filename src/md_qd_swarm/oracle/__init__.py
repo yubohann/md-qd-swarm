@@ -1,5 +1,5 @@
 """Evaluator-private ideal fleet oracle."""
 
-from .contracts import IdealFleetResult, compute_ideal_fleet
+from .contracts import FleetReachabilityResult, compute_capacity_proxy
 
-__all__ = ["IdealFleetResult", "compute_ideal_fleet"]
+__all__ = ["FleetReachabilityResult", "compute_capacity_proxy"]

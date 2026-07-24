@@ -5,7 +5,9 @@ Date: 2026-07-24
 Correction recorded 2026-07-25: the original call for a "single hashed
 TaskSpec" correctly identified scattered configuration, but the proposed
 single hash mixed hidden target generation with experimental resources. The
-current decision is two linked contracts, `ScenarioSpec` and `EpisodeSpec`, as
+current decision is three linked contracts: `ScenarioSpec` for hidden world
+identity, method-independent `EpisodeSpec` for a physical trial, and
+`MethodSpec` for the treatment arm, as
 specified in [LIVING_IMPLEMENTATION_PLAN.md](LIVING_IMPLEMENTATION_PLAN.md).
 
 This document is the canonical repository copy of the root-cause audit. It
@@ -74,7 +76,7 @@ source hashes, token digest, and evaluator version.
 | --- | --- | --- |
 | N0 | Generated hidden targets, stable across episode conditions | `ScenarioSpec` + private `TargetManifest` |
 | N1 | Targets visible under the EpisodeSpec sensor in a converged public 3-D ViewPose approximation | evaluator-private witness mapping + uncertainty |
-| N2 | Ideal target-aware fleet under the same budget | `IdealFleetResult` |
+| N2 | Target-aware fleet reachability under the same budget | certified solver evidence; current `FleetReachabilityResult` capacity proxy is non-formal |
 | N3 | Private projection of one target-ID-free compatible geometric route chain | evaluator route projection |
 | N4 | Actual rendered camera-frustum entry | episode/token-bound evaluator receipt |
 | N5 | Semantic/depth confirmation, private matching and deduplication | evaluator-private confirmation record |
@@ -85,33 +87,44 @@ execution, and perception failures cannot be conflated.
 
 ## Current Implementation Mapping and 2026-07-25 Qualification
 
-The following files are CPU scaffolds, not validated contracts. Adversarial
-checks subsequently showed that one TaskSpec mixes scenario and resources,
-scene content hashes are not checked, empty headings and forged PublicContext
-are accepted, ActionReceipt can be directly forged, N3 consumes target IDs,
-and evaluator accounting does not enforce receipt completeness or token/
-episode binding. Gate 1 is therefore open.
+The 2026-07-25 adversarial checks showed that one TaskSpec mixed scenario and
+resources, scene content hashes were not checked, empty headings and forged
+PublicContext were accepted, ActionReceipt could be directly forged, N3 consumed
+target IDs, and evaluator accounting did not enforce receipt completeness or
+token/episode binding. A second adversarial pass found that method treatment
+still changed `episode_hash`, method outcomes exposed evaluator target IDs,
+exact continuous context hashes prevented useful online state reuse, N1 used a
+smaller yaw universe than N3, and scene labels were not bound to actual
+catalogue content. A further fail-closed pass rejected private-import bypasses,
+mutable frozen inputs, non-canonical hash aliases, altered evaluator manifests,
+forged JSON envelopes, over-budget online outcomes, and N2 claims outside N1.
+Contract v2 closes these CPU-testable failures with 67 pytest cases. Native
+process isolation and physical evidence remain open.
 
-- Current task and public/private hash scaffold:
+- Private/public ScenarioSpec and method-independent EpisodeSpec identity plus
+  the separate public MethodSpec treatment contract:
   `src/md_qd_swarm/contracts.py`.
 - Frozen public SAR support and sparse CPU ViewPose fixture:
   `src/md_qd_swarm/scene/catalogue.py`.
 - Method-independent 3-D target generation with clearance, structural context,
   four height bands, spacing, density and witness checks:
   `src/md_qd_swarm/taskgen/generator.py`.
-- Evaluator-only ideal fleet result:
+- Evaluator-only reachability evidence with an explicitly non-formal capacity proxy:
   `src/md_qd_swarm/oracle/contracts.py`.
 - Nested N0-N5 report and explicit loss sets:
   `src/md_qd_swarm/evaluator/funnel.py`.
-- Ordered builder lifecycle plus a directly constructible, currently unsafe receipt:
+- Runtime proposal authorization, complete private receipt, N3 admission, and
+  count-only public method outcome:
   `src/md_qd_swarm/runtime/receipts.py`.
-- Context-conditioned QD archive/selector scaffold and physical confirmation reward:
+- Public-only context-conditioned QD archive/selector and outcome update:
   `src/md_qd_swarm/method/qdr.py`.
 - Reproducible CLI bundle with public mission and private evaluator files:
   `src/md_qd_swarm/cli.py`.
 - Literature-driven CPU safeguards: FOV/line-of-sight witness checks,
   resolved communication assumptions and receipt metrics, per-agent action
-  chain fields, and rejection of N3 route-pool unions. See
+  chain fields, private geometric N3 projection, manifest/ViewPose tamper checks,
+  and static private-import rejection. Full evidence is in
+  `CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md`; see
   `LITERATURE_REVIEW_2024_2026.md` for evidence and remaining limits.
 
 ## Still Open

@@ -133,19 +133,23 @@ python -m ruff check .          All checks passed
 python -m build                 sdist and wheel built successfully
 ```
 
-The CLI test used a fixture-only, method-independent task with 32 targets,
+This was the pre-adversarial baseline. Its CLI test used a fixture-only task with 32 targets,
 the implemented homogeneous CF2X profile, 90/60 degree camera FOV, delayed communication,
 256 kb/s bandwidth, 400 ms latency, 15% packet loss and 30 m radio range. The
-bundle built and validated with one identical task hash. A separate deterministic
+bundle built and validated with one identical legacy task hash. A separate deterministic
 test generated the same manifest twice, found all four altitude bands, checked
 clearance and valid 3-D witnesses, changed density, and inspected
-`generate_targets(task, catalogue)` to confirm there is no route input surface.
+`generate_targets(task, catalogue)` to confirm there was no direct route input surface.
 
 These are CPU contract tests, not native Isaac episodes. No N3-N5 paper result
 is claimed by them. A follow-up CLI sweep over all 81 combinations of density,
 recognition range, camera pitch and fleet size passed build and validation for
 all 81 cases; the representative 32-target task hash was
 `41d93f66e53e4d000c32891b612bb50219461153b67acd91257931508461b778`.
+Those green checks did not cover identity or evidence-boundary falsifiers and
+the legacy hash is retired. The 2026-07-25 contract audit now has 67 adversarial/unit
+pytest cases and a 54-case generation-capacity matrix under separate ScenarioSpec,
+EpisodeSpec and MethodSpec identities; these remain CPU checks, not paper results.
 
 ## Search and evidence audit
 
@@ -181,11 +185,12 @@ scientifically sufficient:
    candidate route opportunities creates an impossible episode. N3 now rejects
    more than one route object; the native route record must contain all agent
    chains and their heading commands.
-3. **N2 is only an upper-bound scaffold.** The current greedy distance oracle is
+3. **N2 is only a non-formal capacity proxy.** The current greedy distance routine is
    not an optimal multi-agent time-dependent planner and does not model collision,
    communication, acceleration or return-to-base. It cannot be reported as an
-   ideal optimum until an exact or bounded oracle is implemented.
-4. **Communication was a label, not a condition.** TaskSpec now hashes bandwidth,
+   upper bound, lower bound, or ideal optimum until an exact or bounded oracle
+   is implemented.
+4. **Communication was a label, not a condition.** EpisodeSpec now hashes bandwidth,
    latency, packet loss and range. Receipts additionally record bytes, latency,
    loss, map staleness and connectivity edges. Rendezvous/relay scheduling and
    packet traces remain native-runtime work.
@@ -205,13 +210,18 @@ scientifically sufficient:
    added an archive-size constant to every candidate and updated value estimates
    even for `R0`, so some nominal ablations had identical behavior. The CPU core
    now gates archive selection/update on `Q1` and value selection/update on `R1`.
-   This repairs the experiment contract; it is still a scaffold, not a trained
+    MethodSpec now keeps treatment identity outside the shared physical EpisodeSpec.
+    This repairs the experiment contract; it is still a scaffold, not a trained
    paper-grade QD/RL model.
 9. **A heterogeneous label is not a heterogeneous fleet.** A temporary
    `heterogeneous` CLI label was removed because it had no per-agent capability
    vector. The current contract honestly supports only homogeneous CF2X. The
-   heterogeneous Gate requires explicit per-agent sensing, speed, energy and
-   radio capabilities before it can be enabled.
+    heterogeneous Gate requires explicit per-agent sensing, speed, energy and
+    radio capabilities before it can be enabled.
+10. **A public outcome must not be evaluator truth.** Method updates now receive
+    N4/N5 counts only after the private receipt is admitted against N3. Hidden
+    target IDs stay in evaluator evidence; a later detector-track ABI must use
+    sensor-side track IDs rather than re-exporting ground-truth identity.
 
 ## Revised implementation order
 

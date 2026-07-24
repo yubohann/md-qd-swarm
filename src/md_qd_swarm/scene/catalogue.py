@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from dataclasses import dataclass
@@ -19,6 +20,19 @@ class SupportSite:
     height_m: float
     occupancy: float = 0.25
 
+    def __post_init__(self) -> None:
+        if not self.site_id or not self.region:
+            raise ValueError("support-site ID and region must be non-empty")
+        for name in ("radius_m", "height_m", "occupancy"):
+            value = float(getattr(self, name))
+            object.__setattr__(self, name, 0.0 if value == 0.0 else value)
+        if not math.isfinite(self.radius_m) or self.radius_m <= 0.0:
+            raise ValueError("support-site radius must be finite and positive")
+        if not math.isfinite(self.height_m) or self.height_m <= 0.0:
+            raise ValueError("support-site height must be finite and positive")
+        if not math.isfinite(self.occupancy) or not 0.0 <= self.occupancy <= 1.0:
+            raise ValueError("support-site occupancy must be finite and in [0, 1]")
+
 
 @dataclass(frozen=True, slots=True)
 class SceneCatalogue:
@@ -29,6 +43,26 @@ class SceneCatalogue:
     viewposes: tuple[ViewPose, ...]
     bounds_min: Vec3 = Vec3(-30.0, -30.0, 0.0)
     bounds_max: Vec3 = Vec3(30.0, 30.0, 20.0)
+
+    def __post_init__(self) -> None:
+        if not self.scene_id or not self.layout_hash or not self.overlay_hash:
+            raise ValueError("scene identity fields must be non-empty")
+        object.__setattr__(self, "support_sites", tuple(self.support_sites))
+        object.__setattr__(self, "viewposes", tuple(self.viewposes))
+        if not self.support_sites or not self.viewposes:
+            raise ValueError("scene catalogue requires support sites and ViewPoses")
+        site_ids = tuple(site.site_id for site in self.support_sites)
+        pose_ids = tuple(pose.pose_id for pose in self.viewposes)
+        if len(set(site_ids)) != len(site_ids):
+            raise ValueError("support-site IDs must be unique")
+        if len(set(pose_ids)) != len(pose_ids):
+            raise ValueError("ViewPose IDs must be unique")
+        if not (
+            self.bounds_min.x < self.bounds_max.x
+            and self.bounds_min.y < self.bounds_max.y
+            and self.bounds_min.z < self.bounds_max.z
+        ):
+            raise ValueError("scene bounds must have positive extent in all dimensions")
 
     def legal_viewposes(self) -> tuple[ViewPose, ...]:
         return tuple(pose for pose in self.viewposes if pose.legal)
@@ -100,6 +134,13 @@ class SceneCatalogue:
             ],
         }
 
+    @property
+    def content_hash(self) -> str:
+        payload = json.dumps(
+            self.as_dict(), sort_keys=True, separators=(",", ":")
+        ).encode()
+        return hashlib.sha256(payload).hexdigest()
+
 
 def default_citylite_catalogue() -> SceneCatalogue:
     """Return a deterministic, genuinely 3-D SAR support catalogue."""
@@ -120,8 +161,8 @@ def default_citylite_catalogue() -> SceneCatalogue:
             for angle_index in range(8):
                 angle = angle_index * 3.141592653589793 / 4.0
                 position = Vec3(
-                    site.center.x + 7.5 * __import__("math").cos(angle),
-                    site.center.y + 7.5 * __import__("math").sin(angle),
+                    site.center.x + 7.5 * math.cos(angle),
+                    site.center.y + 7.5 * math.sin(angle),
                     z,
                 )
                 poses.append(

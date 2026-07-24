@@ -27,6 +27,12 @@ ALLOWED_TOP = {
 }
 FORBIDDEN_TERMS = ("MARVEL", "Stage-E", "Stage-G", "T32_SPLIT_PLANS", "RUN_C3_UNTIL_TERMINAL")
 ABSOLUTE_PATH = re.compile(r"(?:[A-Za-z]:\\|/home/|/Users/)")
+METHOD_PUBLIC_CONTRACTS = {
+    "MethodSpec",
+    "PublicEpisodeSpec",
+    "PublicScenarioSpec",
+}
+METHOD_PUBLIC_RUNTIME = {"ActionProposal", "PublicActionOutcome"}
 
 
 def _python_files() -> list[Path]:
@@ -50,6 +56,93 @@ def _local_module(path: Path, module: str, level: int) -> Path:
     if module:
         current = current.joinpath(*module.split("."))
     return current
+
+
+def _resolved_import_from(path: Path, node: ast.ImportFrom) -> str:
+    """Resolve one package-relative import to its absolute dotted module."""
+    if node.level == 0:
+        return node.module or ""
+    try:
+        src_index = path.parts.index("src")
+    except ValueError:
+        return node.module or ""
+    package = list(path.parts[src_index + 1 : -1])
+    parents_to_drop = node.level - 1
+    if parents_to_drop > len(package):
+        return node.module or ""
+    if parents_to_drop:
+        package = package[:-parents_to_drop]
+    if node.module:
+        package.extend(node.module.split("."))
+    return ".".join(package)
+
+
+def _method_boundary_failures(path: Path, tree: ast.AST) -> list[str]:
+    """Reject every method-side route to evaluator-private project modules."""
+    failures: list[str] = []
+    relative = path if not path.is_absolute() else path.relative_to(ROOT)
+    def is_private_module(module: str) -> bool:
+        is_project_module = module == "md_qd_swarm" or module.startswith("md_qd_swarm.")
+        is_method_module = module == "md_qd_swarm.method" or module.startswith(
+            "md_qd_swarm.method."
+        )
+        return is_project_module and not is_method_module
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+            module = node.args[0].value
+            function_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else ""
+            )
+            if (
+                function_name in {"__import__", "import_module"}
+                and isinstance(module, str)
+                and is_private_module(module)
+            ):
+                failures.append(
+                    f"method dynamically imports private project module {module!r}: {relative}"
+                )
+            continue
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                module = alias.name
+                if is_private_module(module):
+                    failures.append(
+                        f"method imports private project module {module!r}: {relative}"
+                    )
+            continue
+        if not isinstance(node, ast.ImportFrom):
+            continue
+
+        module = _resolved_import_from(path, node)
+        imported = {alias.name for alias in node.names}
+        if module == "md_qd_swarm":
+            leaked = imported - METHOD_PUBLIC_CONTRACTS
+            if leaked:
+                failures.append(
+                    f"method imports non-public package exports {sorted(leaked)}: {relative}"
+                )
+        elif module == "md_qd_swarm.contracts":
+            leaked = imported - METHOD_PUBLIC_CONTRACTS
+            if leaked:
+                failures.append(
+                    f"method imports evaluator-private contracts {sorted(leaked)}: {relative}"
+                )
+        elif module == "md_qd_swarm.runtime":
+            failures.append(f"method imports runtime aggregation boundary: {relative}")
+        elif module == "md_qd_swarm.runtime.receipts":
+            leaked = imported - METHOD_PUBLIC_RUNTIME
+            if leaked:
+                failures.append(
+                    f"method imports runtime-private evidence {sorted(leaked)}: {relative}"
+                )
+        elif is_private_module(module):
+            failures.append(f"method imports private project module {module!r}: {relative}")
+    return failures
 
 
 def check() -> list[str]:
@@ -102,6 +195,11 @@ def check() -> list[str]:
                     failures.append(
                         f"task generation references method boundary: {path.relative_to(ROOT)}"
                     )
+    method_root = ROOT / "src" / "md_qd_swarm" / "method"
+    if method_root.exists():
+        for path in method_root.rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            failures.extend(_method_boundary_failures(path, tree))
     return failures
 
 

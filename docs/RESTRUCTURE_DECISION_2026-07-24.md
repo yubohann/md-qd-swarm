@@ -23,10 +23,12 @@ Dependencies flow through shared immutable contracts:
 
 ```text
 public scene -> ScenarioSpec -> method-independent target generation -> frozen N0
-ScenarioSpec + resource/method condition -> EpisodeSpec
+ScenarioSpec + physical/resource condition -> EpisodeSpec
 EpisodeSpec -> converged ViewPose approximation -> evaluator-only ideal fleet oracle
-public episode + observations -> context-conditioned QD/RL -> execution token
-execution token -> controller/guard/sensors -> immutable receipt
+public EpisodeSpec + treatment arm -> MethodSpec
+public episode + MethodSpec + observations -> context-conditioned QD/RL -> action proposal
+private EpisodeSpec + MethodSpec + proposal -> runtime authorization -> execution token
+execution token -> controller/guard/sensors -> private receipt + public outcome
 private targets + receipts -> N0-N5 evaluator
 ```
 
@@ -36,13 +38,18 @@ Task generation cannot import the method. The method cannot read target truth, w
 version/seed and distribution parameters. It alone defines `scenario_hash`,
 the private manifest and stable target IDs. `EpisodeSpec` references that
 scenario and adds starts, physics seed, fleet, sensor, communication, resource
-budgets and method arm to define `episode_hash`. Changing fleet or sensor may
+budgets to define `episode_hash`. `MethodSpec` separately owns method identity
+and Q1R1/Q1R0/Q0R1/Q0R0 treatment. Changing fleet or sensor may
 change N1-N5, but it must never regenerate N0. PublicContext is constructed
 from the validated EpisodeSpec, not trusted from a caller-provided hash.
 Both contracts have a private canonical record and a method-visible public
 projection. Target seed, physics seed, manifest, witness mapping and evaluator
 losses remain private during execution; the method sees the scenario identity,
 public factors, resource condition and online observations.
+
+The four treatment arms must share the exact same `episode_hash`; only their
+`method_hash` may differ. Otherwise a method ablation also changes the physical
+experimental-unit identity and fragments method-independent N2 evidence.
 
 ## N0-N5 Funnel
 

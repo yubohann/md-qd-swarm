@@ -11,10 +11,13 @@ triggers are maintained in [LIVING_IMPLEMENTATION_PLAN.md](LIVING_IMPLEMENTATION
 
 ```text
 scene -> ScenarioSpec -> taskgen -> private targets and stable target IDs
-ScenarioSpec + resource/method condition -> EpisodeSpec
+ScenarioSpec + physical/resource condition -> EpisodeSpec
 scene + EpisodeSpec -> converged ViewPose approximation -> oracle
-public EpisodeSpec + observations -> method -> target-ID-free action token
-action token -> runtime/controller/guard/sensors -> receipt
+public EpisodeSpec + treatment arm -> MethodSpec
+public EpisodeSpec + MethodSpec + observations -> method -> target-ID-free proposal
+private EpisodeSpec + MethodSpec + proposal -> action token
+action token -> runtime/controller/guard/sensors -> private receipt
+N3-admitted receipt -> count-only method outcome
 private targets + receipts -> evaluator N0-N5
 ```
 
@@ -27,23 +30,24 @@ these boundaries explicit.
 
 `ScenarioSpec` binds scene/layout/overlay content hashes, generator version and
 seed, target count, spatial/cluster/vertical/structural distribution, and one
-fixed generation-visibility contract. It alone defines `scenario_hash`, the
+fixed generation-visibility contract plus split role. It alone defines `scenario_hash`, the
 private manifest, and target IDs. `EpisodeSpec` references one scenario and
 adds starts, physics seed, fleet, recognition range, camera pitch/FOV, time and
-energy budgets, communication parameters, confirmation rule, split role,
-method arm, controller and guard versions. It defines `episode_hash` but must
+energy budgets, communication parameters, confirmation rule, controller and
+guard versions. It defines `episode_hash` but must
 not regenerate N0. Runtime receipts bind both episode and action-token digest
 and report realized communication bytes, latency, loss, map staleness and
 connectivity; a mode label alone is never a measurement.
-Both contracts have private canonical records and method-visible public
+`MethodSpec` separately binds method ID/version and Q1R1/Q1R0/Q0R1/Q0R0 to
+the public episode. Treatment changes `method_hash`, never the paired physical
+`episode_hash`. Scenario and Episode have private canonical records and method-visible public
 projections. Target seed, physics seed, manifest, witness mapping and evaluator
 losses stay private during an episode.
 
-The current v1 CLI grid is intentionally discrete: targets 8/16/32/48, fleets
-2/4/8, recognition ranges 6/10/14 m, camera pitch 0/15/30 degrees, budgets
-120/300/600 s, three density labels, three occlusion labels, and confirmation
-frames 1/3/5. v2 candidates add 1 UAV and 24/64 targets only after adversarial
-contract tests pass. A production City-Lite release calibrates visibility with
+The current v2 CLI grid is intentionally discrete: targets 8/16/24/32/48/64,
+fleets 1/2/4/8, recognition ranges 6/10/14 m, camera pitch 0/15/30 degrees,
+budgets 120/300/600 s, three diagnostic density labels, three diagnostic
+occlusion labels, and confirmation frames 1/3/5. A production City-Lite release calibrates visibility with
 `N1/N0` and resource load with `N2/N1` plus `T_oracle/T_budget`, rather than
 calling raw counts easy, medium, or hard.
 
@@ -68,7 +72,7 @@ N1 is a versioned approximation with an uncertainty interval and must converge
 as ViewPose position/yaw/pitch/camera sampling is densified. It must use range,
 FOV and line-of-sight geometry. N2 must use the exact runtime
 fleet and time budget and report an optimality gap or a documented heuristic
-bound; the current greedy scaffold is not an optimum. N3 is one compatible
+bound; the current capacity proxy is neither a bound nor an optimum. N3 is one compatible
 multi-agent chain with waypoint-heading pairs, never a pool union. N3
 candidates contain geometry, never evaluator-private target IDs. N4 uses
 measured camera poses and frame timestamps. N5 uses semantic/depth
@@ -85,6 +89,8 @@ Guard modifications need a derived token with a parent and reason; they cannot
 be silently reported as execution of the original route.
 Directly constructed, incomplete, non-finite, negative, cross-episode, or
 wrong-digest receipts must be rejected before evaluator accounting.
+Method-side outcomes contain only admitted N4/N5 counts, not evaluator target
+IDs, and cannot be projected before N3 geometry accepts the receipt.
 
 ## Context-Conditioned QD and RL
 
@@ -100,9 +106,13 @@ selection**:
    archive intended descriptors as if they were outcomes.
 3. A constrained RL selector retasks candidates using public map/belief, fleet,
    sensor, safety, communication and remaining-budget context. It learns only
-   from physical receipts and semantic/depth confirmation AUC, with
+   from N3-admitted physical receipts and their confirmation fraction, with
    preregistered penalties for false confirmation, collision, guard
    intervention, energy, duplicate sensing and timeout.
+
+A true confirmation AUC requires an evaluator-admitted timestamped observation
+series. The CPU scaffold deliberately does not accept a caller-supplied AUC
+scalar that cannot be traced to receipt evidence.
 
 QDAC (ICML 2024) supports separating quality from a task-provided realized
 descriptor through value and successor-feature critics with an adaptive
@@ -118,7 +128,7 @@ evidence shows language-conditioned perception or planning is the bottleneck.
 
 ## Gates
 
-1. Scenario/Episode independence and adversarially validated CLI/contracts,
+1. Scenario/Episode/Method independence and adversarially validated CLI/contracts,
    including content hashes, full headings, context and receipt/token binding.
 2. Native SAR overlay, legal ViewPose convergence, and N2 calibration.
 3. Target-free multi-agent waypoint-heading token lineage for 2/4/8 agents in
@@ -131,6 +141,6 @@ evidence shows language-conditioned perception or planning is the bottleneck.
 7. Frozen validation, then one blind evaluation with complete funnel and
    failure/resource accounting.
 
-The current repository has not completed Gate 1: the 2026-07-25 adversarial
-audit accepted wrong scene content, forged context, empty headings and forged
-receipts. It does not claim Gates 2-7 are complete.
+The CPU-contract portion of Gate 1 passes the 2026-07-25 adversarial suite;
+native multi-process isolation remains part of Gates 3-4. The repository does
+not claim Gates 2-7 are complete.

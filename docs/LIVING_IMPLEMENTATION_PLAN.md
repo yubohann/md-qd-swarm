@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@1cc0274`（本次文档提交前）
+- 当前审计基线：`main@7fbca8a`（本次代码重构提交前）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -18,7 +18,7 @@
 - 一批 pilot 结束，方差、失败类型或 N0-N5 漏斗发生实质变化；
 - 新论文、正式出版版本或作者 GitHub 推翻了关键假设；
 - 同类错误连续出现三次，需要进入失败账本；
-- TaskSpec、生成器、oracle、runtime、感知或方法合同发生改变；
+- ScenarioSpec/EpisodeSpec/MethodSpec、生成器、oracle、runtime、感知或方法合同发生改变；
 - 即使没有上述事件，距上次文献和 GitHub 增量审查也不得超过 14 天。
 
 每次更新必须同时改四处：状态快照、对应工作包、决策/失败日志、最后更新日期。
@@ -47,24 +47,33 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 ### 已验证
 
-- 已切断旧的“方法路线影响目标生成”循环依赖；`generate_targets` 只有
-  `task` 和 `catalogue` 两个输入。
-- 已有 TaskSpec、私有 TargetManifest、公开 ViewPose、ActionToken、ActionReceipt
-  和 N0-N5 的 CPU 脚手架；它们能运行，但完整性和信息边界尚未通过 Gate A。
-- 当前 hash 会包含相机和通信字段，但错误 scene 内容、伪造 context 和伪造 receipt
-  仍会被接受，因此“字段进入 hash”不能再写成“内容已正确绑定”。
-- N3 已拒绝把多个候选路线对象取并集；四个 QD/RL 因子组在 CPU 分支上已分开，
-  但路线仍携带隐藏 `target_ids`，RL value 也没有真正按 context 条件化。
+- `ScenarioSpec`、方法独立的 `EpisodeSpec` 与单独 `MethodSpec` 已实现；N0/目标 ID 只绑定
+  `scenario_hash`，fleet/sensor/communication/budget 改变 `episode_hash`，方法 arm 只改变 `method_hash`。
+- `generate_targets` 只有 `scenario` 和 `catalogue` 两个输入，固定 generation visibility
+  contract 不再读取实验 sensor；scene/layout/overlay 字段和 canonical catalogue 内容摘要均验证。
+- 方法只接收 seed-free public spec 和 PublicContext，输出无私有身份的 ActionProposal；
+  runtime 单独授权 ActionToken；只有 evaluator 的 N3 集合准入 receipt 后，才投影不含 target ID 的
+  count-only public outcome。
+- N3 不再读取路线声明的 `target_ids`，只由 evaluator 将选中 ViewPose 路线私下投影到目标几何。
+- ActionToken/ActionReceipt 已强制完整 heading、episode/token 绑定、完整 lifecycle、
+  有限非负 telemetry 和集合包含关系；伪造证据不能进入 N4/N5。
+- QD archive 和 RL value 已按可复用 context cell 条件化，拒绝 receipt replay；frustum descriptor
+  使用 scenario 目标数，不再固定除以 8。
+- CLI 已分开输出 public/private scenario、episode、public method 和 private manifest；验证时重新生成 manifest、
+  核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
+- 2026-07-25 复核：67 个 pytest case、23 文件 repository checker 和 Ruff 全部通过；
+  8/16/24/32/48/64 x 三种 density x 三种 occlusion 的 54 组容量矩阵全部可生成。
+- 完整代码与反例记录见
+  [2026-07-25 合同重构与复查](CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md)。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
-- 2026-07-25 复核：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
+- 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
   这些绿色结果仅证明常规合法输入不崩溃，不是合同正确性证明，更不是论文实验。
 
 ### 正在进行
 
-- `active`：定义 ScenarioSpec/EpisodeSpec v2、真实三维分布诊断和 benchmark 校准协议。
-- `active`：先关闭 scenario/episode hash、PublicContext、route、token 和 receipt 的
-  信息边界漏洞；在此之前不扩目标数、不训练方法。
+- `active`：实现真实三维分布诊断和 benchmark 校准协议；合同 v2 的 CPU 身份链已关闭。
+- `active`：从原生 City-Lite 资产导出结构、collider、可飞域和 SAR overlay。
 - `active`：持续核验 2024-2026 论文正式出版状态与作者代码。
 
 ### 尚未完成或被阻塞
@@ -85,11 +94,12 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 | 事实 | 当前 `dispersed/mixed/clustered` 主要改变目标距支撑圆柱的半径，不是真正的全局点过程。 |
 | 事实 | 当前 `occlusion` 按目标索引赋值；`local_occupancy` 来自支撑点预设值。 |
 | 事实 | 当前高度约在 2.5/6.5/10.5/14.5 m 附近轮转，非二维但过于整齐。 |
-| 事实 | 当前 TaskSpec 只接受 2/4/8 机、8/16/32/48 目标和 `stratified-4`。 |
+| 事实 | 当前 ScenarioSpec/EpisodeSpec/MethodSpec 接受 1/2/4/8 机、8/16/24/32/48/64 目标和四个方法 arm；`stratified-4` 仅诊断。 |
 | 假设 | 1/2/4/8 机足以回答单机、多机协作和 8 机扩展性问题；12/16 机暂不增加。 |
-| 事实 | 当前完整 `task_hash` 同时绑定目标、fleet、sensor、communication 和 budget；相同隐藏目标无法跨资源条件保持相同 ID/hash。 |
-| 事实 | 当前生成器会用实验 sensor 的 FOV/range/pitch 筛目标；`seed=0,count=8,dispersed` 时仅改 pitch `0 -> 30` 已改变目标位置。 |
-| 事实 | 当前 PublicContext、空 heading、ActionReceipt 完整性和 evaluator token 绑定均可被最小反例绕过。 |
+| 事实 | `scenario_hash` 与 `episode_hash` 已拆分；跨 fleet/sensor 条件复用同一 ScenarioSpec 时 N0 和目标 ID 稳定。 |
+| 事实 | Q1R1/Q1R0/Q0R1/Q0R0 共享同一物理 `episode_hash`，只改变 `method_hash`。 |
+| 事实 | 生成器使用固定 generation visibility；Episode sensor 只影响 N1-N5。 |
+| 事实 | PublicContext、heading、proposal/token/receipt/outcome 和 evaluator 绑定的对抗反例均已成为回归测试。 |
 | 假设 | 8/16/24/32/48/64 是合理候选数量，但只有分别通过可见性 `N1/N0` 与资源负载 `N2/N1` 校准的配置才能进入正式实验。 |
 | 假设 | 平衡资源负载初值为 `0.65 <= N2/N1 < 0.90`；同时单独报告 `N1/N0` 和 `T_oracle/T_budget`，阈值由 pilot 修订。 |
 | 已排除 | “81 组 CLI 全通过，所以 benchmark 已完成”。它只证明当前合同没有崩溃。 |
@@ -100,10 +110,10 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 | 层 | 严格定义 | 必须保存的证据 | 当前状态 |
 | --- | --- | --- | --- |
-| N0 | 冻结 `scenario_hash` 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、稳定目标 ID | 脚手架存在；两层 hash 未实现 |
+| N0 | 冻结 `scenario_hash` 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、稳定目标 ID | CPU 合同已验证；原生资产域待 Gate B/D |
 | N1 | 在指定 EpisodeSpec 传感器下，由版本化、多分辨率收敛验证的合法 ViewPose 近似集合判定为可见的 N0 子集 | 采样版本/分辨率、误差区间、ray/depth、FOV、姿态、可见面积、遮挡指标 | `not-started`，依赖 B/D |
 | N2 | 目标知情的理想多机在同一 EpisodeSpec 的起点、时间、动力学、安全和返航预算下可达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | `not-started`，依赖 E |
-| N3 | evaluator 将方法选出的一个纯几何多机动作链私下投影到 N2/ViewPose 后得到的机会子集 | 一个 token、每机完整 waypoint-heading 链、候选预算、archive/version；路线中无 target ID | 现有实现不合格，Gate A/G 待修 |
+| N3 | evaluator 将方法选出的一个纯几何多机动作链私下投影到 N2/ViewPose 后得到的机会子集 | 一个 token、每机完整 waypoint-heading 链、候选预算、archive/version；路线中无 target ID | CPU 几何投影已验证；原生执行待 Gate G |
 | N4 | 物理执行后按实测相机 pose 和 frame timestamp 真正进入渲染视锥的 N3 子集 | 绑定 episode/token 的 applied action、相机 pose、RGB/depth/semantic frame、guard 变更 | `not-started`，依赖 G |
 | N5 | evaluator 私下匹配并满足语义、深度、多帧和去重规则后确认的 N4 子集 | 类别置信度、深度一致性、连续帧、私有目标匹配、误报记录 | `not-started`，依赖 H |
 
@@ -119,23 +129,25 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 通信字节、延迟、丢包、地图陈旧度、连通时间和 rendezvous/relay 成本；
 - 碰撞、最小间距、guard 干预、返航失败、假阳性和重复确认。
 
-## 5. ScenarioSpec / EpisodeSpec v2 候选设计
+## 5. ScenarioSpec / EpisodeSpec / MethodSpec v2 候选设计
 
-当前一个 `TaskSpec` 同时装目标场景和实验资源条件，这是已确认的设计错误。它使目标 ID
-随 fleet/sensor/communication 改变，也允许传感器单因素实验换掉隐藏目标。v2 必须拆成：
+旧版一个 `TaskSpec` 同时装目标场景和实验资源条件，这是已确认并在 v2 修复的设计错误。
+它曾使目标 ID 随 fleet/sensor/communication 改变，也允许传感器单因素实验换掉隐藏目标。
+当前实现已经拆成：
 
 | 层 | 只允许包含 | 明确禁止 | 身份 |
 | --- | --- | --- | --- |
 | `ScenarioSpec` / `TargetScenario` | scene/layout/overlay 内容 hash、生成器版本与 seed、目标数量与分布、结构/高度/聚簇参数、固定的 generation visibility contract | fleet、实验 sensor、communication、time budget、method arm、路线/archive | `scenario_hash`；目标 ID 只由该 hash 派生 |
-| `EpisodeSpec` / `ResourceCondition` | `scenario_hash`、起点、physics seed、fleet、sensor、communication、时间/能量/计算预算、method arm | 目标坐标、witness 对应、oracle 路线、N0-N5 loss set | `episode_hash`；每个方法/资源条件唯一 |
+| `EpisodeSpec` / `ResourceCondition` | `scenario_hash`、起点、physics seed、fleet、sensor、communication、时间/能量/计算预算 | method arm、目标坐标、witness 对应、oracle 路线、N0-N5 loss set | `episode_hash`；一个方法独立的物理实验单元 |
+| `MethodSpec` / `TreatmentCondition` | `episode_public_hash`、method ID/version、descriptor/context bins、Q1R1/Q1R0/Q0R1/Q0R0 arm | physics seed、目标真值、oracle/N0-N5 | `method_hash`；四个 arm 共享同一 `episode_hash`，配置变化必须改 hash |
 
 同一 `scenario_hash` 必须能在 1/2/4/8 机、不同相机和通信条件下配对复用；这些条件有
 不同 `episode_hash`，但 N0 与目标 ID 完全相同。N1 按具体 EpisodeSpec 的传感器重新计算，
 因此传感器可以改变“看得见多少”，不能改变“隐藏了什么”。`PublicContext` 必须从已验证的
 EpisodeSpec 构造或逐字段比对，不能只比较一个可伪造的 public hash。
 
-两层规范都要有私有 canonical record 和方法可见的 public projection。方法只能看到
-`scenario_hash`、公开 scene/分布标签、资源条件和在线观测；目标 seed、physics seed、manifest、
+三层规范已有 canonical record；Scenario/Episode 有去 seed 的 public projection，MethodSpec 本身公开。方法只能看到
+`scenario_public_hash`、公开 scene/分布标签、资源条件和在线观测；目标 seed、physics seed、manifest、
 witness mapping 和 evaluator loss set 在 episode 运行期间保持私有，盲测结束后才随复现实验包发布。
 
 ### 参数面
@@ -182,15 +194,16 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 
 ### A. 基线、合同和治理
 
-- 状态：`active`。
+- 状态：`validated`（CPU 合同范围）；原生进程隔离继续在 G/H 验证。
 - 科学问题：能否保证任务、方法和 evaluator 的信息边界不可被绕过？
-- 已完成：移除旧路线参数，建立第一版 TaskSpec/hash、token/receipt 和仓库检查；
-  2026-07-25 对抗审计证明第一版合同不能准入正式实验。
-- 待做：实现 ScenarioSpec/EpisodeSpec；逐字段验证 scene 内容与 PublicContext；强制完整
-  waypoint-heading；让 token/receipt 绑定 `episode_hash + token_digest` 并 fail closed；
-  把 artifact hash、split 泄漏检查和对抗反例纳入 CI。
+- 已完成：ScenarioSpec/EpisodeSpec/MethodSpec、public/private projection、逐字段和内容摘要 scene/PublicContext、
+  完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
+  target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
+  manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
+  均已实现并进入 67 个 pytest case。静态边界不是进程隔离。
+- 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
-  fleet/sensor/communication/method 不改变 scenario；错误 layout/overlay、伪造 context、
+  fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
   不完整/负数/跨 episode receipt 和空 heading 全部被拒绝；文档只指向一个现行架构。
 - 失败判据：任何 EpisodeSpec 或方法输入改变 N0；route/token 携带 ground-truth target ID；
   evaluator 接受未完成 lifecycle、错误 digest 或不匹配 episode 的 receipt。
@@ -207,11 +220,13 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 - 失败判据：某结构只能靠放宽 clearance 生成，或 48/64 目标无法满足分离和 N1。
 - 替代路线：减少正式最大目标数或增加公开 SAR 结构，不能通过复制目标补数量。
 
-### C. ScenarioSpec / EpisodeSpec v2 与统一 CLI
+### C. ScenarioSpec / EpisodeSpec / MethodSpec v2 与统一 CLI
 
-- 状态：`active`。
+- 状态：`active`（身份链已验证；分布参数面仍待 D）。
 - 科学问题：一次命令能否完整、无歧义地定义任务难度、机群、传感器和通信预算？
-- 实施：先拆 ScenarioSpec/EpisodeSpec，再加入 1 机、24/64 目标、独立空间/聚簇/高度/结构
+- 已完成：三层 spec、1 机、24/64 目标、public/private bundle、旧 bundle 拒绝、
+  hash/确定性再生成验证；54 组 CPU 容量矩阵通过。
+- 待做：独立空间/聚簇/高度/结构
   参数和连续通信参数；CLI 分两步冻结 scenario、实例化 episode，构建后立即 validate，
   分别输出 `scenario_hash`、私有 manifest hash 和 `episode_hash`。
 - Gate C：所有允许值有边界测试；非法组合 fail closed；help、schema、序列化和 hash 一致；
@@ -259,7 +274,7 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 - 状态：`not-started`，依赖 A/C/F。
 - 科学问题：一个候选多机动作能否原样进入 controller、guard 和仿真，并留下完整因果链？
 - 实施：RouteCandidate 只含公开几何、每架无人机完整 waypoint-heading、region subtask、
-  通信/rendezvous 事件和时限，不含 `target_ids`；写入绑定 episode 的单一 token；保存
+  通信/rendezvous 事件和当次剩余预算，不含 `target_ids`；写入绑定 episode/method/action budget 的单一 token；保存
   selected/admitted/commanded/guarded/applied 差异、相机 pose 和 frame timestamp。
 - Gate G：1/2/4/8 机均可重放同一 token；N3 只取一个兼容链；N4 由渲染帧计算；
   guard 修改动作时仍可追溯；碰撞/超时也产出 receipt。
@@ -280,10 +295,10 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 
 ### I. Context-conditioned online QD + constrained RL
 
-- 状态：`not-started`；已有 CPU scaffold，但因 context/receipt/固定分母漏洞未通过准入。
+- 状态：`not-started`；CPU scaffold 的 context/receipt/固定分母漏洞已修复，但没有原生双 episode 因果证据。
 - 科学问题：多样候选 archive 和在线约束选择是否在相同计算/感知预算下产生互补因果收益？
 - 实施：公共 context 条件候选生成和 context-conditioned value/selector；descriptor 分母来自
-  ScenarioSpec/EpisodeSpec，禁止硬编码目标数；只从已验证 receipt 的 realised descriptor 学习；
+  ScenarioSpec/EpisodeSpec，禁止硬编码目标数；只从已验证 receipt 的 realised descriptor 和确认比例学习；
   archive 项绑定 representation/version 并周期复评；奖励显式处罚碰撞、误报、重复、能量和超时。
 - Gate I：真实 episode 1 的 receipt 改变 episode 2 的 archive/selector 和实际动作；Q1R1、Q1R0、
   Q0R1、Q0R0 行为可区分；计算量配平；held-out 任务上 Q1R1 有预注册的实际效应。
@@ -358,8 +373,8 @@ delayed、3 帧，但只有 Gate F 可以冻结它。
 
 ### 7.5 方法因果实验
 
-在完全相同的 `scenario_hash`、起点、物理 seed 和预算上配对运行；方法组拥有不同
-`episode_hash`，但共享隐藏目标和物理随机性：
+在完全相同的 `scenario_hash`、`episode_hash`、起点、物理 seed 和预算上配对运行；方法组只拥有不同
+`method_hash`，共享隐藏目标和物理随机性：
 
 | 组 | QD archive | RL selector | 要回答的问题 |
 | --- | --- | --- | --- |
@@ -472,15 +487,18 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | D-003 | 2026-07-25 | target count 候选为 8/16/24/32/48/64，但由 `N1/N0` 与 `N2/N1` 双轴校准准入 | 数量不等于难度，64 受合法空间限制 | Gate B-F 的容量与负载结果 |
 | D-004 | 2026-07-25 | `stratified-4` 降为诊断分布 | 当前平均轮转不符合自然 SAR 分布 | 三个正式 vertical profile 校准失败 |
 | D-005 | 2026-07-25 | 方法名称保持工作假设 | 现有 QD/RL 只有 CPU 合同，无原生因果证据 | Gate I 的 paired 结果 |
-| D-006 | 2026-07-25 | TaskSpec v2 拆成 ScenarioSpec 与 EpisodeSpec | 完整 task hash 导致目标随 fleet/sensor 改 ID；sensor 已在反例中改变隐藏目标 | 两层模型无法通过跨条件稳定性测试 |
+| D-006 | 2026-07-25 | TaskSpec v2 拆成 ScenarioSpec、EpisodeSpec 与 MethodSpec | 完整 task hash 导致目标随 fleet/sensor 改 ID；把 method arm 留在 episode 又破坏方法配对身份 | 三层模型无法通过跨条件稳定性测试 |
 | D-007 | 2026-07-25 | 难度从 `N2/N0` 拆成 `N1/N0`、`N2/N1` 和时间压力 | 原比值混合“根本看不见”和“预算内来不及”两个机制 | pilot 证明替代指标有更强可解释性 |
 | D-008 | 2026-07-25 | CPU 合同撤销 validated 状态，正式训练暂停 | 对抗反例可伪造 context/receipt/N4/N5，常规 11 tests 未覆盖 | Gate A 对抗回归全部通过 |
+| D-009 | 2026-07-25 | method outcome 只给计数，且必须先通过 N3 准入 | evaluator target ID 和未准入 receipt 都会污染在线学习 | 原生 track ABI 证明需要公开稳定 ID 时再设计独立检测 track，不复用真值 ID |
+| D-010 | 2026-07-25 | N2 证据矛盾必须拒绝，不能在 evaluator 内静默与 N1 求交 | 求交会把错误 oracle 包装成较小但看似合法的 N2 | 原生 N1/N2 ABI 改为带证书且能独立验证时再调整入口 |
+| D-011 | 2026-07-25 | 所有 hash 输入先规范化并防御性冻结 | `frozen=True` 不会冻结内部 list/set，数值别名会破坏身份唯一性 | schema 迁移时必须重新跑 JSON round-trip 与 hash 等价类测试 |
 
 ## 12. 失败账本
 
 ### 12.1 2026-07-25 对抗审计
 
-以下不是静态猜测，而是对当前 `main@1cc0274` 运行的最小反例。F-006 至 F-012 的
+以下不是静态猜测，而是对修复前 `main@1cc0274` 运行的最小反例。F-006 至 F-012 的
 首次/最近出现日期均为 2026-07-25，本轮各复现至少一次；修复后要把反例改成永久回归测试。
 
 | 反例 | 当前实测结果 | 直接证据位置 |
@@ -508,21 +526,31 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | F-010 | N3 泄漏隐藏目标 | RouteCandidate/evaluator 从 `target_ids` 直接计机会 | 单路线约束只修了并集，没修信息边界 | 路线只含几何；evaluator 私下做 ViewPose/target 投影 | method 包/API 无 ground-truth ID 字段 |
 | F-011 | `local_occupancy=0` 被改写为 `0.08` | generator 使用 `max(0.08, site.occupancy)` 伪造下限 | 预设 occupancy 不能代表实测 | 原生 mesh/voxel 实测，低于阈值就拒绝并记原因 | 输出值可追溯原始测量，无 floor |
 | F-012 | QD/RL 指标和 context 不成立 | descriptor 分母硬编码 8；value 只按 candidate ID 存储 | 因子分支分开不等于 contextual learning | 分母来自 spec；value/selector 显式条件化并测 context ablation | 非 8 目标测试与 context 反例通过 |
+| F-013 | 方法 arm 改变 `episode_hash` | method treatment 被放进物理 EpisodeSpec | 仅共享 scenario/seed 不等于共享实验单元身份 | 独立 MethodSpec | 四个 arm 同 episode、不同 method hash |
+| F-014 | public outcome 泄漏 evaluator target ID | receipt ID 集被直接复制给 method | “已进入视锥”不是公开真值身份 | outcome 只投影 N4/N5 计数 | method API 无 evaluator ID 集 |
+| F-015 | 未准入 receipt 可污染学习 | outcome 投影发生在 N3 几何验证之前 | token 绑定不能证明观测几何成立 | 投影强制接收 N3 allowed set | outside-N3 receipt fail closed |
+| F-016 | exact context hash 令学习无法复用 | 动态连续值每步变化，archive/value key 几乎永不重复 | “key 含 context”不等于能泛化 | 预注册离散 context cell，防 replay | 邻近 context 共享、显著不同 context 分离 |
+| F-017 | scene 标签不绑定真实几何 | layout/overlay 只是自报字符串 | 同名 catalogue 仍可被篡改 | canonical catalogue hash 进入 ScenarioSpec | 内容变化但标签不变也 fail closed |
+| F-018 | 同一 method hash 对应不同分箱配置 | `bins` 是未哈希构造参数 | method version 字符串不能自动记录运行配置 | descriptor/context bins 进入 MethodSpec | 改 bins 必须改 method hash |
+| F-019 | reward 与动作时限未绑定证据 | caller 可任意传 AUC；receipt 只检查总 episode budget | 合法 token 不等于合法 reward/时长 | reward 由准入确认计数计算；action budget 进入 token | 任意 reward 输入面消失，超时 receipt fail closed |
+| F-020 | method 可绕过私有导入检查 | checker 只识别少量 `ImportFrom` 名字 | 黑名单覆盖当前文件不等于边界闭合 | 最小公开 ABI 白名单和导入反例测试 | 直接/相对/包级/常见字面动态私有导入均失败；文档不声称进程隔离 |
+| F-021 | N2 错误声明被静默修剪 | evaluator 使用 `reachable_ids & N1` | 集合嵌套结果正确不代表 oracle 证据正确 | 要求 reachable 是 N1 子集；proxy 按 episode witness 计算 | outside-N1 reachability 整份拒绝 |
+| F-022 | funnel/CLI 接受局部替换的冻结输入 | evaluator 不重验 manifest；CLI 忽略 envelope hash/未知字段 | 内层对象可重算不等于完整 artifact 未变 | 重生成 manifest 并全量核对 JSON envelope/metadata | 重排 manifest、伪造外层 hash、额外字段均失败 |
+| F-023 | 冻结合同可被外部容器突变 | frozen dataclass 原样保存 list/set | 属性不可赋值不等于深层不可变 | tuple/frozenset 防御性复制，数值规范化 | 外部突变不改变内容/hash；bool 整数被拒绝；等价数值同 hash |
+| F-024 | 超时 receipt 仍能投影给在线学习 | funnel 拦截了超时，但 `project_outcome` 没拦 | 最终计分拒绝不等于学习链未污染 | outcome 投影也检查 token action budget | 超时 receipt 无法产生 PublicActionOutcome |
 
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
 
 ## 13. 下一段可执行工作
 
-1. 先完成 A/C 的合同修复：实现 ScenarioSpec/EpisodeSpec、稳定目标 ID、scene 内容绑定、
-   完整 heading、严格 PublicContext 与 receipt/token/episode 校验；把 F-006 至 F-012 变成回归测试。
-2. 对抗合同全部通过后，再增加 1 机、24/64 目标和独立分布字段，补 CLI/schema/hash/边界测试。
-3. 完成 B 的资产审计：从原生 City-Lite 导出结构 ID、collider、可飞域和 SAR overlay
+1. A/C 的 CPU 合同已通过 F-006 至 F-024 回归；原生进程隔离仍在 G/H 验证，不再重复扩写合同脚手架。
+2. 完成 B 的资产审计：从原生 City-Lite 导出结构 ID、collider、可飞域和 SAR overlay
    清单，确认 48/64 目标容量，不先写生成算法猜测场景。
-4. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
+3. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
    ViewPose 收敛，先证明指标链正确。
-5. 在小规模 1/2 机任务实现精确 N2，再扩展到 4/8 机有界 oracle。
-6. N0-N2 Gate 通过前不启动正式训练；可以写接口和单元测试，但不得产出方法排名。
+4. 在小规模 1/2 机任务实现精确 N2，再扩展到 4/8 机有界 oracle。
+5. N0-N2 Gate 通过前不启动正式训练；可以写接口和单元测试，但不得产出方法排名。
 
 ## 14. 项目完成定义
 

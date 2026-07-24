@@ -1,11 +1,14 @@
-"""Receipt contract for selected -> applied -> observed actions."""
+"""Episode-bound action authorization and physical execution receipts."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+
+from ..contracts import EpisodeSpec, MethodSpec
 
 LIFECYCLE = (
     "selected",
@@ -20,50 +23,204 @@ LIFECYCLE = (
 )
 
 
+def _is_sha256(value: str) -> bool:
+    return len(value) == 64 and all(character in "0123456789abcdef" for character in value)
+
+
+def _finite_non_negative(value: float, name: str) -> float:
+    resolved = float(value)
+    if not math.isfinite(resolved) or resolved < 0.0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return 0.0 if resolved == 0.0 else resolved
+
+
+def _validate_routes(
+    routes: tuple[tuple[str, ...], ...], headings: tuple[tuple[float, ...], ...]
+) -> None:
+    if not routes or any(not route for route in routes):
+        raise ValueError("each agent requires a non-empty route")
+    if len(headings) != len(routes):
+        raise ValueError("each agent route requires one heading chain")
+    for route, route_headings in zip(routes, headings, strict=True):
+        if len(route_headings) != len(route):
+            raise ValueError("each waypoint needs one heading command")
+        if any(not isinstance(pose_id, str) or not pose_id.strip() for pose_id in route):
+            raise ValueError("route pose IDs must be non-empty")
+        if any(not math.isfinite(float(heading)) for heading in route_headings):
+            raise ValueError("route headings must be finite")
+
+
+def _validate_action_fields(
+    action_id: str,
+    method_hash: str,
+    context_hash: str,
+    action_budget_s: float,
+    descriptor: tuple[float, float, float],
+    routes: tuple[tuple[str, ...], ...],
+    headings: tuple[tuple[float, ...], ...],
+) -> None:
+    if not isinstance(action_id, str) or not action_id.strip():
+        raise ValueError("action_id must be non-empty")
+    if not _is_sha256(context_hash):
+        raise ValueError("context_hash must be a lowercase SHA-256 digest")
+    if not _is_sha256(method_hash):
+        raise ValueError("method_hash must be a lowercase SHA-256 digest")
+    _finite_non_negative(action_budget_s, "action_budget_s")
+    if len(descriptor) != 3 or any(
+        not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0
+        for value in descriptor
+    ):
+        raise ValueError("descriptor must contain three finite values in [0, 1]")
+    _validate_routes(routes, headings)
+
+
+@dataclass(frozen=True, slots=True)
+class ActionProposal:
+    """Method output containing public geometry but no private episode identity."""
+
+    action_id: str
+    episode_public_hash: str
+    method_hash: str
+    context_hash: str
+    action_budget_s: float
+    descriptor: tuple[float, float, float]
+    agent_route_pose_ids: tuple[tuple[str, ...], ...]
+    agent_route_headings_deg: tuple[tuple[float, ...], ...]
+
+    def __post_init__(self) -> None:
+        if not _is_sha256(self.episode_public_hash):
+            raise ValueError("episode_public_hash must be a lowercase SHA-256 digest")
+        _validate_action_fields(
+            self.action_id,
+            self.method_hash,
+            self.context_hash,
+            self.action_budget_s,
+            self.descriptor,
+            self.agent_route_pose_ids,
+            self.agent_route_headings_deg,
+        )
+        object.__setattr__(self, "action_budget_s", float(self.action_budget_s))
+        object.__setattr__(self, "descriptor", tuple(float(value) for value in self.descriptor))
+        object.__setattr__(
+            self,
+            "agent_route_pose_ids",
+            tuple(tuple(route) for route in self.agent_route_pose_ids),
+        )
+        object.__setattr__(
+            self,
+            "agent_route_headings_deg",
+            tuple(
+                tuple(float(heading) for heading in headings)
+                for headings in self.agent_route_headings_deg
+            ),
+        )
+
+    def digest(self) -> str:
+        payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(payload).hexdigest()
+
+    @property
+    def route_commands(self) -> tuple[tuple[str, float], ...]:
+        return tuple(
+            (pose_id, heading)
+            for route, headings in zip(
+                self.agent_route_pose_ids, self.agent_route_headings_deg, strict=True
+            )
+            for pose_id, heading in zip(route, headings, strict=True)
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class ActionToken:
     action_id: str
-    task_hash: str
-    route_pose_ids: tuple[str, ...]
+    episode_hash: str
+    episode_public_hash: str
+    method_hash: str
     context_hash: str
+    action_budget_s: float
     descriptor: tuple[float, float, float]
-    factor_arm: str = "Q1R1"
-    agent_route_pose_ids: tuple[tuple[str, ...], ...] = ()
-    agent_route_headings_deg: tuple[tuple[float, ...], ...] = ()
+    agent_route_pose_ids: tuple[tuple[str, ...], ...]
+    agent_route_headings_deg: tuple[tuple[float, ...], ...]
 
     def __post_init__(self) -> None:
-        if self.agent_route_headings_deg and len(self.agent_route_headings_deg) != len(
-            self.agent_route_pose_ids
-        ):
-            raise ValueError("agent route and heading chain counts differ")
-        for route, headings in zip(
-            self.agent_route_pose_ids, self.agent_route_headings_deg, strict=False
-        ):
-            if headings and len(headings) != len(route):
-                raise ValueError("each waypoint needs one heading command")
+        if not _is_sha256(self.episode_hash):
+            raise ValueError("episode_hash must be a lowercase SHA-256 digest")
+        if not _is_sha256(self.episode_public_hash):
+            raise ValueError("episode_public_hash must be a lowercase SHA-256 digest")
+        _validate_action_fields(
+            self.action_id,
+            self.method_hash,
+            self.context_hash,
+            self.action_budget_s,
+            self.descriptor,
+            self.agent_route_pose_ids,
+            self.agent_route_headings_deg,
+        )
+        object.__setattr__(self, "action_budget_s", float(self.action_budget_s))
+        object.__setattr__(self, "descriptor", tuple(float(value) for value in self.descriptor))
+        object.__setattr__(
+            self,
+            "agent_route_pose_ids",
+            tuple(tuple(route) for route in self.agent_route_pose_ids),
+        )
+        object.__setattr__(
+            self,
+            "agent_route_headings_deg",
+            tuple(
+                tuple(float(heading) for heading in headings)
+                for headings in self.agent_route_headings_deg
+            ),
+        )
+
+    @property
+    def route_pose_ids(self) -> tuple[str, ...]:
+        return tuple(pose_id for route in self.agent_route_pose_ids for pose_id in route)
+
+    @property
+    def route_commands(self) -> tuple[tuple[str, float], ...]:
+        return tuple(
+            (pose_id, heading)
+            for route, headings in zip(
+                self.agent_route_pose_ids, self.agent_route_headings_deg, strict=True
+            )
+            for pose_id, heading in zip(route, headings, strict=True)
+        )
 
     def digest(self) -> str:
-        payload = json.dumps(
-            self.__dict__
-            if hasattr(self, "__dict__")
-            else {
-                "action_id": self.action_id,
-                "task_hash": self.task_hash,
-                "route_pose_ids": self.route_pose_ids,
-                "context_hash": self.context_hash,
-                "descriptor": self.descriptor,
-                "factor_arm": self.factor_arm,
-                "agent_route_pose_ids": self.agent_route_pose_ids,
-                "agent_route_headings_deg": self.agent_route_headings_deg,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode()
+        payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(payload).hexdigest()
+
+
+def authorize_action(
+    episode: EpisodeSpec, method: MethodSpec, proposal: ActionProposal
+) -> ActionToken:
+    """Bind a public method proposal to the private runtime episode identity."""
+    if method.episode_public_hash != episode.public_hash:
+        raise ValueError("MethodSpec belongs to another public episode")
+    if proposal.episode_public_hash != episode.public_hash:
+        raise ValueError("action proposal belongs to another public episode")
+    if proposal.method_hash != method.method_hash:
+        raise ValueError("action proposal contradicts MethodSpec")
+    if proposal.action_budget_s > episode.time_budget_s:
+        raise ValueError("action proposal exceeds the episode time budget")
+    if len(proposal.agent_route_pose_ids) != episode.fleet_size:
+        raise ValueError("action proposal does not contain the full fleet route")
+    return ActionToken(
+        proposal.action_id,
+        episode.episode_hash,
+        episode.public_hash,
+        method.method_hash,
+        proposal.context_hash,
+        proposal.action_budget_s,
+        proposal.descriptor,
+        proposal.agent_route_pose_ids,
+        proposal.agent_route_headings_deg,
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class ActionReceipt:
+    episode_hash: str
     token_digest: str
     stages: tuple[str, ...]
     inside_frustum_ids: frozenset[str] = field(default_factory=frozenset)
@@ -75,12 +232,138 @@ class ActionReceipt:
     map_staleness_s: float = 0.0
     connectivity_edges: tuple[tuple[str, str], ...] = ()
 
+    def __post_init__(self) -> None:
+        if not _is_sha256(self.episode_hash):
+            raise ValueError("receipt episode_hash must be a lowercase SHA-256 digest")
+        if not _is_sha256(self.token_digest):
+            raise ValueError("receipt token_digest must be a lowercase SHA-256 digest")
+        object.__setattr__(self, "stages", tuple(self.stages))
+        object.__setattr__(self, "inside_frustum_ids", frozenset(self.inside_frustum_ids))
+        object.__setattr__(
+            self,
+            "semantic_depth_confirmed_ids",
+            frozenset(self.semantic_depth_confirmed_ids),
+        )
+        object.__setattr__(
+            self,
+            "connectivity_edges",
+            tuple(tuple(edge) for edge in self.connectivity_edges),
+        )
+        if self.stages != LIFECYCLE:
+            raise ValueError("receipt requires the complete lifecycle in exact order")
+        if not self.semantic_depth_confirmed_ids.issubset(self.inside_frustum_ids):
+            raise ValueError("semantic/depth confirmations must be inside the camera frustum")
+        for name in (
+            "elapsed_s",
+            "communication_latency_ms",
+            "communication_packet_loss_rate",
+            "map_staleness_s",
+        ):
+            object.__setattr__(self, name, _finite_non_negative(getattr(self, name), name))
+        if not isinstance(self.communication_bytes, int) or isinstance(
+            self.communication_bytes, bool
+        ) or self.communication_bytes < 0:
+            raise ValueError("communication_bytes must be a non-negative integer")
+        if not 0.0 <= self.communication_packet_loss_rate < 1.0:
+            raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+        if any(
+            not isinstance(target_id, str) or not target_id
+            for target_id in self.inside_frustum_ids
+        ):
+            raise ValueError("inside-frustum target IDs must be non-empty strings")
+        for edge in self.connectivity_edges:
+            if len(edge) != 2 or not edge[0] or not edge[1] or edge[0] == edge[1]:
+                raise ValueError("connectivity edges require two distinct non-empty agent IDs")
+
     def is_complete(self) -> bool:
         return self.stages == LIFECYCLE
 
 
+@dataclass(frozen=True, slots=True)
+class PublicActionOutcome:
+    """Method-safe receipt projection with counts, never evaluator target IDs."""
+
+    episode_public_hash: str
+    method_hash: str
+    proposal_digest: str
+    inside_frustum_count: int
+    semantic_depth_confirmed_count: int
+    elapsed_s: float
+    communication_bytes: int
+    communication_latency_ms: float
+    communication_packet_loss_rate: float
+    map_staleness_s: float
+
+    def __post_init__(self) -> None:
+        if not _is_sha256(self.episode_public_hash):
+            raise ValueError("outcome episode_public_hash must be a SHA-256 digest")
+        if not _is_sha256(self.method_hash):
+            raise ValueError("outcome method_hash must be a SHA-256 digest")
+        if not _is_sha256(self.proposal_digest):
+            raise ValueError("outcome proposal_digest must be a SHA-256 digest")
+        for name in ("inside_frustum_count", "semantic_depth_confirmed_count"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.semantic_depth_confirmed_count > self.inside_frustum_count:
+            raise ValueError("confirmed count cannot exceed inside-frustum count")
+        for name in (
+            "elapsed_s",
+            "communication_latency_ms",
+            "communication_packet_loss_rate",
+            "map_staleness_s",
+        ):
+            object.__setattr__(self, name, _finite_non_negative(getattr(self, name), name))
+        if not isinstance(self.communication_bytes, int) or isinstance(
+            self.communication_bytes, bool
+        ) or self.communication_bytes < 0:
+            raise ValueError("communication_bytes must be a non-negative integer")
+        if not 0.0 <= self.communication_packet_loss_rate < 1.0:
+            raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+
+
+def project_outcome(
+    proposal: ActionProposal,
+    token: ActionToken,
+    receipt: ActionReceipt,
+    *,
+    admissible_inside_ids: frozenset[str],
+) -> PublicActionOutcome:
+    """Project only after evaluator-private N3 geometry admits the receipt."""
+    public_fields_match = (
+        token.action_id == proposal.action_id
+        and token.episode_public_hash == proposal.episode_public_hash
+        and token.method_hash == proposal.method_hash
+        and token.context_hash == proposal.context_hash
+        and token.action_budget_s == proposal.action_budget_s
+        and token.descriptor == proposal.descriptor
+        and token.agent_route_pose_ids == proposal.agent_route_pose_ids
+        and token.agent_route_headings_deg == proposal.agent_route_headings_deg
+    )
+    if not public_fields_match:
+        raise ValueError("action token does not authorize this method proposal")
+    if receipt.episode_hash != token.episode_hash or receipt.token_digest != token.digest():
+        raise ValueError("physical receipt does not match the authorized action token")
+    if receipt.elapsed_s > token.action_budget_s:
+        raise ValueError("physical receipt exceeds the authorized action budget")
+    if not receipt.inside_frustum_ids.issubset(admissible_inside_ids):
+        raise ValueError("physical frustum evidence is outside the admitted N3 opportunity set")
+    return PublicActionOutcome(
+        proposal.episode_public_hash,
+        proposal.method_hash,
+        proposal.digest(),
+        len(receipt.inside_frustum_ids),
+        len(receipt.semantic_depth_confirmed_ids),
+        receipt.elapsed_s,
+        receipt.communication_bytes,
+        receipt.communication_latency_ms,
+        receipt.communication_packet_loss_rate,
+        receipt.map_staleness_s,
+    )
+
+
 class ReceiptBuilder:
-    """Build a receipt while rejecting skipped or reordered physical stages."""
+    """Build one receipt while rejecting skipped or reordered physical stages."""
 
     def __init__(self, token: ActionToken) -> None:
         self._token = token
@@ -93,6 +376,7 @@ class ReceiptBuilder:
         self._communication_packet_loss_rate = 0.0
         self._map_staleness_s = 0.0
         self._connectivity_edges: tuple[tuple[str, str], ...] = ()
+        self._has_observation = False
 
     def advance(self, stage: str) -> ReceiptBuilder:
         expected = LIFECYCLE[len(self._stages)] if len(self._stages) < len(LIFECYCLE) else None
@@ -113,34 +397,30 @@ class ReceiptBuilder:
         map_staleness_s: float = 0.0,
         connectivity_edges: Iterable[tuple[str, str]] = (),
     ) -> ReceiptBuilder:
-        if "frames" not in self._stages or "observation" not in self._stages:
-            raise ValueError("observations require frames and observation lifecycle stages")
-        self._inside = frozenset(inside_frustum_ids)
-        self._confirmed = frozenset(confirmed_ids)
-        if not self._confirmed.issubset(self._inside):
-            raise ValueError("semantic/depth confirmations must be inside the camera frustum")
+        if tuple(self._stages) != LIFECYCLE:
+            raise ValueError("observations require the complete physical lifecycle")
+        if self._has_observation:
+            raise ValueError("an action receipt can contain only one observation summary")
+        self._inside = frozenset(str(item) for item in inside_frustum_ids)
+        self._confirmed = frozenset(str(item) for item in confirmed_ids)
         self._elapsed_s = float(elapsed_s)
-        if self._elapsed_s < 0.0:
-            raise ValueError("elapsed_s must be non-negative")
-        if communication_bytes < 0:
-            raise ValueError("communication_bytes must be non-negative")
-        if communication_latency_ms < 0.0 or map_staleness_s < 0.0:
-            raise ValueError("communication latency and map staleness must be non-negative")
-        if not 0.0 <= communication_packet_loss_rate < 1.0:
-            raise ValueError("communication_packet_loss_rate must be in [0, 1)")
-        self._communication_bytes = int(communication_bytes)
+        self._communication_bytes = communication_bytes
         self._communication_latency_ms = float(communication_latency_ms)
         self._communication_packet_loss_rate = float(communication_packet_loss_rate)
         self._map_staleness_s = float(map_staleness_s)
         self._connectivity_edges = tuple(
             (str(left), str(right)) for left, right in connectivity_edges
         )
+        self._has_observation = True
         return self
 
     def build(self) -> ActionReceipt:
         if tuple(self._stages) != LIFECYCLE:
             raise ValueError("cannot finalize an incomplete action receipt")
+        if not self._has_observation:
+            raise ValueError("cannot finalize a receipt without an observation summary")
         return ActionReceipt(
+            self._token.episode_hash,
             self._token.digest(),
             tuple(self._stages),
             self._inside,

@@ -4,24 +4,49 @@
 
 ### Changed
 
-- Bound camera horizontal/vertical FOV and resolved communication conditions
-  into TaskSpec and the CLI.
-- Replaced distance-only CPU witnesses with FOV, camera-pitch and conservative
-  support-geometry line-of-sight checks.
-- Required one waypoint/heading chain per agent and added realized communication
-  fields to runtime receipts.
-- Rejected candidate-route pool unions at N3.
-- Made the four QD/RL factor arms causally distinct in selection and updates;
-  renamed realized descriptor fields to match the evidence they contain.
-- Added the 2024-2026 literature/GitHub evidence review and revised build gates.
-- Added the living A-J implementation and experiment plan with explicit status,
-  N0-N5 admission gates, failure criteria, reflection triggers, and evidence
-  updates for fleet/target redesign and native 3-D SAR calibration.
+- Replaced the mixed-identity `TaskSpec` with private/public `ScenarioSpec` and
+  `EpisodeSpec`; target IDs and manifests now depend only on scenario identity.
+- Moved method identity and QD/RL treatment arms out of physical `EpisodeSpec`
+  into `MethodSpec`, so paired arms share one episode and N2 identity.
+- Split method proposals from runtime authorization and private physical receipts
+  from public method outcomes.
+- Reworked N3 as evaluator-private ViewPose geometry projection and marked the
+  current N2 capacity proxy explicitly non-formal.
+- Replaced the legacy task bundle with separately validated public/private
+  scenario and episode records, deterministic manifest regeneration, and
+  ViewPose tamper checks.
+- Conditioned QD archive and RL value state on reusable public context cells,
+  rejected replayed updates, and removed the hard-coded eight-target denominator.
+
+### Fixed
+
+- Bind scenario identity to a canonical catalogue-content hash and reject
+  mismatched layout/overlay content, invented occupancy floors,
+  incomplete heading chains, forged public context, and invalid or
+  cross-episode receipts.
+- Prevent the method package from importing private scenario, target, token, or
+  receipt contracts.
+- Remove evaluator target IDs from method outcomes and require N3-admitted
+  receipt evidence before a public online-learning outcome can be projected.
+- Bind descriptor/context bin counts into `method_hash`, bind each action's
+  remaining time into its token, and derive the current online reward from the
+  admitted confirmation count instead of accepting an unbound caller value.
+- Make N1 and target witness generation use the same controllable-yaw universe
+  as route execution, while N3 continues to score the commanded heading.
+- Reject method-side private imports through package, aggregation, absolute,
+  relative, or common literal dynamic-import routes; this remains a static CI guard.
+- Reject altered evaluator manifests, forged JSON envelopes, N2 reachability
+  claims outside N1, and over-budget receipts before online outcome projection.
+- Canonicalize identity-bearing numeric values and defensively freeze caller-owned
+  sequences and sets before hashing or retaining evidence.
 
 ### Verified
 
-- Eleven CPU tests, an 81-case parameter sweep, repository boundary checks,
-  Ruff lint, CLI build/validation, and wheel/sdist build.
+- Sixty-seven CPU contract/adversarial pytest cases, repository boundary checks,
+  Ruff lint, CLI build/validation, and bundle tamper tests.
+- All 54 combinations of 8/16/24/32/48/64 targets, three density labels, and
+  three occlusion labels generate in the CPU catalogue. This is a capacity
+  check, not validation of distribution semantics.
 
 ## 0.1.0 - 2026-07-24
 
