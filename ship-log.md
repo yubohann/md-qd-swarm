@@ -20,6 +20,7 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 - PASS: wheel and sdist build with isolated build dependencies
 - PASS: editable install after constraining `build<1.4` for Isaac packaging compatibility
 - PASS: contract fixtures expose and validate explicit non-admission metadata
+- PASS: bounded 8-step native target-free smoke; receipt is compatibility-only
 - PASS: tracked Markdown links and `git diff --check`
 
 These checks do not admit a formal benchmark. Native City-Lite assets, true

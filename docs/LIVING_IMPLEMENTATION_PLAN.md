@@ -72,6 +72,9 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 原生 City-Lite 静态资产哈希、碰撞计数、飞行域和 claim boundary 见
   [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md)。该记录明确
   `scene_runtime_admission=false` 和 `formal_collection=false`，不能替代 N1-N5。
+- 8-step 原生 target-free smoke 已通过；receipt 哈希和有限 claim boundary 见
+  [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md)。它没有目标，
+  `formal_episode=false`，所以只关闭 runtime compatibility 子门，不关闭 B/E/G/H。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -565,13 +568,14 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
 | bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
 | City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
+| native target-free smoke | 通过，8 agents/8 steps；不含目标、不含正式 episode | [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
 | native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false` |
 
-Isaac-free preflight also passed disk, GPU, runtime-lock, CF2X, and City-Lite
-authority checks. It returned `valid=false` solely because the external
-`rivermark-benchmark` source worktree contains user changes; capture was
-therefore correctly not started. This blocker must be cleared by a clean,
-reviewed external checkout before any Isaac process is allocated.
+Isaac-free preflight passed disk, GPU, runtime-lock, CF2X, and City-Lite
+authority checks when run against a clean external checkout. The first attempt
+against the user's dirty external worktree returned `valid=false` and was not
+used for capture. The smoke therefore ran only from the clean checkout and is
+recorded as compatibility evidence, not a formal episode.
 
 本轮没有生成新的 task、manifest、capture 或 native receipt，因此没有可提交
 的正式实验 hash。反思结论是：静态资产已经足以开始 B 的证据接线，但不能跳过

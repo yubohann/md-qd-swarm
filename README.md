@@ -31,6 +31,9 @@ The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](do
 
 The native scene provenance and its explicit non-admission boundary are recorded
 in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).
+The bounded target-free native runtime smoke is recorded in
+[docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md](docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md);
+it is compatibility evidence only, not N0-N5 evidence.
 
 ## Install
 
