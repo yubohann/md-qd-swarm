@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Constrained the development `build` extra below 1.4 so editable installation
+  does not replace IsaacLab's required `packaging==23.0`.
 - Replaced radius-only density sampling with continuous three-dimensional
   dispersed, mixed, and clustered point processes. Added bounded cluster,
   separation, clearance, and vertical-profile parameters to `ScenarioSpec`.

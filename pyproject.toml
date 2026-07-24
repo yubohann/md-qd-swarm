@@ -20,7 +20,9 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = [
-  "build>=1.2",
+  # build 1.4+ requires packaging>=24 and breaks IsaacLab/Isaac Sim's
+  # packaging==23.0 lock when the dev extra is installed in that environment.
+  "build>=1.2,<1.4",
   "pytest>=8.0",
   "ruff>=0.6",
 ]

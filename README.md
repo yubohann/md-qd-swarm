@@ -29,6 +29,9 @@ The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2
 
 The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 54-case generation matrix, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
 
+The native scene provenance and its explicit non-admission boundary are recorded
+in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).
+
 ## Install
 
 Python 3.11 or newer is required.
@@ -36,6 +39,10 @@ Python 3.11 or newer is required.
 ```powershell
 python -m pip install -e ".[dev]"
 ```
+
+The development extra constrains `build<1.4` because IsaacLab/Isaac Sim require
+`packaging==23.0`; installing newer build tooling in the Isaac environment can
+silently break that runtime.
 
 No NVIDIA assets, generated USD files, checkpoints, datasets, or run artifacts are committed.
 

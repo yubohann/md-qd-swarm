@@ -1,8 +1,8 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25
+- 最后更新：2026-07-25（原生资产审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@7fbca8a`（本次代码重构提交前）
+- 当前审计基线：本次 native-audit commit（以 `git log -1` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -67,6 +67,9 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
 - 完整代码与反例记录见
   [2026-07-25 合同重构与复查](CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md)。
+- 原生 City-Lite 静态资产哈希、碰撞计数、飞行域和 claim boundary 见
+  [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md)。该记录明确
+  `scene_runtime_admission=false` 和 `formal_collection=false`，不能替代 N1-N5。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -75,13 +78,15 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 ### 正在进行
 
 - `active`：实现真实三维分布诊断和 benchmark 校准协议；合同 v2 的 CPU 身份链已关闭。
-- `active`：从原生 City-Lite 资产导出结构、collider、可飞域和 SAR overlay。
+- `active`：从原生 City-Lite 资产导出结构、collider、可飞域和 SAR overlay；
+  静态资产已完成哈希审计，但公开结构支撑域和目标生成合同仍未冻结。
 - `active`：持续核验 2024-2026 论文正式出版状态与作者代码。
 
 ### 尚未完成或被阻塞
 
-- `active`：City-Lite 原生 SAR overlay、collider、结构语义和 no-fly/slow zone
-  尚未冻结，CPU 圆柱 catalogue 不能替代它。
+- `active`：City-Lite 原生静态 composition、collider 和飞行/命令域已由外部
+  authority resolver 核验；SAR 目标支撑域、mesh occupancy、no-fly/slow zone
+  和运行时 admission 尚未冻结，CPU 圆柱 catalogue 不能替代它。
 - `active`（CPU 诊断）：bundle 已输出 evaluator-private N0→N1 visibility audit；仍未用 Isaac raycast/rendered depth 做分辨率收敛验证。
 - `not-started`（依赖 E）：N2 目前只是贪心脚手架，没有最优性界、动力学、通信、避碰和返航。
 - `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
@@ -546,11 +551,36 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
 
+### 12.2 2026-07-25 原生资产与环境复核
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
+| CPU pytest | 81 个用例通过 | `python -m pytest -q`；收集器输出 81 行 |
+| repository checker | 通过，27 个 Python 文件 | `python tools/check_repository.py` |
+| Ruff | 通过 | `python -m ruff check src tests tools` |
+| build | wheel/sdist 通过 | `python -m build` |
+| editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
+| City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
+| native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false` |
+
+Isaac-free preflight also passed disk, GPU, runtime-lock, CF2X, and City-Lite
+authority checks. It returned `valid=false` solely because the external
+`rivermark-benchmark` source worktree contains user changes; capture was
+therefore correctly not started. This blocker must be cleared by a clean,
+reviewed external checkout before any Isaac process is allocated.
+
+本轮没有生成新的 task、manifest、capture 或 native receipt，因此没有可提交
+的正式实验 hash。反思结论是：静态资产已经足以开始 B 的证据接线，但不能跳过
+结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
+结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
+
 ## 13. 下一段可执行工作
 
 1. A/C 的 CPU 合同已通过 F-006 至 F-024 回归；原生进程隔离仍在 G/H 验证，不再重复扩写合同脚手架。
-2. 完成 B 的资产审计：从原生 City-Lite 导出结构 ID、collider、可飞域和 SAR overlay
-   清单，确认 48/64 目标容量，不先写生成算法猜测场景。
+2. 将 [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) 中的静态 authority
+   接入 B 的结构支撑域导出；在没有 mesh/voxel occupancy 和合法容量证据前，不声明
+   48/64 目标可用，也不把 CPU catalogue 当成 native overlay。
 3. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
    ViewPose 收敛，先证明指标链正确。
 4. 在小规模 1/2 机任务实现精确 N2，再扩展到 4/8 机有界 oracle。

@@ -14,12 +14,11 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 
 ## Verification
 
-- PASS: 67 CPU contract/adversarial pytest cases
-- PASS: repository boundary checker over 23 Python files
-- PASS: Ruff lint
-- PASS: wheel and sdist build
-- PASS: README CLI build and validation
-- PASS: 54/54 generation-capacity conditions
+- PASS: 81 CPU contract/adversarial pytest cases (`pytest -q`)
+- PASS: repository boundary checker over 27 Python files
+- PASS: Ruff lint over `src tests tools`
+- PASS: wheel and sdist build with isolated build dependencies
+- PASS: editable install after constraining `build<1.4` for Isaac packaging compatibility
 - PASS: tracked Markdown links and `git diff --check`
 
 These checks do not admit a formal benchmark. Native City-Lite assets, true
@@ -28,7 +27,7 @@ open before training or method ranking.
 
 ## Publication
 
-- Published commit: `325aa21`
+- Published commit: this native-audit commit (see `git log -1`)
 - Remote: `origin/main`
 
 ## 2024-2026 evidence review and contract correction
