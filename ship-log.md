@@ -29,7 +29,7 @@ open before training or method ranking.
 
 ## Publication
 
-- Published commit: `936ccd6`
+- Published commit: `4822769`
 - Remote: `origin/main`
 - The first two push attempts failed with GitHub TLS/network errors; the third
   retry with HTTP/1.1 succeeded. No force push or history rewrite was used.

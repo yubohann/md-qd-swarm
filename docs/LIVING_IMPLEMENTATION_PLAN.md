@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生资产审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@936ccd6`（本地与 `origin/main` 一致）
+- 当前审计基线：`main@4822769`（本地与 `origin/main` 一致）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
