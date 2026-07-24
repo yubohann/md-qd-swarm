@@ -98,8 +98,10 @@ smaller yaw universe than N3, and scene labels were not bound to actual
 catalogue content. A further fail-closed pass rejected private-import bypasses,
 mutable frozen inputs, non-canonical hash aliases, altered evaluator manifests,
 forged JSON envelopes, over-budget online outcomes, and N2 claims outside N1.
-Contract v2 closes these CPU-testable failures with 67 pytest cases. Native
-process isolation and physical evidence remain open.
+Contract v2 closed these CPU-testable failures with 67 pytest cases on
+2026-07-24. The current tree adds the taskgen-3 distribution and perception
+regressions (81 cases total); native process isolation and physical evidence
+remain open.
 
 - Private/public ScenarioSpec and method-independent EpisodeSpec identity plus
   the separate public MethodSpec treatment contract:

@@ -22,9 +22,12 @@ def make_scenario(*, seed: int = 10, target_count: int = 8) -> ScenarioSpec:
         catalogue_hash=catalogue.content_hash,
         seed=seed,
         target_count=target_count,
-        density="mixed",
+        spatial_pattern="mixed",
         occlusion="medium",
-        vertical_profile="stratified-4",
+        vertical_profile="balanced-3d",
+        cluster_count=4,
+        cluster_radius_m=4.0,
+        cluster_fraction=0.5,
     )
 
 

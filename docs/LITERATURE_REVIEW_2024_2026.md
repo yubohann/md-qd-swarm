@@ -139,15 +139,16 @@ the implemented homogeneous CF2X profile, 90/60 degree camera FOV, delayed commu
 bundle built and validated with one identical legacy task hash. A separate deterministic
 test generated the same manifest twice, found all four altitude bands, checked
 clearance and valid 3-D witnesses, changed density, and inspected
-`generate_targets(task, catalogue)` to confirm there was no direct route input surface.
+`generate_targets(scenario, catalogue)` to confirm there is no direct route input surface.
 
 These are CPU contract tests, not native Isaac episodes. No N3-N5 paper result
-is claimed by them. A follow-up CLI sweep over all 81 combinations of density,
-recognition range, camera pitch and fleet size passed build and validation for
-all 81 cases; the representative 32-target task hash was
+is claimed by them. The legacy 81-case density/sensor sweep is retained only as
+historical evidence; it was superseded by the taskgen-3 matrix over target
+count, spatial pattern, and geometric occlusion. The current frozen matrix is
+54/54 and the representative 32-target task hash was
 `41d93f66e53e4d000c32891b612bb50219461153b67acd91257931508461b778`.
 Those green checks did not cover identity or evidence-boundary falsifiers and
-the legacy hash is retired. The 2026-07-25 contract audit now has 67 adversarial/unit
+the legacy hash is retired. The 2026-07-25 contract audit now has 81 adversarial/unit
 pytest cases and a 54-case generation-capacity matrix under separate ScenarioSpec,
 EpisodeSpec and MethodSpec identities; these remain CPU checks, not paper results.
 

@@ -24,7 +24,10 @@ def make_specs(
         target_count,
         "mixed",
         "medium",
-        "stratified-4",
+        "balanced-3d",
+        4,
+        4.0,
+        0.5,
     )
     episode = EpisodeSpec.from_scenario(
         scenario,

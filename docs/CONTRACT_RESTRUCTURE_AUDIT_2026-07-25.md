@@ -58,34 +58,36 @@ evaluator/oracle/taskgen/scene 或私有 outcome 投影函数。它是 CI 静态
 
 ## 可复现实测结果
 
-- `67` 个 pytest case 全部通过，包括伪造 context、空 heading、错误朝向、不完整/非有限 receipt、
+- `81` 个 pytest case 全部通过，包括伪造 context、空 heading、错误朝向、不完整/非有限 receipt、
   cross-episode token、未知 ViewPose、target-ID-free N3、独立 MethodSpec、无 ID outcome、
   N3 投影准入、context-cell 复用、防 replay、catalogue/manifest/envelope 篡改、N2 矛盾、
   防御性不可变和方法私有导入测试。
 - repository checker 通过，覆盖 `23` 个 Python 文件。
 - Ruff 通过。
-- 默认 City-Lite CPU catalogue 的容量矩阵：
-  `6 target_count x 3 density x 3 occlusion = 54/54` 组生成成功。
+- 旧 `taskgen-2` 的 54/54 容量矩阵只证明规则圆环能够补足坐标，已由 `taskgen-3` 取代。
+- `taskgen-3` 的冻结矩阵（8/16/24/32/48/64 x 三种空间模式 x 三种遮挡层级）为
+  54/54；64 目标聚簇的默认半径已经是 6 m。显式指定 4 m 且容量不足时才会
+  fail closed，要求增大半径或降低目标数，绝不会静默复制目标补数。
 - 相机反例：同一 8 目标 scenario 中，单独将 range `14 -> 6 m` 时 N1 仍为 8；
   使用 `30 deg` 俯角和 `30 x 30 deg` 窄 FOV 后 N1 降为 1。
   因此距离、姿态和 FOV 必须分别校准，不能只调识别距离。
 
 ## 尚未解决，禁止夸大
 
-1. `density` 目前仍主要改变支撑圆柱周围的半径，不是真正的全局
-   Poisson-disk/cluster point process。
-2. `occlusion` 仍没有用 Isaac raycast、rendered depth 和可见面积决定几何难度。
-3. `local_occupancy` 仍来自 CPU support-site catalogue，不是原生 mesh/voxel 实测。
-4. `stratified-4` 仍是规则高度诊断分布，不是自然灾后高度分布。
+1. CPU 分布已改为连续三维硬核分散、显式中心聚簇和 mixed 组合；原生 City-Lite 结构域尚未导出。
+2. CPU 遮挡已由 eligible/blocked ViewPose、遮挡比、可见方位范围和最近 witness 决定；
+   仍没有 Isaac raycast、rendered depth 和可见面积证据。
+3. `local_occupancy` 已改为可追溯的 CPU 结构邻域 proxy，但不是原生 mesh/voxel 实测。
+4. low-heavy/balanced-3d/high-access 已连续采样并要求至少三个高度带；`stratified-4` 仅保留诊断。
 5. `compute_capacity_proxy` 不是理想最优多机路线；它明确标记为
    `capacity-proxy-v1`、`formal=false`，不能用于论文正式 N2 难度结论。
 6. 当前 N4/N5 只有严格合同，没有原生 Isaac 相机帧、语义/depth 和多帧确认闭环。
-7. 67 个 CPU 测试 case 和 54 组生成容量测试不是方法实验，更不是论文结果。
+7. CPU 测试和生成容量矩阵不是方法实验，更不是论文结果。
 
 ## 后续施工顺序
 
 1. 从原生 City-Lite 资产导出结构 ID、collider、可飞域和 SAR overlay，关闭 Gate B。
-2. 实现真正的三维 dispersed/mixed/clustered 点过程和分布诊断，关闭 Gate D。
+2. 将已验证的 CPU 三维点过程接到原生结构支撑域、mesh occupancy 和失败账本，关闭 Gate D。
 3. 用 Isaac raycast/depth 标定 N1 与遮挡分箱，关闭 Gate E。
 4. 在 1/2 机小实例实现有证书的 N2，再扩到 4/8 机有界求解，关闭 Gate F。
 5. 接原生 controller/guard/camera，使 token 到 receipt 的 N3-N5 物理链闭环。

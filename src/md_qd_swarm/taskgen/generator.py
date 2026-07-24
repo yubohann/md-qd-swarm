@@ -1,79 +1,365 @@
-"""Generate hidden 3-D targets from a frozen scenario only."""
+"""Generate method-independent, continuously sampled three-dimensional SAR targets."""
 
 from __future__ import annotations
 
 import math
 import random
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..contracts import ScenarioSpec, Target, TargetManifest, Vec3
 from ..scene.catalogue import SceneCatalogue, SupportSite
+from ..scene.visibility import VisibilityEvidence, measure_visibility
+
+_MIN_CLEARANCE_M = 0.75
+_MIN_LOCAL_OCCUPANCY = 0.08
+_OCCUPANCY_EVIDENCE_VERSION = "structural-proximity-v1"
 
 
 @dataclass(frozen=True, slots=True)
 class _Candidate:
     point: Vec3
     site: SupportSite
-    band: int
-    witness_ids: tuple[str, ...]
+    altitude_band: int
+    clearance_m: float
+    structural_distance_m: float
+    local_occupancy: float
+    visibility: VisibilityEvidence
 
 
-def _witnesses(
-    point: Vec3, scenario: ScenarioSpec, catalogue: SceneCatalogue
-) -> tuple[str, ...]:
-    return tuple(
-        pose.pose_id
-        for pose in catalogue.legal_viewposes()
-        if pose.visible_at_any_heading(point, scenario.generation_visibility)
-        and catalogue.line_of_sight_clear(pose.position, point)
+@dataclass(frozen=True, slots=True)
+class _Selection:
+    candidate: _Candidate
+    spatial_component: str
+    cluster_id: str | None
+
+
+def _sample_height(
+    rng: random.Random, scenario: ScenarioSpec, catalogue: SceneCatalogue
+) -> tuple[float, int]:
+    low = catalogue.bounds_min.z + _MIN_CLEARANCE_M
+    high = catalogue.bounds_max.z - _MIN_CLEARANCE_M
+    if high <= low:
+        raise ValueError("scene has no vertically usable target volume")
+    if scenario.vertical_profile == "low-heavy":
+        normalized = rng.betavariate(0.8, 5.0)
+    elif scenario.vertical_profile == "balanced-3d":
+        normalized = rng.random()
+    elif scenario.vertical_profile == "high-access":
+        normalized = rng.betavariate(5.0, 0.8)
+    else:
+        band = rng.randrange(4)
+        normalized = (band + rng.random()) / 4.0
+    z = low + normalized * (high - low)
+    band = min(3, int(normalized * 4.0))
+    return z, band
+
+
+def _inside_bounds(point: Vec3, catalogue: SceneCatalogue) -> bool:
+    return (
+        catalogue.bounds_min.x <= point.x <= catalogue.bounds_max.x
+        and catalogue.bounds_min.y <= point.y <= catalogue.bounds_max.y
+        and catalogue.bounds_min.z <= point.z <= catalogue.bounds_max.z
     )
 
 
-def _candidate_points(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> list[_Candidate]:
+def _candidate_pool(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> list[_Candidate]:
     rng = random.Random(scenario.seed)
-    spread = {"dispersed": (3.7, 4.8), "mixed": (3.3, 4.3), "clustered": (3.1, 3.7)}[
-        scenario.density
-    ]
+    attempts = max(4096, scenario.target_count * 96)
     result: list[_Candidate] = []
-    heights = (2.5, 6.5, 10.5, 14.5)
-    for _site_index, site in enumerate(catalogue.support_sites):
-        # Occupancy is measured scene input. Do not manufacture a passing floor.
-        if site.occupancy < 0.08:
+    for _ in range(attempts):
+        anchor = rng.choice(catalogue.support_sites)
+        angle = rng.random() * 2.0 * math.pi
+        clearance_draw = rng.betavariate(1.5, 2.5)
+        radial_clearance = _MIN_CLEARANCE_M + clearance_draw * (
+            scenario.max_structure_clearance_m - _MIN_CLEARANCE_M
+        )
+        radius = anchor.radius_m + radial_clearance
+        z, altitude_band = _sample_height(rng, scenario, catalogue)
+        point = Vec3(
+            anchor.center.x + radius * math.cos(angle),
+            anchor.center.y + radius * math.sin(angle),
+            z,
+        )
+        if not _inside_bounds(point, catalogue):
             continue
-        for band, z in enumerate(heights):
-            for angle_index in range(12):
-                angle = 2.0 * math.pi * angle_index / 12.0
-                radius = spread[0] + (spread[1] - spread[0]) * rng.random()
-                # Bounded jitter keeps the 3-D samples near occupied structures.
-                jitter = (rng.random() - 0.5) * 0.35
-                point = Vec3(
-                    site.center.x + radius * math.cos(angle) + jitter,
-                    site.center.y + radius * math.sin(angle) + jitter,
-                    z + (rng.random() - 0.5) * 0.45,
-                )
-                structural_distance = _horizontal_distance(site.center, point)
-                clearance = structural_distance - site.radius_m
-                # Reject samples that are too close to the support geometry before
-                # visibility selection; otherwise a later target assertion can
-                # fail after the candidate has already entered the route-independent pool.
-                if not (clearance >= 0.75 and 2.0 <= structural_distance <= 8.0):
-                    continue
-                witnesses = _witnesses(point, scenario, catalogue)
-                if len(witnesses) >= 2:
-                    result.append(_Candidate(point, site, band, witnesses))
+        site, clearance = catalogue.nearest_support_surface(point)
+        if not _MIN_CLEARANCE_M <= clearance <= scenario.max_structure_clearance_m:
+            continue
+        occupancy = catalogue.local_structural_occupancy(point)
+        if occupancy < _MIN_LOCAL_OCCUPANCY:
+            continue
+        evidence = measure_visibility(point, catalogue, scenario.generation_visibility)
+        if len(evidence.visible_pose_ids) < 2 or evidence.nearest_witness_distance_m is None:
+            continue
+        result.append(
+            _Candidate(
+                point,
+                site,
+                altitude_band,
+                clearance,
+                site.center.distance(point),
+                occupancy,
+                evidence,
+            )
+        )
+    if len(result) < scenario.target_count * 3:
+        raise ValueError("catalogue does not provide enough legal three-dimensional candidates")
     return result
 
 
-def _occlusion(scenario: ScenarioSpec, index: int) -> str:
-    if scenario.occlusion == "low":
-        return "low"
-    if scenario.occlusion == "high":
-        return "high" if index % 3 else "medium"
-    return ("low", "medium", "high")[index % 3]
+def _occlusion_pool(candidates: list[_Candidate], level: str) -> list[_Candidate]:
+    ordered = sorted(candidates, key=lambda item: item.visibility.difficulty_score)
+    one_third = len(ordered) // 3
+    if level == "low":
+        selected = ordered[:one_third]
+    elif level == "medium":
+        selected = ordered[one_third : 2 * one_third]
+    else:
+        selected = ordered[2 * one_third :]
+    if not selected:
+        raise ValueError(f"no candidates in requested geometric occlusion stratum {level}")
+    return selected
 
 
-def _horizontal_distance(left: Vec3, right: Vec3) -> float:
-    return ((left.x - right.x) ** 2 + (left.y - right.y) ** 2) ** 0.5
+def _compatible(
+    candidate: _Candidate, selected: tuple[_Selection, ...], separation_m: float
+) -> bool:
+    return all(
+        candidate.point.distance(item.candidate.point) >= separation_m for item in selected
+    )
+
+
+def _select_dispersed(
+    pool: list[_Candidate],
+    count: int,
+    separation_m: float,
+    rng: random.Random,
+    existing: tuple[_Selection, ...] = (),
+    required_band_count: int = 3,
+) -> list[_Selection]:
+    candidates = list(pool)
+    rng.shuffle(candidates)
+    selected = list(existing)
+    while len(selected) < len(existing) + count:
+        viable = [
+            candidate
+            for candidate in candidates
+            if _compatible(candidate, tuple(selected), separation_m)
+        ]
+        if not viable:
+            raise ValueError("dispersed hard-core process cannot satisfy target separation")
+        occupied_bands = {item.candidate.altitude_band for item in selected}
+        if len(occupied_bands) < required_band_count:
+            unseen_band_candidates = [
+                candidate
+                for candidate in viable
+                if candidate.altitude_band not in occupied_bands
+            ]
+            if unseen_band_candidates:
+                viable = unseen_band_candidates
+        if not selected:
+            chosen = viable[0]
+        else:
+            chosen = max(
+                viable,
+                key=lambda candidate: min(
+                    candidate.point.distance(item.candidate.point) for item in selected
+                ),
+            )
+        selected.append(_Selection(chosen, "dispersed", None))
+        candidates.remove(chosen)
+    return selected[len(existing) :]
+
+
+def _cluster_centres(
+    pool: list[_Candidate],
+    count: int,
+    rng: random.Random,
+    required_band_count: int,
+    radius_m: float,
+) -> tuple[_Candidate, ...]:
+    shuffled = list(pool)
+    rng.shuffle(shuffled)
+    neighbour_count = {
+        id(candidate): sum(
+            other.point.distance(candidate.point) <= radius_m for other in pool
+        )
+        for candidate in pool
+    }
+    centres = [
+        max(
+            shuffled,
+            key=lambda candidate: (neighbour_count[id(candidate)], rng.random()),
+        )
+    ]
+    shuffled.remove(centres[0])
+    while len(centres) < count:
+        occupied_bands = {centre.altitude_band for centre in centres}
+        eligible = shuffled
+        if len(occupied_bands) < min(required_band_count, count):
+            unseen = [
+                candidate
+                for candidate in shuffled
+                if candidate.altitude_band not in occupied_bands
+            ]
+            if unseen:
+                eligible = unseen
+        chosen = max(
+            eligible,
+            key=lambda candidate: min(
+                candidate.point.distance(centre.point) for centre in centres
+            )
+            + 0.2 * neighbour_count[id(candidate)],
+        )
+        centres.append(chosen)
+        shuffled.remove(chosen)
+    return tuple(centres)
+
+
+def _cluster_schedule(count: int, centre_count: int, rng: random.Random) -> list[int]:
+    schedule = list(range(min(count, centre_count)))
+    weights = [0.7 + 0.6 * rng.random() for _ in range(centre_count)]
+    schedule.extend(rng.choices(range(centre_count), weights=weights, k=count - len(schedule)))
+    rng.shuffle(schedule)
+    return schedule
+
+
+def _select_clustered(
+    pool: list[_Candidate],
+    count: int,
+    scenario: ScenarioSpec,
+    rng: random.Random,
+    existing: tuple[_Selection, ...] = (),
+) -> list[_Selection]:
+    required_band_count = 4 if scenario.vertical_profile == "stratified-4" else 3
+    centres = _cluster_centres(
+        pool,
+        scenario.cluster_count,
+        rng,
+        required_band_count,
+        scenario.cluster_radius_m,
+    )
+    buckets: list[list[_Candidate]] = []
+    for centre in centres:
+        bucket = [
+            candidate
+            for candidate in pool
+            if candidate.point.distance(centre.point) <= scenario.cluster_radius_m
+        ]
+        rng.shuffle(bucket)
+        bucket.sort(key=lambda candidate: candidate.point.distance(centre.point))
+        buckets.append(bucket)
+
+    selected = list(existing)
+    new_items: list[_Selection] = []
+    for centre_index in _cluster_schedule(count, len(centres), rng):
+        bucket = buckets[centre_index]
+        chosen = next(
+            (
+                candidate
+                for candidate in bucket
+                if _compatible(candidate, tuple(selected), scenario.min_target_separation_m)
+            ),
+            None,
+        )
+        if chosen is None:
+            alternatives = [
+                candidate
+                for candidates in buckets
+                for candidate in candidates
+                if _compatible(candidate, tuple(selected), scenario.min_target_separation_m)
+            ]
+            if not alternatives:
+                raise ValueError(
+                    "cluster process cannot satisfy count, radius, and separation together"
+                )
+            chosen = min(
+                alternatives,
+                key=lambda candidate: min(
+                    candidate.point.distance(centre.point) for centre in centres
+                ),
+            )
+            centre_index = min(
+                range(len(centres)),
+                key=lambda index: chosen.point.distance(centres[index].point),
+            )
+        item = _Selection(chosen, "clustered", f"cluster-{centre_index}")
+        selected.append(item)
+        new_items.append(item)
+        for bucket in buckets:
+            if chosen in bucket:
+                bucket.remove(chosen)
+    required_cluster_bands = min(required_band_count, count)
+    while len({item.candidate.altitude_band for item in new_items}) < required_cluster_bands:
+        occupied = {item.candidate.altitude_band for item in new_items}
+        missing_bands = set(range(4)) - occupied
+        band_counts = {
+            band: sum(item.candidate.altitude_band == band for item in new_items)
+            for band in occupied
+        }
+        replaced = False
+        for missing_band in sorted(missing_bands):
+            for replace_index, old_item in enumerate(new_items):
+                if band_counts[old_item.candidate.altitude_band] <= 1:
+                    continue
+                others = (
+                    *existing,
+                    *(item for index, item in enumerate(new_items) if index != replace_index),
+                )
+                alternatives = [
+                    (centre_index, candidate)
+                    for centre_index, bucket in enumerate(buckets)
+                    for candidate in bucket
+                    if candidate.altitude_band == missing_band
+                    and _compatible(candidate, others, scenario.min_target_separation_m)
+                ]
+                if not alternatives:
+                    continue
+                centre_index, chosen = min(
+                    alternatives,
+                    key=lambda pair: pair[1].point.distance(centres[pair[0]].point),
+                )
+                new_items[replace_index] = _Selection(
+                    chosen, "clustered", f"cluster-{centre_index}"
+                )
+                replaced = True
+                break
+            if replaced:
+                break
+        if not replaced:
+            raise ValueError("cluster process cannot maintain three-dimensional coverage")
+    return new_items
+
+
+def _select_targets(
+    pool: list[_Candidate], scenario: ScenarioSpec
+) -> tuple[_Selection, ...]:
+    rng = random.Random(scenario.seed ^ 0x5A17D3)
+    required_band_count = 4 if scenario.vertical_profile == "stratified-4" else 3
+    if scenario.spatial_pattern == "dispersed":
+        return tuple(
+            _select_dispersed(
+                pool,
+                scenario.target_count,
+                scenario.min_target_separation_m,
+                rng,
+                required_band_count=required_band_count,
+            )
+        )
+    clustered_count = round(scenario.target_count * scenario.cluster_fraction)
+    clustered = _select_clustered(pool, clustered_count, scenario, rng)
+    if scenario.spatial_pattern == "clustered":
+        return tuple(clustered)
+    dispersed = _select_dispersed(
+        pool,
+        scenario.target_count - clustered_count,
+        scenario.min_target_separation_m,
+        rng,
+        tuple(clustered),
+        required_band_count,
+    )
+    return tuple((*clustered, *dispersed))
 
 
 def _validate_scene_identity(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> None:
@@ -84,69 +370,41 @@ def _validate_scene_identity(scenario: ScenarioSpec, catalogue: SceneCatalogue) 
         raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
 
 
+@lru_cache(maxsize=128)
 def generate_targets(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> TargetManifest:
-    """Create targets before any route, policy, or evaluator result exists."""
+    """Create N0 before any route, policy, episode sensor, or evaluator result exists."""
     _validate_scene_identity(scenario, catalogue)
-    candidates = _candidate_points(scenario, catalogue)
-    if len(candidates) < scenario.target_count:
-        raise ValueError(
-            "catalogue does not provide enough legal candidates near occupied structure"
+    candidates = _occlusion_pool(_candidate_pool(scenario, catalogue), scenario.occlusion)
+    selections = _select_targets(candidates, scenario)
+    targets = tuple(
+        Target(
+            target_id=f"{scenario.scenario_hash[:10]}-t{index:03d}",
+            position=item.candidate.point,
+            region=item.candidate.site.region,
+            altitude_band=item.candidate.altitude_band,
+            occlusion_level=scenario.occlusion,
+            obstacle_clearance_m=item.candidate.clearance_m,
+            structural_distance_m=item.candidate.structural_distance_m,
+            local_occupancy=item.candidate.local_occupancy,
+            structure_type=item.candidate.site.structure_type,
+            spatial_component=item.spatial_component,
+            cluster_id=item.cluster_id,
+            eligible_pose_count=len(item.candidate.visibility.eligible_pose_ids),
+            blocked_pose_count=len(item.candidate.visibility.blocked_pose_ids),
+            occlusion_ratio=item.candidate.visibility.occlusion_ratio,
+            visible_azimuth_span_deg=item.candidate.visibility.visible_azimuth_span_deg,
+            nearest_witness_distance_m=float(
+                item.candidate.visibility.nearest_witness_distance_m
+            ),
+            visibility_evidence_kind=item.candidate.visibility.evidence_kind,
+            occupancy_evidence_kind=(
+                f"{catalogue.geometry_evidence_kind}:{_OCCUPANCY_EVIDENCE_VERSION}"
+            ),
+            witness_pose_ids=item.candidate.visibility.visible_pose_ids,
         )
-
-    # Round-robin site/band selection controls difficulty while preserving all height bands.
-    selected: list[_Candidate] = []
-    by_key: dict[tuple[str, int], list[_Candidate]] = {}
-    for candidate in candidates:
-        by_key.setdefault((candidate.site.region, candidate.band), []).append(candidate)
-    keys = sorted(by_key)
-    cursor = 0
-    while len(selected) < scenario.target_count:
-        key = keys[cursor % len(keys)]
-        bucket = by_key[key]
-        if bucket:
-            selected.append(bucket.pop(0))
-        cursor += 1
-        if cursor > len(keys) * (scenario.target_count + 2):
-            break
-
-    # Enforce genuine 3-D separation. A later candidate can replace an over-close one.
-    separated: list[_Candidate] = []
-    for candidate in selected:
-        if all(candidate.point.distance(previous.point) >= 1.75 for previous in separated):
-            separated.append(candidate)
-    if len(separated) < scenario.target_count:
-        for candidate in candidates:
-            if candidate in separated:
-                continue
-            if all(candidate.point.distance(previous.point) >= 1.75 for previous in separated):
-                separated.append(candidate)
-            if len(separated) == scenario.target_count:
-                break
-    if len(separated) < scenario.target_count:
-        raise ValueError("target separation constraints leave too few targets")
-
-    targets: list[Target] = []
-    for index, candidate in enumerate(separated[: scenario.target_count]):
-        structural_distance = _horizontal_distance(candidate.site.center, candidate.point)
-        clearance = structural_distance - candidate.site.radius_m
-        if not (clearance >= 0.75 and 2.0 <= structural_distance <= 8.0):
-            raise AssertionError("generator emitted an illegal structural target")
-        targets.append(
-            Target(
-                target_id=f"{scenario.scenario_hash[:10]}-t{index:03d}",
-                position=candidate.point,
-                region=candidate.site.region,
-                altitude_band=candidate.band,
-                occlusion_level=_occlusion(scenario, index),
-                obstacle_clearance_m=clearance,
-                structural_distance_m=structural_distance,
-                local_occupancy=candidate.site.occupancy,
-                witness_pose_ids=candidate.witness_ids,
-            )
-        )
-    manifest = TargetManifest(
-        scenario.scenario_hash, tuple(targets), scenario.generator_version
+        for index, item in enumerate(selections)
     )
+    manifest = TargetManifest(scenario.scenario_hash, targets, scenario.generator_version)
     validate_manifest(scenario, catalogue, manifest)
     return manifest
 
@@ -162,25 +420,73 @@ def validate_manifest(
     if len(manifest.targets) != scenario.target_count:
         raise ValueError("target count mismatch")
     bands = {target.altitude_band for target in manifest.targets}
-    if bands != {0, 1, 2, 3}:
-        raise ValueError("stratified-4 requires all four non-empty altitude bands")
+    required_band_count = 4 if scenario.vertical_profile == "stratified-4" else 3
+    if len(bands) < required_band_count:
+        raise ValueError("target manifest is vertically collapsed")
+    expected_clustered = round(scenario.target_count * scenario.cluster_fraction)
+    actual_clustered = sum(
+        target.spatial_component == "clustered" for target in manifest.targets
+    )
+    if actual_clustered != expected_clustered:
+        raise ValueError("target spatial components contradict ScenarioSpec")
+
     seen: list[Vec3] = []
+    expected_occupancy_kind = (
+        f"{catalogue.geometry_evidence_kind}:{_OCCUPANCY_EVIDENCE_VERSION}"
+    )
     for target in manifest.targets:
-        witnesses = {
-            pose.pose_id
-            for pose in catalogue.legal_viewposes()
-            if pose.visible_at_any_heading(target.position, scenario.generation_visibility)
-            and catalogue.line_of_sight_clear(pose.position, target.position)
-        }
-        declared_witnesses = set(target.witness_pose_ids)
-        if len(declared_witnesses) < 2 or declared_witnesses != witnesses:
-            raise ValueError(
-                f"target {target.target_id} does not contain the complete valid witness set"
-            )
-        if target.local_occupancy < 0.08:
-            raise ValueError(f"target {target.target_id} is in open space")
-        if target.obstacle_clearance_m < 0.75 or not 2.0 <= target.structural_distance_m <= 8.0:
+        if not _inside_bounds(target.position, catalogue):
+            raise ValueError(f"target {target.target_id} is outside scene bounds")
+        site, clearance = catalogue.nearest_support_surface(target.position)
+        occupancy = catalogue.local_structural_occupancy(target.position)
+        evidence = measure_visibility(
+            target.position, catalogue, scenario.generation_visibility
+        )
+        if target.structure_type != site.structure_type or target.region != site.region:
+            raise ValueError(f"target {target.target_id} has incorrect structural provenance")
+        if not math.isclose(target.obstacle_clearance_m, clearance, abs_tol=1e-9):
+            raise ValueError(f"target {target.target_id} has incorrect obstacle clearance")
+        if not math.isclose(
+            target.structural_distance_m,
+            site.center.distance(target.position),
+            abs_tol=1e-9,
+        ):
+            raise ValueError(f"target {target.target_id} has incorrect structural distance")
+        if not _MIN_CLEARANCE_M <= clearance <= scenario.max_structure_clearance_m:
             raise ValueError(f"target {target.target_id} violates structural clearance")
-        if any(target.position.distance(other) < 1.75 for other in seen):
-            raise ValueError("targets are too close in 3-D")
+        if not math.isclose(target.local_occupancy, occupancy, abs_tol=1e-9):
+            raise ValueError(f"target {target.target_id} has incorrect local occupancy")
+        if occupancy < _MIN_LOCAL_OCCUPANCY:
+            raise ValueError(f"target {target.target_id} is too open")
+        if tuple(target.witness_pose_ids) != evidence.visible_pose_ids:
+            raise ValueError(f"target {target.target_id} has incorrect visibility witnesses")
+        if len(target.witness_pose_ids) < 2:
+            raise ValueError(f"target {target.target_id} has too few visibility witnesses")
+        if (
+            target.eligible_pose_count != len(evidence.eligible_pose_ids)
+            or target.blocked_pose_count != len(evidence.blocked_pose_ids)
+            or not math.isclose(target.occlusion_ratio, evidence.occlusion_ratio, abs_tol=1e-9)
+            or not math.isclose(
+                target.visible_azimuth_span_deg,
+                evidence.visible_azimuth_span_deg,
+                abs_tol=1e-9,
+            )
+            or not math.isclose(
+                target.nearest_witness_distance_m,
+                float(evidence.nearest_witness_distance_m),
+                abs_tol=1e-9,
+            )
+        ):
+            raise ValueError(f"target {target.target_id} has forged occlusion evidence")
+        if target.occlusion_level != scenario.occlusion:
+            raise ValueError(f"target {target.target_id} has incorrect occlusion stratum")
+        if target.visibility_evidence_kind != catalogue.geometry_evidence_kind:
+            raise ValueError(f"target {target.target_id} has incorrect visibility source")
+        if target.occupancy_evidence_kind != expected_occupancy_kind:
+            raise ValueError(f"target {target.target_id} has incorrect occupancy source")
+        if any(
+            target.position.distance(other) < scenario.min_target_separation_m
+            for other in seen
+        ):
+            raise ValueError("targets are too close in three dimensions")
         seen.append(target.position)

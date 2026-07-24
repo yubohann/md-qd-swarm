@@ -61,8 +61,10 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   使用 scenario 目标数，不再固定除以 8。
 - CLI 已分开输出 public/private scenario、episode、public method 和 private manifest；验证时重新生成 manifest、
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
-- 2026-07-25 复核：67 个 pytest case、23 文件 repository checker 和 Ruff 全部通过；
-  8/16/24/32/48/64 x 三种 density x 三种 occlusion 的 54 组容量矩阵全部可生成。
+- 2026-07-25 复核：81 个 pytest case、23 文件 repository checker 和 Ruff 全部通过；
+  新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
+  目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
+  请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
 - 完整代码与反例记录见
   [2026-07-25 合同重构与复查](CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md)。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
@@ -80,10 +82,10 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 - `active`：City-Lite 原生 SAR overlay、collider、结构语义和 no-fly/slow zone
   尚未冻结，CPU 圆柱 catalogue 不能替代它。
-- `not-started`（依赖 B/D）：N1 尚未用 Isaac raycast/rendered depth 做分辨率收敛验证。
+- `active`（CPU 诊断）：bundle 已输出 evaluator-private N0→N1 visibility audit；仍未用 Isaac raycast/rendered depth 做分辨率收敛验证。
 - `not-started`（依赖 E）：N2 目前只是贪心脚手架，没有最优性界、动力学、通信、避碰和返航。
-- `not-started`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 未闭环。
-- `not-started`（依赖 G）：N5 没有正式 semantic/depth 确认、去重、误报和多帧证据。
+- `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
+- `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-3 私有 manifest 上完成原生归档闭环。
 - `not-started`：1/2/4/8 机和经过 N2 校准的正式任务矩阵。
 - `not-started`：原生 contextual online QD+RL 双 episode、因果消融、盲测和功效分析。
 
@@ -91,9 +93,10 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 | 类型 | 内容 |
 | --- | --- |
-| 事实 | 当前 `dispersed/mixed/clustered` 主要改变目标距支撑圆柱的半径，不是真正的全局点过程。 |
-| 事实 | 当前 `occlusion` 按目标索引赋值；`local_occupancy` 来自支撑点预设值。 |
-| 事实 | 当前高度约在 2.5/6.5/10.5/14.5 m 附近轮转，非二维但过于整齐。 |
+| 事实 | `dispersed/mixed/clustered` 已改为连续三维硬核/中心聚簇/混合选择；结果通过最近邻和 close-pair 统计回归。 |
+| 事实 | `occlusion` 已由 eligible/blocked ViewPose、遮挡比、可见方位范围和最近 witness 距离计算；CPU 来源明确标为 cylinder-ray。 |
+| 事实 | 高度已改为 low-heavy/balanced-3d/high-access 的连续概率分布；每个正式 profile 至少覆盖三个高度带，`stratified-4` 仅诊断。 |
+| 事实 | CPU 生成和 N0→N1 审计已经完成；这不等于原生 Isaac 的 N4/N5 搜索确认。 |
 | 事实 | 当前 ScenarioSpec/EpisodeSpec/MethodSpec 接受 1/2/4/8 机、8/16/24/32/48/64 目标和四个方法 arm；`stratified-4` 仅诊断。 |
 | 假设 | 1/2/4/8 机足以回答单机、多机协作和 8 机扩展性问题；12/16 机暂不增加。 |
 | 事实 | `scenario_hash` 与 `episode_hash` 已拆分；跨 fleet/sensor 条件复用同一 ScenarioSpec 时 N0 和目标 ID 稳定。 |
@@ -111,11 +114,11 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 | 层 | 严格定义 | 必须保存的证据 | 当前状态 |
 | --- | --- | --- | --- |
 | N0 | 冻结 `scenario_hash` 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、稳定目标 ID | CPU 合同已验证；原生资产域待 Gate B/D |
-| N1 | 在指定 EpisodeSpec 传感器下，由版本化、多分辨率收敛验证的合法 ViewPose 近似集合判定为可见的 N0 子集 | 采样版本/分辨率、误差区间、ray/depth、FOV、姿态、可见面积、遮挡指标 | `not-started`，依赖 B/D |
+| N1 | 在指定 EpisodeSpec 传感器下，由版本化、多分辨率收敛验证的合法 ViewPose 近似集合判定为可见的 N0 子集 | 采样版本/分辨率、误差区间、ray/depth、FOV、姿态、可见面积、遮挡指标 | CPU bundle audit 已实现且标记 `formal=false`；Isaac 收敛证据待 B/E |
 | N2 | 目标知情的理想多机在同一 EpisodeSpec 的起点、时间、动力学、安全和返航预算下可达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | `not-started`，依赖 E |
 | N3 | evaluator 将方法选出的一个纯几何多机动作链私下投影到 N2/ViewPose 后得到的机会子集 | 一个 token、每机完整 waypoint-heading 链、候选预算、archive/version；路线中无 target ID | CPU 几何投影已验证；原生执行待 Gate G |
-| N4 | 物理执行后按实测相机 pose 和 frame timestamp 真正进入渲染视锥的 N3 子集 | 绑定 episode/token 的 applied action、相机 pose、RGB/depth/semantic frame、guard 变更 | `not-started`，依赖 G |
-| N5 | evaluator 私下匹配并满足语义、深度、多帧和去重规则后确认的 N4 子集 | 类别置信度、深度一致性、连续帧、私有目标匹配、误报记录 | `not-started`，依赖 H |
+| N4 | 物理执行后按实测相机 pose 和 frame timestamp 真正进入渲染视锥的 N3 子集 | 绑定 episode/token 的 applied action、相机 pose、RGB/depth/semantic frame、guard 变更 | `active`：`runtime/perception.py` 已实现投影核心，Isaac executor 接线未完成 |
+| N5 | evaluator 私下匹配并满足语义、深度、多帧和去重规则后确认的 N4 子集 | 类别置信度、深度一致性、连续帧、私有目标匹配、误报记录 | `active`：semantic/depth + consecutive-frame 核心已实现，原生归档接线未完成 |
 
 每一层必须输出 retained ID 和相邻层 loss set，不能只存六个计数。正式主表至少报告：
 
@@ -159,10 +162,10 @@ witness mapping 和 evaluator loss set 在 episode 运行期间保持私有，�
 | `fleet_size` | `{1,2,4,8}` | 1 是必要单机基线；8 未闭环前不增加 12/16。 |
 | `target_count` | `{8,16,24,32,48,64}` | 64 只有在合法空间、分离和 N1 witness 充足时启用。 |
 | `spatial_pattern` | `dispersed/mixed/clustered` | 改为真实抑制或聚簇点过程，不再代表支撑圆柱半径。 |
-| `cluster_count` | `{1,2,4,8}` | 必须不超过可用 SAR 结构中心数，且与 target_count 相容。 |
-| `cluster_radius_m` | `{3,6,10}` | 三维半径；受结构边界、clearance 和 target 间距裁剪。 |
+| `cluster_count` | `{0,2,4,8}` | dispersed 必须为 0；其余模式必须与目标数和可用结构容量相容。 |
+| `cluster_radius_m` | `{0,2,4,6}` | dispersed 必须为 0；三维半径受结构边界、clearance 和 target 间距裁剪。 |
 | `cluster_fraction` | `{0.25,0.50,0.75,1.00}` | `mixed` 中聚簇目标比例；`dispersed` 固定为 0。 |
-| `vertical_profile` | `low_heavy/balanced_3d/high_access/stratified-4` | 前三者用于正式任务；`stratified-4` 只做几何诊断。 |
+| `vertical_profile` | `low-heavy/balanced-3d/high-access/stratified-4` | 前三者用于正式任务；`stratified-4` 只做几何诊断。 |
 | `structural_context` | `rubble_edge/facade/alley/roof/entrance/elevated_platform` | 目标必须绑定一个可验证结构，不得来自路线。 |
 | `occlusion_target` | `low/medium/high` | 是生成后的几何筛选目标，不是按 ID 贴标签。 |
 | `recognition_range_m` | `{6,10,14}` | EpisodeSpec 的单因素和遮挡交互变量，不能进入目标生成。 |
@@ -172,13 +175,13 @@ witness mapping 和 evaluator loss set 在 episode 运行期间保持私有，�
 | `communication` | `full/delayed/limited` 加连续参数 | 固定带宽、延迟、丢包、范围并保存实际 packet trace。 |
 
 生成器的固定合法性约束从当前值起步：目标间三维距离至少 1.75 m、障碍物
-clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原生 mesh 上
-重新测量；若 City-Lite 几何证明这些数值导致某类结构系统性不可生成，则通过
-决策日志调整，禁止为凑够数量静默放宽。
+surface clearance 至少 0.75 m 且不超过配置的 4/6 m、结构邻域 occupancy 至少 0.08。
+CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若某个 cluster 半径和目标数
+在真实空间中容量不足，CLI 必须 fail closed 并要求换参数，禁止复制目标或静默放宽约束。
 
 ### 分布实现原则
 
-- `dispersed`：在全部合法三维结构支撑域上使用 Poisson-disk/抑制点过程，
+- `dispersed`：在全部合法三维结构支撑域上使用连续采样加硬核最远点选择，
   同时检查区域熵、最近邻距离和高度熵。
 - `clustered`：先从公开 SAR 结构中选中心，再在局部三维邻域采样；中心不得
   来自候选路线、历史 archive 热点或隐藏方法输出。
@@ -186,7 +189,8 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
   最后统一做几何合法性和分离验证。
 - 高度按 profile 的概率分布抽样，并要求正式 task 至少覆盖三个高度带；
   不再强制每个带平均轮转。
-- 遮挡按 raycast 和 rendered depth 实测 witness 数、可见方向角、可见表面积、
+- CPU 阶段按 cylinder ray 实测 witness 数、可见方向角、遮挡比和最近 witness；
+  原生阶段按 raycast 和 rendered depth 实测 witness 数、可见方向角、可见表面积、
   深度遮挡比例、最近 witness 距离和俯仰敏感性，再分箱。
 - `local_occupancy` 由目标邻域 mesh/voxel 实测，不再复用 support-site 常量。
 
@@ -200,7 +204,7 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
   完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
   target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
   manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
-  均已实现并进入 67 个 pytest case。静态边界不是进程隔离。
+  均已实现并进入 81 个 pytest case。静态边界不是进程隔离。
 - 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
   fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
@@ -220,14 +224,13 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 - 失败判据：某结构只能靠放宽 clearance 生成，或 48/64 目标无法满足分离和 N1。
 - 替代路线：减少正式最大目标数或增加公开 SAR 结构，不能通过复制目标补数量。
 
-### C. ScenarioSpec / EpisodeSpec / MethodSpec v2 与统一 CLI
+### C. ScenarioSpec / EpisodeSpec / MethodSpec v2 与 taskgen v3 统一 CLI
 
-- 状态：`active`（身份链已验证；分布参数面仍待 D）。
+- 状态：`validated`（CPU 合同和分布参数面）；原生 catalogue 参数仍待 B/E。
 - 科学问题：一次命令能否完整、无歧义地定义任务难度、机群、传感器和通信预算？
-- 已完成：三层 spec、1 机、24/64 目标、public/private bundle、旧 bundle 拒绝、
-  hash/确定性再生成验证；54 组 CPU 容量矩阵通过。
-- 待做：独立空间/聚簇/高度/结构
-  参数和连续通信参数；CLI 分两步冻结 scenario、实例化 episode，构建后立即 validate，
+- 已完成：三层 spec、1/2/4/8 机、8/16/24/32/48/64 目标、public/private bundle、旧 bundle 拒绝、
+  hash/确定性再生成验证；空间模式、聚簇、连续高度、分离和结构 clearance 参数均已进入 CLI 和 scenario hash。
+- 待做：连续通信参数；CLI 分两步冻结 scenario、实例化 episode，构建后立即 validate，
   分别输出 `scenario_hash`、私有 manifest hash 和 `episode_hash`。
 - Gate C：所有允许值有边界测试；非法组合 fail closed；help、schema、序列化和 hash 一致；
   同一 scenario 可跨资源条件复用且目标 ID 稳定；旧 `taskgen-1` bundle 不被静默解释为 v2。
@@ -236,10 +239,11 @@ clearance 至少 0.75 m、与 SAR 结构的距离在 2-8 m。它们必须在原�
 
 ### D. 三维目标生成器
 
-- 状态：`not-started`。
+- 状态：`active`（CPU 点过程和诊断已实现；原生 mesh/raycast/depth 尚未关闭 Gate）。
 - 科学问题：分布标签是否真的对应可测的三维空间差异和 SAR 结构语义？
-- 实施：抑制点过程、结构中心聚簇、mixed 组合、概率高度 profile、mesh 邻域 occupancy、
-  ray/depth 遮挡筛选和失败原因账本。
+- 已完成：连续三维候选、硬核最远点分散、显式中心/半径聚簇、mixed 组合、概率高度 profile、
+  cylinder-ray 遮挡筛选、结构 provenance、私有分布/N0→N1 diagnostics 和容量失败。
+- 待做：原生 mesh 邻域 occupancy、Isaac raycast/rendered-depth 遮挡证据、可见面积和 ViewPose 收敛。
 - Gate D：不同 pattern 的最近邻距离、区域熵、Ripley K/配对相关和高度熵方向正确；
   同 seed 可复现；任何方法路线变化不改变 manifest；每个目标有结构与几何证据。
 - 失败判据：标签分类准确率接近随机、目标数靠重复/放宽约束补齐、或退化到少数高度平面。

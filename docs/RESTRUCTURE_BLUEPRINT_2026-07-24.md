@@ -44,15 +44,16 @@ the public episode. Treatment changes `method_hash`, never the paired physical
 projections. Target seed, physics seed, manifest, witness mapping and evaluator
 losses stay private during an episode.
 
-The current v2 CLI grid is intentionally discrete: targets 8/16/24/32/48/64,
+The current v3 CLI grid is intentionally discrete: targets 8/16/24/32/48/64,
 fleets 1/2/4/8, recognition ranges 6/10/14 m, camera pitch 0/15/30 degrees,
-budgets 120/300/600 s, three diagnostic density labels, three diagnostic
-occlusion labels, and confirmation frames 1/3/5. A production City-Lite release calibrates visibility with
+budgets 120/300/600 s, three spatial point processes, bounded cluster count/radius/fraction,
+three continuous vertical profiles plus one diagnostic profile, three CPU geometric
+occlusion strata, and confirmation frames 1/3/5. A production City-Lite release calibrates visibility with
 `N1/N0` and resource load with `N2/N1` plus `T_oracle/T_budget`, rather than
 calling raw counts easy, medium, or hard.
 
-Targets must have obstacle clearance at least 0.75 m, relevant structural
-distance 2-8 m, measured local occupied context, convergence-tested ViewPose
+Targets must have obstacle surface clearance at least 0.75 m, bounded maximum
+structural clearance, measured local occupied context, convergence-tested ViewPose
 witnesses under the fixed generation contract, 3-D separation, and vertical
 and region diversity. A target cannot be selected because an EpisodeSpec sensor or
 proposed method route happens to see it.

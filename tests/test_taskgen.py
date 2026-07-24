@@ -1,10 +1,15 @@
 import inspect
 from dataclasses import replace
+from statistics import fmean
 
 import pytest
 
 from md_qd_swarm.contracts import EpisodeSpec, ScenarioSpec, TargetManifest
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
+from md_qd_swarm.taskgen.diagnostics import (
+    audit_episode_visibility,
+    distribution_diagnostics,
+)
 from md_qd_swarm.taskgen.generator import generate_targets, validate_manifest
 
 
@@ -17,9 +22,12 @@ def make_scenario(count: int = 32) -> ScenarioSpec:
         catalogue_hash=catalogue.content_hash,
         seed=2026072401,
         target_count=count,
-        density="mixed",
+        spatial_pattern="mixed",
         occlusion="medium",
-        vertical_profile="stratified-4",
+        vertical_profile="balanced-3d",
+        cluster_count=4,
+        cluster_radius_m=4.0,
+        cluster_fraction=0.5,
     )
 
 
@@ -29,10 +37,14 @@ def test_targets_are_3d_and_have_generation_witnesses() -> None:
     manifest = generate_targets(scenario, catalogue)
     assert len(manifest.targets) == 32
     assert manifest.scenario_hash == scenario.scenario_hash
-    assert {target.altitude_band for target in manifest.targets} == {0, 1, 2, 3}
+    assert len({target.altitude_band for target in manifest.targets}) >= 3
     assert all(len(target.witness_pose_ids) >= 2 for target in manifest.targets)
     assert all(target.obstacle_clearance_m >= 0.75 for target in manifest.targets)
     assert len({round(target.position.z, 2) for target in manifest.targets}) > 4
+    diagnostics = distribution_diagnostics(manifest)
+    assert diagnostics.z_span_m > 8.0
+    assert diagnostics.unique_z_count == 32
+    assert diagnostics.occupied_altitude_band_count >= 3
     for target in manifest.targets:
         witnesses = {
             pose.pose_id
@@ -99,18 +111,106 @@ def test_generator_does_not_invent_local_occupancy_floor() -> None:
     empty_sites = tuple(replace(site, occupancy=0.0) for site in catalogue.support_sites)
     empty_catalogue = replace(catalogue, support_sites=empty_sites)
     empty_scenario = replace(make_scenario(8), catalogue_hash=empty_catalogue.content_hash)
-    with pytest.raises(ValueError, match="occupied structure"):
+    with pytest.raises(ValueError, match="legal three-dimensional candidates"):
         generate_targets(empty_scenario, empty_catalogue)
 
 
-def test_density_remains_scenario_bound() -> None:
+def test_spatial_pattern_is_real_and_scenario_bound() -> None:
     catalogue = default_citylite_catalogue()
-    scenario = make_scenario(8)
-    clustered = replace(scenario, density="clustered")
+    scenario = make_scenario(32)
+    dispersed = replace(
+        scenario,
+        spatial_pattern="dispersed",
+        cluster_count=0,
+        cluster_radius_m=0.0,
+        cluster_fraction=0.0,
+    )
+    clustered = replace(
+        scenario,
+        spatial_pattern="clustered",
+        cluster_fraction=1.0,
+    )
     assert clustered.scenario_hash != scenario.scenario_hash
-    assert generate_targets(clustered, catalogue).as_dict() != generate_targets(
-        scenario, catalogue
-    ).as_dict()
+    dispersed_metrics = distribution_diagnostics(generate_targets(dispersed, catalogue))
+    mixed_metrics = distribution_diagnostics(generate_targets(scenario, catalogue))
+    clustered_metrics = distribution_diagnostics(generate_targets(clustered, catalogue))
+    assert (
+        dispersed_metrics.mean_nearest_neighbour_3d_m
+        > mixed_metrics.mean_nearest_neighbour_3d_m
+        > clustered_metrics.mean_nearest_neighbour_3d_m
+    )
+    assert (
+        dispersed_metrics.close_pair_fraction_5m
+        < mixed_metrics.close_pair_fraction_5m
+        < clustered_metrics.close_pair_fraction_5m
+    )
+
+
+def test_vertical_profiles_change_continuous_three_dimensional_distribution() -> None:
+    catalogue = default_citylite_catalogue()
+    scenario = make_scenario(32)
+    manifests = {
+        profile: generate_targets(replace(scenario, vertical_profile=profile), catalogue)
+        for profile in ("low-heavy", "balanced-3d", "high-access")
+    }
+    means = {
+        profile: fmean(target.position.z for target in manifest.targets)
+        for profile, manifest in manifests.items()
+    }
+    assert means["low-heavy"] < means["balanced-3d"] < means["high-access"]
+    for manifest in manifests.values():
+        diagnostics = distribution_diagnostics(manifest)
+        assert diagnostics.occupied_altitude_band_count >= 3
+        assert diagnostics.unique_z_count == 32
+        assert diagnostics.z_span_m > 8.0
+
+
+def test_occlusion_strata_come_from_geometry_not_target_index() -> None:
+    catalogue = default_citylite_catalogue()
+    scenario = make_scenario(32)
+    manifests = {
+        level: generate_targets(replace(scenario, occlusion=level), catalogue)
+        for level in ("low", "medium", "high")
+    }
+    mean_occlusion = {
+        level: fmean(target.occlusion_ratio for target in manifest.targets)
+        for level, manifest in manifests.items()
+    }
+    assert mean_occlusion["low"] < mean_occlusion["medium"] < mean_occlusion["high"]
+    for level, manifest in manifests.items():
+        assert {target.occlusion_level for target in manifest.targets} == {level}
+        assert all(
+            target.blocked_pose_count
+            == target.eligible_pose_count - len(target.witness_pose_ids)
+            for target in manifest.targets
+        )
+
+
+def test_episode_visibility_admission_prevents_hidden_2d_collapse() -> None:
+    catalogue = default_citylite_catalogue()
+    scenario = replace(
+        make_scenario(64),
+        spatial_pattern="clustered",
+        cluster_radius_m=6.0,
+        cluster_fraction=1.0,
+        occlusion="low",
+    )
+    manifest = generate_targets(scenario, catalogue)
+    episode = EpisodeSpec.from_scenario(
+        scenario,
+        episode_seed=7,
+        fleet_size=4,
+        agent_start_pose_ids=tuple(pose.pose_id for pose in catalogue.legal_viewposes()[:4]),
+        recognition_range_m=10.0,
+        camera_pitch_deg=15.0,
+        time_budget_s=300.0,
+        communication="delayed",
+    )
+    audit = audit_episode_visibility(manifest, episode, catalogue)
+    assert audit.n1_count == 48
+    assert audit.n1_ratio == 0.75
+    assert audit.visible_altitude_band_count == 3
+    assert not audit.admitted
 
 
 def test_manifest_cannot_omit_the_declared_witness_evidence() -> None:
@@ -123,8 +223,41 @@ def test_manifest_cannot_omit_the_declared_witness_evidence() -> None:
         (forged_target, *manifest.targets[1:]),
         manifest.generator_version,
     )
-    with pytest.raises(ValueError, match="complete valid witness set"):
+    with pytest.raises(ValueError, match="incorrect visibility witnesses"):
         validate_manifest(scenario, catalogue, forged_manifest)
+
+
+def test_manifest_and_n1_audit_reject_contract_mismatches() -> None:
+    catalogue = default_citylite_catalogue()
+    scenario = make_scenario(8)
+    manifest = generate_targets(scenario, catalogue)
+    with pytest.raises(ValueError, match="altitude_band"):
+        replace(manifest.targets[0], altitude_band=4)
+    forged_manifest = TargetManifest(
+        manifest.scenario_hash,
+        (
+            replace(
+                manifest.targets[0],
+                position=replace(manifest.targets[0].position, x=100.0),
+            ),
+            *manifest.targets[1:],
+        ),
+        manifest.generator_version,
+    )
+    with pytest.raises(ValueError, match="outside scene bounds"):
+        validate_manifest(scenario, catalogue, forged_manifest)
+    other_scenario = replace(scenario, seed=scenario.seed + 1)
+    other_episode = EpisodeSpec.from_scenario(
+        other_scenario,
+        fleet_size=1,
+        agent_start_pose_ids=("start-0",),
+        recognition_range_m=14.0,
+        camera_pitch_deg=0.0,
+        time_budget_s=300.0,
+        communication="full",
+    )
+    with pytest.raises(ValueError, match="not bound"):
+        audit_episode_visibility(manifest, other_episode, catalogue)
 
 
 def test_manifest_and_catalogue_defensively_freeze_sequence_inputs() -> None:

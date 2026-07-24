@@ -13,7 +13,8 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Protocol
 
-Density = Literal["dispersed", "mixed", "clustered"]
+SpatialPattern = Literal["dispersed", "mixed", "clustered"]
+VerticalProfile = Literal["low-heavy", "balanced-3d", "high-access", "stratified-4"]
 Occlusion = Literal["low", "medium", "high"]
 Communication = Literal["full", "delayed", "limited"]
 SplitRole = Literal["train", "validation", "test"]
@@ -104,9 +105,14 @@ class PublicScenarioSpec:
     overlay_hash: str
     catalogue_hash: str
     target_count: int
-    density: Density
+    spatial_pattern: SpatialPattern
     occlusion: Occlusion
-    vertical_profile: str
+    vertical_profile: VerticalProfile
+    cluster_count: int
+    cluster_radius_m: float
+    cluster_fraction: float
+    min_target_separation_m: float
+    max_structure_clearance_m: float
     split_role: SplitRole
     generator_version: str
     viewpose_version: str
@@ -124,12 +130,40 @@ class PublicScenarioSpec:
         _integer(self.target_count, "target_count")
         if self.target_count not in (8, 16, 24, 32, 48, 64):
             raise ValueError("target_count must be one of 8, 16, 24, 32, 48, 64")
-        if self.density not in ("dispersed", "mixed", "clustered"):
-            raise ValueError("unsupported density")
+        if self.spatial_pattern not in ("dispersed", "mixed", "clustered"):
+            raise ValueError("unsupported spatial_pattern")
         if self.occlusion not in ("low", "medium", "high"):
             raise ValueError("unsupported occlusion")
-        if self.vertical_profile != "stratified-4":
-            raise ValueError("only the diagnostic stratified-4 profile is implemented")
+        if self.vertical_profile not in (
+            "low-heavy",
+            "balanced-3d",
+            "high-access",
+            "stratified-4",
+        ):
+            raise ValueError("unsupported vertical_profile")
+        _integer(self.cluster_count, "cluster_count")
+        for name in (
+            "cluster_radius_m",
+            "cluster_fraction",
+            "min_target_separation_m",
+            "max_structure_clearance_m",
+        ):
+            object.__setattr__(self, name, _finite(getattr(self, name), name))
+        if self.spatial_pattern == "dispersed":
+            if (self.cluster_count, self.cluster_radius_m, self.cluster_fraction) != (0, 0.0, 0.0):
+                raise ValueError("dispersed scenarios must disable cluster parameters")
+        else:
+            if self.cluster_count not in (2, 4, 8):
+                raise ValueError("cluster_count must be one of 2, 4, 8")
+            if self.cluster_radius_m not in (2.0, 4.0, 6.0):
+                raise ValueError("cluster_radius_m must be one of 2, 4, 6")
+            expected_fractions = (0.25, 0.5, 0.75) if self.spatial_pattern == "mixed" else (1.0,)
+            if self.cluster_fraction not in expected_fractions:
+                raise ValueError("cluster_fraction contradicts spatial_pattern")
+        if self.min_target_separation_m not in (1.75, 2.5, 3.5):
+            raise ValueError("min_target_separation_m must be one of 1.75, 2.5, 3.5")
+        if self.max_structure_clearance_m not in (4.0, 6.0):
+            raise ValueError("max_structure_clearance_m must be one of 4, 6")
         if self.split_role not in ("train", "validation", "test"):
             raise ValueError("unsupported split_role")
         if not self.generator_version or not self.viewpose_version:
@@ -164,11 +198,16 @@ class ScenarioSpec:
     catalogue_hash: str
     seed: int
     target_count: int
-    density: Density
+    spatial_pattern: SpatialPattern
     occlusion: Occlusion
-    vertical_profile: str
+    vertical_profile: VerticalProfile
+    cluster_count: int
+    cluster_radius_m: float
+    cluster_fraction: float
+    min_target_separation_m: float = 1.75
+    max_structure_clearance_m: float = 6.0
     split_role: SplitRole = "train"
-    generator_version: str = "taskgen-2"
+    generator_version: str = "taskgen-3"
     viewpose_version: str = "viewpose-1"
     generation_range_m: float = 14.0
     generation_camera_pitch_deg: float = 0.0
@@ -186,12 +225,40 @@ class ScenarioSpec:
         _integer(self.target_count, "target_count")
         if self.target_count not in (8, 16, 24, 32, 48, 64):
             raise ValueError("target_count must be one of 8, 16, 24, 32, 48, 64")
-        if self.density not in ("dispersed", "mixed", "clustered"):
-            raise ValueError("unsupported density")
+        if self.spatial_pattern not in ("dispersed", "mixed", "clustered"):
+            raise ValueError("unsupported spatial_pattern")
         if self.occlusion not in ("low", "medium", "high"):
             raise ValueError("unsupported occlusion")
-        if self.vertical_profile != "stratified-4":
-            raise ValueError("only the diagnostic stratified-4 profile is implemented")
+        if self.vertical_profile not in (
+            "low-heavy",
+            "balanced-3d",
+            "high-access",
+            "stratified-4",
+        ):
+            raise ValueError("unsupported vertical_profile")
+        _integer(self.cluster_count, "cluster_count")
+        for name in (
+            "cluster_radius_m",
+            "cluster_fraction",
+            "min_target_separation_m",
+            "max_structure_clearance_m",
+        ):
+            object.__setattr__(self, name, _finite(getattr(self, name), name))
+        if self.spatial_pattern == "dispersed":
+            if (self.cluster_count, self.cluster_radius_m, self.cluster_fraction) != (0, 0.0, 0.0):
+                raise ValueError("dispersed scenarios must disable cluster parameters")
+        else:
+            if self.cluster_count not in (2, 4, 8):
+                raise ValueError("cluster_count must be one of 2, 4, 8")
+            if self.cluster_radius_m not in (2.0, 4.0, 6.0):
+                raise ValueError("cluster_radius_m must be one of 2, 4, 6")
+            expected_fractions = (0.25, 0.5, 0.75) if self.spatial_pattern == "mixed" else (1.0,)
+            if self.cluster_fraction not in expected_fractions:
+                raise ValueError("cluster_fraction contradicts spatial_pattern")
+        if self.min_target_separation_m not in (1.75, 2.5, 3.5):
+            raise ValueError("min_target_separation_m must be one of 1.75, 2.5, 3.5")
+        if self.max_structure_clearance_m not in (4.0, 6.0):
+            raise ValueError("max_structure_clearance_m must be one of 4, 6")
         if self.split_role not in ("train", "validation", "test"):
             raise ValueError("unsupported split_role")
         if not self.generator_version or not self.viewpose_version:
@@ -228,9 +295,14 @@ class ScenarioSpec:
             self.overlay_hash,
             self.catalogue_hash,
             self.target_count,
-            self.density,
+            self.spatial_pattern,
             self.occlusion,
             self.vertical_profile,
+            self.cluster_count,
+            self.cluster_radius_m,
+            self.cluster_fraction,
+            self.min_target_separation_m,
+            self.max_structure_clearance_m,
             self.split_role,
             self.generator_version,
             self.viewpose_version,
@@ -645,20 +717,57 @@ class Target:
     obstacle_clearance_m: float
     structural_distance_m: float
     local_occupancy: float
+    structure_type: str
+    spatial_component: Literal["dispersed", "clustered"]
+    cluster_id: str | None
+    eligible_pose_count: int
+    blocked_pose_count: int
+    occlusion_ratio: float
+    visible_azimuth_span_deg: float
+    nearest_witness_distance_m: float
+    visibility_evidence_kind: str
+    occupancy_evidence_kind: str
     witness_pose_ids: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
-        if not self.target_id or not self.region:
-            raise ValueError("target ID and region must be non-empty")
+        if not self.target_id or not self.region or not self.structure_type:
+            raise ValueError("target ID, region, and structure type must be non-empty")
         if not isinstance(self.altitude_band, int) or isinstance(self.altitude_band, bool):
             raise ValueError("target altitude_band must be an integer")
+        if self.altitude_band not in range(4):
+            raise ValueError("target altitude_band must be in [0, 3]")
         if self.occlusion_level not in ("low", "medium", "high"):
             raise ValueError("unsupported target occlusion_level")
+        if self.spatial_component not in ("dispersed", "clustered"):
+            raise ValueError("unsupported target spatial_component")
+        if self.spatial_component == "dispersed" and self.cluster_id is not None:
+            raise ValueError("dispersed target cannot carry cluster_id")
+        if self.spatial_component == "clustered" and not self.cluster_id:
+            raise ValueError("clustered target requires cluster_id")
+        _integer(self.eligible_pose_count, "eligible_pose_count")
+        _integer(self.blocked_pose_count, "blocked_pose_count")
+        if self.blocked_pose_count > self.eligible_pose_count:
+            raise ValueError("blocked_pose_count cannot exceed eligible_pose_count")
         object.__setattr__(self, "witness_pose_ids", tuple(self.witness_pose_ids))
-        for name in ("obstacle_clearance_m", "structural_distance_m", "local_occupancy"):
+        for name in (
+            "obstacle_clearance_m",
+            "structural_distance_m",
+            "local_occupancy",
+            "occlusion_ratio",
+            "visible_azimuth_span_deg",
+            "nearest_witness_distance_m",
+        ):
             object.__setattr__(self, name, _finite(getattr(self, name), name))
         if not 0.0 <= self.local_occupancy <= 1.0:
             raise ValueError("local_occupancy must be in [0, 1]")
+        if not 0.0 <= self.occlusion_ratio <= 1.0:
+            raise ValueError("occlusion_ratio must be in [0, 1]")
+        if not 0.0 <= self.visible_azimuth_span_deg <= 360.0:
+            raise ValueError("visible_azimuth_span_deg must be in [0, 360]")
+        if self.nearest_witness_distance_m <= 0.0:
+            raise ValueError("nearest_witness_distance_m must be positive")
+        if not self.visibility_evidence_kind or not self.occupancy_evidence_kind:
+            raise ValueError("target geometry evidence kinds must be non-empty")
         if len(set(self.witness_pose_ids)) != len(self.witness_pose_ids):
             raise ValueError("target witness pose IDs must be unique")
         if any(not isinstance(pose_id, str) or not pose_id for pose_id in self.witness_pose_ids):

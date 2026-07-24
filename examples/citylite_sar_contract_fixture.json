@@ -1,11 +1,12 @@
 {
   "scene_id": "fixture-l0",
   "layout_hash": "fixture-layout-v1",
-  "overlay_hash": "fixture-overlay-sar-v1",
+  "overlay_hash": "fixture-overlay-sar-v2",
+  "geometry_evidence_kind": "cpu-cylinder-ray-v2",
   "bounds_min": [-20.0, -20.0, 0.0],
   "bounds_max": [20.0, 20.0, 20.0],
   "support_sites": [
-    {"site_id": "site-0", "region": "north", "center": [0.0, 0.0, 7.0], "radius_m": 2.2, "height_m": 14.0, "occupancy": 0.25}
+    {"site_id": "site-0", "region": "north", "structure_type": "facade", "center": [0.0, 0.0, 7.0], "radius_m": 2.2, "height_m": 14.0, "occupancy": 0.25}
   ],
   "viewposes": [
     {"pose_id": "vp-0-0", "position": [7.5, 0.0, 2.5], "look_at": [0.0, 0.0, 2.5], "region": "north", "altitude_band": 0},

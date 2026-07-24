@@ -19,12 +19,15 @@ The confirmed design fault was circular benchmark construction: an evaluated rou
 
 This closes the CPU-testable identity and evidence-chain defects. It does not
 make the current cylinder fixture a formal SAR benchmark: spatial-pattern and
-occlusion labels still need native point-process/raycast implementation, N2 is
+the CPU fixture now uses continuous 3-D point processes and geometry-derived
+occlusion evidence, but it is still not a formal City-Lite benchmark: N2 is
 explicitly a non-formal capacity proxy, and native Isaac N4/N5 remain open.
 
 The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), the architecture sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md), and current work, gates, failures, and review triggers are tracked in the [living implementation plan](docs/LIVING_IMPLEMENTATION_PLAN.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
 The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
+
+The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 54-case generation matrix, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
 
 ## Install
 
@@ -44,10 +47,12 @@ Build the small contract fixture. It exercises the real CLI and validation rules
 rivermark-task build `
   --catalogue examples/citylite_sar_contract_fixture.json `
   --seed 2026072401 --episode-seed 7 `
-  --target-count 8 --density mixed --occlusion medium `
-  --vertical-profile stratified-4 --fleet-size 1 `
+  --target-count 8 --spatial-pattern mixed --occlusion medium `
+  --vertical-profile balanced-3d --cluster-count 4 --cluster-radius-m 4 `
+  --cluster-fraction 0.5 --fleet-size 1 `
   --recognition-range-m 14 --camera-pitch-deg 15 `
   --time-budget-s 300 --communication full `
+  --min-n1-ratio 0.9 --min-n1-altitude-bands 3 `
   --output task_bundle
 
 rivermark-task validate --bundle task_bundle
@@ -60,7 +65,7 @@ The public mission is safe for a method to read. The private target manifest and
 ```text
 src/md_qd_swarm/contracts.py     Scenario, episode, and independent method contracts
 src/md_qd_swarm/scene/          Public SAR scene/support catalogue validation
-src/md_qd_swarm/taskgen/        Method-independent 3D target generation
+src/md_qd_swarm/taskgen/        Method-independent 3D target generation and audits
 src/md_qd_swarm/oracle/         Evaluator-only reachability evidence and non-formal proxy
 src/md_qd_swarm/method/         Contextual online QD+RL core
 src/md_qd_swarm/runtime/        Method-bound tokens, private receipts, safe outcomes

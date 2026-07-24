@@ -15,14 +15,15 @@ from ..contracts import Vec3, ViewPose
 class SupportSite:
     site_id: str
     region: str
+    structure_type: str
     center: Vec3
     radius_m: float
     height_m: float
     occupancy: float = 0.25
 
     def __post_init__(self) -> None:
-        if not self.site_id or not self.region:
-            raise ValueError("support-site ID and region must be non-empty")
+        if not self.site_id or not self.region or not self.structure_type:
+            raise ValueError("support-site ID, region, and structure type must be non-empty")
         for name in ("radius_m", "height_m", "occupancy"):
             value = float(getattr(self, name))
             object.__setattr__(self, name, 0.0 if value == 0.0 else value)
@@ -41,12 +42,15 @@ class SceneCatalogue:
     overlay_hash: str
     support_sites: tuple[SupportSite, ...]
     viewposes: tuple[ViewPose, ...]
+    geometry_evidence_kind: str = "cpu-cylinder-ray-v2"
     bounds_min: Vec3 = Vec3(-30.0, -30.0, 0.0)
     bounds_max: Vec3 = Vec3(30.0, 30.0, 20.0)
 
     def __post_init__(self) -> None:
         if not self.scene_id or not self.layout_hash or not self.overlay_hash:
             raise ValueError("scene identity fields must be non-empty")
+        if not self.geometry_evidence_kind:
+            raise ValueError("geometry_evidence_kind must be non-empty")
         object.__setattr__(self, "support_sites", tuple(self.support_sites))
         object.__setattr__(self, "viewposes", tuple(self.viewposes))
         if not self.support_sites or not self.viewposes:
@@ -73,6 +77,41 @@ class SceneCatalogue:
             key=lambda item: item[1],
         )
         return site, distance
+
+    @staticmethod
+    def support_surface_clearance(site: SupportSite, point: Vec3) -> float:
+        """Signed Euclidean clearance from a finite cylindrical support surface."""
+        radial = math.hypot(point.x - site.center.x, point.y - site.center.y) - site.radius_m
+        vertical = abs(point.z - site.center.z) - site.height_m / 2.0
+        if radial <= 0.0 and vertical <= 0.0:
+            return -min(-radial, -vertical)
+        if radial <= 0.0:
+            return vertical
+        if vertical <= 0.0:
+            return radial
+        return math.hypot(radial, vertical)
+
+    def nearest_support_surface(self, point: Vec3) -> tuple[SupportSite, float]:
+        return min(
+            ((site, self.support_surface_clearance(site, point)) for site in self.support_sites),
+            key=lambda item: item[1],
+        )
+
+    def local_structural_occupancy(self, point: Vec3, probe_radius_m: float = 8.0) -> float:
+        """Geometry-derived fixture proxy for nearby occupied structure.
+
+        Native catalogues must replace this bounded proxy with mesh/voxel evidence and
+        identify that source through ``geometry_evidence_kind``.
+        """
+        if not math.isfinite(probe_radius_m) or probe_radius_m <= 0.0:
+            raise ValueError("probe_radius_m must be finite and positive")
+        remaining_open_fraction = 1.0
+        for site in self.support_sites:
+            clearance = max(0.0, self.support_surface_clearance(site, point))
+            proximity = max(0.0, 1.0 - clearance / probe_radius_m)
+            contribution = min(1.0, site.occupancy * proximity)
+            remaining_open_fraction *= 1.0 - contribution
+        return min(1.0, max(0.0, 1.0 - remaining_open_fraction))
 
     def line_of_sight_clear(self, origin: Vec3, target: Vec3) -> bool:
         """Conservative CPU ray test against support-site cylinders.
@@ -108,12 +147,14 @@ class SceneCatalogue:
             "scene_id": self.scene_id,
             "layout_hash": self.layout_hash,
             "overlay_hash": self.overlay_hash,
+            "geometry_evidence_kind": self.geometry_evidence_kind,
             "bounds_min": self.bounds_min.as_tuple(),
             "bounds_max": self.bounds_max.as_tuple(),
             "support_sites": [
                 {
                     "site_id": s.site_id,
                     "region": s.region,
+                    "structure_type": s.structure_type,
                     "center": s.center.as_tuple(),
                     "radius_m": s.radius_m,
                     "height_m": s.height_m,
@@ -153,7 +194,18 @@ def default_citylite_catalogue() -> SceneCatalogue:
             ("west", -12.0, -10.0),
         )
     ):
-        sites.append(SupportSite(f"site-{index}", region, Vec3(x, y, 7.0), 2.2, 14.0, 0.22))
+        structure_type = ("facade", "roof", "alley", "rubble-edge")[index]
+        sites.append(
+            SupportSite(
+                f"site-{index}",
+                region,
+                structure_type,
+                Vec3(x, y, 7.0),
+                2.2,
+                14.0,
+                0.22,
+            )
+        )
 
     poses: list[ViewPose] = []
     for site in sites:
@@ -175,7 +227,12 @@ def default_citylite_catalogue() -> SceneCatalogue:
                     )
                 )
     return SceneCatalogue(
-        "rivermark-city-lite", "layout-citylite-v1", "overlay-sar-v1", tuple(sites), tuple(poses)
+        "rivermark-city-lite",
+        "layout-citylite-v1",
+        "overlay-sar-v2",
+        tuple(sites),
+        tuple(poses),
+        "cpu-cylinder-ray-v2",
     )
 
 
@@ -185,6 +242,7 @@ def load_catalogue(path: str | Path) -> SceneCatalogue:
         SupportSite(
             item["site_id"],
             item["region"],
+            item["structure_type"],
             Vec3(*item["center"]),
             float(item["radius_m"]),
             float(item["height_m"]),
@@ -209,6 +267,7 @@ def load_catalogue(path: str | Path) -> SceneCatalogue:
         payload["overlay_hash"],
         sites,
         poses,
+        payload.get("geometry_evidence_kind", "cpu-cylinder-ray-v2"),
         Vec3(*payload.get("bounds_min", (-30.0, -30.0, 0.0))),
         Vec3(*payload.get("bounds_max", (30.0, 30.0, 20.0))),
     )

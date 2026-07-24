@@ -15,12 +15,12 @@ def _build_args(bundle: Path) -> list[str]:
         "7",
         "--target-count",
         "8",
-        "--density",
+        "--spatial-pattern",
         "mixed",
         "--occlusion",
         "medium",
         "--vertical-profile",
-        "stratified-4",
+        "balanced-3d",
         "--fleet-size",
         "1",
         "--recognition-range-m",
@@ -69,7 +69,7 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     targets = json.loads(target_path.read_text(encoding="utf-8"))
     targets["targets"][0]["position"]["x"] += 0.01
     target_path.write_text(json.dumps(targets), encoding="utf-8")
-    with pytest.raises(ValueError, match="deterministic scenario output"):
+    with pytest.raises(ValueError, match="incorrect obstacle clearance"):
         main(["validate", "--bundle", str(bundle)])
 
 
@@ -110,3 +110,52 @@ def test_cli_rejects_forged_envelopes_and_unknown_manifest_fields(tmp_path: Path
     metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
     with pytest.raises(ValueError, match="bundle metadata"):
         main(["validate", "--bundle", str(bundle)])
+
+
+def test_cli_rejects_tampered_visibility_diagnostics(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle"
+    assert main(_build_args(bundle)) == 0
+    diagnostics_path = bundle / "evaluator" / "diagnostics.json"
+    diagnostics = json.loads(diagnostics_path.read_text(encoding="utf-8"))
+    diagnostics["n0_n1"]["n1_count"] -= 1
+    diagnostics_path.write_text(json.dumps(diagnostics), encoding="utf-8")
+    with pytest.raises(ValueError, match="diagnostics are inconsistent"):
+        main(["validate", "--bundle", str(bundle)])
+
+
+def test_cli_uses_capacity_aware_default_for_64_clustered_targets(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle"
+    args = _build_args(bundle)
+    args[args.index("8", args.index("--target-count"))] = "64"
+    args[args.index("mixed")] = "clustered"
+    args.extend(["--min-n1-ratio", "0", "--min-n1-altitude-bands", "1"])
+    assert main(args) == 0
+    scenario = json.loads((bundle / "evaluator" / "scenario.json").read_text())
+    assert scenario["scenario"]["cluster_radius_m"] == 6.0
+    assert main(["validate", "--bundle", str(bundle)]) == 0
+
+
+def test_cli_refuses_existing_output_without_leaving_staging_files(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    marker = bundle / "old-result.txt"
+    marker.write_text("must remain untouched", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="output directory already exists"):
+        main(_build_args(bundle))
+
+    assert marker.read_text(encoding="utf-8") == "must remain untouched"
+    assert not tuple(tmp_path.glob(".bundle.staging-*"))
+
+
+def test_cli_rejects_hard_episode_before_creating_bundle(tmp_path: Path) -> None:
+    bundle = tmp_path / "hard"
+    args = _build_args(bundle)
+    args[args.index("8", args.index("--target-count"))] = "64"
+    args[args.index("mixed")] = "clustered"
+    args[args.index("medium")] = "low"
+    args[args.index("10", args.index("--recognition-range-m"))] = "10"
+    with pytest.raises(ValueError, match="N1 visibility admission"):
+        main(args)
+    assert not bundle.exists()
+    assert not tuple(tmp_path.glob(".hard.staging-*"))

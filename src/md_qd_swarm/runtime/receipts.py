@@ -414,6 +414,33 @@ class ReceiptBuilder:
         self._has_observation = True
         return self
 
+    def observe_perception(
+        self,
+        snapshot: object,
+        elapsed_s: float,
+        *,
+        communication_bytes: int = 0,
+        communication_latency_ms: float = 0.0,
+        communication_packet_loss_rate: float = 0.0,
+        map_staleness_s: float = 0.0,
+        connectivity_edges: Iterable[tuple[str, str]] = (),
+    ) -> ReceiptBuilder:
+        """Attach the evaluator's measured N4/N5 snapshot without recounting IDs."""
+        from .perception import ConfirmationSnapshot
+
+        if not isinstance(snapshot, ConfirmationSnapshot):
+            raise TypeError("snapshot must be a ConfirmationSnapshot")
+        return self.observe(
+            snapshot.inside_frustum_ids,
+            snapshot.confirmed_ids,
+            elapsed_s,
+            communication_bytes=communication_bytes,
+            communication_latency_ms=communication_latency_ms,
+            communication_packet_loss_rate=communication_packet_loss_rate,
+            map_staleness_s=map_staleness_s,
+            connectivity_edges=connectivity_edges,
+        )
+
     def build(self) -> ActionReceipt:
         if tuple(self._stages) != LIFECYCLE:
             raise ValueError("cannot finalize an incomplete action receipt")

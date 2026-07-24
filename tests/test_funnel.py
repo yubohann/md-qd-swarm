@@ -21,7 +21,10 @@ def setup_case() -> tuple:
         8,
         "mixed",
         "low",
-        "stratified-4",
+        "balanced-3d",
+        4,
+        4.0,
+        0.5,
     )
     episode = EpisodeSpec.from_scenario(
         scenario,
@@ -31,6 +34,8 @@ def setup_case() -> tuple:
         ),
         recognition_range_m=14.0,
         camera_pitch_deg=0.0,
+        camera_horizontal_fov_deg=120.0,
+        camera_vertical_fov_deg=90.0,
         time_budget_s=600.0,
         communication="full",
     )
@@ -55,10 +60,13 @@ def token_for_pose(
     catalogue,
     pose_id: str,
     *,
+    target_position=None,
     heading_offset_deg: float = 0.0,
 ) -> ActionToken:
     pose = next(item for item in catalogue.legal_viewposes() if item.pose_id == pose_id)
-    heading = pose.heading_deg + heading_offset_deg
+    heading = (
+        pose.heading_to_deg(target_position) if target_position is not None else pose.heading_deg
+    ) + heading_offset_deg
     return ActionToken(
         action_id="selected-route",
         episode_hash=episode.episode_hash,
@@ -75,7 +83,13 @@ def token_for_pose(
 def test_funnel_is_nested_and_n3_is_private_geometric_projection() -> None:
     catalogue, scenario, episode, method, manifest, ideal = setup_case()
     target = manifest.targets[0]
-    token = token_for_pose(episode, method, catalogue, target.witness_pose_ids[0])
+    token = token_for_pose(
+        episode,
+        method,
+        catalogue,
+        target.witness_pose_ids[0],
+        target_position=target.position,
+    )
     report = evaluate_funnel(
         scenario, episode, manifest, ideal, catalogue, method=method, token=token
     )
@@ -109,9 +123,16 @@ def test_n3_uses_commanded_heading_not_only_waypoint_position() -> None:
     catalogue, scenario, episode, method, manifest, ideal = setup_case()
     target = manifest.targets[0]
     pose_id = target.witness_pose_ids[0]
-    aligned = token_for_pose(episode, method, catalogue, pose_id)
+    aligned = token_for_pose(
+        episode, method, catalogue, pose_id, target_position=target.position
+    )
     reversed_token = token_for_pose(
-        episode, method, catalogue, pose_id, heading_offset_deg=180.0
+        episode,
+        method,
+        catalogue,
+        pose_id,
+        target_position=target.position,
+        heading_offset_deg=180.0,
     )
     aligned_report = evaluate_funnel(
         scenario, episode, manifest, ideal, catalogue, method=method, token=aligned

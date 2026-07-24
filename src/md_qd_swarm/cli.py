@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
 from .contracts import EpisodeSpec, MethodSpec, ScenarioSpec, Target, TargetManifest, Vec3
 from .scene.catalogue import SceneCatalogue, default_citylite_catalogue, load_catalogue
+from .taskgen.diagnostics import audit_episode_visibility, distribution_diagnostics
 from .taskgen.generator import generate_targets, validate_manifest
 
 
@@ -17,6 +20,14 @@ def _catalogue(path: str | None) -> SceneCatalogue:
 
 
 def _scenario(args: argparse.Namespace, catalogue: SceneCatalogue) -> ScenarioSpec:
+    cluster_defaults = {
+        "dispersed": (0, 0.0, 0.0),
+        "mixed": (4, 4.0, 0.5),
+        "clustered": (4, 4.0, 1.0),
+    }
+    default_count, default_radius, default_fraction = cluster_defaults[args.spatial_pattern]
+    if args.spatial_pattern == "clustered" and args.target_count == 64:
+        default_radius = 6.0
     return ScenarioSpec(
         scene_id=catalogue.scene_id,
         layout_hash=catalogue.layout_hash,
@@ -24,9 +35,18 @@ def _scenario(args: argparse.Namespace, catalogue: SceneCatalogue) -> ScenarioSp
         catalogue_hash=catalogue.content_hash,
         seed=args.seed,
         target_count=args.target_count,
-        density=args.density,
+        spatial_pattern=args.spatial_pattern,
         occlusion=args.occlusion,
         vertical_profile=args.vertical_profile,
+        cluster_count=(default_count if args.cluster_count is None else args.cluster_count),
+        cluster_radius_m=(
+            default_radius if args.cluster_radius_m is None else args.cluster_radius_m
+        ),
+        cluster_fraction=(
+            default_fraction if args.cluster_fraction is None else args.cluster_fraction
+        ),
+        min_target_separation_m=args.min_target_separation_m,
+        max_structure_clearance_m=args.max_structure_clearance_m,
         split_role=args.split_role,
     )
 
@@ -94,55 +114,84 @@ def _viewpose_payload(catalogue: SceneCatalogue) -> dict:
 
 
 def build_bundle(args: argparse.Namespace) -> int:
+    output = Path(args.output)
+    if output.exists():
+        raise ValueError(
+            f"output directory already exists: {output}; choose a new path to avoid stale files"
+        )
     catalogue = _catalogue(args.catalogue)
     scenario = _scenario(args, catalogue)
     episode = _episode(args, scenario, catalogue)
     method = _method(args, episode)
     manifest = generate_targets(scenario, catalogue)
-    output = Path(args.output)
-    _write_json(
-        output / "public" / "scenario.json",
-        {
-            "scenario": scenario.canonical_dict(public=True),
-            "scenario_public_hash": scenario.public_hash,
-        },
+    visibility_audit = audit_episode_visibility(
+        manifest,
+        episode,
+        catalogue,
+        minimum_n1_ratio=args.min_n1_ratio,
+        minimum_visible_altitude_bands=args.min_n1_altitude_bands,
     )
-    _write_json(
-        output / "public" / "episode.json",
-        {
-            "episode": episode.canonical_dict(public=True),
-            "episode_public_hash": episode.public_hash,
-        },
-    )
-    _write_json(
-        output / "public" / "viewposes.json",
-        _viewpose_payload(catalogue),
-    )
-    _write_json(
-        output / "public" / "method.json",
-        {"method": method.canonical_dict(), "method_hash": method.method_hash},
-    )
-    _write_json(
-        output / "evaluator" / "scenario.json",
-        {"scenario": scenario.canonical_dict(), "scenario_hash": scenario.scenario_hash},
-    )
-    _write_json(
-        output / "evaluator" / "episode.json",
-        {"episode": episode.canonical_dict(), "episode_hash": episode.episode_hash},
-    )
-    _write_json(output / "evaluator" / "targets.json", manifest.as_dict())
-    _write_json(
-        output / "bundle.json",
-        {
-            "scenario_hash": scenario.scenario_hash,
-            "scenario_public_hash": scenario.public_hash,
-            "episode_hash": episode.episode_hash,
-            "episode_public_hash": episode.public_hash,
-            "method_hash": method.method_hash,
-            "manifest_hash": manifest.manifest_hash,
-            "status": "generated-contract-fixture",
-        },
-    )
+    diagnostics = {
+        "distribution": distribution_diagnostics(manifest).as_dict(),
+        "n0_n1": visibility_audit.as_dict(),
+    }
+    if not visibility_audit.admitted:
+        raise ValueError(
+            "episode fails N1 visibility admission: "
+            f"ratio={visibility_audit.n1_ratio:.3f} "
+            f"(minimum={visibility_audit.minimum_n1_ratio:.3f}), "
+            f"visible_altitude_bands={visibility_audit.visible_altitude_band_count} "
+            f"(minimum={visibility_audit.minimum_visible_altitude_bands})"
+        )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{output.name}.staging-", dir=output.parent))
+    try:
+        _write_json(
+            staging / "public" / "scenario.json",
+            {
+                "scenario": scenario.canonical_dict(public=True),
+                "scenario_public_hash": scenario.public_hash,
+            },
+        )
+        _write_json(
+            staging / "public" / "episode.json",
+            {
+                "episode": episode.canonical_dict(public=True),
+                "episode_public_hash": episode.public_hash,
+            },
+        )
+        _write_json(staging / "public" / "viewposes.json", _viewpose_payload(catalogue))
+        _write_json(
+            staging / "public" / "method.json",
+            {"method": method.canonical_dict(), "method_hash": method.method_hash},
+        )
+        _write_json(
+            staging / "evaluator" / "scenario.json",
+            {"scenario": scenario.canonical_dict(), "scenario_hash": scenario.scenario_hash},
+        )
+        _write_json(
+            staging / "evaluator" / "episode.json",
+            {"episode": episode.canonical_dict(), "episode_hash": episode.episode_hash},
+        )
+        _write_json(staging / "evaluator" / "targets.json", manifest.as_dict())
+        _write_json(staging / "evaluator" / "diagnostics.json", diagnostics)
+        _write_json(
+            staging / "bundle.json",
+            {
+                "scenario_hash": scenario.scenario_hash,
+                "scenario_public_hash": scenario.public_hash,
+                "episode_hash": episode.episode_hash,
+                "episode_public_hash": episode.public_hash,
+                "method_hash": method.method_hash,
+                "manifest_hash": manifest.manifest_hash,
+                "status": "generated-contract-fixture",
+            },
+        )
+        # The final directory is created only after every contract file succeeds.
+        staging.replace(output)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     print(
         json.dumps(
             {
@@ -150,6 +199,9 @@ def build_bundle(args: argparse.Namespace) -> int:
                 "episode_hash": episode.episode_hash,
                 "method_hash": method.method_hash,
                 "target_count": len(manifest.targets),
+                "n1_count": diagnostics["n0_n1"]["n1_count"],
+                "n1_ratio": diagnostics["n0_n1"]["n1_ratio"],
+                "visibility_formal": diagnostics["n0_n1"]["formal"],
                 "output": str(output),
             }
         )
@@ -171,6 +223,16 @@ def _read_manifest(path: Path) -> TargetManifest:
             obstacle_clearance_m=float(item["obstacle_clearance_m"]),
             structural_distance_m=float(item["structural_distance_m"]),
             local_occupancy=float(item["local_occupancy"]),
+            structure_type=item["structure_type"],
+            spatial_component=item["spatial_component"],
+            cluster_id=item["cluster_id"],
+            eligible_pose_count=int(item["eligible_pose_count"]),
+            blocked_pose_count=int(item["blocked_pose_count"]),
+            occlusion_ratio=float(item["occlusion_ratio"]),
+            visible_azimuth_span_deg=float(item["visible_azimuth_span_deg"]),
+            nearest_witness_distance_m=float(item["nearest_witness_distance_m"]),
+            visibility_evidence_kind=item["visibility_evidence_kind"],
+            occupancy_evidence_kind=item["occupancy_evidence_kind"],
             witness_pose_ids=tuple(item["witness_pose_ids"]),
         )
         for item in payload["targets"]
@@ -257,6 +319,28 @@ def validate_bundle(args: argparse.Namespace) -> int:
     expected_manifest = generate_targets(scenario, catalogue)
     if manifest.as_dict() != expected_manifest.as_dict():
         raise ValueError("private target manifest is not the deterministic scenario output")
+    diagnostics = json.loads(
+        (bundle / "evaluator" / "diagnostics.json").read_text(encoding="utf-8")
+    )
+    stored_n0_n1 = diagnostics.get("n0_n1")
+    if not isinstance(stored_n0_n1, dict):
+        raise ValueError("evaluator diagnostics do not contain an N0-N1 audit")
+    expected_diagnostics = {
+        "distribution": distribution_diagnostics(manifest).as_dict(),
+        "n0_n1": audit_episode_visibility(
+            manifest,
+            episode,
+            catalogue,
+            minimum_n1_ratio=stored_n0_n1.get("minimum_n1_ratio"),
+            minimum_visible_altitude_bands=stored_n0_n1.get(
+                "minimum_visible_altitude_bands"
+            ),
+        ).as_dict(),
+    }
+    if diagnostics != _json_ready(expected_diagnostics):
+        raise ValueError("evaluator diagnostics are inconsistent with the frozen bundle")
+    if not expected_diagnostics["n0_n1"]["admitted"]:
+        raise ValueError("bundle does not satisfy its N1 visibility admission contract")
 
     metadata = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
     expected_metadata = {
@@ -278,6 +362,8 @@ def validate_bundle(args: argparse.Namespace) -> int:
                 "episode_hash": episode.episode_hash,
                 "method_hash": method.method_hash,
                 "target_count": len(manifest.targets),
+                "n1_count": diagnostics["n0_n1"]["n1_count"],
+                "n1_ratio": diagnostics["n0_n1"]["n1_ratio"],
             }
         )
     )
@@ -296,9 +382,24 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument(
         "--target-count", type=int, choices=(8, 16, 24, 32, 48, 64), required=True
     )
-    build.add_argument("--density", choices=("dispersed", "mixed", "clustered"), required=True)
+    build.add_argument(
+        "--spatial-pattern", choices=("dispersed", "mixed", "clustered"), required=True
+    )
     build.add_argument("--occlusion", choices=("low", "medium", "high"), required=True)
-    build.add_argument("--vertical-profile", choices=("stratified-4",), required=True)
+    build.add_argument(
+        "--vertical-profile",
+        choices=("low-heavy", "balanced-3d", "high-access", "stratified-4"),
+        required=True,
+    )
+    build.add_argument("--cluster-count", type=int, choices=(0, 2, 4, 8))
+    build.add_argument("--cluster-radius-m", type=float, choices=(0.0, 2.0, 4.0, 6.0))
+    build.add_argument("--cluster-fraction", type=float, choices=(0.0, 0.25, 0.5, 0.75, 1.0))
+    build.add_argument(
+        "--min-target-separation-m", type=float, choices=(1.75, 2.5, 3.5), default=1.75
+    )
+    build.add_argument(
+        "--max-structure-clearance-m", type=float, choices=(4.0, 6.0), default=6.0
+    )
     build.add_argument("--fleet-size", type=int, choices=(1, 2, 4, 8), required=True)
     build.add_argument(
         "--start-pose-id",
@@ -325,6 +426,20 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--communication-packet-loss-rate", type=float)
     build.add_argument("--communication-range-m", type=float)
     build.add_argument("--confirmation-frames", type=int, choices=(1, 3, 5), default=3)
+    build.add_argument(
+        "--min-n1-ratio",
+        type=float,
+        choices=(0.0, 0.9, 1.0),
+        default=0.9,
+        help="minimum episode-visible fraction; use 0 only for diagnostic tasks",
+    )
+    build.add_argument(
+        "--min-n1-altitude-bands",
+        type=int,
+        choices=(1, 2, 3, 4),
+        default=3,
+        help="minimum number of altitude bands represented in N1",
+    )
     build.add_argument("--split-role", choices=("train", "validation", "test"), default="train")
     build.add_argument("--method-id", default="contextual-online-qd-rl")
     build.add_argument("--factor-arm", choices=("Q1R1", "Q1R0", "Q0R1", "Q0R0"), default="Q1R1")

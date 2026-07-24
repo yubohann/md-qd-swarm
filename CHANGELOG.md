@@ -4,6 +4,13 @@
 
 ### Changed
 
+- Replaced radius-only density sampling with continuous three-dimensional
+  dispersed, mixed, and clustered point processes. Added bounded cluster,
+  separation, clearance, and vertical-profile parameters to `ScenarioSpec`.
+- Replaced target-index occlusion labels with CPU geometry evidence containing
+  eligible/blocked ViewPoses, occlusion ratio, visible azimuth span, and nearest
+  witness distance. Bundles now include a private N0-to-N1 visibility audit.
+
 - Replaced the mixed-identity `TaskSpec` with private/public `ScenarioSpec` and
   `EpisodeSpec`; target IDs and manifests now depend only on scenario identity.
 - Moved method identity and QD/RL treatment arms out of physical `EpisodeSpec`
@@ -42,11 +49,11 @@
 
 ### Verified
 
-- Sixty-seven CPU contract/adversarial pytest cases, repository boundary checks,
+- Eighty-one CPU contract/adversarial pytest cases, repository boundary checks,
   Ruff lint, CLI build/validation, and bundle tamper tests.
-- All 54 combinations of 8/16/24/32/48/64 targets, three density labels, and
-  three occlusion labels generate in the CPU catalogue. This is a capacity
-  check, not validation of distribution semantics.
+- Distribution regression tests verify 3-D altitude coverage, distinct spatial
+  pattern statistics, monotonic occlusion strata, and deterministic manifests.
+  CPU geometry remains a fixture and does not admit native Isaac N4/N5.
 
 ## 0.1.0 - 2026-07-24
 
