@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生资产审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main@ff5dc2b`（本地；`origin/main` 最后确认到 `4822769`）
+- 当前审计基线：本地 `HEAD`（文档状态提交；`origin/main` 最后确认到 `4822769`）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -585,8 +585,8 @@ recorded as compatibility evidence, not a formal episode.
 
 原生 smoke 文档提交先后遇到两次 GitHub TLS/连接失败，第三次使用
 `git -c http.version=HTTP/1.1 push origin main` 成功；当前远端已到
-`4822769`。最后的引用对齐提交 `ff5dc2b` 尚未发布，后续 push 因连接
-重置/超时失败；没有使用 force push 或改写历史。
+`4822769`。其后的本地提交仅修正文档中的发布状态，尚未发布，后续 push
+因连接重置/超时失败；没有使用 force push 或改写历史。
 
 ## 13. 下一段可执行工作
 

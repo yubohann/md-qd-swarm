@@ -31,8 +31,9 @@ open before training or method ranking.
 
 - Published commit: `4822769`
 - Remote: `origin/main` (last confirmed)
-- Local unpublished commit: `ff5dc2b`; subsequent pushes failed with connection
-  reset/timeout errors. No force push or history rewrite was used.
+- Local unpublished commits after `4822769` are documentation-only status
+  records; see `git log` for the current local HEAD. Subsequent pushes failed
+  with connection reset/timeout errors. No force push or history rewrite was used.
 
 ## 2024-2026 evidence review and contract correction
 
