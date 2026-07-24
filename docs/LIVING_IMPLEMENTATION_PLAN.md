@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生 N0/N1 适配层审计）
 - 当前阶段：benchmark 重构
-- 当前审计基线：本轮本地工作树；提交后核对 `origin/main`
+- 当前审计基线：`main@d6e1a7b`（已推送 `origin/main`）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -592,10 +592,11 @@ recorded as compatibility evidence, not a formal episode.
 结构支撑域、独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类
 结构、8 个目标、raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
 
-本轮提交前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
+本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
 修复后 manifest 必须从 scan、scenario hash、seed 和参数完整重生成，N1 未收敛或
-raycast/depth 不一致会 fail closed。提交和远端状态以本轮 ship-log 为准。
+raycast/depth 不一致会 fail closed。该提交已推送到 `origin/main`；远端分支核对仍只有
+`main`。
 
 ## 13. 下一段可执行工作
 

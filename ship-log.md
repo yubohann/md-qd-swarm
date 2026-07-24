@@ -4,7 +4,7 @@
 
 Date: 2026-07-25
 Branch: `main`
-Status: native N0/N1 adapter change prepared for local verification and push
+Status: native N0/N1 adapter published; native geometry remains blocked
 
 This publication separates hidden scenario identity, physical episode identity,
 method treatment identity, public proposals, private action authorization, and
@@ -32,8 +32,9 @@ open before training or method ranking.
 ## Publication
 
 - Previous published baseline: `6864202`
-- This change is local until the verification and push below complete; no force
-  push or history rewrite is permitted.
+- Published commit: `d6e1a7b`
+- Remote: `origin/main`; branch audit confirms only `main` remains. No force push
+  or history rewrite was used.
 
 ## 2024-2026 evidence review and contract correction
 
