@@ -20,6 +20,11 @@ Python files), Ruff, build, editable install, and diff-check. These are CPU and
 software gates only. Native N1 convergence, N2 admission, N3-N5 execution, and
 QD/RL ranking remain open and are not represented as completed results.
 
+Two `git push origin main` attempts on 2026-07-25 failed before authentication
+or remote negotiation because this environment could not connect to
+`github.com:443`. The local commit is valid; the repository has not been
+published remotely. No force push or alternate remote was attempted.
+
 ## 2026-07-25 N0, fleet, action, and learning-boundary correction
 
 Current source work makes N0 independent of episode camera/range parameters,
