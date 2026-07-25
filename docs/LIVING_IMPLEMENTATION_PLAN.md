@@ -843,6 +843,10 @@ surface/occlusion statistics, and N2-N5 are still open.
 - Next falsifiable experiment: extend exact checking to a bounded 2-agent
   partition on the same frozen manifest, then report target-set agreement and
   lower/upper-bound coverage before expanding to 4/8 agents.
+- Publication: local `main` contains implementation commit `6a12f69` and
+  verification commit `4824b18`; remote `origin/main` is still `11d3352`.
+  Two push attempts and one `ls-remote` failed on the external GitHub 443
+  connection. No force push or history rewrite was attempted.
 
 ## 15. 每次更新模板
 

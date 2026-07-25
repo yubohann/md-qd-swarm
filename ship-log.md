@@ -46,6 +46,15 @@ Implementation commit: `6a12f69` (`Add auditable bounded N2 oracle`)
 - NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
   semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
 
+## Publication status
+
+Local implementation commits `6a12f69` and `4824b18` are present on the only
+local branch `main`. Two `git push origin main` attempts and a read-only
+`git ls-remote` check failed because the GitHub connection on port 443 was
+unreachable/reset. The remote `origin/main` therefore remains `11d3352`.
+This is a network blocker, not a code or merge conflict; no force push was
+attempted.
+
 ## 2026-07-25 native N1 diagnostic sweep
 
 The first native sweep exposed a camera ABI error: a directly USD-authored
