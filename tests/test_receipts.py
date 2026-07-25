@@ -51,7 +51,7 @@ def test_token_requires_complete_per_agent_heading_commands() -> None:
 
 def test_receipt_requires_ordered_lifecycle_and_episode_binding() -> None:
     token = make_token()
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     with pytest.raises(ValueError):
         builder.advance("applied")
     for stage in LIFECYCLE:
@@ -69,6 +69,14 @@ def test_receipt_requires_ordered_lifecycle_and_episode_binding() -> None:
     assert receipt.is_complete()
     assert receipt.episode_hash == token.episode_hash
     assert receipt.token_digest == token.digest()
+
+
+def test_receipt_builder_rejects_unmarked_direct_target_id_injection() -> None:
+    builder = ReceiptBuilder(make_token())
+    for stage in LIFECYCLE:
+        builder.advance(stage)
+    with pytest.raises(ValueError, match="test-only"):
+        builder.observe({"t0"}, {"t0"}, 1.0)
 
 
 @pytest.mark.parametrize("bad_value", [-1.0, math.inf, math.nan])

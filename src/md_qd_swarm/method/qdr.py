@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass
 from ..contracts import MethodSpec, PublicEpisodeSpec, PublicScenarioSpec
 from ..runtime.receipts import ActionProposal, PublicActionOutcome
 
+ROUTE_CANDIDATE_REPRESENTATION_VERSION = "route-candidate-v1"
+
 
 @dataclass(frozen=True, slots=True)
 class PublicContext:
@@ -114,10 +116,16 @@ class RouteCandidate:
     descriptor: tuple[float, float, float]
     agent_route_pose_ids: tuple[tuple[str, ...], ...]
     agent_route_headings_deg: tuple[tuple[float, ...], ...]
+    representation_version: str = ROUTE_CANDIDATE_REPRESENTATION_VERSION
 
     def __post_init__(self) -> None:
         if not isinstance(self.candidate_id, str) or not self.candidate_id.strip():
             raise ValueError("candidate_id must be non-empty")
+        if (
+            not isinstance(self.representation_version, str)
+            or not self.representation_version.strip()
+        ):
+            raise ValueError("representation_version must be non-empty")
         expected_cost_s = float(self.expected_cost_s)
         if not math.isfinite(expected_cost_s) or expected_cost_s < 0.0:
             raise ValueError("expected_cost_s must be finite and non-negative")
@@ -159,6 +167,18 @@ class RouteCandidate:
     def route_pose_ids(self) -> tuple[str, ...]:
         return tuple(pose_id for route in self.agent_route_pose_ids for pose_id in route)
 
+    def digest(self) -> str:
+        """Bind learning state to route geometry, not a reusable display ID."""
+        payload = {
+            "representation_version": self.representation_version,
+            "expected_cost_s": self.expected_cost_s,
+            "descriptor": self.descriptor,
+            "agent_route_pose_ids": self.agent_route_pose_ids,
+            "agent_route_headings_deg": self.agent_route_headings_deg,
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class RealizedDescriptor:
@@ -179,6 +199,15 @@ class ArchiveEntry:
     proposal: ActionProposal
     realized: RealizedDescriptor
     score: float
+    candidate_digest: str
+    representation_version: str
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingSelection:
+    context_cell: tuple[int, ...]
+    candidate_digest: str
+    representation_version: str
 
 
 class ContextualOnlineQDRL:
@@ -209,9 +238,9 @@ class ContextualOnlineQDRL:
         self.factor_arm = method.factor_arm
         self.descriptor_bins = method.descriptor_bins
         self.context_bins = method.context_bins
-        self._archive: dict[tuple[int, ...], ArchiveEntry] = {}
+        self._archive: dict[tuple[str | int, ...], ArchiveEntry] = {}
         self._value: dict[tuple[tuple[int, ...], str], float] = {}
-        self._pending_contexts: dict[str, tuple[int, ...]] = {}
+        self._pending: dict[str, _PendingSelection] = {}
         self._step = 0
 
     @property
@@ -223,7 +252,7 @@ class ContextualOnlineQDRL:
         return self.factor_arm.endswith("R1")
 
     @property
-    def archive(self) -> dict[tuple[int, ...], ArchiveEntry]:
+    def archive(self) -> dict[tuple[str | int, ...], ArchiveEntry]:
         return dict(self._archive)
 
     @property
@@ -272,12 +301,12 @@ class ContextualOnlineQDRL:
             qd_score = 0.0
             if self.qd_enabled:
                 cell = self._cell(item.descriptor)
-                archive_key = (*context_cell, *cell)
+                archive_key = (item.representation_version, *context_cell, *cell)
                 qd_score = (1.0 if archive_key not in self._archive else 0.0) + 0.05 * sum(
                     item.descriptor
                 )
             rl_score = (
-                self._value.get((context_cell, item.candidate_id), 0.0)
+                self._value.get((context_cell, item.digest()), 0.0)
                 if self.rl_enabled
                 else 0.0
             )
@@ -293,12 +322,20 @@ class ContextualOnlineQDRL:
             episode_public_hash=self.episode_public_hash,
             method_hash=self.method_hash,
             context_hash=context_hash,
-            action_budget_s=context.remaining_budget_s,
+            # The runtime independently recomputes feasibility, but the method
+            # may only request the budget attached to the selected candidate.
+            # Giving every action the entire remaining episode made understated
+            # candidate costs impossible to detect at the N3 boundary.
+            action_budget_s=selected.expected_cost_s,
             descriptor=selected.descriptor,
             agent_route_pose_ids=selected.agent_route_pose_ids,
             agent_route_headings_deg=selected.agent_route_headings_deg,
         )
-        self._pending_contexts[proposal.digest()] = context_cell
+        self._pending[proposal.digest()] = _PendingSelection(
+            context_cell,
+            selected.digest(),
+            selected.representation_version,
+        )
         return proposal
 
     def update_from_outcome(
@@ -314,8 +351,8 @@ class ContextualOnlineQDRL:
             raise ValueError("proposal or outcome belongs to another MethodSpec")
         if outcome.proposal_digest != proposal.digest():
             raise ValueError("outcome does not match the selected proposal")
-        context_cell = self._pending_contexts.get(proposal.digest())
-        if context_cell is None:
+        pending = self._pending.get(proposal.digest())
+        if pending is None:
             raise ValueError("proposal was not selected by this method or was already updated")
         if outcome.inside_frustum_count > self._target_count:
             raise ValueError("outcome count exceeds the public scenario target count")
@@ -334,14 +371,19 @@ class ContextualOnlineQDRL:
             ),
         )
         cell = self._cell(realized.as_tuple())
-        archive_key = (*context_cell, *cell)
+        archive_key = (pending.representation_version, *pending.context_cell, *cell)
         score = confirmation_fraction - 0.05 * realized.communication_load_fraction
         incumbent = self._archive.get(archive_key)
         if self.qd_enabled and (incumbent is None or score > incumbent.score):
-            self._archive[archive_key] = ArchiveEntry(proposal, realized, score)
+            self._archive[archive_key] = ArchiveEntry(
+                proposal,
+                realized,
+                score,
+                pending.candidate_digest,
+                pending.representation_version,
+            )
         if self.rl_enabled:
-            candidate_id = proposal.action_id.split("-", 1)[-1]
-            value_key = (context_cell, candidate_id)
+            value_key = (pending.context_cell, pending.candidate_digest)
             self._value[value_key] = 0.8 * self._value.get(value_key, 0.0) + 0.2 * score
-        del self._pending_contexts[proposal.digest()]
+        del self._pending[proposal.digest()]
         return realized

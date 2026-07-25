@@ -15,6 +15,11 @@
 artifact，`guarded` 表示当前测试/validator 已拦截，`open` 表示尚未有正式证据，
 不能当成已解决，也不能写进论文结论。
 
+本清单完成后的增量故障 F-025--F-049 记录在实时
+[实施计划](LIVING_IMPLEMENTATION_PLAN.md#12-失败账本)。其中 F-041 已废除固定
+generation visibility：当前 N0 使用传感器无关的结构暴露规则，range/FOV/pitch 只在
+N1 及以后生效。H-014 的原文字段名只保留为历史问题描述，不是当前接口。
+
 ## 100 项防回归清单
 
 ### 1. Benchmark 独立性与科学边界（H-001--H-010）

@@ -66,3 +66,35 @@ def measure_visibility(
         nearest,
         catalogue.geometry_evidence_kind,
     )
+
+
+def measure_generation_exposure(
+    point: Vec3, catalogue: SceneCatalogue
+) -> VisibilityEvidence:
+    """Measure sensor-independent structural exposure for N0 generation.
+
+    N0 must not be pre-filtered by an episode camera. Every legal public
+    ViewPose is therefore an eligible geometric witness; only the frozen CPU
+    line-of-sight approximation distinguishes visible from blocked poses. A
+    native mesh/raycast implementation must replace this fixture evidence while
+    keeping the same sensor-independent boundary.
+    """
+    eligible = catalogue.legal_viewposes()
+    visible = tuple(
+        pose for pose in eligible if catalogue.line_of_sight_clear(pose.position, point)
+    )
+    visible_ids = tuple(pose.pose_id for pose in visible)
+    visible_id_set = set(visible_ids)
+    eligible_ids = tuple(pose.pose_id for pose in eligible)
+    blocked_ids = tuple(pose.pose_id for pose in eligible if pose.pose_id not in visible_id_set)
+    occlusion_ratio = 0.0 if not eligible else len(blocked_ids) / len(eligible)
+    nearest = min((pose.position.distance(point) for pose in visible), default=None)
+    return VisibilityEvidence(
+        eligible_ids,
+        visible_ids,
+        blocked_ids,
+        occlusion_ratio,
+        _azimuth_span_deg(point, tuple(pose.position for pose in visible)),
+        nearest,
+        f"{catalogue.geometry_evidence_kind}:generation-exposure-v1",
+    )

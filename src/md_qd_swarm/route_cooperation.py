@@ -1,48 +1,71 @@
-"""Auditable multi-agent route diversity and coordination checks.
+"""Public geometric preflight for non-duplicated multi-agent routes.
 
-The benchmark must not count a fleet as cooperative when every vehicle follows
-the same geometric trace translated to another part of the map.  This module
-uses only public ViewPose geometry and the episode communication range; it does
-not inspect target IDs or private evaluator outcomes.
+The benchmark must not count a fleet as cooperative merely because the same
+trace was translated to another part of the map.  This module intentionally
+checks *geometry only*: it rejects copied routes and requires a material amount
+of spatially exclusive work.  A geometric encounter is only a potential radio
+contact, not proof that vehicles met at the same time or exchanged information.
+Time-aligned contact and realised packet evidence are evaluated by the runtime
+admission/execution path.
 """
 
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass
 
 from .contracts import EpisodeSpec, Vec3
 from .scene.catalogue import SceneCatalogue
 
-ROUTE_SAMPLE_COUNT = 16
+ROUTE_SAMPLE_COUNT = 64
 ROUTE_TRANSLATION_RMS_TOLERANCE_M = 0.75
 ROUTE_TRANSLATION_MAX_TOLERANCE_M = 1.50
+ROUTE_TRANSLATION_INLIER_FRACTION_MIN = 0.80
+ROUTE_TRANSLATION_OVERLAP_FRACTION_MIN = 0.80
+ROUTE_TRANSLATION_OVERLAP_TOLERANCE_M = 0.75
 ROUTE_EXCLUSIVE_WORK_TOLERANCE_M = 0.75
+ROUTE_EXCLUSIVE_WORK_FRACTION_MIN = 0.25
 
 
 @dataclass(frozen=True, slots=True)
 class RouteCooperationAudit:
-    """Evidence that a multi-agent route set is diverse and coordinated."""
+    """Geometry-only evidence that a route set is not a copied sweep."""
 
-    planned_cooperation_admitted: bool
+    geometry_preflight_admitted: bool
     route_diversity: bool
     coverage_decomposition: bool
-    coordination_graph_connected: bool
+    potential_contact_graph_connected: bool
     translated_similar_pairs: tuple[tuple[int, int], ...]
     reversed_alignment_pairs: tuple[tuple[int, int], ...]
     pairwise_translation_rms_m: tuple[tuple[float, ...], ...]
     pairwise_translation_max_m: tuple[tuple[float, ...], ...]
-    pairwise_contact_counts: tuple[tuple[int, ...], ...]
+    pairwise_translation_median_m: tuple[tuple[float, ...], ...]
+    pairwise_translation_inlier_fractions: tuple[tuple[float, ...], ...]
+    pairwise_translation_overlap_fractions: tuple[tuple[float, ...], ...]
+    exclusive_work_fractions: tuple[float, ...]
+    pairwise_potential_contact_counts: tuple[tuple[int, ...], ...]
     failure_reasons: tuple[str, ...]
 
     def as_solver_metadata(self) -> dict[str, object]:
         """Return flat metadata whose values remain immutable after a shallow copy."""
         return {
+            "cooperation_geometry_preflight_admitted": self.geometry_preflight_admitted,
             "cooperation_translated_similar_pairs": self.translated_similar_pairs,
             "cooperation_reversed_alignment_pairs": self.reversed_alignment_pairs,
             "cooperation_pairwise_translation_rms_m": self.pairwise_translation_rms_m,
             "cooperation_pairwise_translation_max_m": self.pairwise_translation_max_m,
-            "cooperation_pairwise_contact_counts": self.pairwise_contact_counts,
+            "cooperation_pairwise_translation_median_m": self.pairwise_translation_median_m,
+            "cooperation_pairwise_translation_inlier_fractions": (
+                self.pairwise_translation_inlier_fractions
+            ),
+            "cooperation_pairwise_translation_overlap_fractions": (
+                self.pairwise_translation_overlap_fractions
+            ),
+            "cooperation_exclusive_work_fractions": self.exclusive_work_fractions,
+            "cooperation_pairwise_potential_contact_counts": (
+                self.pairwise_potential_contact_counts
+            ),
             "cooperation_failure_reasons": self.failure_reasons,
             "cooperation_sample_count": ROUTE_SAMPLE_COUNT,
             "cooperation_translation_rms_tolerance_m": (
@@ -51,25 +74,51 @@ class RouteCooperationAudit:
             "cooperation_translation_max_tolerance_m": (
                 ROUTE_TRANSLATION_MAX_TOLERANCE_M
             ),
+            "cooperation_translation_inlier_fraction_min": (
+                ROUTE_TRANSLATION_INLIER_FRACTION_MIN
+            ),
+            "cooperation_translation_overlap_fraction_min": (
+                ROUTE_TRANSLATION_OVERLAP_FRACTION_MIN
+            ),
+            "cooperation_translation_overlap_tolerance_m": (
+                ROUTE_TRANSLATION_OVERLAP_TOLERANCE_M
+            ),
             "cooperation_exclusive_work_tolerance_m": ROUTE_EXCLUSIVE_WORK_TOLERANCE_M,
+            "cooperation_exclusive_work_fraction_min": ROUTE_EXCLUSIVE_WORK_FRACTION_MIN,
         }
 
     def as_dict(self) -> dict[str, object]:
         return {
-            "planned_cooperation_admitted": self.planned_cooperation_admitted,
+            "geometry_preflight_admitted": self.geometry_preflight_admitted,
             "route_diversity": self.route_diversity,
             "coverage_decomposition": self.coverage_decomposition,
-            "coordination_graph_connected": self.coordination_graph_connected,
+            "potential_contact_graph_connected": self.potential_contact_graph_connected,
             "translated_similar_pairs": [list(pair) for pair in self.translated_similar_pairs],
             "reversed_alignment_pairs": [list(pair) for pair in self.reversed_alignment_pairs],
             "pairwise_translation_rms_m": [list(row) for row in self.pairwise_translation_rms_m],
             "pairwise_translation_max_m": [list(row) for row in self.pairwise_translation_max_m],
-            "pairwise_contact_counts": [list(row) for row in self.pairwise_contact_counts],
+            "pairwise_translation_median_m": [
+                list(row) for row in self.pairwise_translation_median_m
+            ],
+            "pairwise_translation_inlier_fractions": [
+                list(row) for row in self.pairwise_translation_inlier_fractions
+            ],
+            "pairwise_translation_overlap_fractions": [
+                list(row) for row in self.pairwise_translation_overlap_fractions
+            ],
+            "exclusive_work_fractions": list(self.exclusive_work_fractions),
+            "pairwise_potential_contact_counts": [
+                list(row) for row in self.pairwise_potential_contact_counts
+            ],
             "failure_reasons": list(self.failure_reasons),
             "sample_count": ROUTE_SAMPLE_COUNT,
             "translation_rms_tolerance_m": ROUTE_TRANSLATION_RMS_TOLERANCE_M,
             "translation_max_tolerance_m": ROUTE_TRANSLATION_MAX_TOLERANCE_M,
+            "translation_inlier_fraction_min": ROUTE_TRANSLATION_INLIER_FRACTION_MIN,
+            "translation_overlap_fraction_min": ROUTE_TRANSLATION_OVERLAP_FRACTION_MIN,
+            "translation_overlap_tolerance_m": ROUTE_TRANSLATION_OVERLAP_TOLERANCE_M,
             "exclusive_work_tolerance_m": ROUTE_EXCLUSIVE_WORK_TOLERANCE_M,
+            "exclusive_work_fraction_min": ROUTE_EXCLUSIVE_WORK_FRACTION_MIN,
         }
 
 
@@ -105,7 +154,9 @@ def _resample_polyline(points: tuple[Vec3, ...], count: int) -> tuple[Vec3, ...]
     return tuple(samples)
 
 
-def _translation_residual(first: tuple[Vec3, ...], second: tuple[Vec3, ...]) -> tuple[float, float]:
+def _translation_residual(
+    first: tuple[Vec3, ...], second: tuple[Vec3, ...]
+) -> tuple[float, float, float, float]:
     if len(first) != len(second):
         raise ValueError("route samples must have equal length")
     offsets = tuple(
@@ -116,13 +167,47 @@ def _translation_residual(first: tuple[Vec3, ...], second: tuple[Vec3, ...]) -> 
         )
         for first_item, second_item in zip(first, second, strict=True)
     )
+    # A median translation makes the copied-route check robust to one small
+    # detour: a local deviation cannot shift the alignment enough to evade it.
     offset = Vec3(
-        sum(item.x for item in offsets) / len(offsets),
-        sum(item.y for item in offsets) / len(offsets),
-        sum(item.z for item in offsets) / len(offsets),
+        statistics.median(item.x for item in offsets),
+        statistics.median(item.y for item in offsets),
+        statistics.median(item.z for item in offsets),
     )
     residuals = tuple(item.distance(offset) for item in offsets)
-    return math.sqrt(sum(value * value for value in residuals) / len(residuals)), max(residuals)
+    return (
+        math.sqrt(sum(value * value for value in residuals) / len(residuals)),
+        max(residuals),
+        statistics.median(residuals),
+        sum(value <= ROUTE_TRANSLATION_RMS_TOLERANCE_M for value in residuals)
+        / len(residuals),
+    )
+
+
+def _path_overlap(
+    first: tuple[Vec3, ...], second: tuple[Vec3, ...]
+) -> tuple[float, float, float]:
+    """Measure symmetric overlap after aligning route starts by translation."""
+    offset = Vec3(
+        second[0].x - first[0].x,
+        second[0].y - first[0].y,
+        second[0].z - first[0].z,
+    )
+    aligned_second = tuple(
+        Vec3(point.x - offset.x, point.y - offset.y, point.z - offset.z)
+        for point in second
+    )
+    distances = tuple(
+        min(point.distance(other) for other in aligned_second) for point in first
+    ) + tuple(
+        min(point.distance(other) for other in first) for point in aligned_second
+    )
+    return (
+        statistics.median(distances),
+        sum(value <= ROUTE_TRANSLATION_OVERLAP_TOLERANCE_M for value in distances)
+        / len(distances),
+        max(distances),
+    )
 
 
 def _connected(graph: tuple[set[int], ...]) -> bool:
@@ -143,18 +228,33 @@ def audit_route_cooperation(
     catalogue: SceneCatalogue,
     agent_route_pose_ids: tuple[tuple[str, ...], ...],
 ) -> RouteCooperationAudit:
-    """Audit public route geometry for non-duplicated, connected cooperation.
+    """Audit public route geometry before time-aware execution admission.
 
-    Similarity is tested after translation only.  No rotation, scaling, target
-    lookup, or evaluator-private information is allowed.  Post-departure
-    samples within the episode radio range form the coordination graph; the
-    graph must be connected for a multi-agent route to be admitted.
+    Similarity is tested after translation only. No rotation, scaling, target
+    lookup, or evaluator-private information is allowed. Potential contacts
+    intentionally ignore time and are diagnostic only; they are never used to
+    assert that a team is coordinated or to admit a physical result.
     """
     routes = tuple(tuple(route) for route in agent_route_pose_ids)
     if len(routes) != episode.fleet_size:
         raise ValueError("cooperation audit requires one route per fleet member")
     if episode.fleet_size <= 1:
-        return RouteCooperationAudit(True, True, True, True, (), (), (), (), (), ())
+        return RouteCooperationAudit(
+            geometry_preflight_admitted=True,
+            route_diversity=True,
+            coverage_decomposition=True,
+            potential_contact_graph_connected=True,
+            translated_similar_pairs=(),
+            reversed_alignment_pairs=(),
+            pairwise_translation_rms_m=(),
+            pairwise_translation_max_m=(),
+            pairwise_translation_median_m=(),
+            pairwise_translation_inlier_fractions=(),
+            pairwise_translation_overlap_fractions=(),
+            exclusive_work_fractions=(1.0,),
+            pairwise_potential_contact_counts=(),
+            failure_reasons=(),
+        )
 
     pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
     paths: list[tuple[Vec3, ...]] = []
@@ -175,22 +275,54 @@ def audit_route_cooperation(
     samples = tuple(_resample_polyline(path, ROUTE_SAMPLE_COUNT) for path in paths)
     rms_matrix = [[0.0 for _ in routes] for _ in routes]
     max_matrix = [[0.0 for _ in routes] for _ in routes]
-    contact_matrix = [[0 for _ in routes] for _ in routes]
-    graph = [set() for _ in routes]
+    median_matrix = [[0.0 for _ in routes] for _ in routes]
+    inlier_matrix = [[0.0 for _ in routes] for _ in routes]
+    overlap_matrix = [[0.0 for _ in routes] for _ in routes]
+    potential_contact_matrix = [[0 for _ in routes] for _ in routes]
+    potential_contact_graph = [set() for _ in routes]
     similar_pairs: list[tuple[int, int]] = []
     reversed_pairs: list[tuple[int, int]] = []
     for first in range(len(routes)):
         for second in range(first + 1, len(routes)):
             forward = _translation_residual(samples[first], samples[second])
             reverse = _translation_residual(samples[first], tuple(reversed(samples[second])))
-            rms, maximum = min(forward, reverse)
-            if reverse < forward:
+            if (forward[2], -forward[3], forward[0], forward[1]) <= (
+                reverse[2],
+                -reverse[3],
+                reverse[0],
+                reverse[1],
+            ):
+                rms, maximum, median, inlier_fraction = forward
+            else:
+                rms, maximum, median, inlier_fraction = reverse
                 reversed_pairs.append((first, second))
             rms_matrix[first][second] = rms_matrix[second][first] = rms
             max_matrix[first][second] = max_matrix[second][first] = maximum
-            if (
+            median_matrix[first][second] = median_matrix[second][first] = median
+            inlier_matrix[first][second] = inlier_matrix[second][first] = inlier_fraction
+            overlap_forward = _path_overlap(samples[first], samples[second])
+            overlap_reverse = _path_overlap(samples[first], tuple(reversed(samples[second])))
+            overlap = max(
+                (overlap_forward, overlap_reverse),
+                key=lambda item: (item[1], -item[0], -item[2]),
+            )
+            overlap_matrix[first][second] = overlap_matrix[second][first] = overlap[1]
+            copied_by_strict_alignment = (
                 rms <= ROUTE_TRANSLATION_RMS_TOLERANCE_M
                 and maximum <= ROUTE_TRANSLATION_MAX_TOLERANCE_M
+            )
+            copied_by_robust_alignment = (
+                median <= ROUTE_TRANSLATION_RMS_TOLERANCE_M
+                and inlier_fraction >= ROUTE_TRANSLATION_INLIER_FRACTION_MIN
+            )
+            copied_by_path_overlap = (
+                overlap[0] <= ROUTE_TRANSLATION_OVERLAP_TOLERANCE_M
+                and overlap[1] >= ROUTE_TRANSLATION_OVERLAP_FRACTION_MIN
+            )
+            if (
+                copied_by_strict_alignment
+                or copied_by_robust_alignment
+                or copied_by_path_overlap
             ):
                 similar_pairs.append((first, second))
                 reasons.append(f"translated_similar_routes:{first}-{second}")
@@ -200,50 +332,64 @@ def audit_route_cooperation(
                 for point in samples[first][1:]
                 for other in samples[second][1:]
             )
-            contact_matrix[first][second] = contact_matrix[second][first] = contacts
+            potential_contact_matrix[first][second] = potential_contact_matrix[second][
+                first
+            ] = contacts
             if contacts:
-                graph[first].add(second)
-                graph[second].add(first)
+                potential_contact_graph[first].add(second)
+                potential_contact_graph[second].add(first)
 
-    graph_connected = _connected(tuple(graph))
-    if not graph_connected:
-        reasons.append("coordination_graph_disconnected")
+    potential_contact_graph_connected = _connected(tuple(potential_contact_graph))
     coverage_decomposition = True
-    route_waypoints = tuple(
-        tuple(pose_map[pose_id].position for pose_id in route) for route in routes
-    )
-    for index, points in enumerate(route_waypoints):
-        other_points = tuple(
+    exclusive_work_fractions: list[float] = []
+    for index, path in enumerate(paths):
+        # Coverage work is the commanded sensing waypoint set, not transit from
+        # the start. Two agents converging on the same waypoint therefore do
+        # not receive exclusive-work credit merely because their approaches
+        # differ.
+        own_work = path[1:]
+        other_work = tuple(
             point
-            for other_index, other_waypoints in enumerate(route_waypoints)
+            for other_index, other_path in enumerate(paths)
             if other_index != index
-            for point in other_waypoints
+            for point in other_path[1:]
         )
-        has_exclusive_work = any(
-            all(
-                point.distance(other) > ROUTE_EXCLUSIVE_WORK_TOLERANCE_M
-                for other in other_points
+        exclusive_fraction = (
+            sum(
+                all(
+                    point.distance(other) > ROUTE_EXCLUSIVE_WORK_TOLERANCE_M
+                    for other in other_work
+                )
+                for point in own_work
             )
-            for point in points
+            / len(own_work)
+            if own_work
+            else 0.0
         )
-        if not has_exclusive_work:
+        exclusive_work_fractions.append(exclusive_fraction)
+        if exclusive_fraction < ROUTE_EXCLUSIVE_WORK_FRACTION_MIN:
             coverage_decomposition = False
-            reasons.append(f"no_exclusive_route_work:{index}")
+            reasons.append(f"insufficient_exclusive_route_work:{index}")
     route_diversity = not similar_pairs and not any(not route for route in routes)
     return RouteCooperationAudit(
-        planned_cooperation_admitted=(
+        geometry_preflight_admitted=(
             route_diversity
             and coverage_decomposition
-            and graph_connected
             and not reasons
         ),
         route_diversity=route_diversity,
         coverage_decomposition=coverage_decomposition,
-        coordination_graph_connected=graph_connected,
+        potential_contact_graph_connected=potential_contact_graph_connected,
         translated_similar_pairs=tuple(similar_pairs),
         reversed_alignment_pairs=tuple(reversed_pairs),
         pairwise_translation_rms_m=tuple(tuple(row) for row in rms_matrix),
         pairwise_translation_max_m=tuple(tuple(row) for row in max_matrix),
-        pairwise_contact_counts=tuple(tuple(row) for row in contact_matrix),
+        pairwise_translation_median_m=tuple(tuple(row) for row in median_matrix),
+        pairwise_translation_inlier_fractions=tuple(tuple(row) for row in inlier_matrix),
+        pairwise_translation_overlap_fractions=tuple(tuple(row) for row in overlap_matrix),
+        exclusive_work_fractions=tuple(exclusive_work_fractions),
+        pairwise_potential_contact_counts=tuple(
+            tuple(row) for row in potential_contact_matrix
+        ),
         failure_reasons=tuple(dict.fromkeys(reasons)),
     )

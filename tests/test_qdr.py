@@ -60,7 +60,7 @@ def complete_receipt(
 ):
     proposal = selector.select(context, (candidate(),))
     token = authorize_action(episode, method, proposal)
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     for stage in LIFECYCLE:
         builder.advance(stage)
     receipt = builder.observe({"t0", "t1"}, {"t0"}, 4.0).build()
@@ -74,6 +74,7 @@ def test_qdr_updates_realized_archive_from_bound_physical_receipt() -> None:
     method = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
     context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
     proposal, outcome = complete_receipt(method, episode, method_spec, context)
+    assert proposal.action_budget_s == candidate().expected_cost_s
     assert not any(field.name.endswith("_ids") for field in fields(outcome))
     assert outcome.inside_frustum_count == 2
     assert outcome.semantic_depth_confirmed_count == 1
@@ -105,6 +106,62 @@ def test_rl_values_are_conditioned_on_context() -> None:
     proposal, outcome = complete_receipt(method, episode, method_spec, second)
     method.update_from_outcome(proposal, outcome)
     assert len(method.value_estimates) == 2
+
+
+def test_candidate_learning_identity_binds_geometry_not_reusable_id() -> None:
+    first = candidate("reused-label")
+    renamed = replace(first, candidate_id="another-label")
+    changed = replace(
+        first,
+        agent_route_pose_ids=(("different-0",), ("different-1",)),
+    )
+    assert renamed.digest() == first.digest()
+    assert changed.digest() != first.digest()
+
+    scenario, episode, method_spec = make_specs(factor_arm="Q0R1")
+    method = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
+    for item in (first, changed):
+        proposal = method.select(context, (item,))
+        token = authorize_action(episode, method_spec, proposal)
+        builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        receipt = builder.observe({"t0"}, {"t0"}, 4.0).build()
+        outcome = project_outcome(
+            proposal,
+            token,
+            receipt,
+            admissible_inside_ids=frozenset({"t0"}),
+        )
+        method.update_from_outcome(proposal, outcome)
+    assert len(method.value_estimates) == 2
+
+
+def test_archive_separates_representation_versions_until_reevaluated() -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q1R0")
+    method = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
+    for version in ("route-candidate-v1", "route-candidate-v2"):
+        item = replace(candidate(), representation_version=version)
+        proposal = method.select(context, (item,))
+        token = authorize_action(episode, method_spec, proposal)
+        builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        receipt = builder.observe({"t0"}, {"t0"}, 4.0).build()
+        outcome = project_outcome(
+            proposal,
+            token,
+            receipt,
+            admissible_inside_ids=frozenset({"t0"}),
+        )
+        method.update_from_outcome(proposal, outcome)
+    assert len(method.archive) == 2
+    assert {entry.representation_version for entry in method.archive.values()} == {
+        "route-candidate-v1",
+        "route-candidate-v2",
+    }
 
 
 def test_factor_arms_disable_their_respective_state_updates() -> None:
@@ -155,7 +212,7 @@ def test_outcome_projection_rejects_receipt_outside_admitted_n3() -> None:
     context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
     proposal = selector.select(context, (candidate(),))
     token = authorize_action(episode, method_spec, proposal)
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     for stage in LIFECYCLE:
         builder.advance(stage)
     receipt = builder.observe({"outside-n3"}, set(), 4.0).build()
@@ -188,7 +245,7 @@ def test_outcome_projection_rejects_execution_over_action_budget() -> None:
     short = replace(candidate(), expected_cost_s=1.0)
     proposal = selector.select(context, (short,))
     token = authorize_action(episode, method_spec, proposal)
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     for stage in LIFECYCLE:
         builder.advance(stage)
     receipt = builder.observe(set(), set(), 2.0).build()

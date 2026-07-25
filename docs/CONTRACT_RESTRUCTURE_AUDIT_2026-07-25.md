@@ -14,7 +14,7 @@
 | 漏洞 | 原行为 | 本轮处理 |
 | --- | --- | --- |
 | 改 fleet/sensor 会换目标身份 | 一个 `task_hash` 同时参与目标 ID 和实验条件 | 拆为 `ScenarioSpec` 与 `EpisodeSpec`；目标只绑定 `scenario_hash` |
-| 相机俯角改变目标位置 | 生成器用 Episode sensor 筛候选 | 使用固定 generation visibility contract；N1 才使用 Episode sensor |
+| 相机俯角改变目标位置 | 生成器用 Episode sensor 筛候选 | taskgen-4 的 N0 仅用传感器无关结构暴露；N1 才使用 Episode sensor |
 | 错误或被篡改的 scene catalogue 仍生成 | 只比较 `scene_id` 或自报版本字符串 | 三个 scene 字段逐一核对，并把 canonical catalogue 内容摘要写入 `ScenarioSpec` |
 | `local_occupancy=0` 被写成 0.08 | 使用 `max(0.08, value)` | 低占用 support 被拒绝，输出保留原测量值 |
 | 空 heading 被接受 | heading 校验是条件式 | 每机、每 waypoint 必须有有限 heading |
@@ -22,7 +22,7 @@
 | route 直接提交隐藏 target IDs | N3 读取 `route.target_ids` | route/proposal 只含公开 ViewPose 和 heading；evaluator 私下计算 N3 |
 | 不完整/负数/cross-episode receipt 可计分 | receipt 构造和 evaluator 均未 fail closed | 完整 lifecycle、有限非负值、episode/token/集合关系全部强制验证 |
 | QD descriptor 固定除以 8 | 非 8 目标任务尺度错误 | 使用冻结 `ScenarioSpec.target_count` |
-| RL value 不随 context 变化 | 只按 candidate ID 存储 | 使用可复用的离散 context cell；archive 也按 context cell 分区，避免连续精确哈希令每一步都变成新状态 |
+| RL value 不随 context/几何变化 | 只按 candidate ID 存储 | 使用离散 context cell + versioned route-geometry digest；archive 按 context 与表示版本分区 |
 | 方法仍能拿到 private spec/token | 构造和更新接口泄漏隐藏身份 | 方法只接收 public spec，输出 `ActionProposal`，runtime 授权 token，并投影 public outcome |
 | 方法消融会改变物理 episode 身份 | `factor_arm` 和 `method_id` 被放进 `EpisodeSpec` | 独立 `MethodSpec`；四个 treatment arm 共享同一 `episode_hash`，只改变 `method_hash` |
 | method outcome 暴露隐藏 target ID | public outcome 复制 evaluator 的 N4/N5 ID 集 | method 侧只接收计数；目标 ID 仍留在 receipt/evaluator |
@@ -46,7 +46,7 @@ ScenarioSpec.public_spec + EpisodeSpec.public_spec -> PublicContext
 EpisodeSpec.public_spec + treatment arm -> MethodSpec
 PublicContext + MethodSpec -> QD/RL -> ActionProposal(no private episode identity)
 EpisodeSpec + MethodSpec + ActionProposal -> runtime ActionToken
-ActionToken -> complete ActionReceipt(private evaluator evidence)
+ActionToken -> evaluator ConfirmationSnapshot -> complete ActionReceipt(private evidence)
 ActionReceipt + evaluator-admitted N3 -> count-only PublicActionOutcome(method update)
 manifest + episode + route geometry + receipt -> N0-N5 report
 ```
@@ -58,16 +58,17 @@ evaluator/oracle/taskgen/scene 或私有 outcome 投影函数。它是 CI 静态
 
 ## 可复现实测结果
 
-- `81` 个 pytest case 全部通过，包括伪造 context、空 heading、错误朝向、不完整/非有限 receipt、
+- 本节的 `81` 个 pytest 是当时的历史快照，不是当前测试总数；它包括伪造 context、空 heading、错误朝向、不完整/非有限 receipt、
   cross-episode token、未知 ViewPose、target-ID-free N3、独立 MethodSpec、无 ID outcome、
   N3 投影准入、context-cell 复用、防 replay、catalogue/manifest/envelope 篡改、N2 矛盾、
   防御性不可变和方法私有导入测试。
 - repository checker 通过，覆盖 `23` 个 Python 文件。
 - Ruff 通过。
-- 旧 `taskgen-2` 的 54/54 容量矩阵只证明规则圆环能够补足坐标，已由 `taskgen-3` 取代。
-- `taskgen-3` 的冻结矩阵（8/16/24/32/48/64 x 三种空间模式 x 三种遮挡层级）为
+- 旧 `taskgen-2` 的 54/54 容量矩阵只证明规则圆环能够补足坐标，随后被 `taskgen-3` 取代；两者现在都不是现行生成合同。
+- 历史 `taskgen-3` 冻结矩阵（8/16/24/32/48/64 x 三种空间模式 x 三种遮挡层级）为
   54/54；64 目标聚簇的默认半径已经是 6 m。显式指定 4 m 且容量不足时才会
-  fail closed，要求增大半径或降低目标数，绝不会静默复制目标补数。
+  fail closed，要求增大半径或降低目标数，绝不会静默复制目标补数。现行版本是
+  `taskgen-4`，移除了 generation camera/range 并增加真实 z 薄层拒绝；正式原生容量仍待重测。
 - 相机反例：同一 8 目标 scenario 中，单独将 range `14 -> 6 m` 时 N1 仍为 8；
   使用 `30 deg` 俯角和 `30 x 30 deg` 窄 FOV 后 N1 降为 1。
   因此距离、姿态和 FOV 必须分别校准，不能只调识别距离。

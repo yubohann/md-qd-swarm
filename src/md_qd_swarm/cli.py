@@ -16,7 +16,11 @@ from .oracle.contracts import (
     compute_exact_two_agent_partition_oracle,
 )
 from .scene.catalogue import SceneCatalogue, default_citylite_catalogue, load_catalogue
-from .taskgen.diagnostics import audit_episode_visibility, distribution_diagnostics
+from .taskgen.diagnostics import (
+    audit_episode_visibility,
+    distribution_diagnostics,
+    vertical_spread_diagnostics,
+)
 from .taskgen.generator import generate_targets, validate_manifest
 
 
@@ -140,9 +144,11 @@ def build_bundle(args: argparse.Namespace) -> int:
     )
     diagnostics = {
         "distribution": distribution_diagnostics(manifest).as_dict(),
+        "vertical_3d": vertical_spread_diagnostics(manifest, catalogue).as_dict(),
         "n0_n1": visibility_audit.as_dict(),
+        "n1_calibration_required": bool(args.require_n1_calibration),
     }
-    if not visibility_audit.admitted:
+    if args.require_n1_calibration and not visibility_audit.admitted:
         raise ValueError(
             "episode fails N1 visibility admission: "
             f"ratio={visibility_audit.n1_ratio:.3f} "
@@ -211,6 +217,7 @@ def build_bundle(args: argparse.Namespace) -> int:
                 "n1_count": diagnostics["n0_n1"]["n1_count"],
                 "n1_ratio": diagnostics["n0_n1"]["n1_ratio"],
                 "visibility_formal": diagnostics["n0_n1"]["formal"],
+                "n1_calibration_required": diagnostics["n1_calibration_required"],
                 "output": str(output),
             }
         )
@@ -334,8 +341,12 @@ def validate_bundle(args: argparse.Namespace) -> int:
     stored_n0_n1 = diagnostics.get("n0_n1")
     if not isinstance(stored_n0_n1, dict):
         raise ValueError("evaluator diagnostics do not contain an N0-N1 audit")
+    stored_n1_required = diagnostics.get("n1_calibration_required")
+    if not isinstance(stored_n1_required, bool):
+        raise ValueError("evaluator diagnostics do not declare N1 calibration mode")
     expected_diagnostics = {
         "distribution": distribution_diagnostics(manifest).as_dict(),
+        "vertical_3d": vertical_spread_diagnostics(manifest, catalogue).as_dict(),
         "n0_n1": audit_episode_visibility(
             manifest,
             episode,
@@ -345,10 +356,11 @@ def validate_bundle(args: argparse.Namespace) -> int:
                 "minimum_visible_altitude_bands"
             ),
         ).as_dict(),
+        "n1_calibration_required": stored_n1_required,
     }
     if diagnostics != _json_ready(expected_diagnostics):
         raise ValueError("evaluator diagnostics are inconsistent with the frozen bundle")
-    if not expected_diagnostics["n0_n1"]["admitted"]:
+    if stored_n1_required and not expected_diagnostics["n0_n1"]["admitted"]:
         raise ValueError("bundle does not satisfy its N1 visibility admission contract")
 
     metadata = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
@@ -502,6 +514,14 @@ def _parser() -> argparse.ArgumentParser:
         choices=(1, 2, 3, 4),
         default=3,
         help="minimum number of altitude bands represented in N1",
+    )
+    build.add_argument(
+        "--require-n1-calibration",
+        action="store_true",
+        help=(
+            "fail bundle creation when the requested N1 calibration threshold is missed; "
+            "default experimental arms record low N1 instead of selecting them out"
+        ),
     )
     build.add_argument("--split-role", choices=("train", "validation", "test"), default="train")
     build.add_argument("--method-id", default="contextual-online-qd-rl")

@@ -9,6 +9,7 @@ from md_qd_swarm.scene.catalogue import default_citylite_catalogue
 from md_qd_swarm.taskgen.diagnostics import (
     audit_episode_visibility,
     distribution_diagnostics,
+    vertical_spread_diagnostics,
 )
 from md_qd_swarm.taskgen.generator import generate_targets, validate_manifest
 
@@ -42,17 +43,20 @@ def test_targets_are_3d_and_have_generation_witnesses() -> None:
     assert all(target.obstacle_clearance_m >= 0.75 for target in manifest.targets)
     assert len({round(target.position.z, 2) for target in manifest.targets}) > 4
     diagnostics = distribution_diagnostics(manifest)
+    vertical = vertical_spread_diagnostics(manifest, catalogue)
     assert diagnostics.z_span_m > 8.0
     assert diagnostics.unique_z_count == 32
     assert diagnostics.occupied_altitude_band_count >= 3
+    assert vertical.normalized_z_span >= 0.20
+    assert vertical.normalized_z_standard_deviation >= 0.05
+    assert sum(vertical.actual_altitude_band_counts.values()) == 32
     for target in manifest.targets:
         witnesses = {
             pose.pose_id
             for pose in catalogue.legal_viewposes()
-            if pose.visible_at_any_heading(target.position, scenario.generation_visibility)
-            and catalogue.line_of_sight_clear(pose.position, target.position)
+            if catalogue.line_of_sight_clear(pose.position, target.position)
         }
-        assert set(target.witness_pose_ids).issubset(witnesses)
+        assert set(target.witness_pose_ids) == witnesses
 
 
 def test_generation_is_deterministic_and_episode_independent() -> None:
@@ -207,8 +211,12 @@ def test_episode_visibility_admission_prevents_hidden_2d_collapse() -> None:
         communication="delayed",
     )
     audit = audit_episode_visibility(manifest, episode, catalogue)
-    assert audit.n1_count == 48
-    assert audit.n1_ratio == 0.75
+    # N1 is sensor-dependent; assert the admission boundary rather than a
+    # brittle count that changes when the frozen public ViewPose lattice is
+    # refined.  This clustered/low-range arm must remain a rejected calibration
+    # task while retaining a genuinely three-dimensional visible subset.
+    assert 0 < audit.n1_count < audit.n0_count
+    assert 0.0 < audit.n1_ratio < audit.minimum_n1_ratio
     assert audit.visible_altitude_band_count == 3
     assert not audit.admitted
 
@@ -225,6 +233,27 @@ def test_manifest_cannot_omit_the_declared_witness_evidence() -> None:
     )
     with pytest.raises(ValueError, match="incorrect visibility witnesses"):
         validate_manifest(scenario, catalogue, forged_manifest)
+
+
+def test_nominal_altitude_labels_cannot_hide_a_thin_z_layer() -> None:
+    catalogue = default_citylite_catalogue()
+    scenario = make_scenario(8)
+    manifest = generate_targets(scenario, catalogue)
+    thin_targets = tuple(
+        replace(
+            target,
+            position=replace(target.position, z=2.0 + index * 0.01),
+            altitude_band=index % 4,
+        )
+        for index, target in enumerate(manifest.targets)
+    )
+    forged = TargetManifest(
+        manifest.scenario_hash,
+        thin_targets,
+        manifest.generator_version,
+    )
+    with pytest.raises(ValueError, match="altitude_band contradicts its actual z"):
+        validate_manifest(scenario, catalogue, forged)
 
 
 def test_manifest_and_n1_audit_reject_contract_mismatches() -> None:

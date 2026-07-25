@@ -365,8 +365,14 @@ def project_outcome(
 class ReceiptBuilder:
     """Build one receipt while rejecting skipped or reordered physical stages."""
 
-    def __init__(self, token: ActionToken) -> None:
+    def __init__(
+        self,
+        token: ActionToken,
+        *,
+        test_only_allow_direct_ids: bool = False,
+    ) -> None:
         self._token = token
+        self._test_only_allow_direct_ids = bool(test_only_allow_direct_ids)
         self._stages: list[str] = []
         self._inside: frozenset[str] = frozenset()
         self._confirmed: frozenset[str] = frozenset()
@@ -386,6 +392,34 @@ class ReceiptBuilder:
         return self
 
     def observe(
+        self,
+        inside_frustum_ids: Iterable[str],
+        confirmed_ids: Iterable[str],
+        elapsed_s: float,
+        *,
+        communication_bytes: int = 0,
+        communication_latency_ms: float = 0.0,
+        communication_packet_loss_rate: float = 0.0,
+        map_staleness_s: float = 0.0,
+        connectivity_edges: Iterable[tuple[str, str]] = (),
+    ) -> ReceiptBuilder:
+        """Inject evaluator IDs only in an explicitly marked test fixture."""
+        if not self._test_only_allow_direct_ids:
+            raise ValueError(
+                "direct target-ID observation is test-only; use observe_perception"
+            )
+        return self._record_observation(
+            inside_frustum_ids,
+            confirmed_ids,
+            elapsed_s,
+            communication_bytes=communication_bytes,
+            communication_latency_ms=communication_latency_ms,
+            communication_packet_loss_rate=communication_packet_loss_rate,
+            map_staleness_s=map_staleness_s,
+            connectivity_edges=connectivity_edges,
+        )
+
+    def _record_observation(
         self,
         inside_frustum_ids: Iterable[str],
         confirmed_ids: Iterable[str],
@@ -430,7 +464,7 @@ class ReceiptBuilder:
 
         if not isinstance(snapshot, ConfirmationSnapshot):
             raise TypeError("snapshot must be a ConfirmationSnapshot")
-        return self.observe(
+        return self._record_observation(
             snapshot.inside_frustum_ids,
             snapshot.confirmed_ids,
             elapsed_s,

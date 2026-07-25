@@ -58,15 +58,15 @@ routes and checks the pair jointly, but remains `formal=false`: a solo Pareto
 partition is not a proof of a native multi-agent optimum.
 
 Methods whose hash-bound `cooperation_requirement` is `required` are
-fail-closed at N3 unless public geometry shows all three
-of the following: pairwise trajectory shapes are not copies after a pure
-translation in either traversal direction, every agent has at least one
-spatially exclusive route segment, and the
-post-departure route samples form a connected communication/contact graph. The
-audit uses no target IDs. It is only planned-geometry evidence; native N4
-receipts must still prove time-aligned packet exchange, relay/rendezvous events,
-realized route diversity, and non-duplicated coverage before cooperation can be
-claimed.
+fail-closed at N3 unless public geometry shows that pairwise trajectory shapes
+are not copies after a pure translation in either traversal direction and each
+agent has a substantial fraction of spatially exclusive route work. A separate
+CPU action preflight then requires continuous-time route feasibility and enough
+time-aligned radio contact for a fixed packet to propagate from every agent to
+every other agent. Static path crossings are diagnostic only. Neither preflight
+uses target IDs or proves cooperation: native receipts must still prove actual
+packet exchange, handoff/retask, relay or rendezvous, realized route diversity,
+and non-duplicated coverage.
 Classical non-cooperative baselines may use the explicit `diagnostic-only`
 setting so they remain scoreable without being mislabeled as cooperative.
 
@@ -115,6 +115,10 @@ rivermark-task validate --bundle task_bundle
 ```
 
 The public mission is safe for a method to read. The private target manifest and N0-N5 loss sets are evaluator-only.
+
+The default `ReceiptBuilder` accepts only evaluator-produced perception
+snapshots. Direct target-ID injection is available only behind an explicit
+test-only flag and cannot be used accidentally by a native runner.
 
 The Isaac-only native geometry scanner is a separate, non-admission step. It
 validates the small project-owned adapter contract, selectively composes only

@@ -1,11 +1,14 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
-from md_qd_swarm.contracts import EpisodeSpec, MethodSpec, ScenarioSpec, TargetManifest
+from md_qd_swarm.contracts import EpisodeSpec, MethodSpec, ScenarioSpec, TargetManifest, Vec3
 from md_qd_swarm.evaluator.funnel import evaluate_funnel
 from md_qd_swarm.oracle.contracts import (
     FleetReachabilityResult,
+    _constraint_check,
+    _RouteMetrics,
     compute_bounded_oracle,
     compute_capacity_proxy,
     compute_exact_single_agent_oracle,
@@ -82,7 +85,7 @@ def token_for_pose(
             episode,
             catalogue,
             ((pose_id,), (candidate.pose_id,)),
-        ).planned_cooperation_admitted
+        ).geometry_preflight_admitted
     )
     return ActionToken(
         action_id="selected-route",
@@ -97,14 +100,25 @@ def token_for_pose(
     )
 
 
+def n1_visible_target_pose(catalogue, episode: EpisodeSpec, manifest: TargetManifest):
+    """Return a target/ViewPose pair visible under this EpisodeSpec sensor."""
+    for target in manifest.targets:
+        for pose in catalogue.legal_viewposes():
+            if pose.visible_at_any_heading(
+                target.position, episode.visibility
+            ) and catalogue.line_of_sight_clear(pose.position, target.position):
+                return target, pose
+    raise AssertionError("fixture has no N1-visible target/ViewPose pair")
+
+
 def test_funnel_is_nested_and_n3_is_private_geometric_projection() -> None:
     catalogue, scenario, episode, method, manifest, ideal = setup_case()
-    target = manifest.targets[0]
+    target, witness = n1_visible_target_pose(catalogue, episode, manifest)
     token = token_for_pose(
         episode,
         method,
         catalogue,
-        target.witness_pose_ids[0],
+        witness.pose_id,
         target_position=target.position,
     )
     report = evaluate_funnel(
@@ -116,7 +130,11 @@ def test_funnel_is_nested_and_n3_is_private_geometric_projection() -> None:
     assert target.target_id in report.retained["N3"]
     assert report.counts["N5"] == 0
     assert report.cooperation_audit is not None
-    assert report.cooperation_audit.planned_cooperation_admitted
+    assert report.cooperation_audit.geometry_preflight_admitted
+    assert report.action_admission is not None
+    assert report.action_admission.admitted
+    assert report.planned_coordination_preflight_admitted
+    assert not report.formal_cooperation_evidence
     assert report.loss_sets["N0->N1"] == report.retained["N0"] - report.retained["N1"]
     levels = tuple(report.retained.values())
     assert all(right.issubset(left) for left, right in zip(levels[:-1], levels[1:], strict=True))
@@ -163,7 +181,7 @@ def test_explicit_noncooperative_baseline_is_scored_but_cannot_claim_cooperation
     )
     assert report.cooperation_requirement == "diagnostic-only"
     assert report.cooperation_audit is not None
-    assert not report.cooperation_audit.planned_cooperation_admitted
+    assert not report.cooperation_audit.geometry_preflight_admitted
     assert report.cooperation_audit.translated_similar_pairs == ((0, 1),)
     assert report.as_dict()["cooperation_audit"]["requirement"] == "diagnostic-only"
 
@@ -172,15 +190,15 @@ def test_cooperation_audit_rejects_duplicate_work_even_when_not_translated() -> 
     catalogue, _scenario, episode, _method, _manifest, _ideal = setup_case()
     pose_id = catalogue.legal_viewposes()[4].pose_id
     audit = audit_route_cooperation(episode, catalogue, ((pose_id,), (pose_id,)))
-    assert not audit.planned_cooperation_admitted
+    assert not audit.geometry_preflight_admitted
     assert not audit.coverage_decomposition
     assert set(audit.failure_reasons) == {
-        "no_exclusive_route_work:0",
-        "no_exclusive_route_work:1",
+        "insufficient_exclusive_route_work:0",
+        "insufficient_exclusive_route_work:1",
     }
 
 
-def test_cooperation_audit_requires_a_connected_post_departure_contact_graph() -> None:
+def test_static_contact_graph_is_diagnostic_and_not_a_cooperation_claim() -> None:
     catalogue, _scenario, episode, _method, _manifest, _ideal = setup_case()
     poses = catalogue.legal_viewposes()
     disconnected = replace(episode, communication_range_m=0.01)
@@ -189,11 +207,11 @@ def test_cooperation_audit_requires_a_connected_post_departure_contact_graph() -
         catalogue,
         ((poses[2].pose_id,), (poses[4].pose_id,)),
     )
-    assert not audit.planned_cooperation_admitted
+    assert audit.geometry_preflight_admitted
     assert audit.route_diversity
     assert audit.coverage_decomposition
-    assert not audit.coordination_graph_connected
-    assert "coordination_graph_disconnected" in audit.failure_reasons
+    assert not audit.potential_contact_graph_connected
+    assert not audit.failure_reasons
 
 
 def test_funnel_n1_changes_with_sensor_but_n0_does_not() -> None:
@@ -214,8 +232,8 @@ def test_funnel_n1_changes_with_sensor_but_n0_does_not() -> None:
 
 def test_n3_uses_commanded_heading_not_only_waypoint_position() -> None:
     catalogue, scenario, episode, method, manifest, ideal = setup_case()
-    target = manifest.targets[0]
-    pose_id = target.witness_pose_ids[0]
+    target, witness = n1_visible_target_pose(catalogue, episode, manifest)
+    pose_id = witness.pose_id
     aligned = token_for_pose(
         episode, method, catalogue, pose_id, target_position=target.position
     )
@@ -257,7 +275,7 @@ def test_funnel_rejects_cross_episode_or_wrong_token_receipt() -> None:
     token = token_for_pose(
         episode, method, catalogue, manifest.targets[0].witness_pose_ids[0]
     )
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     for stage in LIFECYCLE:
         builder.advance(stage)
     receipt = builder.observe(manifest.ids(), manifest.ids(), 2.0).build()
@@ -313,8 +331,10 @@ def test_bounded_oracle_emits_coherent_routes_and_auditable_bounds() -> None:
     assert result.constraint_status["executable"]
     assert result.constraint_status["cooperative_route_diversity"]
     assert result.constraint_status["cooperative_coverage_decomposition"]
-    assert result.constraint_status["coordination_graph_connected"]
-    assert result.constraint_status["planned_cooperation_admitted"]
+    assert result.constraint_status["continuous_connectivity_preflight"]
+    assert result.constraint_status["potential_contact_graph_connected"]
+    assert result.constraint_status["cooperative_geometry_preflight"]
+    assert not result.constraint_status["realized_cooperation_evidence"]
     route_target_ids = {
         target_id for route in result.agent_routes for target_id in route.target_ids
     }
@@ -332,7 +352,7 @@ def test_bounded_oracle_does_not_hide_energy_in_unbound_episode() -> None:
     assert result.agent_routes
     assert all(not route.target_ids for route in result.agent_routes)
     assert result.constraint_status["executable"]
-    assert not result.constraint_status["planned_cooperation_admitted"]
+    assert not result.constraint_status["cooperative_geometry_preflight"]
 
 
 def test_funnel_rejects_bounded_oracle_without_executable_route_evidence() -> None:
@@ -349,8 +369,9 @@ def test_exact_single_agent_oracle_cross_checks_bounded_route() -> None:
     exact = compute_exact_single_agent_oracle(scenario, single, manifest, catalogue)
     bounded = compute_bounded_oracle(scenario, single, manifest, catalogue)
     assert exact.evidence_kind == "exact-single-agent-v1"
-    assert exact.formal
+    assert not exact.formal
     assert exact.optimality_gap == 0.0
+    assert exact.solver_metadata["exact_within_cpu_model"]
     assert exact.reachable_ids == manifest.ids()
     assert exact.makespan_s is not None
     assert bounded.makespan_s is not None
@@ -386,11 +407,12 @@ def test_exact_two_agent_partition_is_jointly_checked_and_auditable() -> None:
     assert not result.formal
     assert result.constraint_status["executable"]
     assert result.constraint_status["collision_avoidance"]
-    assert result.constraint_status["communication_topology"]
+    assert result.constraint_status["continuous_connectivity_preflight"]
     assert result.constraint_status["cooperative_route_diversity"]
     assert result.constraint_status["cooperative_coverage_decomposition"]
-    assert result.constraint_status["coordination_graph_connected"]
-    assert result.constraint_status["planned_cooperation_admitted"]
+    assert result.constraint_status["potential_contact_graph_connected"]
+    assert result.constraint_status["cooperative_geometry_preflight"]
+    assert not result.constraint_status["realized_cooperation_evidence"]
     assert result.reachable_ids | result.unresolved_ids == manifest.ids()
     assert result.reachable_ids.isdisjoint(result.unresolved_ids)
     assert len(result.agent_routes) == 2
@@ -412,7 +434,7 @@ def test_exact_two_agent_uses_per_agent_energy_budget() -> None:
     assert all(route.target_ids == () for route in result.agent_routes)
     assert all(route.energy_j <= constrained.energy_budget_j / 2.0 for route in result.agent_routes)
     assert result.constraint_status["executable"]
-    assert not result.constraint_status["planned_cooperation_admitted"]
+    assert not result.constraint_status["cooperative_geometry_preflight"]
 
 
 def test_exact_two_agent_partition_rejects_oversized_instances() -> None:
@@ -442,11 +464,11 @@ def test_funnel_rejects_receipt_over_the_authorized_action_budget() -> None:
         episode, method, catalogue, manifest.targets[0].witness_pose_ids[0]
     )
     token = replace(token, action_budget_s=1.0)
-    builder = ReceiptBuilder(token)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
     for stage in LIFECYCLE:
         builder.advance(stage)
     receipt = builder.observe(set(), set(), 2.0).build()
-    with pytest.raises(ValueError, match="authorized action budget"):
+    with pytest.raises(ValueError, match="route_time_budget_exceeded"):
         evaluate_funnel(
             scenario,
             episode,
@@ -482,3 +504,53 @@ def test_funnel_rejects_oracle_reachability_claims_outside_n1() -> None:
     inconsistent = replace(ideal, episode_hash=narrow.episode_hash)
     with pytest.raises(ValueError, match="outside N1"):
         evaluate_funnel(scenario, narrow, manifest, inconsistent, catalogue)
+
+
+def test_bounded_oracle_rejects_crossing_between_one_second_samples() -> None:
+    catalogue, scenario, episode, _method, _manifest, _ideal = setup_case()
+    first_start = Vec3(-2.0, 0.0, 3.0)
+    second_start = Vec3(0.0, -2.0, 3.0)
+    first_end = Vec3(2.0, 0.0, 3.0)
+    second_end = Vec3(0.0, 2.0, 3.0)
+
+    def crossing_route(first: Vec3, second: Vec3) -> _RouteMetrics:
+        return _RouteMetrics((), (), (), ((0.0, 1.0, first, second),), 4.0, 1.0, 0.0)
+
+    valid, collision_ok, _communication_ok, clearance, _bytes = _constraint_check(
+        (
+            crossing_route(first_start, first_end),
+            crossing_route(second_start, second_end),
+        ),
+        (SimpleNamespace(position=first_start), SimpleNamespace(position=second_start)),
+        episode,
+    )
+    assert not valid
+    assert not collision_ok
+    assert clearance == 0.0
+
+
+def test_bounded_oracle_nested_fleets_do_not_lose_reachable_targets() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    starts = tuple(pose.pose_id for pose in catalogue.legal_viewposes())
+    reachable_by_fleet = {}
+    metadata_by_fleet = {}
+    for fleet_size in (1, 2, 4, 8):
+        fleet_episode = EpisodeSpec.from_scenario(
+            scenario,
+            fleet_size=fleet_size,
+            agent_start_pose_ids=starts[:fleet_size],
+            recognition_range_m=episode.recognition_range_m,
+            camera_pitch_deg=episode.camera_pitch_deg,
+            camera_horizontal_fov_deg=episode.camera_horizontal_fov_deg,
+            camera_vertical_fov_deg=episode.camera_vertical_fov_deg,
+            time_budget_s=episode.time_budget_s,
+            communication=episode.communication,
+        )
+        result = compute_bounded_oracle(scenario, fleet_episode, manifest, catalogue)
+        assert result.unresolved_ids == manifest.ids() - result.reachable_ids
+        assert result.reachable_ids.isdisjoint(result.unresolved_ids)
+        reachable_by_fleet[fleet_size] = result.reachable_ids
+        metadata_by_fleet[fleet_size] = result.solver_metadata
+    for smaller, larger in zip((1, 2, 4), (2, 4, 8), strict=True):
+        assert reachable_by_fleet[smaller].issubset(reachable_by_fleet[larger])
+    assert metadata_by_fleet[8]["nested_fleet_parent_size"] in (None, 4)

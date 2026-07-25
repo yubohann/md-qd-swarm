@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（F-038/F-039/F-040 材质子门已原生复核）
+- 最后更新：2026-07-25（本轮收口：N0 传感器独立、时序协作预检、N2 loss-set 修复、QD/RL 几何身份）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -63,8 +63,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 - `ScenarioSpec`、方法独立的 `EpisodeSpec` 与单独 `MethodSpec` 已实现；N0/目标 ID 绑定
   `scenario_hash` 和目标生成 seed，fleet/sensor/communication/budget 改变 `episode_hash`，方法 arm 只改变 `method_hash`。
-- `generate_targets` 只有 `scenario` 和 `catalogue` 两个输入，固定 generation visibility
-  contract 不再读取实验 sensor；scene/layout/overlay 字段和 canonical catalogue 内容摘要均验证。
+- `generate_targets` 只有 `scenario` 和 `catalogue` 两个输入，N0 只检查传感器无关的
+  结构暴露度，不读取任何实验 sensor；scene/layout/overlay 字段和 canonical catalogue 内容摘要均验证。
 - 方法只接收 seed-free public spec 和 PublicContext，输出无私有身份的 ActionProposal；
   runtime 单独授权 ActionToken；只有 evaluator 的 N3 集合准入 receipt 后，才投影不含 target ID 的
   count-only public outcome。
@@ -132,7 +132,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   admission 仍未通过。新增 `exact-two-agent-partition-v1` 只做小规模 CPU
   分区诊断，明确 `formal=false`，不能替代 native joint solver。
 - `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
-- `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-3 私有 manifest 上完成原生归档闭环。
+- `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-4 私有 manifest 上完成原生归档闭环。
 - `not-started`：1/2/4/8 机和经过 N2 校准的正式任务矩阵。
 - `not-started`：原生 contextual online QD+RL 双 episode、因果消融、盲测和功效分析。
 
@@ -148,7 +148,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 | 假设 | 1/2/4/8 机足以回答单机、多机协作和 8 机扩展性问题；12/16 机暂不增加。 |
 | 事实 | `scenario_hash` 与 `episode_hash` 已拆分；跨 fleet/sensor 条件复用同一 ScenarioSpec 和 generation seed 时 N0 和目标 ID 稳定；换 seed 会得到新 ID。 |
 | 事实 | Q1R1/Q1R0/Q0R1/Q0R0 共享同一物理 `episode_hash`，只改变 `method_hash`。 |
-| 事实 | 生成器使用固定 generation visibility；Episode sensor 只影响 N1-N5。 |
+| 事实 | N0 生成只使用冻结结构几何和传感器无关的结构暴露度；Episode range/FOV/pitch 只影响 N1-N5。 |
 | 事实 | PublicContext、heading、proposal/token/receipt/outcome 和 evaluator 绑定的对抗反例均已成为回归测试。 |
 | 假设 | 8/16/24/32/48/64 是合理候选数量，但只有分别通过可见性 `N1/N0` 与资源负载 `N2/N1` 校准的配置才能进入正式实验。 |
 | 假设 | 平衡资源负载初值为 `0.65 <= N2/N1 < 0.90`；同时单独报告 `N1/N0` 和 `T_oracle/T_budget`，阈值由 pilot 修订。 |
@@ -187,7 +187,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 | 层 | 只允许包含 | 明确禁止 | 身份 |
 | --- | --- | --- | --- |
-| `ScenarioSpec` / `TargetScenario` | scene/layout/overlay 内容 hash、生成器版本与 seed、目标数量与分布、结构/高度/聚簇参数、固定的 generation visibility contract | fleet、实验 sensor、communication、time budget、method arm、路线/archive | `scenario_hash` + generation seed；目标 ID 由两者派生 |
+| `ScenarioSpec` / `TargetScenario` | scene/layout/overlay 内容 hash、生成器版本与 seed、目标数量与分布、结构/高度/聚簇参数、传感器无关的结构暴露规则 | fleet、实验 sensor、communication、time budget、method arm、路线/archive | `scenario_hash` + generation seed；目标 ID 由两者派生 |
 | `EpisodeSpec` / `ResourceCondition` | `scenario_hash`、起点、physics seed、fleet、sensor、communication、时间/能量/计算预算 | method arm、目标坐标、witness 对应、oracle 路线、N0-N5 loss set | `episode_hash`；一个方法独立的物理实验单元 |
 | `MethodSpec` / `TreatmentCondition` | `episode_public_hash`、method ID/version、descriptor/context bins、Q1R1/Q1R0/Q0R1/Q0R0 arm | physics seed、目标真值、oracle/N0-N5 | `method_hash`；四个 arm 共享同一 `episode_hash`，配置变化必须改 hash |
 
@@ -271,7 +271,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
 - 失败判据：某结构只能靠放宽 clearance 生成，或 48/64 目标无法满足分离和 N1。
 - 替代路线：减少正式最大目标数或增加公开 SAR 结构，不能通过复制目标补数量。
 
-### C. ScenarioSpec / EpisodeSpec / MethodSpec v2 与 taskgen v3 统一 CLI
+### C. ScenarioSpec / EpisodeSpec / MethodSpec v2 与 taskgen v4 统一 CLI
 
 - 状态：`validated`（CPU 合同和分布参数面）；原生 catalogue 参数仍待 B/E。
 - 科学问题：一次命令能否完整、无歧义地定义任务难度、机群、传感器和通信预算？
@@ -315,6 +315,9 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
 - 科学问题：在同一物理和时间预算下，理想目标知情机群究竟能到达多少目标？
 - 实施：建立含加速度、速度、避碰、相机姿态、通信/返航约束的多机 oracle；小实例求精确解，
   大实例给可核验上下界和 optimality gap。
+- 本轮修复：CPU oracle 对每个活动无人机对使用分段线性相对运动的连续最小距离，
+  不再依赖一秒采样判定碰撞；嵌套 fleet 记录 incumbent 来源并避免有界贪心使更大机群
+  静默丢失较小机群已达目标。该修复仍是 CPU diagnostic，不能替代 native guard/collision receipt。
 - Gate F：小任务对精确 solver 一致；大任务重复稳定并报告 gap；先按 `N1/N0` 报可见性，
   再按 `N2/N1` 把资源负载分成可行、平衡、过载，初始阈值分别为 `>=0.90`、
   `0.65-0.90`、`<0.65`，同时报告 `T_oracle/T_budget`，最终由 pilot 冻结。
@@ -597,6 +600,15 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | F-029 | solo Pareto 被误称联合多机最优 | 逐机最优不保证联合碰撞/通信最优 | optimality gap 语义错误 | evidence 明确 `formal=false` | 只能作 CPU diagnostic |
 | F-030 | 默认 `python` 不是 IsaacLab Python | 系统 PATH 曾指向 Inkscape | native 命令可能假成功或报错 | native 命令记录绝对解释器路径 | `env_isaaclab` 导入通过 |
 | F-031 | 文档发布状态落后于真实 remote | 旧 ship-log 保留未推送结论 | 本地/远端状态被误报 | 提交前核对 HEAD、origin/main、branch -a | 两者一致才写已发布 |
+| F-041 | N0 被 episode 传感器预筛 | ScenarioSpec 保存 generation camera/range，隐藏目标随观测条件变化 | 固定一套“生成相机”仍会让 N0 定义依赖传感器 | taskgen-4 仅使用冻结结构暴露度；传感器移到 N1 | 同 scenario/seed 跨 range/FOV/pitch 的 manifest hash 与 ID 完全一致 |
+| F-042 | 高度标签掩盖实际薄层 | 只数 `altitude_band` 标签，不核对真实 z | “四个标签都有”不证明三维 | 按真实 z 重算 band、跨度和标准差 | 伪造标签的薄层 manifest fail closed |
+| F-043 | 小绕行或反向路径绕过平移复制检查 | 低分辨率均值/RMS 可被局部偏移稀释 | 两条 ID 不同的路线不代表分工 | 64 点、正反方向、median/inlier/overlap 联合判定 | 平移、反向平移和小绕行复制均被拒绝 |
+| F-044 | 空间相交被误记为通信协作 | 路径不同时间经过同一区域仍形成静态 contact graph | 静态连通图不是 packet delivery | 连续时间接触区间、带宽/延迟和全源时序传播 | 错时接触和短于传输时长的接触 fail closed |
+| F-045 | 8 机继承 4 机 incumbent 后 loss set 冲突 | 采用新路线后沿用旧 greedy unresolved 账本 | 对旧集合做局部增删仍可能遗留脏状态 | 从最终 route evidence 重新计算差集 | 1/2/4/8 均满足 resolved 与 unresolved 精确互补且不相交 |
+| F-046 | 相同 candidate 名称污染不同路线的 RL value | value key 使用可复用字符串 ID | action ID 唯一不等于候选几何唯一 | versioned route-geometry digest；archive 按表示版本隔离 | 同名异几何分离、异名同几何同一身份、升级表示必须重评估 |
+| F-047 | 正式 receipt 可直接注入 target IDs | `ReceiptBuilder.observe()` 默认接受集合 | lifecycle 完整不证明 ID 来自相机 | 默认只接受 `ConfirmationSnapshot`；直接 ID 仅显式 test-only | 未标记直接注入被拒绝，perception snapshot 路径通过 |
+| F-048 | CPU exact-single 被误写为正式 N2 | “CPU 模型内精确”与“原生 benchmark formal”混为一谈 | 零 gap 不能跨几何/动力学模型外推 | `formal=false`，精确范围写入 metadata | CLI、funnel 和文档均不再给出 formal N2 |
+| F-049 | 候选低报成本却申请整段剩余预算 | proposal 使用 episode remaining budget | runtime 只查 token budget 会掩盖低报 | action budget 固定为被选候选 expected cost，CPU preflight 重算 | 超候选预算执行不能投影成学习 outcome |
 
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
@@ -610,8 +622,8 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 143 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 project adapter、native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
-| repository checker | 通过，38 个 Python 文件 | `python tools/check_repository.py` |
+| CPU pytest | 160 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 project adapter、native evidence、N1 sweep、bounded/exact oracle、动作准入、QD/RL 几何身份与路线协作回归 |
+| repository checker | 通过，40 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
@@ -984,24 +996,28 @@ not call independent duplicated flying "cooperation".
 
 The current CPU/public-geometry guard resamples each path from its frozen agent
 start, checks both traversal directions under translation-only alignment, and
-records RMS/max residuals. A
-multi-agent route fails N3 admission when any pair is within the versioned
-`0.75 m` RMS and `1.50 m` maximum thresholds. It also fails when an agent has no
-spatially exclusive route ViewPose within `0.75 m`, even if duplicate positions
-use different IDs, or when post-departure samples within the EpisodeSpec
-radio range do not form a connected coordination graph. The check reads no
-target IDs, manifest, N2 witness assignment, or discovery outcome.
+records RMS/max/median residuals, inlier fraction and symmetric path overlap. A
+multi-agent route fails N3 geometry preflight when any pair is a translated copy,
+including a copied sweep hidden behind a small local detour. It also fails when
+an agent has less than the versioned fraction of spatially exclusive commanded
+work, even if duplicate positions use different IDs. Potential static contacts
+are retained only as diagnostics. A separate continuous-time action preflight
+checks that a fixed packet can traverse time-ordered contact intervals from every
+source agent to every peer. Neither check reads target IDs, manifest, N2 witness
+assignment, or discovery outcome.
 
 This guard is necessary but not sufficient evidence of cooperation. Geometric
 contact is not synchronized communication, and different routes do not prove
 online task allocation. Gate G/H must additionally retain time-aligned applied
 trajectories, packet traces, connectivity, relay/rendezvous events, duplicate
 coverage, retask decisions, and the causal action change following shared
-observations. Until those native receipts exist, the project may say "planned
-cooperation admitted" but not "the agents learned to cooperate".
+observations. Until those native receipts exist, the project may say only
+"geometry and timed-contact preflight admitted", not "planned cooperation" or
+"the agents learned to cooperate".
 
-New regressions cover exact translated paths, duplicate work, disconnected
-coordination graphs, and zero-energy idle fleets. The translation thresholds
+New regressions cover exact/reversed translated paths, small-detour evasion,
+duplicate commanded work, time-misaligned contacts, insufficient contact
+duration, and zero-energy idle fleets. The thresholds
 are ABI constants and must undergo a preregistered sensitivity sweep before
 formal experiments; they cannot be tuned on method test performance.
 
@@ -1016,7 +1032,7 @@ Method-independence correction: `MethodSpec.cooperation_requirement` is part of
 the method hash. The contextual QD/RL treatment defaults to `required` and fails
 N3 admission on a bad audit. A classical independent-coverage baseline may be
 registered as `diagnostic-only`; its N3-N5 remains measurable, while the report
-retains `planned_cooperation_admitted=false`. This avoids erasing comparison
+retains `formal_cooperation_evidence=false`. This avoids erasing comparison
 baselines while preventing them from being presented as cooperative methods.
 
 ## 19. 2026-07-25 N1 3-D lattice root-cause correction
@@ -1223,3 +1239,63 @@ pytest 通过；需要在新的 clean commit 重新生成 artifact，旧 v4 文�
 支撑域、no-fly/slow zone 和 SAR capacity 尚未冻结。旧 N1 artifact 绑定旧 scene hash，
 不得继承；下一步最小可证伪实验是先扩展并测量项目自有 SAR overlay，再从本 v5 scan
 重跑完整分块 N1，不能启动 N2 或训练。
+
+## 26. 2026-07-25 低耦合实验流水线与本轮最小推进顺序
+
+### 26.1 不再按“大实验脚本”整体重跑
+
+每层产物不可变、按内容寻址，并保存 `input_hashes`、代码 commit、工具版本、命令、seed、
+状态和失败类型。下游只引用上游 hash，不覆盖上游文件。失效规则如下：
+
+| 变化 | 必须失效 | 可以保留 |
+| --- | --- | --- |
+| City-Lite asset、layout 或 SAR overlay | E0 及全部下游 | 文献、CPU 单元测试 |
+| taskgen 代码、ScenarioSpec 或 generation seed | E1 及全部下游 | 同 scene hash 的 E0 geometry scan |
+| range/FOV/pitch、ViewPose sampler 或相机标定 | E2 及其下游 | E0 geometry 与 E1 N0 manifest |
+| oracle 动力学/约束/solver | E3 与使用 N2 分母的统计 | E0-E2；已保存的原始物理 frame/trajectory 可重新计分 |
+| controller/guard/action ABI | E4 及物理下游 | E0-E3 |
+| semantic/depth/确认阈值 | N5 和依赖 N5 的分析 | RGB/depth/semantic 原始帧、N0-N4；从帧离线重算 N5 |
+| QD archive、RL selector、reward 或表示版本 | E7 及方法实验 | benchmark E0-E6 和基线原始证据 |
+
+任何上游 hash 不变时禁止无理由重跑。任何阈值变化必须生成新版本和新结果，不能原位修改
+JSON。失败 episode 与成功 episode使用相同 artifact schema。
+
+### 26.2 E0-E10 执行顺序
+
+| 阶段 | 只回答一个问题 | 最小输入与 Gate | 失败后的动作 |
+| --- | --- | --- | --- |
+| E0 环境/资产 smoke | 项目 adapter 能否稳定组成自己的 City-Lite？ | clean commit；8/4/2 m geometry scan；资产/hash/material/forbidden prim 全部核对 | 修 adapter/overlay，不启动 N0 |
+| E1 N0 容量与三维性 | 能否自然生成合法 SAR 目标而非平面点阵？ | 先 `8/16` 目标、三 pattern、三 vertical profile；真实 z span/std、结构分布、最近邻、熵、Ripley/配对相关通过 | 降规模或增加公开结构，禁止复制/放宽 clearance |
+| E2 N1 收敛 | 目标过少是否来自 ViewPose/FOV/render budget？ | 同一 N0 做 position `8/4/2 m`、yaw `90/45/22.5 deg` 和预注册 pitch sweep；所有 raycast candidates 完整 rendered；成员集合/每目标 witness 收敛 | 只加密不确定区域或修标定，不动 N0 |
+| E3 N2 与难度 | 在相同物理预算内理论能完成多少？ | `1 UAV/8 targets` exact CPU 交叉检查，再做 `2 UAV/8` 小实例，最后 `1/2/4/8` bounded；每层 loss set 精确互补、gap/边界明确 | solver 不稳则只称 bounded，停止难度定级 |
+| E4 单机原生竖切 | N3 能否在 Isaac 中兑现为 N4/N5？ | `1 UAV/8 targets/120 s`；一条 token 链；applied pose、frame、semantic/depth、多帧、返航和全部失败 receipt | 只修 controller/camera/perception 对应层 |
+| E5 双机真实协作 | 两机是否真的交换信息并改变任务？ | `2 UAV/8 targets`；非平移路线、独占工作、实际 packet send/receive、handoff、一次 discovery-driven retask；共享信息必须导致新 token | 没有 action 变化就只能叫并行搜索 |
+| E6 基线 screening 与适用性 Gate | 这个任务是否能区分策略且适合 QD+RL？ | 同一批少量 train seeds 比较 3-D coverage、frontier/region allocation、FOV-aware、communication/rendezvous、safety guard 和 target-aware oracle；统一候选/计算/感知预算 | 全部饱和则加难；全部近零则降难；上下文/行为无多样性则暂停 QD+RL |
+| E7 四臂双 episode | QD、RL 和组合是否各自改变行为并提高结果？ | Q1R1/Q1R0/Q0R1/Q0R0 配对；episode 1 receipt 改变 episode 2 archive/selector 和实际 token；表示版本/hash 绑定 | 动作不变则不得称 online；只多算力则不得称 QD 增益 |
+| E8 paired pilot/power | 正式实验需要多少 seed？ | train-side paired pilot 估计 `N5/N2` 方差、配对相关、失败率和效应量，随后冻结样本数 | 方差过大先按失败类型分层，不直接加完整矩阵 |
+| E9 冻结矩阵 | 哪些因素和交互进入正式实验？ | 先固定 8 目标做 1/2/4/8 fleet；再做 fleet×target、occlusion×range/pitch、fleet×communication；仅通过 B-F 的 32/48/64 可启用 | 不跑全笛卡尔积；无主效应依据的因素留作诊断 |
+| E10 因果比较/盲测 | 结论能否在 held-out 条件复现？ | 冻结 train/validation/test；同 scenario/episode/seed 配对；一次 blind test；报告全部失败、95% CI、效应量和多重比较 | 失败如实进入结论，不调阈值重测 blind set |
+
+### 26.3 “机群越大效率越高”是待检验假设
+
+固定同一份 `8-target` N0，比较 1/2/4/8 机，预注册三个方向：固定时间内 `N5` 不下降、
+达到 50%/75% N2 的时间缩短、确认吞吐 `N5/makespan` 提高。同时报告速度提升
+`S_k=T_1/T_k`、并行效率 `S_k/k`、重复覆盖、通信、guard、能耗和失败率。更大机群可保持
+较小机群的路线作为机会下界，但真实 N5 不能靠代码强制单调；如果 8 机因避碰、通信或
+重复覆盖更差，正确结论是存在饱和点或协调瓶颈，而不是修改数据。
+
+另做固定单机负载的 `1/8、2/16、4/32、8/64` 扩展实验，但 32/64 只有在 E1-E3 证明
+自然容量、N1 和 N2 后才启用。固定任务实验回答“多加无人机有没有用”；工作负载扩展
+回答“系统扩大后单位无人机效率是否保持”，两者不得混成一张单调曲线。
+
+### 26.4 本轮结束后的唯一下一步
+
+完成 CPU 全量验证、提交并推送 clean `main` 后，先重跑项目自有 E0 geometry scan。
+旧 `E:\rivermark-runs`、旧 scene hash 和 dirty-tree artifact 一律不用。E0 通过后只推进
+`8 targets` 的 E1/E2；N1 收敛前不启动 N2 排名，单机 N3-N5 未闭环前不启动四臂训练。
+
+本轮 CPU Gate 使用
+`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`：160 项 pytest、
+40 文件 repository checker、Ruff、wheel/sdist build、editable install 和
+`git diff --check` 全部退出 0。它只批准进入 clean-commit E0，不批准任何 native N1、
+N2、N5 或方法结论。

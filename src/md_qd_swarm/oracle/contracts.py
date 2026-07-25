@@ -377,18 +377,98 @@ def _position_at(
     return metrics.segment_times[-1][3]
 
 
+def _minimum_pair_distance_continuous(
+    first: _RouteMetrics,
+    second: _RouteMetrics,
+    first_start: Vec3,
+    second_start: Vec3,
+) -> float:
+    """Compute the exact minimum separation over piecewise-linear motion.
+
+    Sampling at one-second intervals can miss an inter-agent crossing.  The
+    route segments are linear between every recorded boundary, so minimizing
+    the relative line segment on each interval is exact for this CPU model.
+    """
+    max_time = max(first.makespan_s, second.makespan_s)
+    boundaries = {0.0, max_time}
+    boundaries.update(begin for begin, _end, _start, _finish in first.segment_times)
+    boundaries.update(end for _begin, end, _start, _finish in first.segment_times)
+    boundaries.update(begin for begin, _end, _start, _finish in second.segment_times)
+    boundaries.update(end for _begin, end, _start, _finish in second.segment_times)
+    ordered = sorted(value for value in boundaries if 0.0 <= value <= max_time)
+    minimum = float("inf")
+    for begin, end in zip(ordered[:-1], ordered[1:], strict=True):
+        first_begin = _position_at(first, begin, first_start)
+        second_begin = _position_at(second, begin, second_start)
+        first_end = _position_at(first, end, first_start)
+        second_end = _position_at(second, end, second_start)
+        relative_begin = Vec3(
+            first_begin.x - second_begin.x,
+            first_begin.y - second_begin.y,
+            first_begin.z - second_begin.z,
+        )
+        relative_delta = Vec3(
+            (first_end.x - second_end.x) - relative_begin.x,
+            (first_end.y - second_end.y) - relative_begin.y,
+            (first_end.z - second_end.z) - relative_begin.z,
+        )
+        denominator = (
+            relative_delta.x * relative_delta.x
+            + relative_delta.y * relative_delta.y
+            + relative_delta.z * relative_delta.z
+        )
+        if denominator <= 1.0e-18:
+            fraction = 0.0
+        else:
+            fraction = max(
+                0.0,
+                min(
+                    1.0,
+                    -(
+                        relative_begin.x * relative_delta.x
+                        + relative_begin.y * relative_delta.y
+                        + relative_begin.z * relative_delta.z
+                    )
+                    / denominator,
+                ),
+            )
+        closest = Vec3(
+            relative_begin.x + fraction * relative_delta.x,
+            relative_begin.y + fraction * relative_delta.y,
+            relative_begin.z + fraction * relative_delta.z,
+        )
+        minimum = min(minimum, closest.distance(Vec3(0.0, 0.0, 0.0)))
+    return minimum if math.isfinite(minimum) else first_start.distance(second_start)
+
+
 def _constraint_check(
     metrics: tuple[_RouteMetrics, ...],
     starts: tuple[object, ...],
     episode: EpisodeSpec,
 ) -> tuple[bool, bool, bool, float, float]:
-    """Check time, energy, pairwise collision, and communication topology."""
+    """Check time, energy, collision, and continuous range connectivity.
+
+    This is not an eventual-delivery or packet-level communication model.
+    Limited-network multi-agent episodes are rejected by the public oracle
+    entry points until that separate temporal model exists.
+    """
+    # An added fleet member may remain idle.  Connectivity and collision
+    # constraints apply to the active route set; otherwise increasing fleet
+    # size could destroy an already feasible incumbent merely by adding a
+    # disconnected parked vehicle.
+    active_indices = tuple(
+        index
+        for index, route in enumerate(metrics)
+        if route.target_ids or route.segment_times
+    )
+    active_metrics = tuple(metrics[index] for index in active_indices)
+    active_starts = tuple(starts[index] for index in active_indices)
     time_ok = all(route.makespan_s <= episode.time_budget_s + 1e-9 for route in metrics)
     per_agent_energy = episode.energy_budget_j / episode.fleet_size
     energy_ok = all(route.energy_j <= per_agent_energy + 1e-9 for route in metrics)
-    max_time = max((route.makespan_s for route in metrics), default=0.0)
+    max_time = max((route.makespan_s for route in active_metrics), default=0.0)
     sample_times = {0.0, max_time}
-    for route in metrics:
+    for route in active_metrics:
         sample_times.update(
             begin for begin, _end, _first, _second in route.segment_times
         )
@@ -404,7 +484,7 @@ def _constraint_check(
     for time_s in sorted(sample_times):
         positions = [
             _position_at(route, time_s, start.position)
-            for route, start in zip(metrics, starts, strict=True)
+            for route, start in zip(active_metrics, active_starts, strict=True)
         ]
         for index, first in enumerate(positions):
             for second in positions[index + 1 :]:
@@ -429,6 +509,20 @@ def _constraint_check(
                 connected.update(additions)
             if len(connected) != len(positions):
                 communication_ok = False
+    # Collision safety is not allowed to depend on the one-second diagnostic
+    # grid.  Re-evaluate every active pair with continuous relative motion;
+    # communication remains a sampled preflight until a packet oracle exists.
+    for first_index, first in enumerate(active_metrics):
+        for second_index in range(first_index + 1, len(active_metrics)):
+            clearance = _minimum_pair_distance_continuous(
+                first,
+                active_metrics[second_index],
+                active_starts[first_index].position,
+                active_starts[second_index].position,
+            )
+            min_clearance = min(min_clearance, clearance)
+            if clearance < _UAV_SAFETY_RADIUS_M:
+                collision_ok = False
     if len(metrics) <= 1:
         min_clearance = float("inf")
     return (
@@ -436,7 +530,7 @@ def _constraint_check(
         collision_ok,
         communication_ok,
         0.0 if min_clearance == float("inf") else min_clearance,
-        sum(len(route.target_ids) * _COMMUNICATION_PACKET_BYTES for route in metrics),
+        sum(len(route.target_ids) * _COMMUNICATION_PACKET_BYTES for route in active_metrics),
     )
 
 
@@ -503,6 +597,11 @@ def compute_bounded_oracle(
         raise ValueError("EpisodeSpec public scenario binding is inconsistent")
     if scenario.catalogue_hash != catalogue.content_hash:
         raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
+    if episode.fleet_size > 1 and episode.communication == "limited":
+        raise ValueError(
+            "limited communication requires a temporal packet-delivery oracle; "
+            "the CPU bounded oracle only checks continuous connectivity"
+        )
 
     pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
     starts = tuple(pose_map.get(pose_id) for pose_id in episode.agent_start_pose_ids)
@@ -621,11 +720,83 @@ def compute_bounded_oracle(
         )
         unresolved.add(assignments[drop_agent].pop()[0])
 
+    # The planner is bounded and greedy, so adding agents can otherwise make
+    # its assignment order regress.  For nested fleet sizes, inherit the
+    # smaller-fleet incumbent whenever it is strictly better and still fits
+    # the current per-agent constraints.  This is a monotonicity guard, not an
+    # optimality claim; the added agents remain explicitly idle in the route
+    # evidence and are excluded from active-route connectivity checks.
+    nested_incumbent_used = False
+    nested_parent_size: int | None = None
+    if episode.fleet_size > 1:
+        parent_size = episode.fleet_size // 2
+        parent_episode = replace(
+            episode,
+            fleet_size=parent_size,
+            agent_start_pose_ids=episode.agent_start_pose_ids[:parent_size],
+            # Preserve the current per-agent energy allowance while building
+            # the incumbent; the episode contract stores a fleet-total budget.
+            energy_budget_j=episode.energy_budget_j * parent_size / episode.fleet_size,
+        )
+        parent_result = compute_bounded_oracle(scenario, parent_episode, manifest, catalogue)
+        current_ids = frozenset(
+            target_id for route in assignments for target_id, _pose_id in route
+        )
+        if (
+            len(parent_result.reachable_ids) > len(current_ids)
+            and parent_result.reachable_ids.issuperset(current_ids)
+        ):
+            inherited = [
+                list(zip(route.target_ids, route.pose_ids, strict=True))
+                for route in parent_result.agent_routes
+            ]
+            inherited.extend([[] for _ in range(episode.fleet_size - parent_size)])
+            inherited_ids = {
+                target_id for route in inherited for target_id, _pose_id in route
+            }
+            if not inherited_ids.issubset(
+                {
+                    target_id
+                    for target_id, candidates in candidate_map.items()
+                    if candidates
+                }
+            ):
+                inherited = []
+            inherited_delays = tuple(0.5 * index for index in range(episode.fleet_size))
+            inherited_metrics = (
+                tuple(
+                    _route_metrics(
+                        typed_starts[index].pose_id,
+                        tuple(inherited[index]),
+                        pose_map,
+                        catalogue,
+                        start_delay_s=inherited_delays[index],
+                        communication_delay_s=communication_delay_s,
+                    )
+                    for index in range(episode.fleet_size)
+                )
+                if inherited
+                else ()
+            )
+            if inherited and all(route is not None for route in inherited_metrics):
+                typed_inherited = tuple(route for route in inherited_metrics if route is not None)
+                inherited_valid, _collision, _communication, _clearance, _bytes = (
+                    _constraint_check(typed_inherited, typed_starts, episode)
+                )
+                if inherited_valid:
+                    assignments = inherited
+                    selected_delays = inherited_delays
+                    metrics = typed_inherited
+                    nested_incumbent_used = True
+                    nested_parent_size = parent_size
+
     resolved_ids = frozenset(
         target_id for route in assignments for target_id, _pose_id in route
     )
-    unresolved.update(manifest.ids() - resolved_ids)
-    unresolved_ids = frozenset(unresolved)
+    # Recompute the final loss set from the selected route evidence.  The
+    # greedy failure ledger may describe a route set that was superseded by a
+    # nested-fleet incumbent and must never leak into the returned partition.
+    unresolved_ids = manifest.ids() - resolved_ids
     route_evidence = tuple(
         AgentRouteEvidence(
             index,
@@ -664,11 +835,12 @@ def compute_bounded_oracle(
             for route in metrics
         ),
         "collision_avoidance": collision_ok,
-        "communication_topology": communication_ok,
+        "continuous_connectivity_preflight": communication_ok,
         "cooperative_route_diversity": cooperation.route_diversity,
         "cooperative_coverage_decomposition": cooperation.coverage_decomposition,
-        "coordination_graph_connected": cooperation.coordination_graph_connected,
-        "planned_cooperation_admitted": cooperation.planned_cooperation_admitted,
+        "potential_contact_graph_connected": cooperation.potential_contact_graph_connected,
+        "cooperative_geometry_preflight": cooperation.geometry_preflight_admitted,
+        "realized_cooperation_evidence": False,
         "executable": valid,
     }
     return FleetReachabilityResult(
@@ -690,7 +862,11 @@ def compute_bounded_oracle(
         communication_bytes=len(resolved_ids) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
         communication_latency_s=len(resolved_ids) * communication_delay_s,
         minimum_clearance_m=min_clearance,
-        solver_metadata=cooperation.as_solver_metadata(),
+        solver_metadata={
+            **cooperation.as_solver_metadata(),
+            "nested_fleet_incumbent_used": nested_incumbent_used,
+            "nested_fleet_parent_size": nested_parent_size,
+        },
     )
 
 
@@ -872,7 +1048,7 @@ def compute_exact_single_agent_oracle(
         unresolved,
         route.route_distance_m,
         evidence_kind="exact-single-agent-v1",
-        formal=True,
+        formal=False,
         optimality_gap=0.0,
         agent_routes=(route_evidence,),
         makespan_s=route.makespan_s,
@@ -885,7 +1061,7 @@ def compute_exact_single_agent_oracle(
             "time_budget": True,
             "energy_budget": True,
             "collision_avoidance": True,
-            "communication_topology": True,
+            "continuous_connectivity_preflight": True,
             "executable": True,
         },
         unresolved_ids=unresolved,
@@ -893,6 +1069,12 @@ def compute_exact_single_agent_oracle(
         communication_bytes=len(reachable) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
         communication_latency_s=len(reachable) * communication_delay_s,
         minimum_clearance_m=0.0,
+        solver_metadata={
+            "exact_within_cpu_model": True,
+            "formal_boundary": (
+                "exact target routing under the CPU catalogue is not native N1/N2 evidence"
+            ),
+        },
     )
 
 
@@ -1074,6 +1256,11 @@ def compute_exact_two_agent_partition_oracle(
         raise ValueError("EpisodeSpec public scenario binding is inconsistent")
     if scenario.catalogue_hash != catalogue.content_hash:
         raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
+    if episode.communication == "limited":
+        raise ValueError(
+            "limited communication requires a temporal packet-delivery oracle; "
+            "the CPU two-agent oracle only checks continuous connectivity"
+        )
 
     targets = tuple(manifest.targets)
     target_count = len(targets)
@@ -1233,11 +1420,12 @@ def compute_exact_two_agent_partition_oracle(
             "time_budget": time_ok,
             "energy_budget": energy_ok,
             "collision_avoidance": collision_ok,
-            "communication_topology": communication_ok,
+            "continuous_connectivity_preflight": communication_ok,
             "cooperative_route_diversity": cooperation.route_diversity,
             "cooperative_coverage_decomposition": cooperation.coverage_decomposition,
-            "coordination_graph_connected": cooperation.coordination_graph_connected,
-            "planned_cooperation_admitted": cooperation.planned_cooperation_admitted,
+            "potential_contact_graph_connected": cooperation.potential_contact_graph_connected,
+            "cooperative_geometry_preflight": cooperation.geometry_preflight_admitted,
+            "realized_cooperation_evidence": False,
             "executable": True,
         },
         unresolved_ids=unresolved,

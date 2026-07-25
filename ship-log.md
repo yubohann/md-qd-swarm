@@ -1,5 +1,30 @@
 # Ship Log
 
+## 2026-07-25 N0, fleet, action, and learning-boundary correction
+
+Current source work makes N0 independent of episode camera/range parameters,
+checks actual z coordinates against hidden 2-D collapse, rejects translated or
+reverse-translated fleet routes, and separates geometry diversity from
+continuous-time packet-contact preflight. The CPU preflight is explicitly
+non-formal and cannot establish actual communication or intelligent retasking.
+
+The bounded oracle now recomputes the final unresolved set after adopting a
+nested 1/2/4/8 fleet incumbent. This closes the reproduced 8-agent failure in
+which one target appeared in both reachable and unresolved sets. QD/RL state is
+bound to a versioned route-geometry digest rather than a reusable candidate ID,
+and archive state from a changed representation is not silently reused. The
+default receipt builder accepts evaluator perception snapshots; direct target-ID
+injection requires an explicit test-only switch.
+
+Verification used
+`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`: 160 pytest
+cases, the repository checker over 40 Python files, Ruff, wheel/sdist build,
+editable install, and `git diff --check` all exited 0. The commit containing this
+entry is the publication unit; Git and `origin/main` are checked immediately
+after push. These are CPU/software gates only. Native N1 convergence, N2
+certification, N3-N5 execution, packet-driven retasking, and QD/RL ranking
+remain open.
+
 ## 2026-07-25 project-owned City-Lite boundary correction
 
 Current authority is this repository's
@@ -128,13 +153,14 @@ surface/occlusion, N2, or formal-admission result.
 
 ## 2026-07-25 multi-agent route cooperation guard
 
-N3 admission and CPU multi-agent oracle evidence now reject translated copies,
-routes without per-agent exclusive work, and disconnected post-departure
-communication/contact graphs. Pairwise translation residuals, contact counts,
-thresholds, and failure reasons are preserved in the audit. Empty low-energy
-routes remain visible as physically executable evidence with
-`planned_cooperation_admitted=false`. The cooperation audit does not change N2,
-because N2 is a physical reachability bound rather than a method-style score.
+N3 admission and CPU multi-agent oracle evidence now reject translated copies
+and routes without per-agent exclusive work. Later corrections extended this to
+reverse traversal, robust overlap, and small-detour evasion. Static contact
+counts remain diagnostic; `cpu-action-preflight-v2` separately checks
+continuous-time, bandwidth/latency-feasible all-source packet opportunities.
+The report keeps `formal_cooperation_evidence=false`. These audits do not change
+N2, because N2 is a physical reachability bound rather than a method-style
+score.
 
 This change does not close Gate G or prove intelligent cooperation. Native N4
 must still bind route timing, actual camera/vehicle poses, packet traces,

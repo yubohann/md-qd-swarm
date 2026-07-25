@@ -117,10 +117,6 @@ class PublicScenarioSpec:
     split_role: SplitRole
     generator_version: str
     viewpose_version: str
-    generation_range_m: float
-    generation_camera_pitch_deg: float
-    generation_horizontal_fov_deg: float
-    generation_vertical_fov_deg: float
 
     def __post_init__(self) -> None:
         for name in ("scene_id", "layout_hash", "overlay_hash"):
@@ -169,20 +165,6 @@ class PublicScenarioSpec:
             raise ValueError("unsupported split_role")
         if not self.generator_version or not self.viewpose_version:
             raise ValueError("generator and ViewPose versions must be non-empty")
-        for name in (
-            "generation_range_m",
-            "generation_camera_pitch_deg",
-            "generation_horizontal_fov_deg",
-            "generation_vertical_fov_deg",
-        ):
-            object.__setattr__(self, name, _finite(getattr(self, name), name))
-        VisibilitySpec(
-            self.generation_range_m,
-            self.generation_camera_pitch_deg,
-            self.generation_horizontal_fov_deg,
-            self.generation_vertical_fov_deg,
-        )
-
     def canonical_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -208,12 +190,8 @@ class ScenarioSpec:
     min_target_separation_m: float = 1.75
     max_structure_clearance_m: float = 6.0
     split_role: SplitRole = "train"
-    generator_version: str = "taskgen-3"
+    generator_version: str = "taskgen-4"
     viewpose_version: str = "viewpose-1"
-    generation_range_m: float = 14.0
-    generation_camera_pitch_deg: float = 0.0
-    generation_horizontal_fov_deg: float = 120.0
-    generation_vertical_fov_deg: float = 90.0
 
     def __post_init__(self) -> None:
         for name in ("scene_id", "layout_hash", "overlay_hash"):
@@ -264,25 +242,6 @@ class ScenarioSpec:
             raise ValueError("unsupported split_role")
         if not self.generator_version or not self.viewpose_version:
             raise ValueError("generator and ViewPose versions must be non-empty")
-        for name in (
-            "generation_range_m",
-            "generation_camera_pitch_deg",
-            "generation_horizontal_fov_deg",
-            "generation_vertical_fov_deg",
-        ):
-            object.__setattr__(self, name, _finite(getattr(self, name), name))
-        # Validate the fixed generation contract once, independent of episodes.
-        _ = self.generation_visibility
-
-    @property
-    def generation_visibility(self) -> VisibilitySpec:
-        return VisibilitySpec(
-            self.generation_range_m,
-            self.generation_camera_pitch_deg,
-            self.generation_horizontal_fov_deg,
-            self.generation_vertical_fov_deg,
-        )
-
     def canonical_dict(self, *, public: bool = False) -> dict[str, Any]:
         if public:
             return self.public_spec.canonical_dict()
@@ -307,10 +266,6 @@ class ScenarioSpec:
             self.split_role,
             self.generator_version,
             self.viewpose_version,
-            self.generation_range_m,
-            self.generation_camera_pitch_deg,
-            self.generation_horizontal_fov_deg,
-            self.generation_vertical_fov_deg,
         )
 
     @property

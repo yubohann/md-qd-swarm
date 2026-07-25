@@ -15,6 +15,12 @@ level of DOI metadata and published abstracts. The evidence labels below keep
 that distinction explicit and do not turn an arXiv preprint into a
 peer-reviewed result.
 
+A 2026-07-25 supplemental audit downloaded and page-marked the full texts of
+FlightBench, CARIC, BEHAVIOR-1K and MARVEL into the ignored
+`debug/research_2024_2026/literature_github_20260725` evidence cache. It also
+fixed the official source revisions listed below. This cache is research
+evidence only and is not a project runtime or a source of copied code.
+
 ## Evidence status
 
 | Paper | Status | What it actually establishes | Boundary relevant to this project |
@@ -26,7 +32,10 @@ peer-reviewed result.
 | Tang and Ma, "Large-Scale Multi-Robot Coverage Path Planning via Local Search," AAAI 2024, DOI `10.1609/AAAI.V38I16.29707` | peer-reviewed | Graph local search scales 2-D multi-robot coverage to very large grids. | Its coverage percentage cannot be compared directly with N5 confirmed targets. |
 | Kim et al., "TaskExp: Enhancing Generalization of Multi-Robot Exploration with Multi-Task Pre-Training," ICRA 2025, DOI `10.1109/ICRA55743.2025.11128456` | peer-reviewed | Decision imitation, map prediction and location estimation reduce overfitting to maps and fixed starts. | Held-out maps alone are not enough; starts, fleet, sensors and task factors must also be held out. |
 | Li et al., "A Multi-Robot Exploration Planner for Space Applications," RA-L 2025, DOI `10.1109/LRA.2025.3532158` | peer-reviewed; abstract/metadata only | The published abstract reports a hierarchical local-grid/global-sparse-graph planner with periodic synchronization for space exploration. | This motivates measuring map/pose consistency and synchronization, but no implementation detail or quantitative claim from the unavailable full text is relied upon. |
-| Tang et al., "Heterogeneous Multi-Robot Graph Coverage with Proximity and Movement Constraints," AAAI 2025, DOI `10.1609/AAAI.V39I14.33605` | peer-reviewed | Heterogeneous capability, proximity and movement constraints can be represented formally. | A homogeneous CF2X-only claim is too narrow for search-and-rescue; heterogeneous capability is a required extension. |
+| Tang et al., "Heterogeneous Multi-Robot Graph Coverage with Proximity and Movement Constraints," AAAI 2025, DOI `10.1609/AAAI.V39I14.33605` | peer-reviewed | Heterogeneous capability, proximity and movement constraints can be represented formally. | The current core is intentionally homogeneous CF2X; it must not make a general heterogeneous-SAR claim. Heterogeneity is a later extension after the native N0--N5 loop. |
+| Yu et al., "FlightBench: Benchmarking Learning-based Methods for Ego-vision-based Quadrotors Navigation," IEEE RA-L 2025, DOI `10.1109/LRA.2025.3573167`, arXiv:2406.05687v3 | peer-reviewed; Crossref metadata, full arXiv text and official code verified | Ten 3-D quadrotor tests across five scenario families use traversability obstruction, view occlusion and angle-over-length to calibrate difficulty. It compares learned, optimization and privileged baselines with success, progress, speed, computation, acceleration, jerk and curvature, each averaged over ten runs. | Reuse geometry-difficulty calibration, latency and all-trial flight-quality reporting. Its success is goal arrival without crash, so it is not N4 or N5 and its GPL-3.0 code is reference-only. |
+| Li et al., "BEHAVIOR-1K: A Human-Centered, Embodied AI Benchmark with 1,000 Everyday Activities and Realistic Simulation," arXiv:2403.09227v1 | full arXiv text and official repository verified; preprint | Formal initial/goal predicates, structure/semantic provenance, randomized instantiation, separate success and efficiency metrics, and categorized sim-real failures make benchmark state and claim boundaries explicit. | Reuse frozen task semantics, provenance, held-out structures and failure taxonomy. It is a single embodied-robot benchmark, not a multi-UAV SAR or N5 rule; its repository has no API-declared license and is reference-only. |
+| Cao et al., "Cooperative Aerial Robots Inspection Challenge (CARIC)," IEEE Robotics & Automation Magazine 2025, DOI `10.1109/MRA.2025.3584341`, arXiv:2501.06566v2 | peer-reviewed metadata, full arXiv text, official project page and author baseline source verified | Closest external multi-UAV 3-D reference: gimballed cameras, 3-D voxel maps, LoS-gated communication, task allocation, receding-horizon replanning and separate FOV/LoS, blur and resolution visual scoring. | Reuse packet-gated cooperation, ViewPose/surface-work allocation and visual-quality diagnostics. Preserve N5 semantic/depth/multi-frame confirmation; CARIC surface score and five-run maximum ranking are not suitable final SAR statistics. Its GPL-2.0 baseline is reference-only. |
 | Bai et al., "Realm: Real-Time Line-of-Sight Maintenance in Multi-Robot Navigation with Unknown Obstacles," ICRA 2025, arXiv:2502.15162 | peer-reviewed | Point-cloud visibility, a time-varying connectivity graph and its Fiedler eigenvalue can enforce continuous line-of-sight connectivity in unknown environments. | Gazebo uses 2-D 360-degree LiDAR; the Tello demonstration uses simulated 2-D laser. It supports an LoS/connectivity baseline, not camera-based target confirmation. |
 | Kim et al., "MARVEL: Multi-Agent Reinforcement Learning for constrained field-of-View multi-robot Exploration in Large-scale environments," arXiv:2502.20217 | preprint | Graph-attention MARL with information-driven waypoint-heading pruning improves 2-D constrained-FOV exploration. | It assumes perfect communication/shared map, 2-D occupancy and a fixed start region; the paper explicitly leaves full 3-D for future work. Use as a 2-D method baseline, not as 3-D evidence. |
 | Kim et al., "SEAMLiS: Visibility-Aware Safety for Perception-Limited Multi-Robot Exploration," arXiv:2607.09959 | preprint | A gatekeeper plus CBF execution layer preserves braking-distance visibility under finite FOV and limited communication. | The benchmark is planar; Crazyflie hardware uses fixed `z=1 m` and geometrically modeled sensing from Vicon rather than onboard camera evidence. It motivates a separate safety layer, not N5 semantic search. |
@@ -54,6 +63,9 @@ the living plan.
 | Probabilistic Frontier Prioritization, RA-L 2026 | Four `50 m x 50 m x 2 m` forests; clutter `0.10/0.15/0.20 trees/m^2` plus mixed; fleets `1/3/4/6/8/10`; 10 runs per condition; communication `10/20/30 m` | FAME, FroShe and RACER plus hard/soft clustering; exploration time, path overlap, total distance and computational load; dual-drone `18 m x 36 m x 3 m` real test repeated three times with 95% coverage threshold | Pre-register fleet x clutter and fleet x communication interactions; measure redundancy, saturation and compute, not only speed | Coverage and three real runs establish feasibility, not hidden-object N5 or strong hardware statistics |
 | SEAMLiS, 2026 preprint | `1/2/3` robots; 100 randomized environments per setting; 10-15 known and 5-25 hidden obstacles; methods within a trial share obstacles and initial states | Four attitude policies and two allocators; success, collision, unknown-overlap violation and successful-only time; representative Isaac and Crazyflie demonstrations | Pair safety trials on identical hidden obstacles/starts; retain distinct failure types; show successful-only timing beside all-trial failure rates | The hardware fixes `z=1 m` and models finite FOV geometrically from Vicon; it is not onboard-camera 3-D N5 evidence |
 | PRoID, 2026 preprint | KTH floor-plan train/test split; five test maps x five starts = 25 configurations per fleet; `2/3/4/5` robots; horizon 1000; communication range 10 m | Two failure settings; periodic relay at `100/200/300` and final-only baselines; trajectory sharing, handoff and threshold ablations; final coverage delivered to base station | Separate target scenario, start, fleet and failure factors; record discovered, buffered, relayed and delivered information as distinct states | The domain is 2-D occupancy information delivery, not semantic target confirmation |
+| FlightBench, RA-L 2025 | Five scenario families and ten 3-D start-to-goal tests; three independent task-difficulty measures; each metric averaged over ten runs; calibrated dynamics, depth camera and ROS latency | Three optimization, three learning and two privileged baselines; arrival success, progress after collision, speed, compute, acceleration, jerk and curvature; latency and real-world/HITL analyses | Calibrate obstacle clearance, view occlusion and turn demand before comparing methods; report partial progress and dynamics when success is low; randomize measured latency during RL training | Single-agent navigation success is not target visibility or semantic confirmation; difficulty metrics need independent City-Lite validation |
+| CARIC, RA Magazine 2025 | Three genuinely 3-D inspection scenarios with `1/2` explorer and `2/3` photographer roles, hidden runtime work regions, LoS-only communication and strict `240/600 s` budgets | FOV/LoS, motion-blur and image-resolution score; task allocation, 3-D voxel mapping, surface ViewPose planning and receding-horizon execution; competition used maximum of five runs | Allocate by realised ViewPose/surface workload instead of box volume; require packet-linked map handoff, role-exclusive work and replanning; include gimbal pose and image quality in execution receipts | Surface interest points are not hidden SAR identities; discard max-of-five ranking and collision-based score deletion in favor of all paired episodes |
+| BEHAVIOR-1K, 2024 preprint | 1,000 predicate-defined activities, 50 diverse scenes and over 9,000 annotated objects; randomized scene instantiation; three example RL tasks plus sim-real failure study | Task success and efficiency are separate; distance, time and disarrangement accompany categorized planning, grasping, perception and policy failures | Treat ScenarioSpec/target provenance as semantic task data; freeze held-out structures and record every physical/perception failure rather than one aggregate N5 | Single mobile manipulation and household activities provide benchmark-governance evidence, not aerial collaboration evidence |
 
 ## GitHub implementations inspected
 
@@ -71,6 +83,9 @@ commits. Their READMEs and relevant source/configuration files were inspected.
 | `bairuofei/LoS_constrained_navigation` | `cc67f16a5f6de093722cd919e20b6b0a9fe564ec` | ICRA 2025 Realm implementation; communication-radius and LoS connectivity constraints are explicit. |
 | `adaptive-intelligent-robotics/QDAC` | `91bee025c23da6bd8598d05adc23bc2b7efd1c39` | Code exposes task feature functions, skill-conditioned actor, value/successor-feature critics, Lagrange update and QD metrics; its environments are Brax locomotion, not multi-UAV SAR. |
 | `lamda-bbo/RefQD` | `f40929ba64931a846c26852d05223e08c4d9553d` | Code implements shared representation, deep decision archive and periodic/top-k re-evaluation on QDax/Atari; it does not provide an Isaac or 3-D search runtime. |
+| `thu-uav/FlightBench` | `af88801836c4a21c3e80f8a3e2182961afcb73a1` | Official 3-D quadrotor navigation benchmark. Its GPL-3.0 license prevents direct source reuse here; only its published difficulty/metric design is reused. |
+| `ntu-aris/caric_baseline` | `4fcf27914731e30abc03c8a0dc5778a0fd949033` | Author-linked CARIC baseline confirmed from the official project page. It is GPL-2.0 and task-specific, so it is evidence for allocation/replanning interfaces, not code to copy. |
+| `StanfordVL/BEHAVIOR-1K` | `3602f5130e41db2f1c20b2272cea1989f7fb9a6e` | Official benchmark repository; API metadata declares no license, so it is documentation/experiment-design evidence only. |
 
 Paper-specific GitHub searches for the Han *Drones* paper and the 4CNet
 preprint did not yield an author-linked, reproducible repository that could be
@@ -99,9 +114,14 @@ the Noetic repository as a legacy sandbox and recommends the ROS 2 successor.
 Use it as a reproducibility reference for rendezvous experiments, not as a
 maintained runtime dependency.
 
-The Cooperative Aerial Robot Inspection Challenge record (arXiv:2501.06566)
-was retained as a preprint-level benchmark lead. No author-linked GitHub
-repository was verified in this audit, so no reproducibility claim is made.
+The Cooperative Aerial Robot Inspection Challenge record was subsequently
+verified beyond its arXiv version: its IEEE Robotics & Automation Magazine DOI
+is `10.1109/MRA.2025.3584341`; the official project page identifies
+`ntu-aris/caric_baseline` as its baseline repository, fixed in the local
+evidence cache at `4fcf27914731e30abc03c8a0dc5778a0fd949033`. The source is
+GPL-2.0 and is therefore not copied into this repository. It supplies evidence
+for 3-D ViewPose allocation, LoS-gated communication and visual-quality
+diagnostics only.
 OpenAlex broad searches were high-noise (3,144, 745, and 11,021 results for
 the three recorded query families); only manually verified records were added.
 Semantic Scholar returned HTTP 429 in the earlier incremental audit and was
@@ -216,9 +236,10 @@ scientifically sufficient:
    paper-grade QD/RL model.
 9. **A heterogeneous label is not a heterogeneous fleet.** A temporary
    `heterogeneous` CLI label was removed because it had no per-agent capability
-   vector. The current contract honestly supports only homogeneous CF2X. The
-    heterogeneous Gate requires explicit per-agent sensing, speed, energy and
-    radio capabilities before it can be enabled.
+   vector. The current core benchmark intentionally supports only homogeneous
+   CF2X fleets at `1/2/4/8`; it must not make a general heterogeneous-SAR
+   claim. Explicit per-agent sensing, speed, energy and radio capabilities are
+   a later extension, not a blocker for the native homogeneous N0--N5 loop.
 10. **A public outcome must not be evaluator truth.** Method updates now receive
     N4/N5 counts only after the private receipt is admitted against N3. Hidden
     target IDs stay in evaluator evidence; a later detector-track ABI must use
@@ -235,10 +256,11 @@ scientifically sufficient:
    subtask IDs, communication/rendezvous events and immutable execution receipts.
 4. Add the perception-aware guard/safety baseline and hidden-obstacle trials;
    keep N4 physical frustum entry separate from N5 semantic/depth confirmation.
-5. Add region-level asynchronous allocation and heterogeneous fleet profiles.
-   Use MCFS, LS-MCPP, CQLite, frontier/DP-GMM, MARVEL-style heading pruning and
-   SEAMLiS-style safety as separate baselines, with their dimensional limits
-   stated in every table.
+5. Add region-level asynchronous allocation for the homogeneous `1/2/4/8`
+   CF2X fleet. Use MCFS, LS-MCPP, CQLite, frontier/DP-GMM, MARVEL-style heading
+   pruning and SEAMLiS-style safety as separate baselines, with their
+   dimensional limits stated in every table. Defer heterogeneous fleet profiles
+   until after the native N0--N5 loop, not before it.
 6. Build TaskExp-style splits over map, start pose, fleet, sensor, density,
    occlusion, communication and budget. Define the method as **context-conditioned
    online QD archive generation plus constrained RL selection** until a native

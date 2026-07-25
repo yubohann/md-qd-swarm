@@ -65,6 +65,21 @@ class VisibilityAudit:
         return asdict(self)
 
 
+@dataclass(frozen=True, slots=True)
+class VerticalSpreadDiagnostics:
+    """Actual-coordinate 3-D guard; altitude labels are never trusted alone."""
+
+    usable_z_span_m: float
+    z_span_m: float
+    z_standard_deviation_m: float
+    normalized_z_span: float
+    normalized_z_standard_deviation: float
+    actual_altitude_band_counts: dict[int, int]
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
 def distribution_diagnostics(manifest: TargetManifest) -> DistributionDiagnostics:
     points = tuple(target.position for target in manifest.targets)
     if len(points) < 2:
@@ -96,6 +111,34 @@ def distribution_diagnostics(manifest: TargetManifest) -> DistributionDiagnostic
         / len(manifest.targets),
         statistics.fmean(target.occlusion_ratio for target in manifest.targets),
         statistics.fmean(len(target.witness_pose_ids) for target in manifest.targets),
+    )
+
+
+def vertical_spread_diagnostics(
+    manifest: TargetManifest, catalogue: SceneCatalogue
+) -> VerticalSpreadDiagnostics:
+    if not manifest.targets:
+        raise ValueError("vertical spread diagnostics require at least one target")
+    low = catalogue.bounds_min.z + 0.75
+    high = catalogue.bounds_max.z - 0.75
+    usable_span = high - low
+    if usable_span <= 0.0:
+        raise ValueError("scene has no usable vertical target span")
+    z_values = [target.position.z for target in manifest.targets]
+    actual_bands = [
+        min(3, int(max(0.0, min(0.999999, (z - low) / usable_span)) * 4.0))
+        for z in z_values
+    ]
+    z_span = max(z_values) - min(z_values)
+    z_std = statistics.pstdev(z_values)
+    counts = Counter(actual_bands)
+    return VerticalSpreadDiagnostics(
+        usable_span,
+        z_span,
+        z_std,
+        z_span / usable_span,
+        z_std / usable_span,
+        {band: counts.get(band, 0) for band in range(4)},
     )
 
 

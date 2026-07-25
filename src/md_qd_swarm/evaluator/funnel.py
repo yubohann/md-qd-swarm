@@ -18,6 +18,7 @@ from ..route_cooperation import RouteCooperationAudit, audit_route_cooperation
 from ..runtime.receipts import ActionReceipt, ActionToken
 from ..scene.catalogue import SceneCatalogue
 from ..taskgen.generator import generate_targets
+from .action_admission import ActionAdmission, admit_action
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,9 +32,12 @@ class FunnelReport:
     n2_evidence_kind: str
     formal_n2_evidence: bool
     formal_benchmark_admission: bool
-    evaluator_version: str = "n0-n5-2"
+    evaluator_version: str = "n0-n5-3"
     cooperation_audit: RouteCooperationAudit | None = None
     cooperation_requirement: CooperationRequirement | None = None
+    action_admission: ActionAdmission | None = None
+    planned_coordination_preflight_admitted: bool | None = None
+    formal_cooperation_evidence: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -44,6 +48,13 @@ class FunnelReport:
             "n2_evidence_kind": self.n2_evidence_kind,
             "formal_n2_evidence": self.formal_n2_evidence,
             "formal_benchmark_admission": self.formal_benchmark_admission,
+            "planned_coordination_preflight_admitted": (
+                self.planned_coordination_preflight_admitted
+            ),
+            "formal_cooperation_evidence": self.formal_cooperation_evidence,
+            "action_admission": (
+                None if self.action_admission is None else self.action_admission.as_dict()
+            ),
             "cooperation_audit": (
                 None
                 if self.cooperation_audit is None
@@ -159,6 +170,9 @@ def evaluate_funnel(
         if receipt_list:
             raise ValueError("physical receipts require the selected action token")
         n3 = frozenset()
+        cooperation = None
+        action_admission = None
+        planned_coordination = None
     else:
         if method is None:
             raise ValueError("selected action token requires its MethodSpec")
@@ -175,12 +189,24 @@ def evaluate_funnel(
         cooperation = audit_route_cooperation(
             episode, catalogue, token.agent_route_pose_ids
         )
+        action_admission = admit_action(episode, token, catalogue)
+        if not action_admission.admitted:
+            reasons = ", ".join(action_admission.failure_reasons) or "unknown reason"
+            raise ValueError(f"selected action fails CPU preflight: {reasons}")
+        planned_coordination = (
+            cooperation.geometry_preflight_admitted
+            and action_admission.timed_contact_graph_connected
+        )
         if (
             method.cooperation_requirement == "required"
-            and not cooperation.planned_cooperation_admitted
+            and not cooperation.geometry_preflight_admitted
         ):
             reasons = ", ".join(cooperation.failure_reasons) or "unknown reason"
-            raise ValueError(f"multi-agent route fails cooperation audit: {reasons}")
+            raise ValueError(f"multi-agent route fails geometry preflight: {reasons}")
+        if method.cooperation_requirement == "required" and not (
+            action_admission.timed_contact_graph_connected
+        ):
+            raise ValueError("multi-agent route has no time-aligned contact graph")
         n3 = n2 & _visible_targets(
             manifest, catalogue, episode.visibility, token.route_commands
         )
@@ -222,6 +248,8 @@ def evaluate_funnel(
         reachability.evidence_kind,
         reachability.formal,
         False,
-        cooperation_audit=None if token is None else cooperation,
+        cooperation_audit=cooperation,
         cooperation_requirement=None if method is None else method.cooperation_requirement,
+        action_admission=action_admission,
+        planned_coordination_preflight_admitted=planned_coordination,
     )

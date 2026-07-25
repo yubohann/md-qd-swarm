@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import math
 import random
+import statistics
 from dataclasses import dataclass
 from functools import lru_cache
 
 from ..contracts import ScenarioSpec, Target, TargetManifest, Vec3
 from ..scene.catalogue import SceneCatalogue, SupportSite
-from ..scene.visibility import VisibilityEvidence, measure_visibility
+from ..scene.visibility import VisibilityEvidence, measure_generation_exposure
 
 _MIN_CLEARANCE_M = 0.75
 _MIN_LOCAL_OCCUPANCY = 0.08
+_MIN_NORMALIZED_VERTICAL_SPAN = 0.20
+_MIN_NORMALIZED_VERTICAL_STD = 0.05
 _OCCUPANCY_EVIDENCE_VERSION = "structural-proximity-v1"
 
 
@@ -55,6 +58,15 @@ def _sample_height(
     return z, band
 
 
+def _actual_altitude_band(point: Vec3, catalogue: SceneCatalogue) -> int:
+    low = catalogue.bounds_min.z + _MIN_CLEARANCE_M
+    high = catalogue.bounds_max.z - _MIN_CLEARANCE_M
+    if not low <= point.z <= high:
+        raise ValueError("target z is outside the usable vertical interval")
+    normalized = (point.z - low) / (high - low)
+    return min(3, int(min(0.999999, normalized) * 4.0))
+
+
 def _inside_bounds(point: Vec3, catalogue: SceneCatalogue) -> bool:
     return (
         catalogue.bounds_min.x <= point.x <= catalogue.bounds_max.x
@@ -89,7 +101,7 @@ def _candidate_pool(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> list[_
         occupancy = catalogue.local_structural_occupancy(point)
         if occupancy < _MIN_LOCAL_OCCUPANCY:
             continue
-        evidence = measure_visibility(point, catalogue, scenario.generation_visibility)
+        evidence = measure_generation_exposure(point, catalogue)
         if len(evidence.visible_pose_ids) < 2 or evidence.nearest_witness_distance_m is None:
             continue
         result.append(
@@ -419,10 +431,28 @@ def validate_manifest(
         raise ValueError("target manifest generator version contradicts ScenarioSpec")
     if len(manifest.targets) != scenario.target_count:
         raise ValueError("target count mismatch")
-    bands = {target.altitude_band for target in manifest.targets}
+    actual_bands = tuple(
+        _actual_altitude_band(target.position, catalogue) for target in manifest.targets
+    )
+    for target, actual_band in zip(manifest.targets, actual_bands, strict=True):
+        if target.altitude_band != actual_band:
+            raise ValueError(
+                f"target {target.target_id} altitude_band contradicts its actual z coordinate"
+            )
+    bands = set(actual_bands)
     required_band_count = 4 if scenario.vertical_profile == "stratified-4" else 3
     if len(bands) < required_band_count:
-        raise ValueError("target manifest is vertically collapsed")
+        raise ValueError("target manifest actual z coordinates are vertically collapsed")
+    usable_z_span = (
+        catalogue.bounds_max.z - catalogue.bounds_min.z - 2.0 * _MIN_CLEARANCE_M
+    )
+    z_values = tuple(target.position.z for target in manifest.targets)
+    normalized_span = (max(z_values) - min(z_values)) / usable_z_span
+    normalized_std = statistics.pstdev(z_values) / usable_z_span
+    if normalized_span < _MIN_NORMALIZED_VERTICAL_SPAN:
+        raise ValueError("target manifest actual z span is vertically collapsed")
+    if normalized_std < _MIN_NORMALIZED_VERTICAL_STD:
+        raise ValueError("target manifest actual z variance is vertically collapsed")
     expected_clustered = round(scenario.target_count * scenario.cluster_fraction)
     actual_clustered = sum(
         target.spatial_component == "clustered" for target in manifest.targets
@@ -439,9 +469,7 @@ def validate_manifest(
             raise ValueError(f"target {target.target_id} is outside scene bounds")
         site, clearance = catalogue.nearest_support_surface(target.position)
         occupancy = catalogue.local_structural_occupancy(target.position)
-        evidence = measure_visibility(
-            target.position, catalogue, scenario.generation_visibility
-        )
+        evidence = measure_generation_exposure(target.position, catalogue)
         if target.structure_type != site.structure_type or target.region != site.region:
             raise ValueError(f"target {target.target_id} has incorrect structural provenance")
         if not math.isclose(target.obstacle_clearance_m, clearance, abs_tol=1e-9):
@@ -480,7 +508,10 @@ def validate_manifest(
             raise ValueError(f"target {target.target_id} has forged occlusion evidence")
         if target.occlusion_level != scenario.occlusion:
             raise ValueError(f"target {target.target_id} has incorrect occlusion stratum")
-        if target.visibility_evidence_kind != catalogue.geometry_evidence_kind:
+        expected_visibility_kind = (
+            f"{catalogue.geometry_evidence_kind}:generation-exposure-v1"
+        )
+        if target.visibility_evidence_kind != expected_visibility_kind:
             raise ValueError(f"target {target.target_id} has incorrect visibility source")
         if target.occupancy_evidence_kind != expected_occupancy_kind:
             raise ValueError(f"target {target.target_id} has incorrect occupancy source")

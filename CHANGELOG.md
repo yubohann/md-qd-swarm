@@ -4,6 +4,26 @@
 
 ### Changed
 
+- Made N0 target generation sensor-independent (`taskgen-4`): scenario identity
+  no longer contains a generation camera/range, while episode sensor settings
+  affect N1-N5 only. Added actual-coordinate vertical-span/band checks so forged
+  altitude labels cannot hide a thin 2-D target layer.
+- Strengthened multi-agent route admission against forward/reverse translated
+  copies, local detour evasion, and duplicate commanded work. Added a separate
+  continuous-time CPU action preflight for route duration, energy, collision,
+  return, bandwidth/latency, contact intervals, and all-source temporal packet
+  propagation. These checks remain `formal=false` until native traces exist.
+- Fixed nested 1/2/4/8 bounded-oracle inheritance so the final unresolved set is
+  recomputed from the selected route evidence; stale greedy failures can no
+  longer overlap reachable targets. Continuous relative motion now replaces
+  one-second collision sampling for CPU collision rejection.
+- Bound QD/RL learning to a versioned route-geometry digest instead of reusable
+  candidate names. Archive cells are representation-versioned, and a new
+  representation must earn fresh receipt-backed entries. The default receipt
+  builder now rejects direct target-ID injection outside explicit test fixtures.
+- Corrected `exact-single-agent-v1` to `formal=false`. It is exact only inside
+  the CPU catalogue/dynamics model and is not native N1/N2 evidence.
+
 - Verified the adapter v4 material-closure subgate natively from clean source
   `1805e34`. The v3 scanner reports 8 policy-neutralized CityTask Gprims, 2/2
   repaired approved static-local Looks, zero unexpected/residual bindings, and
@@ -81,13 +101,13 @@
 - Added a target-free multi-agent cooperation audit. Methods with the hash-bound
   `cooperation_requirement=required` now reject N3 route sets
   that become similar after translation-only alignment, give an agent no
-  exclusive route work, or fail to form a connected post-departure
-  communication/contact graph. CPU oracle diagnostics expose the same checks;
-  they do not change the physical N2 reachable set. Zero-work routes remain
-  physically executable but fail `planned_cooperation_admitted`. This is a
-  geometric N3 admission guard, not a native claim that the agents communicated
-  or adapted online. Explicit `diagnostic-only` baselines remain scoreable but
-  cannot receive a cooperation claim.
+  exclusive route work, or hide a copied sweep behind a small local detour.
+  Potential static contacts are diagnostic only; time-aligned contact is checked
+  separately by action preflight. CPU oracle diagnostics expose the same
+  geometry checks and do not change the physical N2 reachable set. This is not
+  a native claim that agents communicated or adapted online. Explicit
+  `diagnostic-only` baselines remain scoreable but cannot receive a cooperation
+  claim.
 
 - Added the evaluator-private `exact-two-agent-partition-v1` CPU diagnostic and
   `--solver exact-two-partition`. It reuses per-agent Pareto subset caches,
@@ -108,8 +128,8 @@
 
 ### Verification
 
-- 143 CPU pytest cases pass in the pinned `env_isaaclab` interpreter, and the
-  repository checker covers 38 Python files. External comparison artifacts are
+- 160 CPU pytest cases pass in the pinned `env_isaaclab` interpreter, and the
+  repository checker covers 40 Python files. External comparison artifacts are
   retired failure-history context only and are not project evidence.
 
 - Added an explicit episode energy budget to private and public episode
@@ -124,8 +144,8 @@
 - Added `exact-single-agent-v1`, a bounded-size Pareto dynamic-programming
   cross-check for one-agent instances (up to 12 targets). It exhausts target
   subsets and legal witness ViewPoses under the same versioned CPU model and
-  reports `formal=true` only for that solver/model scope; it is still not a
-  native Isaac N2 admission or a multi-agent optimum. The CLI selects it with
+  reports `formal=false`, with exactness recorded only in solver metadata; it
+  is not a native Isaac N2 admission or a multi-agent optimum. The CLI selects it with
   `bounded-oracle --solver exact-single`; a fixed state budget makes oversized
   instances fail closed instead of silently truncating the exact search.
 

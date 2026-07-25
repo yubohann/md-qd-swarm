@@ -185,8 +185,9 @@ def test_cli_runs_bounded_oracle_without_promoting_it_to_formal_admission(
     )
     exact = json.loads(exact_evidence.read_text(encoding="utf-8"))
     assert exact["evidence_kind"] == "exact-single-agent-v1"
-    assert exact["formal"] is True
+    assert exact["formal"] is False
     assert exact["optimality_gap"] == 0.0
+    assert exact["solver_metadata"]["exact_within_cpu_model"] is True
 
 
 def test_cli_runs_exact_two_agent_partition_diagnostic(tmp_path: Path) -> None:
@@ -229,14 +230,29 @@ def test_cli_refuses_existing_output_without_leaving_staging_files(tmp_path: Pat
     assert not tuple(tmp_path.glob(".bundle.staging-*"))
 
 
-def test_cli_rejects_hard_episode_before_creating_bundle(tmp_path: Path) -> None:
+def test_cli_records_hard_sensor_arm_unless_calibration_is_explicitly_required(
+    tmp_path: Path,
+) -> None:
     bundle = tmp_path / "hard"
     args = _build_args(bundle)
     args[args.index("8", args.index("--target-count"))] = "64"
     args[args.index("mixed")] = "clustered"
     args[args.index("medium")] = "low"
     args[args.index("10", args.index("--recognition-range-m"))] = "10"
+    assert main(args) == 0
+    diagnostics = json.loads(
+        (bundle / "evaluator" / "diagnostics.json").read_text(encoding="utf-8")
+    )
+    assert not diagnostics["n0_n1"]["admitted"]
+    assert not diagnostics["n1_calibration_required"]
+
+    strict_bundle = tmp_path / "strict-hard"
+    strict_args = _build_args(strict_bundle)
+    strict_args[strict_args.index("8", strict_args.index("--target-count"))] = "64"
+    strict_args[strict_args.index("mixed")] = "clustered"
+    strict_args[strict_args.index("medium")] = "low"
+    strict_args.extend(["--require-n1-calibration"])
     with pytest.raises(ValueError, match="N1 visibility admission"):
-        main(args)
-    assert not bundle.exists()
-    assert not tuple(tmp_path.glob(".hard.staging-*"))
+        main(strict_args)
+    assert not strict_bundle.exists()
+    assert not tuple(tmp_path.glob(".strict-hard.staging-*"))

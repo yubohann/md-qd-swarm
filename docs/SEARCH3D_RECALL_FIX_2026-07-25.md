@@ -76,7 +76,7 @@ non-admitted evidence.
 The core has unit tests for projection orientation, behind-camera rejection,
 depth occlusion, synchronized fleet union, consecutive-frame confirmation,
 timestamp monotonicity, and receipt binding. It is not yet a native result:
-the Isaac executor still needs to feed taskgen-3 manifests, measured frames,
+  the Isaac executor still needs to feed current taskgen-4 manifests, measured frames,
 semantic ID mapping, and ActionToken lineage into this core.
 
 ## Remaining blocker
