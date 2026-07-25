@@ -4,6 +4,16 @@
 
 ### Changed
 
+- Added `tools/native_n1_sweep.py`, a non-admitted native City-Lite diagnostic
+  that independently regenerates N0, runs PhysX raycasts at coarse/medium/fine
+  3-D ViewPose lattice resolutions, and checks bounded rendered depth plus
+  semantic `search_target` IDs. USD camera closure is authoritative while
+  stale Fabric pose is retained as a diagnostic field. IsaacSim cleanup skips
+  the Replicator wait that can deadlock bounded headless runs. The sweep remains
+  `formal=false` and cannot close N1 convergence or any N2-N5 gate.
+- Added CPU regression tests for semantic target-ID extraction, 3-D lattice
+  sampling, and vertical FOV filtering.
+
 - Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
   reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and
   protected geometry, and computes bounded triangle-surface voxel occupancy.

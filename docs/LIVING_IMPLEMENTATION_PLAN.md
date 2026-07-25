@@ -578,7 +578,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 87 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；本轮新增 native evidence 回归 |
+| CPU pytest | 95 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
 | repository checker | 通过，27 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -659,6 +659,40 @@ rendered-depth 对照，并把候选 ViewPose 采样范围和相机标定写入 
 - train/validation/test 隔离，盲测只执行一次；
 - 代码、配置、数据、模型、receipt、图表和论文表格均可由 hash 追溯；
 - 文献结论、GitHub commit 和论文 claim boundary 经过最终增量复核。
+
+## 12.5 2026-07-25 Native N1 diagnostic sweep
+
+Update / commit: 2026-07-25 / local work after `c2f77f8` (to be published with this update).
+
+The first native sweep failed before producing a witness because it compared a
+directly USD-authored camera pose with IsaacLab's stale Fabric pose cache. The
+failure artifact was retained outside the repository at
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep.json` and
+reported `camera pose closure failed: 49.477268 m`.
+
+The sweep now closes the render-facing USD transform and optical axis, records
+Fabric error separately, and requires semantic IDs whose metadata says
+`class=search_target`; nonzero structure/background IDs are rejected. The
+bounded v7 diagnostic completed coarse/medium/fine resolution passes with
+artifact SHA-256
+`D6E4953B63ED49A5F0974658A548627233F89DA816D0FBC09CA6773D73C34F3B`.
+Per-witness USD closure was `0.0 m` with forward cosine `1.0`; raycast
+candidate totals were 8/18/171 (coarse/medium/fine), with 19 render checks and
+14 depth/semantic-positive witnesses. The artifact remains `formal=false`,
+uses a sparse public lattice and one render check per target, and therefore
+does not close Gate E or admit N1.
+
+The native process also exposed a reproducible shutdown issue: IsaacSim's
+default `app.close()` waits for Replicator completion and can hang after a
+bounded diagnostic render. Cleanup now clears the simulation context and calls
+`app.close(wait_for_replicator=False)`; v7 exited without a residual Python
+process.
+
+Gate status: B/native geometry scan PASS; E diagnostic evidence PASS; E formal
+convergence NOT PASSED; F through J NOT STARTED. CPU tests now cover semantic
+target-ID extraction, 3-D lattice sampling, and pitch-band rejection. The next
+minimal falsifiable experiment is a larger render budget on the same frozen
+N0, followed by a raycast/rendered-depth retained-ID comparison.
 
 ## 15. 每次更新模板
 

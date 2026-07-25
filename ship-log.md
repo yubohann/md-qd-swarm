@@ -6,6 +6,27 @@ Date: 2026-07-25
 Branch: `main`
 Status: native geometry scan implemented; N1/N2/N3-N5 and formal admission remain blocked
 
+## 2026-07-25 native N1 diagnostic sweep
+
+The first native sweep exposed a camera ABI error: a directly USD-authored
+camera was checked against a stale Fabric pose and failed at `49.477268 m`.
+The sweep now checks USD world pose/optical-axis closure, records Fabric staleness
+separately, and matches semantic pixels only to renderer metadata labelled
+`search_target`. The latest v7 artifact is outside the repository:
+
+- File: `E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v7.json`
+- SHA-256: `D6E4953B63ED49A5F0974658A548627233F89DA816D0FBC09CA6773D73C34F3B`
+- Native USD closure: `0.0 m`, forward cosine `1.0` for checked witnesses
+- Raycast candidates: coarse/medium/fine `8/18/171`; rendered checks `19`,
+  depth/semantic-positive witnesses `14`
+- Claim boundary: diagnostic only, `formal=false`, not N1 admission
+
+The Kit shutdown path is now bounded with
+`app.close(wait_for_replicator=False)` after simulation callback/context
+cleanup; the v7 process exited without a residual Python process. Gate E formal
+convergence remains open because the lattice and render budget are intentionally
+bounded for diagnosis.
+
 ## 2026-07-25 native geometry scan
 
 The Isaac-only `tools/native_geometry_scan.py` now composes the external
@@ -37,7 +58,7 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 
 ## Verification
 
-- PASS: 90 CPU contract/adversarial pytest cases (`pytest -q`)
+- PASS: 95 CPU contract/adversarial pytest cases (`pytest -q`)
 - PASS: repository boundary checker over 32 Python files
 - PASS: Ruff lint over `src tests tools`
 - PASS: wheel and sdist build with isolated build dependencies

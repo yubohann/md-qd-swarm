@@ -86,6 +86,28 @@ The scan is evidence for native geometry and candidate N0 support domains only;
 raycast/depth ViewPose convergence, N2, and physical N3-N5 are still required
 before training, ranking, or formal benchmark admission.
 
+For the next diagnostic layer, `tools/native_n1_sweep.py` regenerates the same
+private N0 from the scan, samples a bounded public 3-D flight-volume lattice at
+coarse/medium/fine spacing, and records PhysX raycasts plus bounded rendered
+depth/semantic checks. The command remains explicitly non-admitted:
+
+```powershell
+& $isaacPython tools/native_n1_sweep.py `
+  --geometry E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json `
+  --scene-contract isaaclab_high_fidelity_scenes\hi_fi_search_rescue_rivermark_city_lite_v1_r2\rivermark_city_lite_scene_contract_v1.json `
+  --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
+  --target-count 8 --seed 20260725 `
+  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep.json `
+  --max-render-checks 1 --headless
+```
+
+The diagnostic uses USD camera pose closure as the render-facing source of
+truth, retains any stale Fabric pose as a separate field, and accepts a
+semantic pixel only when renderer metadata labels its id `search_target`.
+It does not establish converged N1, N2, native execution, N5 confirmation, or
+any QD/RL result. The live status and latest artifact hash are recorded in
+[`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
+
 ## Repository Layout
 
 ```text
