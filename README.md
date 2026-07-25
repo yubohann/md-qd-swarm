@@ -151,6 +151,24 @@ It does not establish converged N1, N2, native execution, N5 confirmation, or
 any QD/RL result. The live status and latest artifact hash are recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
 
+To inspect a completed diagnostic without accidentally minting an N1 receipt,
+use the separate evaluator command with the same frozen native scan and private
+manifest. The manifest path below is a local placeholder; private manifests
+are never committed:
+
+```powershell
+& $isaacPython tools/native_n0_n1.py evaluate `
+  --geometry E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json `
+  --manifest E:\rivermark-runs\native-n1-diagnostic-20260725\private_manifest.json `
+  --observations E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep_v14_yaw45_aspect_fullcandidate.json `
+  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_diagnostic_report.json
+```
+
+The report keeps raycast candidates, rendered positives, rejected checks, and
+unchecked candidates separate. The strict `validate` subcommand rejects the
+v2 diagnostic until public position/yaw/pitch coverage, convergence, and
+rendered surface/occlusion evidence are complete.
+
 ## Repository Layout
 
 ```text

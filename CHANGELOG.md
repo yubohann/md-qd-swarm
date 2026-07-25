@@ -13,6 +13,13 @@
 - Added exact-single and exact-two infeasible-energy regressions so unresolved
   target IDs cannot disappear when no non-empty route fits. Added the 100-item
   historical failure review, with confirmed, guarded, and open risks separated.
+- Replaced the stale native N1 v1 contract. The v2 diagnostic normalizer now
+  treats PhysX raycasts as candidate generation, keeps rendered depth/semantic
+  witnesses as the accepted subset, records unchecked and rejected candidates,
+  and reports target-level medium-to-fine convergence. A diagnostic report is
+  always `formal=false`; the strict receipt path rejects it until position,
+  yaw, pitch, public-ViewPose coverage, and surface/occlusion evidence are all
+  independently complete.
 
 ### Verification
 
@@ -74,7 +81,9 @@
   N2-N5 chain are complete.
 - Added a fail-closed native N0/N1 evidence adapter and CLI. Native geometry scans
   must carry native mesh/voxel occupancy, protected geometry, and content hashes;
-  the separate N1 sweep must carry collider-raycast/rendered-depth agreement.
+  the separate N1 diagnostic must carry a complete collider-candidate to
+  rendered-depth/semantic partition. Raycast and rendered witness IDs are not
+  required to be equal because they represent different evidence stages.
   The scan validator rejects the ray-dependent N1 evidence kind, so a geometry
   scan cannot self-attest ViewPose visibility.
   AABB-only fixtures are rejected and every generated artifact remains explicitly
@@ -82,9 +91,11 @@
 - Bound native target IDs and reproducible private manifests to both the scenario
   hash and generation seed. Manifest validation now regenerates coordinates and
   checks the target hash instead of trusting submitted rows.
-- Required N1 coarse/medium/fine resolution IDs, one row per target at each
-  resolution, raycast/rendered-depth witness agreement, and convergence within the
-  declared tolerance. Unconverged evidence fails closed.
+- Required N1 diagnostic coarse/medium/fine resolution IDs, one row per target
+  at each resolution, complete render accounting, and target-level convergence
+  within the declared tolerance. Unconverged evidence fails closed; the
+  diagnostic evaluator remains non-admitted until yaw/pitch and visibility
+  surface statistics are also measured.
 
 - Constrained the development `build` extra below 1.4 so editable installation
   does not replace IsaacLab's required `packaging==23.0`.

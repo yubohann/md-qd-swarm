@@ -22,6 +22,9 @@ Verification for this update must use the absolute IsaacLab interpreter
 - PASS: wheel/sdist build and editable install with `build<1.4`
 - PASS: `git diff --check`
 - PASS: exact-single and exact-two infeasible-budget regressions
+- PASS: native N1 v2 diagnostic normalization on the external v14 artifact;
+  raycast/render partitions and medium-to-fine target membership are reported
+  without treating candidates as confirmed witnesses
 - NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
   semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
 
@@ -30,6 +33,37 @@ Verification for this update must use the absolute IsaacLab interpreter
 Date: 2026-07-25
 Branch: `main`
 Status: native geometry scan implemented; N1/N2/N3-N5 and formal admission remain blocked
+
+## 2026-07-25 N1 evidence-contract correction
+
+The previous adapter required the raycast witness ID set and rendered-depth
+witness ID set to be identical. That was the wrong contract: raycast is a
+coarse candidate filter, while rendered depth plus semantic labels are the
+accepted visibility evidence. It also expected fields (`visible_area_fraction`
+and `occlusion_ratio`) that the native v2 sweep did not produce.
+
+The new `normalize_n1_diagnostic_sweep` and
+`evaluate_n1_diagnostic_sweep` APIs validate every candidate partition:
+`raycast = checked + unchecked` and `checked = rendered-positive + rejected`.
+They retain the raycast-only target IDs and report target-level medium-to-fine
+membership convergence. The strict `validate_n1_observations` path refuses to
+mint a receipt from a diagnostic artifact.
+
+Applied to the external calibrated v14 artifact
+(`AB9BA2CFE88646286E04201275194D274ADCE03B55AFF64A1C9EEB8617AB4D49`), using
+the artifact's actual eight target IDs, the CPU contract report is:
+
+- fine rendered target set: `7/8` (`N1/N0 = 0.875`);
+- medium-to-fine symmetric difference: one target (`0.125` of N0), above the
+  declared `0.02` tolerance;
+- raycast/rendered witness totals: coarse `21/6`, medium `44/24`, fine
+  `405/203`, with all candidates rendered and the remainder explicitly rejected;
+- formal blockers: position membership not converged, full public ViewPose
+  universe not established, yaw and pitch not swept, and surface/occlusion
+  statistics absent.
+
+This is a diagnostic re-analysis, not a new native run and not a formal N1
+admission. The v14 JSON remains outside the repository under `E:\rivermark-runs`.
 
 ## 2026-07-25 bounded N2 oracle contract
 
@@ -224,7 +258,7 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 - PASS: bounded 8-step native target-free smoke; receipt is compatibility-only
 - PASS: tracked Markdown links and `git diff --check`
 - PASS: native evidence adapter tests cover seed-bound IDs, manifest regeneration,
-  required resolution IDs, convergence, and raycast/depth agreement
+  required resolution IDs, convergence, and the raycast-to-render partition
 
 These checks do not admit a formal benchmark. Native City-Lite assets, true
 spatial/occlusion distributions, certified N2, and physical Isaac N4/N5 remain

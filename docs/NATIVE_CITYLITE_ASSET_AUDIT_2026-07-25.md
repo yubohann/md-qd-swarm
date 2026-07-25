@@ -68,6 +68,8 @@ or a VLA does not close this missing evidence.
 Before any training or ranking, add two public native structural support-domain
 classes, generate an 8-target private manifest independently of routes, and
 run a resolution sweep over legal native ViewPoses. The experiment must save
-per-target witness IDs, raycast/depth agreement, visible-area and occlusion
-statistics, and an explicit `formal=false` receipt. A mismatch between raycast
-and rendered depth is a geometry/calibration failure, not an N1 pass.
+per-target candidate, rendered-positive, rejected, and unchecked witness IDs,
+visible-area and occlusion statistics, and an explicit `formal=false` receipt.
+Raycast is a candidate filter; rendered depth/semantic is the acceptance stage.
+Systematic disagreement must be investigated as a geometry/calibration issue,
+not silently converted into an N1 pass.

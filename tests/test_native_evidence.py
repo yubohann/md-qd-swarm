@@ -11,8 +11,10 @@ from md_qd_swarm.native_evidence import (
     NATIVE_SCAN_SCHEMA,
     NativeEvidenceError,
     NativeGeometryScan,
+    evaluate_n1_diagnostic_sweep,
     generate_native_targets,
     native_manifest,
+    normalize_n1_diagnostic_sweep,
     parse_native_manifest,
     validate_n1_observations,
 )
@@ -146,91 +148,116 @@ def test_native_scan_rejects_ray_dependent_evidence_kind() -> None:
         NativeGeometryScan.from_payload(payload)
 
 
-def test_n1_requires_three_resolutions_and_matching_native_visibility() -> None:
+def _n1_diagnostic(
+    targets: tuple, *, visible_by_resolution: dict[str, set[str]], complete: bool = True
+) -> dict:
+    rows = []
+    for resolution_id in ("coarse", "medium", "fine"):
+        for target in targets:
+            witness_id = f"{resolution_id}-{target.target_id}-w0"
+            visible = target.target_id in visible_by_resolution[resolution_id]
+            checked = [
+                {
+                    "witness_id": witness_id,
+                    "rendered_depth": {"visible": visible},
+                }
+            ] if complete else []
+            rows.append(
+                {
+                    "resolution_id": resolution_id,
+                    "target_id": target.target_id,
+                    "raycast_candidate_count": 1,
+                    "render_checked_count": len(checked),
+                    "render_complete": complete,
+                    "render_unchecked_witness_ids": [] if complete else [witness_id],
+                    "render_rejected_witness_ids": [witness_id] if complete and not visible else [],
+                    "raycast_witness_ids": [witness_id],
+                    "rendered_depth_witness_ids": [witness_id] if complete and visible else [],
+                    "witnesses": checked,
+                }
+            )
+    return {
+        "schema": "md-qd-swarm.native-n1-diagnostic-sweep.v2",
+        "formal": False,
+        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
+        "scan_sha256": "a" * 64,
+        "scenario_hash": "b" * 64,
+        "seed": 9,
+        "target_count": len(targets),
+        "sampling": {"resolution_spacing_m": {"coarse": 12.0, "medium": 8.0, "fine": 4.0}},
+        "camera": {"yaw_step_deg": 45.0, "pitch_down_deg": 15.0},
+        "claim_boundary": {
+            "full_public_viewpose_universe": False,
+            "target_independent_orientation": True,
+            "formal_n1": False,
+        },
+        "resolutions": rows,
+    }
+
+
+def test_n1_diagnostic_separates_raycast_candidates_from_rendered_n1() -> None:
     scan = NativeGeometryScan.from_payload(_scan_payload())
     targets = generate_native_targets(scan, scenario_hash="f" * 64, target_count=8, seed=4)
-    rows = []
-    for target in targets:
-        rows.append(
-            {
-                "target_id": target.target_id,
-                "raycast_witness_ids": [f"{target.target_id}-w0"],
-                "rendered_depth_witness_ids": [f"{target.target_id}-w0"],
-                "visible_area_fraction": 0.20,
-                "occlusion_ratio": 0.40,
-            }
-        )
-    observations = {
-        "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
-        "resolutions": [
-            {"resolution_id": "coarse", "targets": rows},
-            {"resolution_id": "medium", "targets": rows},
-            {"resolution_id": "fine", "targets": rows},
-        ],
-    }
-    report = validate_n1_observations(targets, observations)
-    assert report["n1_ids"] == sorted(target.target_id for target in targets)
-    assert report["loss_sets"]["N0->N1"] == []
-    assert report["raycast_depth_agreement"] is True
-
-    bad = json.loads(json.dumps(observations))
-    bad["resolutions"][2]["targets"][0]["rendered_depth_witness_ids"] = []
-    with pytest.raises(NativeEvidenceError, match="witness mismatch"):
-        validate_n1_observations(targets, bad)
+    target_ids = [target.target_id for target in targets]
+    observations = _n1_diagnostic(
+        targets,
+        visible_by_resolution={
+            "coarse": set(target_ids[:3]),
+            "medium": set(target_ids[:6]),
+            "fine": set(target_ids[:7]),
+        },
+    )
+    normalized = normalize_n1_diagnostic_sweep(targets, observations)
+    assert normalized["schema"] == "md-qd-swarm.native-n1-rendered-diagnostic.v1"
+    report = evaluate_n1_diagnostic_sweep(targets, observations)
+    assert report["rendered_n1_ids_at_fine"] == target_ids[:7]
+    assert report["per_resolution"]["fine"]["raycast_only_target_ids"] == [target_ids[7]]
+    assert report["position_membership_convergence"]["symmetric_difference_ids"] == [
+        target_ids[6]
+    ]
+    assert report["position_membership_convergence"]["converged"] is False
+    assert report["formal"] is False
+    with pytest.raises(NativeEvidenceError, match="rendered target membership has not converged"):
+        validate_n1_observations(targets, observations)
 
 
-def test_n1_does_not_accept_two_resolution_sweep() -> None:
+def test_n1_diagnostic_rejects_partial_render_as_a_formal_receipt() -> None:
     scan = NativeGeometryScan.from_payload(_scan_payload())
     targets = generate_native_targets(scan, scenario_hash="1" * 64, target_count=8, seed=9)
-    with pytest.raises(NativeEvidenceError, match="at least coarse"):
-        validate_n1_observations(
-            targets,
-            {
-                "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-                "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
-                "resolutions": [
-                    {"resolution_id": "coarse", "targets": []},
-                    {"resolution_id": "fine", "targets": []},
-                ],
-            },
-        )
+    target_ids = {target.target_id for target in targets}
+    observations = _n1_diagnostic(
+        targets,
+        visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+        complete=False,
+    )
+    report = evaluate_n1_diagnostic_sweep(targets, observations)
+    assert report["per_resolution"]["fine"]["render_complete"] is False
+    with pytest.raises(NativeEvidenceError, match="unrendered raycast candidates"):
+        validate_n1_observations(targets, observations)
 
 
-def test_n1_rejects_missing_required_resolution_and_unconverged_target() -> None:
+def test_n1_diagnostic_rejects_missing_resolution_and_invalid_partition() -> None:
     scan = NativeGeometryScan.from_payload(_scan_payload())
     targets = generate_native_targets(scan, scenario_hash="2" * 64, target_count=8, seed=9)
-    rows = [
-        {
-            "target_id": target.target_id,
-            "raycast_witness_ids": [f"{target.target_id}-w0"],
-            "rendered_depth_witness_ids": [f"{target.target_id}-w0"],
-            "visible_area_fraction": 0.10,
-            "occlusion_ratio": 0.40,
-        }
-        for target in targets
-    ]
-    base = {
-        "schema": "md-qd-swarm.native-viewpose-sweep.v1",
-        "geometry_evidence_kind": NATIVE_RAYCAST_GEOMETRY_KIND,
-    }
-    missing = dict(base, resolutions=[{"resolution_id": "coarse", "targets": rows}])
-    with pytest.raises(NativeEvidenceError, match="coarse, medium, and fine"):
-        validate_n1_observations(targets, missing)
-
-    unconverged = dict(
-        base,
-        resolutions=[
-            {"resolution_id": "coarse", "targets": rows},
-            {"resolution_id": "medium", "targets": rows},
-            {
-                "resolution_id": "fine",
-                "targets": [dict(row, visible_area_fraction=0.50) for row in rows],
-            },
-        ],
+    target_ids = {target.target_id for target in targets}
+    observations = _n1_diagnostic(
+        targets,
+        visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
     )
-    with pytest.raises(NativeEvidenceError, match="has not converged"):
-        validate_n1_observations(targets, unconverged)
+    observations["resolutions"] = [
+        row for row in observations["resolutions"] if row["resolution_id"] != "fine"
+    ]
+    with pytest.raises(NativeEvidenceError, match="coarse, medium, and fine"):
+        evaluate_n1_diagnostic_sweep(targets, observations)
+
+    observations = _n1_diagnostic(
+        targets,
+        visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+    )
+    observations["resolutions"][0]["render_rejected_witness_ids"] = []
+    observations["resolutions"][0]["rendered_depth_witness_ids"] = []
+    with pytest.raises(NativeEvidenceError, match="rejected witnesses"):
+        normalize_n1_diagnostic_sweep(targets, observations)
 
 
 def test_manifest_is_regenerated_and_tampering_is_rejected() -> None:

@@ -181,4 +181,4 @@ native runner、N1 收敛、N2、N4/N5 和双 episode 实验中证伪的开放�
 2. 文档：以当前 pytest 数、`git status`、`git rev-parse HEAD` 和
    `git ls-remote` 重新生成发布状态，清除旧事实。
 3. Native：固定公开 yaw/pitch 网格，只增加位置分辨率，输出 N1 witness
-   集合变化和 raycast/depth 一致性；未收敛前保持 `formal=false`。
+   集合变化和 raycast candidate→rendered-positive/rejected/unchecked 分区；未收敛前保持 `formal=false`。

@@ -21,6 +21,8 @@ from typing import Any
 NATIVE_SCAN_SCHEMA = "md-qd-swarm.native-geometry-scan.v1"
 NATIVE_MANIFEST_SCHEMA = "md-qd-swarm.native-private-target-manifest.v1"
 NATIVE_RECEIPT_SCHEMA = "md-qd-swarm.native-n0-n1-receipt.v1"
+NATIVE_N1_DIAGNOSTIC_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v2"
+NATIVE_N1_NORMALIZED_SCHEMA = "md-qd-swarm.native-n1-rendered-diagnostic.v1"
 # A geometry scan only proves native USD mesh/voxel extraction.  Raycast and
 # rendered-depth evidence is a separate N1 artifact and must not be implied by
 # the scan's kind string.
@@ -405,106 +407,279 @@ def generate_native_targets(
     )
 
 
+def _witness_ids(value: Any, label: str) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+        raise NativeEvidenceError(f"{label} must be a list of non-empty witness IDs")
+    if len(set(value)) != len(value):
+        raise NativeEvidenceError(f"{label} must not contain duplicate witness IDs")
+    return list(value)
+
+
+def normalize_n1_diagnostic_sweep(
+    targets: Sequence[NativeTarget],
+    observations: Mapping[str, Any],
+    *,
+    expected_scan_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Normalize a v2 native diagnostic without pretending raycasts are N1.
+
+    The native sweep deliberately uses a collider raycast only as a cheap
+    candidate filter.  A candidate rejected by depth/semantic rendering is a
+    raycast false positive, not an inconsistency to erase.  This adapter keeps
+    those two evidence layers separate and checks their complete partition.
+    """
+
+    if (
+        not isinstance(observations, Mapping)
+        or observations.get("schema") != NATIVE_N1_DIAGNOSTIC_SCHEMA
+        or observations.get("geometry_evidence_kind") != NATIVE_RAYCAST_GEOMETRY_KIND
+    ):
+        raise NativeEvidenceError("N1 diagnostic must carry v2 native raycast/render evidence")
+    if observations.get("formal") is not False:
+        raise NativeEvidenceError("native N1 diagnostic must explicitly declare formal=false")
+    source_scan_sha256 = _sha256(observations.get("scan_sha256"), "scan_sha256")
+    scenario_hash = _sha256(observations.get("scenario_hash"), "scenario_hash")
+    seed = observations.get("seed")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise NativeEvidenceError("N1 diagnostic seed must be an integer")
+    if expected_scan_sha256 is not None:
+        if source_scan_sha256 != _sha256(expected_scan_sha256, "scan_sha256"):
+            raise NativeEvidenceError("N1 diagnostic scan_sha256 does not match the frozen scan")
+    if not targets or len({target.target_id for target in targets}) != len(targets):
+        raise NativeEvidenceError("N1 target input must contain unique targets")
+    target_ids = {target.target_id for target in targets}
+    if observations.get("target_count") != len(target_ids):
+        raise NativeEvidenceError("N1 diagnostic target_count does not match the frozen manifest")
+    rows = observations.get("resolutions")
+    if not isinstance(rows, list):
+        raise NativeEvidenceError("N1 diagnostic resolutions must be a list")
+
+    grouped: dict[str, dict[str, dict[str, Any]]] = {}
+    for index, row in enumerate(rows):
+        if not isinstance(row, Mapping):
+            raise NativeEvidenceError(f"resolutions[{index}] must be an object")
+        resolution_id = row.get("resolution_id")
+        target_id = row.get("target_id")
+        if not isinstance(resolution_id, str) or not resolution_id:
+            raise NativeEvidenceError(f"resolutions[{index}].resolution_id must be non-empty")
+        if target_id not in target_ids:
+            raise NativeEvidenceError("N1 diagnostic references an unknown target")
+        target_id = str(target_id)
+        by_target = grouped.setdefault(resolution_id, {})
+        if target_id in by_target:
+            raise NativeEvidenceError("N1 diagnostic has duplicate target rows at one resolution")
+
+        raycast_ids = _witness_ids(row.get("raycast_witness_ids"), "raycast_witness_ids")
+        rendered_ids = _witness_ids(
+            row.get("rendered_depth_witness_ids"), "rendered_depth_witness_ids"
+        )
+        checked_ids = _witness_ids(
+            [
+                witness.get("witness_id")
+                for witness in row.get("witnesses", [])
+                if isinstance(witness, Mapping)
+            ],
+            "witnesses[*].witness_id",
+        )
+        if not isinstance(row.get("witnesses"), list) or len(checked_ids) != len(row["witnesses"]):
+            raise NativeEvidenceError("N1 diagnostic witnesses must be objects with witness IDs")
+        unchecked_ids = _witness_ids(
+            row.get("render_unchecked_witness_ids"), "render_unchecked_witness_ids"
+        )
+        rejected_ids = _witness_ids(
+            row.get("render_rejected_witness_ids"), "render_rejected_witness_ids"
+        )
+        if row.get("raycast_candidate_count") != len(raycast_ids):
+            raise NativeEvidenceError("raycast_candidate_count does not match candidate IDs")
+        if row.get("render_checked_count") != len(checked_ids):
+            raise NativeEvidenceError("render_checked_count does not match witness records")
+        if not set(checked_ids).issubset(raycast_ids) or not set(rendered_ids).issubset(
+            checked_ids
+        ):
+            raise NativeEvidenceError("rendered witnesses must be checked raycast candidates")
+        if set(unchecked_ids) != set(raycast_ids) - set(checked_ids):
+            raise NativeEvidenceError(
+                "unchecked witnesses must be exactly the unrendered candidates"
+            )
+        if set(rejected_ids) != set(checked_ids) - set(rendered_ids):
+            raise NativeEvidenceError("rejected witnesses must be exactly checked non-observations")
+        if row.get("render_complete") is not (not unchecked_ids):
+            raise NativeEvidenceError("render_complete is inconsistent with unchecked witnesses")
+
+        witness_by_id = {
+            str(witness["witness_id"]): witness for witness in row["witnesses"]
+        }
+        for witness_id in rendered_ids:
+            rendered = witness_by_id[witness_id].get("rendered_depth")
+            if not isinstance(rendered, Mapping) or rendered.get("visible") is not True:
+                raise NativeEvidenceError(
+                    "rendered-depth witness lacks a positive rendered observation"
+                )
+        by_target[target_id] = {
+            "target_id": target_id,
+            "raycast_witness_ids": sorted(raycast_ids),
+            "rendered_depth_witness_ids": sorted(rendered_ids),
+            "render_unchecked_witness_ids": sorted(unchecked_ids),
+            "render_rejected_witness_ids": sorted(rejected_ids),
+            "render_complete": row["render_complete"],
+        }
+
+    required_resolutions = {"coarse", "medium", "fine"}
+    if not required_resolutions.issubset(grouped):
+        raise NativeEvidenceError("N1 diagnostic requires coarse, medium, and fine resolutions")
+    normalized_resolutions: list[dict[str, Any]] = []
+    for resolution_id in sorted(grouped):
+        by_target = grouped[resolution_id]
+        if set(by_target) != target_ids:
+            raise NativeEvidenceError(f"N1 diagnostic is missing target rows at {resolution_id}")
+        normalized_resolutions.append(
+            {
+                "resolution_id": resolution_id,
+                "targets": [by_target[target_id] for target_id in sorted(target_ids)],
+            }
+        )
+    return {
+        "schema": NATIVE_N1_NORMALIZED_SCHEMA,
+        "source_schema": NATIVE_N1_DIAGNOSTIC_SCHEMA,
+        "formal": False,
+        "source_scan_sha256": source_scan_sha256,
+        "source_scenario_hash": scenario_hash,
+        "source_seed": seed,
+        "target_ids": sorted(target_ids),
+        "sampling": observations.get("sampling"),
+        "camera": observations.get("camera"),
+        "claim_boundary": observations.get("claim_boundary"),
+        "resolutions": normalized_resolutions,
+    }
+
+
+def evaluate_n1_diagnostic_sweep(
+    targets: Sequence[NativeTarget],
+    observations: Mapping[str, Any],
+    *,
+    convergence_tolerance: float = 0.02,
+    expected_scan_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Produce a diagnostic-only N1 convergence report from a v2 sweep.
+
+    This function deliberately returns a non-admitted report even when target
+    membership happens to stabilize.  The v2 sweep samples one yaw spacing and
+    one pitch, and does not measure the rendered surface/occlusion statistics
+    required by Gate E.
+    """
+
+    tolerance = _finite(convergence_tolerance, "convergence_tolerance")
+    if not 0.0 <= tolerance <= 1.0:
+        raise NativeEvidenceError("convergence_tolerance must be in [0, 1]")
+    normalized = normalize_n1_diagnostic_sweep(
+        targets, observations, expected_scan_sha256=expected_scan_sha256
+    )
+    target_ids = set(normalized["target_ids"])
+    by_resolution = {
+        entry["resolution_id"]: entry["targets"] for entry in normalized["resolutions"]
+    }
+    per_resolution: dict[str, dict[str, Any]] = {}
+    for resolution_id, rows in by_resolution.items():
+        raycast_targets = {
+            row["target_id"] for row in rows if row["raycast_witness_ids"]
+        }
+        rendered_targets = {
+            row["target_id"] for row in rows if row["rendered_depth_witness_ids"]
+        }
+        raycast_witness_count = sum(len(row["raycast_witness_ids"]) for row in rows)
+        rendered_witness_count = sum(len(row["rendered_depth_witness_ids"]) for row in rows)
+        rejected_witness_count = sum(len(row["render_rejected_witness_ids"]) for row in rows)
+        unchecked_witness_count = sum(len(row["render_unchecked_witness_ids"]) for row in rows)
+        per_resolution[resolution_id] = {
+            "raycast_target_ids": sorted(raycast_targets),
+            "rendered_target_ids": sorted(rendered_targets),
+            "raycast_only_target_ids": sorted(raycast_targets - rendered_targets),
+            "raycast_witness_count": raycast_witness_count,
+            "rendered_depth_witness_count": rendered_witness_count,
+            "render_rejected_witness_count": rejected_witness_count,
+            "render_unchecked_witness_count": unchecked_witness_count,
+            "render_complete": unchecked_witness_count == 0,
+        }
+    medium = set(per_resolution["medium"]["rendered_target_ids"])
+    fine = set(per_resolution["fine"]["rendered_target_ids"])
+    membership_delta = medium ^ fine
+    membership_delta_fraction = len(membership_delta) / len(target_ids)
+    boundary = normalized.get("claim_boundary")
+    full_universe = (
+        isinstance(boundary, Mapping)
+        and boundary.get("full_public_viewpose_universe") is True
+    )
+    blockers: list[str] = []
+    if not all(report["render_complete"] for report in per_resolution.values()):
+        blockers.append("one or more resolution rows have unrendered raycast candidates")
+    if membership_delta_fraction > tolerance:
+        blockers.append("rendered target membership has not converged from medium to fine")
+    if not full_universe:
+        blockers.append("the artifact does not establish a full public ViewPose universe")
+    blockers.extend(
+        [
+            "yaw resolution has not been swept",
+            "pitch resolution has not been swept",
+            "rendered target surface-area and occlusion statistics are absent",
+        ]
+    )
+    return {
+        "schema": "md-qd-swarm.native-n1-diagnostic-report.v1",
+        "formal": False,
+        "benchmark_admission": "not-admitted",
+        "source_scan_sha256": normalized["source_scan_sha256"],
+        "source_scenario_hash": normalized["source_scenario_hash"],
+        "source_seed": normalized["source_seed"],
+        "n0_ids": sorted(target_ids),
+        "per_resolution": per_resolution,
+        "rendered_n1_ids_at_fine": sorted(fine),
+        "rendered_n1_ratio_at_fine": len(fine) / len(target_ids),
+        "loss_sets": {"N0->rendered_N1_at_fine": sorted(target_ids - fine)},
+        "position_membership_convergence": {
+            "comparison": "medium_to_fine",
+            "symmetric_difference_ids": sorted(membership_delta),
+            "symmetric_difference_fraction_of_n0": membership_delta_fraction,
+            "tolerance": tolerance,
+            "converged": membership_delta_fraction <= tolerance,
+        },
+        "raycast_render_relation": (
+            "rendered-depth-semantic witnesses are a checked subset of raycast candidates"
+        ),
+        "formal_blockers": blockers,
+        "normalized_artifact": normalized,
+    }
+
+
 def validate_n1_observations(
     targets: Sequence[NativeTarget],
     observations: Mapping[str, Any],
     *,
     convergence_tolerance: float = 0.02,
+    expected_scan_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Validate an Isaac ViewPose resolution sweep without silently merging evidence."""
+    """Reject a diagnostic artifact when it is offered as a formal N1 receipt."""
 
-    if (
-        not isinstance(observations, Mapping)
-        or observations.get("schema") != "md-qd-swarm.native-viewpose-sweep.v1"
-        or observations.get("geometry_evidence_kind") != NATIVE_RAYCAST_GEOMETRY_KIND
-    ):
-        raise NativeEvidenceError("N1 observations must carry native raycast/depth evidence")
-    resolutions = observations.get("resolutions")
-    if not isinstance(resolutions, list) or len(resolutions) < 3:
-        raise NativeEvidenceError("N1 requires at least coarse, medium, and fine resolutions")
-    tolerance = _finite(convergence_tolerance, "convergence_tolerance")
-    if tolerance < 0.0 or tolerance > 1.0:
-        raise NativeEvidenceError("convergence_tolerance must be in [0, 1]")
-    if not targets or len({target.target_id for target in targets}) != len(targets):
-        raise NativeEvidenceError("N1 target input must contain unique targets")
-    target_ids = {target.target_id for target in targets}
-    required_resolutions = {"coarse", "medium", "fine"}
-    seen_resolutions: set[str] = set()
-    per_target: dict[str, dict[str, Mapping[str, Any]]] = {
-        target_id: {} for target_id in target_ids
-    }
-    for index, resolution in enumerate(resolutions):
-        if not isinstance(resolution, Mapping):
-            raise NativeEvidenceError(f"resolutions[{index}] must be an object")
-        resolution_id = resolution.get("resolution_id")
-        if not isinstance(resolution_id, str) or not resolution_id.strip():
-            raise NativeEvidenceError(f"resolutions[{index}].resolution_id must be non-empty")
-        if resolution_id in seen_resolutions:
-            raise NativeEvidenceError("N1 resolution IDs must be unique")
-        seen_resolutions.add(resolution_id)
-        rows = resolution.get("targets")
-        if not isinstance(rows, list) or len(rows) != len(target_ids):
-            raise NativeEvidenceError(f"resolutions[{index}].targets must be a list")
-        for row in rows:
-            if not isinstance(row, Mapping) or row.get("target_id") not in target_ids:
-                raise NativeEvidenceError("N1 observation references an unknown target")
-            target_id = str(row["target_id"])
-            if resolution_id in per_target[target_id]:
-                raise NativeEvidenceError("N1 has duplicate target rows at one resolution")
-            raycast = row.get("raycast_witness_ids")
-            depth = row.get("rendered_depth_witness_ids")
-            if not isinstance(raycast, list) or not isinstance(depth, list):
-                raise NativeEvidenceError(
-                    "N1 rows require raycast and rendered-depth witness IDs"
-                )
-            if any(not isinstance(witness, str) or not witness for witness in raycast + depth):
-                raise NativeEvidenceError("N1 witness IDs must be non-empty strings")
-            if len(set(raycast)) != len(raycast) or len(set(depth)) != len(depth):
-                raise NativeEvidenceError("N1 witness IDs must be unique within each backend")
-            if set(raycast) != set(depth):
-                raise NativeEvidenceError(
-                    "raycast/rendered-depth witness mismatch; N1 fails closed"
-                )
-            visible_fraction = _finite(
-                row.get("visible_area_fraction"), "visible_area_fraction"
-            )
-            occlusion = _finite(row.get("occlusion_ratio"), "occlusion_ratio")
-            if not 0.0 <= visible_fraction <= 1.0 or not 0.0 <= occlusion <= 1.0:
-                raise NativeEvidenceError("N1 visibility metrics must be in [0, 1]")
-            per_target[target_id][resolution_id] = row
-    if not required_resolutions.issubset(seen_resolutions):
-        raise NativeEvidenceError("N1 requires coarse, medium, and fine resolutions")
-    retained: set[str] = set()
-    convergence: dict[str, Any] = {}
-    for target_id, rows in per_target.items():
-        if set(rows) != seen_resolutions:
-            raise NativeEvidenceError(f"N1 is missing resolution rows for target {target_id}")
-        final = rows["fine"]
-        witnesses = set(final["raycast_witness_ids"])
-        if witnesses:
-            retained.add(target_id)
-        previous = rows["medium"]
-        delta = abs(
-            float(final["visible_area_fraction"]) - float(previous["visible_area_fraction"])
+    report = evaluate_n1_diagnostic_sweep(
+        targets,
+        observations,
+        convergence_tolerance=convergence_tolerance,
+        expected_scan_sha256=expected_scan_sha256,
+    )
+    if report["formal_blockers"]:
+        raise NativeEvidenceError(
+            "N1 diagnostic cannot mint a formal N1 receipt: "
+            + "; ".join(report["formal_blockers"])
         )
-        convergence[target_id] = {
-            "witness_count": len(witnesses),
-            "visible_area_fraction": float(final["visible_area_fraction"]),
-            "occlusion_ratio": float(final["occlusion_ratio"]),
-            "fine_medium_delta": delta,
-            "converged": delta <= tolerance,
-        }
-        if delta > tolerance:
-            raise NativeEvidenceError(f"N1 target {target_id} has not converged")
-    n0 = set(target_ids)
+    fine_ids = report["rendered_n1_ids_at_fine"]
+    n0_ids = report["n0_ids"]
     return {
-        "n0_ids": sorted(n0),
-        "n1_ids": sorted(retained),
-        "loss_sets": {"N0->N1": sorted(n0 - retained)},
-        "n1_ratio": len(retained) / len(n0) if n0 else 0.0,
-        "convergence": convergence,
-        "raycast_depth_agreement": True,
-        "formal": False,
+        "n0_ids": n0_ids,
+        "n1_ids": fine_ids,
+        "loss_sets": {"N0->N1": report["loss_sets"]["N0->rendered_N1_at_fine"]},
+        "n1_ratio": report["rendered_n1_ratio_at_fine"],
+        "convergence": report["position_membership_convergence"],
+        "raycast_render_relation": report["raycast_render_relation"],
+        "formal": True,
     }
 
 

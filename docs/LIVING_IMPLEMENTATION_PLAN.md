@@ -82,8 +82,9 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 新增 `native_evidence.py`、`native_n0_n1.py` 和原生证据回归测试：只接受带
   mesh/voxel 证据类型、protected geometry、scene content hash 的 native scan；
   目标 ID 现在绑定 `scenario_hash + generation seed`，manifest 必须可从 seed 完整再生成；
-  N1 强制 `coarse/medium/fine`、每目标每分辨率唯一一行、raycast/rendered-depth witness
-  一致且 fine-medium 面积变化在容差内。所有产物明确 `formal=false`。
+  N1 diagnostic 强制 `coarse/medium/fine`、每目标每分辨率唯一一行，并完整记录
+  raycast candidate、rendered-positive、rejected 和 unchecked witness；target-level
+  fine-medium membership 仍须在容差内。所有诊断产物明确 `formal=false`。
 - 新增 `tools/native_geometry_scan.py`：从外部 benchmark 的 City-Lite selective
   composition 读取原生 USD `Cube`/`Mesh`，通过 stage traversal、`UsdGeom.XformCache`
   和有界三角面表面采样生成 13 个结构域的 mesh hash、保护几何和 voxel occupancy。
@@ -293,7 +294,8 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
 - Gate E：加密 ViewPose 后 N1、每目标 witness 数和遮挡分箱在预注册容差内收敛，并报告
   离散近似误差/不确定区间；独立渲染复核一致；
   低/中/高遮挡在实测指标上显著可分。
-- 失败判据：N1 随分辨率持续大幅上升，或 raycast 与 depth 判定系统性冲突。
+- 失败判据：N1 随分辨率持续大幅上升，或 raycast candidate→rendered-positive/rejected
+  分区出现无法由几何/标定解释的系统性异常。
 - 替代路线：自适应细化边界 ViewPose，使用置信区间而不是宣称单一精确 N1。
 
 ### F. N2 oracle 与任务负载校准
@@ -621,8 +623,9 @@ raycast/depth sweep；下一步最小可证伪实验是固定朝向网格上的�
 
 本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
-修复后 manifest 必须从 scan、scenario hash、seed 和参数完整重生成，N1 未收敛或
-raycast/depth 不一致会 fail closed。随后 v1/v2 原生诊断补齐了 bounded raycast/depth
+修复后 manifest 必须从 scan、scenario hash、seed 和参数完整重生成，N1 未收敛会
+fail closed；raycast 只作为候选筛选，rendered depth/semantic 才是接受证据。
+随后 v1/v2 原生诊断补齐了 bounded raycast/depth
 证据，并发现目标感知 look-at 与渲染预算两个独立偏差，但仍不等于正式 N1。该提交已推送到 `origin/main`；远端分支核对仍只有
 `main`。
 
@@ -908,3 +911,49 @@ Ruff、build、editable install 和 `git diff --check` 仍需在提交前重新�
 当前阻塞不变：native N1 位置/yaw/pitch 收敛、native joint N2、N3→N4→N5 receipt、
 双 episode online QD+RL 和正式统计尚未完成。下一步最小实验仍是固定公开姿态网格、
 只增加位置分辨率，比较 raycast/depth witness 的收敛并保持 `formal=false`。
+
+## 17. 2026-07-25 N1 contract correction
+
+Work package: E remains active at the diagnostic level and is not formally
+admitted. This update retires the old native-viewpose-sweep.v1 assumption that
+raycast and rendered-depth witness IDs must be equal.
+
+The v2 native sweep has two evidence stages. PhysX raycast produces candidates;
+rendered depth plus semantic `search_target` pixels accept or reject checked
+candidates. The normalizer now verifies the complete partition and preserves
+both loss types:
+
+```text
+raycast candidates = rendered checks + unchecked candidates
+rendered checks = positive depth/semantic witnesses + rejected checks
+```
+
+The diagnostic evaluator reports target IDs at every resolution, raycast-only
+targets, rejected and unchecked witness counts, and medium-to-fine target-level
+membership convergence. It never returns a formal N1 admission. The strict
+receipt path rejects the v2 diagnostic until all public ViewPose axes (position,
+yaw, pitch), full coverage, rendered surface/occlusion statistics, and the
+declared convergence tolerance are independently satisfied.
+
+The external calibrated v14 artifact was re-analysed without copying its
+private manifest into the repository. Its result is `7/8` rendered targets at
+fine resolution, with one target changing between medium and fine (`0.125` of
+N0 versus the `0.02` tolerance). Raycast/rendered witness totals are
+`21/6`, `44/24`, and `405/203` for coarse/medium/fine; all candidates were
+rendered, and the remainder are explicit rejections. Formal blockers remain
+position membership non-convergence, no yaw/pitch sweep, no proof of the full
+public ViewPose universe, and absent surface/occlusion statistics.
+
+Verification:
+
+- `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe -m pytest tests/test_native_evidence.py tests/test_native_n1_sweep.py -q`: passed.
+- The same interpreter's Ruff check over the changed native adapter, CLI, and
+  tests: passed.
+- The v14 re-analysis used the artifact SHA-256
+  `AB9BA2CFE88646286E04201275194D274ADCE03B55AFF64A1C9EEB8617AB4D49`.
+
+Reflection: the earlier validator was stricter in the wrong dimension and
+could not represent a legitimate raycast false positive. It is now strict on
+evidence completeness and explicit about why a diagnostic cannot be formal.
+The next falsifiable experiment remains a fixed-scenario position-resolution
+sweep with complete renders, followed separately by yaw and pitch sweeps.

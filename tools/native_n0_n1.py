@@ -9,6 +9,7 @@ from pathlib import Path
 from md_qd_swarm.native_evidence import (
     NativeEvidenceError,
     NativeGeometryScan,
+    evaluate_n1_diagnostic_sweep,
     generate_native_targets,
     load_json,
     native_manifest,
@@ -41,6 +42,14 @@ def _parser() -> argparse.ArgumentParser:
     validate.add_argument("--manifest", type=Path, required=True)
     validate.add_argument("--observations", type=Path, required=True)
     validate.add_argument("--output", type=Path, required=True)
+    evaluate = sub.add_parser(
+        "evaluate",
+        help="write a diagnostic-only report; this command cannot admit N1",
+    )
+    evaluate.add_argument("--geometry", type=Path, required=True)
+    evaluate.add_argument("--manifest", type=Path, required=True)
+    evaluate.add_argument("--observations", type=Path, required=True)
+    evaluate.add_argument("--output", type=Path, required=True)
     return parser
 
 
@@ -73,7 +82,31 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         manifest = load_json(args.manifest)
         targets = parse_native_manifest(scan, manifest)
-        n1 = validate_n1_observations(targets, load_json(args.observations))
+        observations = load_json(args.observations)
+        if args.command == "evaluate":
+            report = evaluate_n1_diagnostic_sweep(
+                targets,
+                observations,
+                expected_scan_sha256=scan.scan_sha256,
+            )
+            _write(args.output, report)
+            print(
+                json.dumps(
+                    {
+                        "status": "evaluated",
+                        "n0": len(targets),
+                        "rendered_n1_at_fine": len(report["rendered_n1_ids_at_fine"]),
+                        "formal": False,
+                        "formal_blockers": len(report["formal_blockers"]),
+                    }
+                )
+            )
+            return 0
+        n1 = validate_n1_observations(
+            targets,
+            observations,
+            expected_scan_sha256=scan.scan_sha256,
+        )
         _write(args.output, native_receipt(scan, targets, n1))
         print(
             json.dumps(
