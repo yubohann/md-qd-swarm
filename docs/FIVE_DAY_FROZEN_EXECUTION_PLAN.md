@@ -33,7 +33,8 @@ episode 2 使用该临时状态；pair 结束即丢弃，不能把一个测试�
    一个项目自有原生 runner。旧 runner 只复用 CF2X 控制和传感器接口，不复用旧目标、
    method、route-conditioned sampler 或旧结果。
 5. 运行一个 1 机和一个 8 机 smoke，必须各自产出完整 token lineage、N3-N5 retained/loss
-   IDs、相机帧索引、失败记录和状态 hash。通过后立即停止改代码。
+   IDs、相机帧索引、失败记录和状态 hash。8 目标只用于验证最小原生链路，不得作为
+   主方法结果或外推到 32/48 目标。通过后立即停止改代码。
 
 Day-1 Gate：项目自有场景和 manifest 可重放；N0 不随 fleet/sensor/method 改变；N1 至少
 覆盖三个高度带且收敛；1/8 机原生 receipt 能闭环。缺可选日志但主要证据已落盘不重跑。
@@ -42,8 +43,11 @@ Day-1 Gate：项目自有场景和 manifest 可重放；N0 不随 fleet/sensor/m
 
 1. 对 1/2 机小任务跑 exact/bounded 交叉检查，对 4/8 机跑 bounded oracle，保存 gap、
    每机路线、时间、能量、通信、避碰和返航证据。
-2. 对已冻结任务按 `N2/N1` 标记 feasible、balanced、overloaded。32 目标中心配置只有在
-   N1/N2 通过后才 admitted；48/64 容量不足就 fail closed，不复制目标、不放宽 clearance。
+2. 按目标规模分层校准：8 目标只做链路 smoke，16 目标做小规模交叉检查，32 目标作为
+   主实验候选，48 目标做压力候选，64 目标只有通过原生容量、N1 收敛和 N2 才能计入。
+   对每个规模按 `N1/N0` 和 `N2/N1` 标记可见性与 feasible/balanced/overloaded；32 目标
+   中心配置只有在 N1/N2 通过后才 admitted。容量不足就 fail closed，不复制目标、不放宽
+   clearance。
 3. 对 Q1R1、Q1R0、Q0R1 分别从空 state 开始训练；Q0R0 不学习。每个 arm 使用相同的
    train task、候选数 32、计算/感知/物理预算。每个 receipt 后原子保存 state/hash。
 4. Q1R1/Q1R0 用 train receipt 重新建立 archive；Q1R1/Q0R1 用非终止 TD transition

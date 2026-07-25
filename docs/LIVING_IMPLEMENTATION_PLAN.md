@@ -1318,8 +1318,11 @@ pytest 通过；需要在新的 clean commit 重新生成 artifact，旧 v4 文�
 ### 26.4 本轮结束后的唯一下一步
 
 完成 CPU 全量验证、提交并推送 clean `main` 后，先重跑项目自有 E0 geometry scan。
-旧 `E:\rivermark-runs`、旧 scene hash 和 dirty-tree artifact 一律不用。E0 通过后只推进
-`8 targets` 的 E1/E2；N1 收敛前不启动 N2 排名，单机 N3-N5 未闭环前不启动四臂训练。
+旧 `E:\rivermark-runs`、旧 scene hash 和 dirty-tree artifact 一律不用。E0 通过后先用
+`8 targets` 做最小原生链路 smoke，但它不是主实验，也不能外推到 32/48。随后必须按
+`16 -> 32 -> 48` 逐级推进：16 做小规模校准，32 做主实验候选，48 做压力候选；64
+只有在原生容量、N1 收敛和 N2 证据都通过后才启用。N1 收敛前不启动 N2 排名，单机
+N3-N5 未闭环前不启动四臂训练。
 
 本轮 CPU Gate 使用
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`：187 项 pytest、
@@ -1355,6 +1358,94 @@ Ruff、wheel/sdist build、editable install 和 `git diff --check` 全部通过�
 本轮本地提交为 `2f77373`；两次 `git push origin main` 均因无法连接
 `github.com:443` 失败，远端尚未同步。网络恢复后只允许推送现有 `main`，不 force push，
 不改变冻结文件、版本字符串或队列哈希。
+
+## 28.1 Recall, headroom, time, and distribution calibration
+
+The benchmark must be neither invisible nor saturated. These are calibration
+rules for selecting the centre condition from the pre-registered bank. They do
+not change N0-N5, version `0.1.0`, blind-test seeds, or the frozen matrix.
+
+1. **Visibility:** formal centre tasks require `N1/N0 >= 0.90` and at least
+   three actual altitude bands. Lower values remain labelled diagnostics, not
+   hidden algorithm misses.
+2. **Reachability:** use evaluator-only N2, never route or target-distance
+   proxies. The centre must satisfy `0.65 <= N2/N1 < 0.90`.
+3. **Headroom:** run all four executable baselines on the same pilot episodes.
+   The strongest baseline should be in `0.40 <= max_b(N5/N2) <= 0.65`; a paired
+   upper bound above `0.75` is near-ceiling and cannot be the primary centre.
+   If all rows are near-ceiling, report non-identifiability; if all are near
+   zero, report overload or execution failure. Do not tune baselines to create
+   a desired result, and do not inspect Q1R1 test outcomes when choosing rows.
+
+Use only frozen time budgets `120/300/600 s`. Select the centre using bounded
+oracle and baseline pilot evidence, normally with balanced `N2/N1` and
+`T_oracle/T_budget` around `0.75--0.95`. Report time to 50/75/80% of N2,
+makespan, timeout, return failure, and throughput. Never change coordinates,
+clearance, or confirmation rules to manufacture a curve.
+
+### Target-count decision (2026-07-25)
+
+The experiment is not an eight-target experiment. The count has five distinct roles:
+
+| Count | Role | Allowed claim |
+| --- | --- | --- |
+| 8 | native N3->N5 smoke and controller/perception debugging | proves only that the chain can produce evidence on a small task |
+| 16 | calibration and cross-check | estimates small-task variance and catches scale-specific failures |
+| 32 | primary comparison | all QD/RL arms and strong baselines must report this scale |
+| 48 | stress/generalization | tests congestion, occlusion and coordination under a heavier load |
+| 64 | optional capacity stress | included only if native overlay capacity, N1 convergence and N2 are admitted |
+
+No result from 8 targets is used to support a 32- or 48-target claim. The primary task is
+selected only after three independent checks on the same frozen manifest:
+
+1. **Visibility:** `N1/N0 >= 0.90`, at least three measured altitude bands, and converged
+   rendered-depth witness sets. A low value is a sensor/ViewPose problem, not evidence that
+   the method missed targets.
+2. **Reachability:** evaluator-private exact/bounded N2 gives a calibrated load. The balanced
+   candidate is `0.65 <= N2/N1 < 0.90`; feasible and overloaded candidates are retained as
+   separate controls.
+3. **Headroom:** all executable baselines run with identical budgets. If the strongest baseline
+   is near zero, reduce difficulty only by choosing a pre-registered easier budget/scale; if it
+   is near N2 ceiling, choose a pre-registered harder budget/scale. Coordinates, target IDs,
+   clearance, matching, and confirmation thresholds are never changed to create a gap.
+
+Time is selected from the frozen set `120/300/600 s` using N2 makespan and baseline pilot
+evidence. The main condition normally uses the budget whose oracle consumes about `75--95%`
+of the budget and whose strongest baseline is neither floor nor ceiling. Report time to
+`50/75/80%` of N2, makespan, `N5/N0`, `N5/N2`, timeout and return failure. A low N5 is first
+localized through the funnel (`N1`, `N2`, `N3`, `N4`, `N5`) before any task redesign.
+
+The spatial distribution is continuous 3-D, not a set of horizontal planes. `dispersed`,
+`mixed`, and `clustered` are independent of height profile and occlusion. Cluster centres come
+from public SAR structures; hard-core separation, local occupancy, clearance, altitude-band
+coverage, nearest-neighbour statistics, height entropy and cluster purity are recorded. The
+old F1--F6 entries are failure causes, not active algorithms: their useful constraints (route-
+independent N0, geometry-derived visibility, bounded N2 naming, native evidence, and hashed
+scene identity) remain enforced; their old coordinates, route-conditioned targets, fixed-height
+planes and distance-as-found logic are retired.
+
+Distribution is accepted only when diagnostics show: dispersed has larger 3-D
+nearest-neighbour distance and lower pair correlation; clustered has elevated
+Ripley/pair correlation near public structural centres; mixed contains both
+components; all formal profiles have continuous z, real span/std, and at least
+three altitude bands; every target has structural provenance, measured
+occupancy, clearance, witness count, and geometry-derived occlusion evidence.
+The current native scan must not claim roof/entrance/alley capacity before
+those domains are present. Rows requiring copied targets or relaxed clearance
+fail capacity admission.
+
+Historical F-001--F-006 are not an active algorithm. Their reusable ideas are:
+independent N0/funnel (F-001), 3-D point processes and diagnostics (F-002),
+ray/depth occlusion (F-003), bounded oracle/gap (F-004), native receipt causal
+evidence (F-005), and content-hash fail-closed scene identity (F-006). Old
+coordinates, route-conditioned visibility, fixed-height lattices,
+root-distance found scores, and `E:\\rivermark-runs` are not inherited.
+
+Five-day priority is: Day 1 E0/N0/N1; Day 2 N2 and baseline headroom pilot;
+Day 3 native 1/2-UAV N3-N5 plus communication handoff; Day 4 fresh QD/RL,
+ablations and admitted fleet scaling; Day 5 batch execution, paired statistics,
+one blind test, hashes and publication. Pending native jobs remain pending and
+are never replaced by CPU contracts or external data.
 
 ## 28. 2026-07-25 strict evidence and validation-screening repair
 
