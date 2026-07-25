@@ -1152,16 +1152,28 @@ facade、midblock service wall、west tower rubble screen、north skybridge debr
 对象不在被选择根中，且禁止整棵 `/World` reference。问题仅在这八个静态 Gprim 使用
 绝对 `/World/Materials/...` 关系，而选择性 composition 没有该材质作用域。
 
-adapter v2 的最小边界修复为：只在 stage 的 strongest project layer 覆盖不存在的
-direct material binding，绑定到 `/World/MDQDStaticMaterials/NeutralStructural`；任何
-不是 `/World/Materials/...` 的缺失目标或任何覆盖后的残留缺失 target 都立即失败。
-有效的源材质不改动。scan artifact 现保存三项可审计计数：
+提交 `2216ac1` 的首次原生复核按设计失败，并发现原假设不完整：城市建筑的选择性
+reference 也会丢失一部分位于已批准静态树内的局部 `Looks` target。首个反例位于
+`rivermark_plaza_building_b/.../Cube_01`，其 target 仍在
+`/World/StaticScene/City/Rivermark/.../Looks/...` 内，并不是 Mission 或外部数据。
+新增 F-039：选择性 reference 的静态局部 Looks 丢失；出现 1 次。失败 artifact 保存在
+ignored 的 `debug/native_runs/geometry/geometry_scan_material_v2.json`，不得提交或当作 scan。
+
+adapter v3 的最小边界修复为：只在 stage 的 strongest project layer 覆盖两类不存在的
+direct material binding，即排除的 `/World/Materials/...` 和已批准静态根内部的局部
+`Looks`；两者均绑定到 `/World/MDQDStaticMaterials/NeutralStructural`。其他缺失 target
+仍立即失败，有效源材质不改动。scan artifact 现保存缺失 Gprim、两类 target、未知
+target、替换 Gprim 和残留未解析 target 的可审计计数，包括：
 `static_gprim_missing_material_binding_count`、
+`excluded_world_material_target_count`、
+`approved_static_local_look_target_count`、
+`unexpected_missing_material_target_count`、
 `static_gprim_rebound_to_project_material_count`、
 `static_gprim_unresolved_material_binding_count`。
 
-该代码在提交前完成 144 项 CPU pytest、38 文件 repository checker、Ruff、wheel/sdist
+该代码在提交前完成 145 项 CPU pytest、38 文件 repository checker、Ruff、wheel/sdist
 build、editable install 和 `git diff --check`。它不关闭 F-038；下一步最小可证伪实验是
-在此 clean commit 用同一 `0.75 m` geometry scan 命令重跑，要求残留绑定为零、无
+在 adapter v3 clean commit 用同一 `0.75 m` geometry scan 命令重跑，要求未知/残留
+绑定为零、无
 materials scope 警告、无 Mission/route/target prim，且仅把新 scene-content hash 的 scan
 作为后续 N1 诊断输入。失败则保留 F-038 并停止 N1/N2/QD/RL。

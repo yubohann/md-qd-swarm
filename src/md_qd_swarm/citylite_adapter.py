@@ -421,19 +421,30 @@ def _under_static_roots(path: str, roots: Sequence[str]) -> bool:
     return any(path == root or path.startswith(root + "/") for root in roots)
 
 
+def _missing_material_target_category(
+    target: str,
+    roots: Sequence[str],
+) -> str:
+    if target.startswith("/World/Materials/"):
+        return "excluded_world_material"
+    if _under_static_roots(target, roots):
+        return "approved_static_local_look"
+    return "unexpected"
+
+
 def _replace_missing_static_material_bindings(
     stage: Any,
     authority: ProjectCityLiteAuthority,
 ) -> dict[str, int]:
     """Replace only broken imported material targets with a project-owned material.
 
-    The City-Lite source's four static collapse objects and their warning lights
-    carry absolute bindings below ``/World/Materials``.  Selective reference
-    composition deliberately excludes the old task's full materials hierarchy,
-    so those targets cannot resolve.  Importing that hierarchy would bring old
-    task-labelled assets into the public scene.  This function instead authors
-    one neutral local material over precisely the unresolved direct bindings.
-    Valid source materials are left unchanged.
+    Selective references can drop two known classes of binding target: absolute
+    paths below the excluded source ``/World/Materials`` hierarchy, and local
+    ``Looks`` prims below an otherwise approved static reference. Importing the
+    source hierarchy would also import old task-labelled material content. This
+    function instead authors one neutral local material over precisely those two
+    classes. Valid source materials are left unchanged and any other missing
+    target fails closed.
     """
 
     from pxr import Sdf, UsdGeom, UsdShade
@@ -445,8 +456,12 @@ def _replace_missing_static_material_bindings(
     shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.82)
     material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
 
-    candidates = 0
-    rebound = 0
+    missing_bindings: list[tuple[Any, Any, list[Any]]] = []
+    category_counts = {
+        "excluded_world_material": 0,
+        "approved_static_local_look": 0,
+        "unexpected": 0,
+    }
     for prim in stage.Traverse():
         path = str(prim.GetPath())
         if not _under_static_roots(path, authority.support_roots) or not prim.IsA(
@@ -458,15 +473,29 @@ def _replace_missing_static_material_bindings(
         missing = [target for target in targets if not stage.GetPrimAtPath(target).IsValid()]
         if not missing:
             continue
-        candidates += 1
-        unexpected = [
-            target for target in missing if not str(target).startswith("/World/Materials/")
-        ]
-        if unexpected:
-            raise RuntimeError(
-                "project City-Lite static geometry has an unexpected unresolved material "
-                f"binding at {path}: {unexpected[0]}"
+        missing_bindings.append((prim, binding, missing))
+        for target in missing:
+            category = _missing_material_target_category(
+                str(target), authority.support_roots
             )
+            category_counts[category] += 1
+
+    if category_counts["unexpected"]:
+        first = next(
+            (prim, target)
+            for prim, _binding, targets in missing_bindings
+            for target in targets
+            if _missing_material_target_category(str(target), authority.support_roots)
+            == "unexpected"
+        )
+        raise RuntimeError(
+            "project City-Lite static geometry has unexpected unresolved material "
+            f"bindings count={category_counts['unexpected']} first={first[0].GetPath()}:"
+            f"{first[1]}"
+        )
+
+    rebound = 0
+    for _prim, binding, _targets in missing_bindings:
         binding.Bind(material)
         rebound += 1
 
@@ -486,7 +515,14 @@ def _replace_missing_static_material_bindings(
             f"{unresolved}"
         )
     return {
-        "static_gprim_missing_material_binding_count": candidates,
+        "static_gprim_missing_material_binding_count": len(missing_bindings),
+        "excluded_world_material_target_count": category_counts[
+            "excluded_world_material"
+        ],
+        "approved_static_local_look_target_count": category_counts[
+            "approved_static_local_look"
+        ],
+        "unexpected_missing_material_target_count": category_counts["unexpected"],
         "static_gprim_rebound_to_project_material_count": rebound,
         "static_gprim_unresolved_material_binding_count": unresolved,
     }

@@ -9,6 +9,7 @@ import pytest
 from md_qd_swarm.citylite_adapter import (
     ADAPTER_SCHEMA,
     ProjectCityLiteError,
+    _missing_material_target_category,
     _supported_structural_geometry,
     _under_static_roots,
     resolve_artifact_path,
@@ -100,6 +101,22 @@ def test_static_root_check_cannot_match_a_shared_prefix() -> None:
     assert _under_static_roots("/World/StaticScene/City/Rivermark", roots)
     assert _under_static_roots("/World/StaticScene/CityTaskObstacles/collapse", roots)
     assert not _under_static_roots("/World/StaticScene/CityTaskObstaclesOld", roots)
+
+
+def test_missing_material_targets_are_classified_fail_closed() -> None:
+    roots = ("/World/StaticScene/City", "/World/StaticScene/CityTaskObstacles")
+
+    assert (
+        _missing_material_target_category("/World/Materials/Legacy", roots)
+        == "excluded_world_material"
+    )
+    assert (
+        _missing_material_target_category("/World/StaticScene/City/Building/Looks/Wood", roots)
+        == "approved_static_local_look"
+    )
+    assert _missing_material_target_category("/World/Mission/Route/Looks/Orange", roots) == (
+        "unexpected"
+    )
 
 
 def test_project_citylite_authority_rejects_asset_drift(tmp_path: Path) -> None:

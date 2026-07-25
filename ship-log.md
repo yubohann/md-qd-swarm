@@ -21,10 +21,17 @@ bindings beneath approved static roots with a local neutral material and records
 missing/rebound/residual counts in every scan. It does not reference
 `/World/Materials` or `/World`, so no old task hierarchy enters the scene.
 
-CPU verification is complete; a native scan from the clean commit is still
-required. Until that command reports zero residual bindings and no scope warning,
-F-038, formal layer closure, N1 convergence, and benchmark admission remain
-unpassed.
+The first clean native run at `2216ac1` failed as intended: a building prim had
+an unresolved local `Looks` target below the approved static tree. This is now
+F-039 and proves that the original eight-object assumption was incomplete.
+Adapter v3 separately counts excluded world-material targets, approved
+static-local Looks, and unexpected paths. It may neutralize only the first two;
+unknown or residual bindings fail closed.
+
+CPU verification is complete; another native scan from the adapter v3 clean
+commit is required. Until that command reports zero unknown/residual bindings
+and no scope warning, F-038/F-039, formal layer closure, N1 convergence, and
+benchmark admission remain unpassed.
 
 The project reuses the valid N0 contracts, inclusive three-dimensional lattice,
 public ViewPose hashes, raycast/render partitions, and route-cooperation Gate.

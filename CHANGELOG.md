@@ -14,6 +14,14 @@
   passed CPU verification and awaits a clean-commit native scan, so it is not a
   layer-closure or benchmark-admission claim.
 
+- The first clean native falsification of that repair failed as intended and
+  exposed a second known closure class: some building references lose local
+  `Looks` targets that are still beneath the approved static tree. Adapter v3
+  classifies missing targets as excluded world materials, approved static-local
+  looks, or unexpected paths. It may neutralize only the first two; unexpected
+  paths and any residual unresolved binding still fail closed. The failed
+  artifact remains ignored and is not geometry evidence.
+
 - Closed the first project-owned native geometry-scan failure: structural-domain
   extraction now admits only Mesh/Cube prims consumed by the voxel scanner, and
   an Isaac-free supervisor validates the worker artifact so Kit shutdown cannot

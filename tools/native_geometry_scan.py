@@ -490,6 +490,15 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "static_gprim_missing_material_binding_count": static_evidence[
                     "static_gprim_missing_material_binding_count"
                 ],
+                "excluded_world_material_target_count": static_evidence[
+                    "excluded_world_material_target_count"
+                ],
+                "approved_static_local_look_target_count": static_evidence[
+                    "approved_static_local_look_target_count"
+                ],
+                "unexpected_missing_material_target_count": static_evidence[
+                    "unexpected_missing_material_target_count"
+                ],
                 "static_gprim_rebound_to_project_material_count": static_evidence[
                     "static_gprim_rebound_to_project_material_count"
                 ],
