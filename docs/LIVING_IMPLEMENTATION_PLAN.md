@@ -914,6 +914,8 @@ Ruff、build、editable install 和 `git diff --check` 仍需在提交前重新�
 
 ## 17. 2026-07-25 N1 contract correction
 
+Implementation commit: `42b0658` (`Fix native N1 diagnostic evidence contract`).
+
 Work package: E remains active at the diagnostic level and is not formally
 admitted. This update retires the old native-viewpose-sweep.v1 assumption that
 raycast and rendered-depth witness IDs must be equal.
