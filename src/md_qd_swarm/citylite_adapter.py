@@ -325,6 +325,34 @@ def validate_project_native_scan_binding(
         raise ProjectCityLiteError("native geometry scan adapter contract hash mismatch")
     if stage_evidence.get("formal_admission") is not False:
         raise ProjectCityLiteError("native geometry scan must remain non-formal")
+    count_fields = (
+        "composition_diagnostic_count",
+        "neutral_material_policy_gprim_count",
+        "static_gprim_missing_material_binding_count",
+        "excluded_world_material_target_count",
+        "approved_static_local_look_target_count",
+        "unexpected_missing_material_target_count",
+        "static_gprim_rebound_to_project_material_count",
+        "static_gprim_unresolved_material_binding_count",
+    )
+    counts: dict[str, int] = {}
+    for field in count_fields:
+        value = stage_evidence.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ProjectCityLiteError(
+                f"native geometry scan stage_evidence.{field} must be a non-negative integer"
+            )
+        counts[field] = value
+    if counts["neutral_material_policy_gprim_count"] <= 0:
+        raise ProjectCityLiteError("native geometry scan did not apply neutral material policy")
+    if counts["static_gprim_missing_material_binding_count"] != counts[
+        "static_gprim_rebound_to_project_material_count"
+    ]:
+        raise ProjectCityLiteError("native geometry scan did not repair every missing binding")
+    if counts["unexpected_missing_material_target_count"]:
+        raise ProjectCityLiteError("native geometry scan contains unexpected material targets")
+    if counts["static_gprim_unresolved_material_binding_count"]:
+        raise ProjectCityLiteError("native geometry scan contains unresolved material bindings")
 
 
 def activate_local_isaaclab_source(source_root: str | Path | None = None) -> Path:

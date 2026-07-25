@@ -37,6 +37,12 @@ Adapter v4 moves the CityTask neutralization policy into the hashed contract and
 applies it before any source-binding query; the next clean native run must also
 have warning-free stdout.
 
+The scan-binding validator now makes every composition/material counter
+mandatory and rejects missing fields, a zero policy count, unmatched repair
+counts, unexpected targets, or residual bindings. This changes the artifact
+generator version to v3 and requires one more clean native scan; the previous
+artifact cannot be edited or inherited.
+
 CPU verification is complete; another native scan from the adapter v3 clean
 commit is required. Until that command reports zero unknown/residual bindings
 and no scope warning, F-038/F-039, formal layer closure, N1 convergence, and

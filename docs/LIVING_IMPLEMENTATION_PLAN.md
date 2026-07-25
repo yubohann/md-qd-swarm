@@ -1195,3 +1195,10 @@ reference scope 警告。原因是 USD 在 `GetTargets()` 返回前已经丢弃�
 scan；必须同时满足 policy count 与实际静态 Gprim 一致、unknown/residual 为 0、stdout
 无 material scope warning。只满足 artifact 数值而日志仍警告，继续判失败。v4 提交前
 146 项 CPU pytest、repository checker、Ruff、build、editable install 和 diff check 通过。
+
+随后复核发现 material 计数虽已写入 scanner，但项目 binding validator 尚未强制读取；
+这会允许同 scene hash 的缺字段 artifact 绕过这一子门。`project-native-geometry-scan-v3`
+现强制保存 composition diagnostics 及全部 material 计数；validator 要求中性策略计数
+为正、missing Gprim 与 rebound Gprim 相等、unknown/residual 均为 0，缺字段或布尔值
+冒充整数也拒绝。新增对抗测试将 residual 从 0 改为 1，必须失败。当前 147 项 CPU
+pytest 通过；需要在新的 clean commit 重新生成 artifact，旧 v4 文件不能补字段沿用。

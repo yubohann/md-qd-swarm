@@ -173,11 +173,48 @@ def test_project_scan_binding_rejects_external_or_uncommitted_artifacts(tmp_path
         "tool_sha256": "b" * 64,
         "stage_evidence": {
             "adapter_contract_sha256": authority.contract_sha256,
+            "approved_static_local_look_target_count": 1,
+            "composition_diagnostic_count": 0,
+            "excluded_world_material_target_count": 0,
             "formal_admission": False,
+            "neutral_material_policy_gprim_count": 8,
+            "static_gprim_missing_material_binding_count": 1,
+            "static_gprim_rebound_to_project_material_count": 1,
+            "static_gprim_unresolved_material_binding_count": 0,
+            "unexpected_missing_material_target_count": 0,
         },
     }
     validate_project_native_scan_binding(payload, authority)
 
     payload.pop("source_revision")
     with pytest.raises(ProjectCityLiteError, match="source_revision"):
+        validate_project_native_scan_binding(payload, authority)
+
+
+def test_project_scan_binding_rejects_material_closure_gaps(tmp_path: Path) -> None:
+    authority = resolve_project_citylite_authority(
+        _contract(tmp_path), workspace_root=tmp_path
+    )
+    payload = {
+        "scene_id": authority.scene_id,
+        "scene_content_sha256": authority.scene_content_sha256,
+        "source_tree_clean": True,
+        "source_revision": "a" * 40,
+        "tool_path": "tools/native_geometry_scan.py",
+        "tool_sha256": "b" * 64,
+        "stage_evidence": {
+            "adapter_contract_sha256": authority.contract_sha256,
+            "approved_static_local_look_target_count": 1,
+            "composition_diagnostic_count": 0,
+            "excluded_world_material_target_count": 0,
+            "formal_admission": False,
+            "neutral_material_policy_gprim_count": 8,
+            "static_gprim_missing_material_binding_count": 1,
+            "static_gprim_rebound_to_project_material_count": 1,
+            "static_gprim_unresolved_material_binding_count": 1,
+            "unexpected_missing_material_target_count": 0,
+        },
+    }
+
+    with pytest.raises(ProjectCityLiteError, match="unresolved material bindings"):
         validate_project_native_scan_binding(payload, authority)

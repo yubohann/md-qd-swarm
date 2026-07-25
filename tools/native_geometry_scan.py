@@ -478,7 +478,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "geometry_evidence_kind": "native-mesh-voxel-v1",
             "scene_id": authority.scene_id,
             "scene_content_sha256": authority.scene_content_sha256,
-            "generator_version": "project-native-geometry-scan-v2",
+            "generator_version": "project-native-geometry-scan-v3",
             "conditioning_dependencies": ["frozen_scene", "seed-independent-geometry"],
             "bounds": box,
             "protected_boxes": [row["aabb"] for row in domain_rows],
@@ -487,6 +487,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "active_static_prim_count": static_evidence["active_static_prim_count"],
                 "native_collision_count": static_evidence["native_collision_count"],
                 "mesh_domain_count": len(domain_rows),
+                "composition_diagnostic_count": static_evidence[
+                    "composition_diagnostic_count"
+                ],
                 "neutral_material_policy_gprim_count": static_evidence[
                     "neutral_material_policy_gprim_count"
                 ],

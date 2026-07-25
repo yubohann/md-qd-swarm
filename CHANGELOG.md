@@ -30,6 +30,12 @@
   relationships. Configured roots must remain inside approved support roots.
   The v3 artifact is retired diagnostic output, not N1 input.
 
+- Strengthened project scan binding so material-closure counts are mandatory
+  evidence rather than optional telemetry. The validator requires a positive
+  neutral-policy count, one rebound for each missing-binding Gprim, and zero
+  unexpected or residual targets. Missing/non-integer fields fail closed. The
+  native generator version is now `project-native-geometry-scan-v3`.
+
 - Closed the first project-owned native geometry-scan failure: structural-domain
   extraction now admits only Mesh/Cube prims consumed by the voxel scanner, and
   an Isaac-free supervisor validates the worker artifact so Kit shutdown cannot
