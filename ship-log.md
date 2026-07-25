@@ -98,6 +98,18 @@ it returned exit code `1` without allocating Isaac Kit.
 - Claim boundary: `formal=false`; calibration/runtime diagnostic only, not
   converged N1 and not N2-N5 evidence.
 
+## 2026-07-25 calibrated full-candidate diagnostic
+
+The compatible FOV was rerun with a render budget of `512`, covering every
+candidate in the public 45-degree yaw grid. Artifact:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v14_yaw45_aspect_fullcandidate.json`
+with SHA-256
+`AB9BA2CFE88646286E04201275194D274ADCE03B55AFF64A1C9EEB8617AB4D49`.
+All coarse/medium/fine candidates were rendered (`21/44/405`), and the
+depth/semantic-positive witness counts were `6/24/203`. The measured FOV was
+`104.0000016 x 87.6591124` degrees. This is still a non-admitted diagnostic:
+the public ViewPose universe has not converged and N2-N5 remain unimplemented.
+
 ## 2026-07-25 native geometry scan
 
 The Isaac-only `tools/native_geometry_scan.py` now composes the external

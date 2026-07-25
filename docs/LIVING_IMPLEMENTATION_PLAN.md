@@ -2,7 +2,7 @@
 
 - 最后更新：2026-07-25（原生 N1 FOV 标定与前置拒绝修复）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main`（本轮 FOV 标定修复待提交）
+- 当前审计基线：`main`（v14 FOV 一致 full-candidate 诊断待提交）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -776,6 +776,16 @@ The explicit-mismatch preflight was retained at
 with SHA-256
 `20777DBC691A2912210F01D3DB023623B9E11CDDB2C7016D14E013B03EE1B5B0`; it
 returned exit code `1` without allocating Isaac Kit.
+
+The calibrated full-candidate rerun is
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v14_yaw45_aspect_fullcandidate.json`
+with SHA-256
+`AB9BA2CFE88646286E04201275194D274ADCE03B55AFF64A1C9EEB8617AB4D49`.
+Every candidate was rendered (`21/44/405` coarse/medium/fine), with
+`6/24/203` depth/semantic-positive witnesses. Measured FOV was
+`104.0000016 x 87.6591124` degrees. This replaces v11 only as a calibrated
+diagnostic comparison; it remains `formal=false` because ViewPose convergence,
+surface/occlusion statistics, and N2-N5 are still open.
 
 ## 15. 每次更新模板
 

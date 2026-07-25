@@ -29,6 +29,10 @@
   derives vertical FOV from the render dimensions when it is omitted and rejects
   an explicit aspect-inconsistent pair before Isaac Kit allocation; a compatible
   native smoke confirmed the measured intrinsics.
+- Reran the calibrated v2 sweep with a full candidate render budget. The new
+  artifact covers all `21/44/405` coarse/medium/fine candidates and retains
+  `6/24/203` depth/semantic-positive witnesses; it remains explicitly
+  non-admitted while ViewPose convergence and N2-N5 are open.
 
 - Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
   reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and
