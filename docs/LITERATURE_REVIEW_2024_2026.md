@@ -278,3 +278,43 @@ invalid. The conclusion is that the former version measured a mixture of
 coverage opportunity, route-pool union and sensor assumptions. The revised
 version can be a valid contextual online QD+RL study only if N1-N5 and resource
 conditions are independently instantiated and reported.
+
+## 2026-07-26 exact re-verification for the richness decision
+
+Crossref exact DOI lookups reconfirmed FlightBench
+(`10.1109/LRA.2025.3573167`), CARIC (`10.1109/MRA.2025.3584341`), and
+Probabilistic Frontier Prioritization (`10.1109/LRA.2026.3703222`). GitHub HEAD
+lookups reconfirmed the previously inspected source snapshots without silently
+updating local design evidence:
+
+- `thu-uav/FlightBench` at `af88801836c4a21c3e80f8a3e2182961afcb73a1`;
+- `ntu-aris/caric_baseline` at `4fcf27914731e30abc03c8a0dc5778a0fd949033`;
+- `bairuofei/LoS_constrained_navigation` at
+  `cc67f16a5f6de093722cd919e20b6b0a9fe564ec`;
+- `adaptive-intelligent-robotics/QDAC` at
+  `91bee025c23da6bd8598d05adc23bc2b7efd1c39`;
+- `lamda-bbo/RefQD` at `f40929ba64931a846c26852d05223e08c4d9553d`.
+
+The resulting design decision is narrow. FlightBench supports measured
+difficulty and latency perturbations; CARIC supports genuine 3-D ViewPose
+allocation and LoS-gated cooperation; Realm supports time-varying LoS
+connectivity; the RA-L 2026 study supports explicit fleet x clutter and fleet x
+communication tests; QDAC/RefQD support descriptor/quality separation and
+archive versioning. None supports adding arbitrary decorative noise to create
+QD headroom, and none turns a planned route archive into realised N4/N5
+evidence.
+
+The metadata was independently checked through exact Crossref work endpoints.
+Semantic Scholar resolved FlightBench to paper ID
+`4cf6110f748dc540e6aad7b5a553e34ba0d1f3c7`; OpenAlex resolved the 2026
+probabilistic-frontier paper to work `W7164550236`. A broad OpenAlex full-text
+query returned unrelated high-citation papers and was discarded rather than
+treated as evidence. Exact DOI/title verification and inspected repositories,
+not search ranking, therefore justify experiment arms.
+
+A repository name also cannot turn a static route sampler into a strong
+baseline. Cooperative frontier allocation needs online belief/frontier
+updates; FOV-aware allocation needs measured camera geometry; and
+communication/rendezvous/safety needs packet, topology, guard, and collision
+receipts. Until those exist, the implementations are planning prototypes and
+cannot support a comparison claim.

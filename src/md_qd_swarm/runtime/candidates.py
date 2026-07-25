@@ -20,6 +20,7 @@ class CandidateGenerationBudget:
     maximum_waypoints_per_agent: int = 5
     archive_parent_fraction: float = 0.5
     maximum_attempt_multiplier: int = 80
+    route_policy: str = "diverse"
 
     def __post_init__(self) -> None:
         for name in (
@@ -35,6 +36,14 @@ class CandidateGenerationBudget:
             raise ValueError("candidate waypoint bounds are inverted")
         if not 0.0 <= float(self.archive_parent_fraction) <= 1.0:
             raise ValueError("archive_parent_fraction must be in [0, 1]")
+        if self.route_policy not in {
+            "diverse",
+            "independent-3d-coverage",
+            "cooperative-region-frontier",
+            "fov-aware-region-allocation",
+            "communication-rendezvous-safety",
+        }:
+            raise ValueError("unsupported route_policy")
 
     @classmethod
     def from_method(cls, method: MethodSpec) -> CandidateGenerationBudget:
@@ -80,14 +89,33 @@ def _descriptor(
 ) -> tuple[float, float, float]:
     pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
     commanded = [pose_map[pose_id] for route in routes for pose_id in route]
-    all_regions = {pose.region for pose in pose_map.values()}
-    all_bands = {pose.altitude_band for pose in pose_map.values()}
-    regions = {pose.region for pose in commanded}
-    bands = {pose.altitude_band for pose in commanded}
+    centre_x = (catalogue.bounds_min.x + catalogue.bounds_max.x) / 2.0
+    centre_y = (catalogue.bounds_min.y + catalogue.bounds_max.y) / 2.0
+    horizontal_radius = max(
+        1.0,
+        ((catalogue.bounds_max.x - catalogue.bounds_min.x) ** 2
+         + (catalogue.bounds_max.y - catalogue.bounds_min.y) ** 2)
+        ** 0.5
+        / 2.0,
+    )
+    vertical_span = max(1.0, catalogue.bounds_max.z - catalogue.bounds_min.z)
     event_count = sum(len(events) for events in communication_events)
+    # These are planned public-geometry proxies.  The archive is updated only
+    # with the same quantities recomputed from applied camera poses/packet
+    # receipts; intended values never become realised evidence by themselves.
     return (
-        len(regions) / max(1, len(all_regions)),
-        len(bands) / max(1, len(all_bands)),
+        sum(
+            ((pose.position.x - centre_x) ** 2 + (pose.position.y - centre_y) ** 2)
+            ** 0.5
+            / horizontal_radius
+            for pose in commanded
+        )
+        / len(commanded),
+        sum(
+            (pose.position.z - catalogue.bounds_min.z) / vertical_span
+            for pose in commanded
+        )
+        / len(commanded),
         min(1.0, event_count / max(1, len(commanded))),
     )
 
@@ -115,6 +143,11 @@ def _fresh_routes(
     routes: list[tuple[str, ...]] = []
     globally_used: set[str] = set()
     pose_map = {pose.pose_id: pose for pose in poses}
+    flight_centre = (
+        (catalogue.bounds_min.x + catalogue.bounds_max.x) / 2.0,
+        (catalogue.bounds_min.y + catalogue.bounds_max.y) / 2.0,
+        (catalogue.bounds_min.z + catalogue.bounds_max.z) / 2.0,
+    )
     for agent_index in range(episode.fleet_size):
         count_span = budget.maximum_waypoints_per_agent - budget.minimum_waypoints_per_agent + 1
         waypoint_count = budget.minimum_waypoints_per_agent + (
@@ -131,14 +164,46 @@ def _fresh_routes(
                 ),
             )
         )
-        primary_region = region_order[(index // 3 + agent_index) % len(region_order)]
+        if budget.route_policy == "independent-3d-coverage":
+            # The lower-bound baseline gives each vehicle an independent sweep
+            # anchor.  It deliberately does not use the rendezvous constraint.
+            primary_region = region_order[(index + agent_index) % len(region_order)]
+        elif budget.route_policy in {
+            "cooperative-region-frontier",
+            "fov-aware-region-allocation",
+            "communication-rendezvous-safety",
+        }:
+            # Planned primary baseline candidates receive stable, disjoint
+            # region roles. Native online allocation, communication, and safety
+            # receipts are still required before any baseline is called strong.
+            primary_region = region_order[agent_index % len(region_order)]
+        else:
+            primary_region = region_order[(index // 3 + agent_index) % len(region_order)]
+        route_family = index % 4
+        if budget.route_policy == "fov-aware-region-allocation":
+            route_family = 3
+        if route_family == 0:
+            family_bands = bands[: max(1, (len(bands) + 1) // 2)]
+        elif route_family == 2:
+            family_bands = bands[len(bands) // 2 :]
+        else:
+            family_bands = bands
         preferred_bands = tuple(
-            bands[(index + agent_index + step * (agent_index + 1)) % len(bands)]
+            family_bands[
+                (index + agent_index + step * (agent_index + 1))
+                % len(family_bands)
+            ]
             for step in range(waypoint_count)
         )
         route: list[str] = []
         for step, preferred_band in enumerate(preferred_bands):
-            secondary_region = primary_region
+            previous = start if not route else pose_map[route[-1]]
+            primary_index = region_order.index(primary_region)
+            secondary_region = (
+                region_order[(primary_index + 1 + route_family) % len(region_order)]
+                if budget.route_policy == "diverse" and route_family in (1, 3)
+                else primary_region
+            )
             viable = [
                 pose
                 for pose in available
@@ -146,26 +211,75 @@ def _fresh_routes(
                 and pose.pose_id not in route
                 and pose.altitude_band == preferred_band
                 and pose.region in (primary_region, secondary_region)
+                and catalogue.line_of_sight_clear(previous.position, pose.position)
             ]
             if not viable:
                 viable = [
                     pose
                     for pose in available
-                    if pose.pose_id not in globally_used and pose.pose_id not in route
+                    if pose.pose_id not in globally_used
+                    and pose.pose_id not in route
+                    and catalogue.line_of_sight_clear(previous.position, pose.position)
                 ]
             if not viable:
                 raise ValueError("candidate generation exhausted unique public ViewPoses")
-            previous = start if not route else pose_map[route[-1]]
-            ranked = sorted(
-                viable,
-                key=lambda pose: (
-                    previous.position.distance(pose.position),
-                    rng.random(),
-                ),
-            )
-            chosen = ranked[min(len(ranked) - 1, (index + agent_index + step) % 3)]
+            if (
+                budget.route_policy == "communication-rendezvous-safety"
+                and step == waypoint_count - 1
+            ):
+                ranked = sorted(
+                    viable,
+                    key=lambda pose: (
+                        (pose.position.x - flight_centre[0]) ** 2
+                        + (pose.position.y - flight_centre[1]) ** 2
+                        + (pose.position.z - flight_centre[2]) ** 2,
+                        previous.position.distance(pose.position),
+                        pose.pose_id,
+                    ),
+                )
+            elif budget.route_policy == "fov-aware-region-allocation":
+                ranked = sorted(
+                    viable,
+                    key=lambda pose: (
+                        -sum(
+                            pose.visible_from(
+                                site.center,
+                                episode,
+                                heading_deg=pose.heading_deg,
+                            )
+                            for site in catalogue.support_sites
+                        ),
+                        previous.position.distance(pose.position),
+                        pose.pose_id,
+                    ),
+                )
+            else:
+                ranked = sorted(
+                    viable,
+                    key=lambda pose: (
+                        previous.position.distance(pose.position),
+                        pose.pose_id,
+                    ),
+                )
+            # A three-nearest-neighbour cycle produced only 25 unique routes
+            # for a 32-candidate single-UAV pool.  Draw from a bounded public
+            # geometry neighbourhood so the fixed seed remains reproducible
+            # while route diversity is not an artefact of display IDs.
+            window = min(len(ranked), 12)
+            chosen = ranked[
+                (rng.randrange(window) + index + agent_index + step) % window
+            ]
             route.append(chosen.pose_id)
             globally_used.add(chosen.pose_id)
+            previous = chosen
+        # A route is a closed action chain: the return leg is part of the
+        # public geometry and must be legal before it reaches N3 admission.
+        if not catalogue.line_of_sight_clear(
+            pose_map[route[-1]].position, start.position
+        ):
+            # Give the caller another deterministic proposal rather than
+            # manufacturing a route that will always be rejected downstream.
+            raise ValueError("public route has no clear return leg")
         routes.append(tuple(route))
     return tuple(routes)
 
@@ -207,6 +321,7 @@ def _materialize(
     episode: PublicEpisodeSpec,
     catalogue: SceneCatalogue,
     routes: tuple[tuple[str, ...], ...],
+    route_policy: str = "diverse",
 ) -> RouteCandidate | None:
     pose_map: dict[str, ViewPose] = {
         pose.pose_id: pose for pose in catalogue.legal_viewposes()
@@ -235,7 +350,11 @@ def _materialize(
     )
     # These are planned exchange opportunities. Native packet traces, not this
     # label, decide whether communication and retasking actually occurred.
-    communication_events = tuple((route[-1],) for route in routes)
+    communication_events = (
+        tuple(() for _route in routes)
+        if episode.fleet_size == 1 or route_policy == "independent-3d-coverage"
+        else tuple((route[-1],) for route in routes)
+    )
     return RouteCandidate(
         candidate_id=_candidate_id(seed, index, routes),
         expected_cost_s=expected_cost_s,
@@ -255,6 +374,7 @@ def generate_route_candidates(
     budget: CandidateGenerationBudget | None = None,
     qd_enabled: bool,
     archive_entries: Iterable[ArchiveEntry] = (),
+    route_policy: str | None = None,
 ) -> tuple[RouteCandidate, ...]:
     """Generate exactly the pre-registered candidate count or fail closed.
 
@@ -269,6 +389,15 @@ def generate_route_candidates(
         raise ValueError("candidate seed must be a non-negative integer")
     if not isinstance(qd_enabled, bool):
         raise ValueError("qd_enabled must be boolean")
+    if route_policy is not None:
+        budget = CandidateGenerationBudget(
+            candidate_count=budget.candidate_count,
+            minimum_waypoints_per_agent=budget.minimum_waypoints_per_agent,
+            maximum_waypoints_per_agent=budget.maximum_waypoints_per_agent,
+            archive_parent_fraction=budget.archive_parent_fraction,
+            maximum_attempt_multiplier=budget.maximum_attempt_multiplier,
+            route_policy=route_policy,
+        )
     parents = tuple(archive_entries)
     rng = random.Random(seed)
     desired_parent_count = (
@@ -297,19 +426,24 @@ def generate_route_candidates(
             else None
         )
         if routes is None:
-            routes = _fresh_routes(
-                index=attempts,
-                episode=episode,
-                catalogue=catalogue,
-                budget=budget,
-                rng=rng,
-            )
+            try:
+                routes = _fresh_routes(
+                    index=attempts,
+                    episode=episode,
+                    catalogue=catalogue,
+                    budget=budget,
+                    rng=rng,
+                )
+            except ValueError:
+                attempts += 1
+                continue
         candidate = _materialize(
             seed=seed,
             index=attempts,
             episode=episode,
             catalogue=catalogue,
             routes=routes,
+            route_policy=budget.route_policy,
         )
         attempts += 1
         if candidate is None or candidate.digest() in digests:

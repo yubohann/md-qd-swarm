@@ -76,6 +76,25 @@ packet exchange, handoff/retask, relay or rendezvous, realized route diversity,
 and non-duplicated coverage.
 Classical non-cooperative baselines may use the explicit `diagnostic-only`
 setting so they remain scoreable without being mislabeled as cooperative.
+They are not the main comparison. The planned primary comparator candidates
+are cooperative region/frontier allocation, FOV-aware region allocation, and
+the cumulative communication/rendezvous/safety planner; none is claim-eligible
+until online native receipts prove the named behaviour. The evaluator-private
+bounded oracle is a theoretical N2 reference only. A target-free 32-target
+native-planning richness diagnostic can be reproduced from a current ignored
+geometry scan with:
+
+```powershell
+$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
+& $python tools/run_qd_richness_pilot.py `
+  --native-geometry debug/native_runs/geometry/<scan>.json `
+  --output debug/qd_richness_native_planning.json
+```
+
+This derives public planning poses from native mesh/voxel AABBs and checks
+planned route families, descriptor occupancy, and target-distribution
+richness. It is not realised QD, N4/N5, or strong-baseline evidence and does
+not admit the benchmark.
 
 The 100-item historical failure review is tracked in
 [docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).

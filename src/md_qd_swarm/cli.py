@@ -28,6 +28,37 @@ def _catalogue(path: str | None) -> SceneCatalogue:
     return load_catalogue(path) if path else default_citylite_catalogue()
 
 
+def _nested_default_starts(
+    catalogue: SceneCatalogue, fleet_size: int
+) -> tuple[str, ...]:
+    """Choose a target-free, spatially dispersed prefix for 1/2/4/8 fleets."""
+    poses = tuple(catalogue.legal_viewposes())
+    if len(poses) < fleet_size:
+        raise ValueError("catalogue does not contain enough legal fleet starts")
+    centre = Vec3(
+        sum(pose.position.x for pose in poses) / len(poses),
+        sum(pose.position.y for pose in poses) / len(poses),
+        sum(pose.position.z for pose in poses) / len(poses),
+    )
+    # Start near the public flight-volume centre, then use farthest-point
+    # sampling.  Every smaller fleet is a prefix of the larger fleet, so fleet
+    # scaling changes only the added vehicles rather than moving incumbents.
+    selected = [
+        min(poses, key=lambda pose: (pose.position.distance(centre), pose.pose_id))
+    ]
+    while len(selected) < fleet_size:
+        selected_ids = {pose.pose_id for pose in selected}
+        candidate = max(
+            (pose for pose in poses if pose.pose_id not in selected_ids),
+            key=lambda pose: (
+                min(pose.position.distance(item.position) for item in selected),
+                pose.pose_id,
+            ),
+        )
+        selected.append(candidate)
+    return tuple(pose.pose_id for pose in selected)
+
+
 def _scenario(args: argparse.Namespace, catalogue: SceneCatalogue) -> ScenarioSpec:
     cluster_defaults = {
         "dispersed": (0, 0.0, 0.0),
@@ -63,8 +94,9 @@ def _scenario(args: argparse.Namespace, catalogue: SceneCatalogue) -> ScenarioSp
 def _episode(
     args: argparse.Namespace, scenario: ScenarioSpec, catalogue: SceneCatalogue
 ) -> EpisodeSpec:
-    legal_pose_ids = tuple(pose.pose_id for pose in catalogue.legal_viewposes())
-    starts = tuple(args.start_pose_id or legal_pose_ids[: args.fleet_size])
+    starts = tuple(
+        args.start_pose_id or _nested_default_starts(catalogue, args.fleet_size)
+    )
     return EpisodeSpec.from_scenario(
         scenario,
         episode_seed=args.episode_seed,

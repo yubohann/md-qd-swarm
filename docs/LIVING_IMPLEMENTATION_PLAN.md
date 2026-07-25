@@ -1514,3 +1514,137 @@ communication/safety execution when routes differ but receipts do not. Do not
 add decorative obstacles, random context fields, or a full Cartesian matrix to
 manufacture QD diversity. The frozen 32-target task remains the primary
 comparison candidate, and 8-target results cannot support a QD claim.
+
+## 30. 2026-07-26 QD richness pilot and baseline-strength repair
+
+The first executable 32-target CPU pilot falsified two assumptions in section
+29. With the old route generator, the single-UAV arm could produce only 25
+unique admitted route geometries for a required pool of 32, and the 8-bin QD
+grid occupied only 1--3 planned cells for larger fleets. This was not evidence
+that City-Lite itself was too simple: route generation ignored public LoS until
+late rejection, the CLI placed default starts in catalogue order, and the old
+descriptor saturated as soon as a large fleet touched every region/altitude
+label.
+
+The repair keeps package version `0.1.0`, all scenario/episode fields, seeds,
+N0-N5 definitions, the frozen queue, and the target manifest unchanged. It:
+
+- selects a target-free farthest-point nested start prefix for 1/2/4/8 fleets;
+- constructs each closed route from public LoS-valid transitions;
+- samples reproducible geometry mutations from a bounded neighbourhood instead
+  of cycling through only the three nearest poses;
+- provides low-focus, balanced, high-focus, and vertical-sweep route families;
+- uses planned spatial/vertical search focus and communication burden as the
+  three candidate descriptor proxies; archive entries still require the same
+  quantities recomputed from native applied poses and packet receipts;
+- adds a target-free richness gate for unique routes, route families,
+  descriptor cells/entropy, exclusive work, and transformed-copy rejection;
+- defines a cumulative baseline ladder in code. Independent 3-D coverage is a
+  diagnostic lower bound only. Cooperative region/frontier, FOV-aware region
+  allocation, and communication/rendezvous/safety are the three primary
+  comparators. The evaluator-private bounded oracle is never executable as a
+  method.
+
+The reproducible command is:
+
+```powershell
+$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
+& $python tools/run_qd_richness_pilot.py `
+  --output debug/qd_richness_pilot_20260726.json
+```
+
+The ignored artifact SHA-256 is
+`69BE9224256845F0FE7AF1FFE6BA7AA7437EDDC46CD4A456B200EA206BB6CF3E`.
+All fleets generated 32 unique routes. Planned descriptor-cell counts for
+1/2/4/8 UAVs were `10/6/4/6`; route-family counts were `5/5/6/20`; every route
+passed the geometry-only copy/exclusive-work gate. The 32-target manifest had
+32 distinct z values, four measured altitude bands, `15.378 m` z span,
+altitude entropy `0.975`, region entropy `0.997`, and a `0.5` clustered
+fraction. The three primary baseline pools passed the planned richness gate;
+independent coverage deliberately did not, because it exposed only three route
+families.
+
+This result closes only the CPU planned-behaviour supply defect. It does not
+prove native scene richness, actual communication, realised descriptor spread,
+non-dominated archive size, baseline headroom, N4/N5 trade-offs, or a QD/RL
+gain. The next immutable experiment is the same 32-target pilot after native
+N1/N2 admission. It must recompute descriptors from applied camera/packet
+receipts. If those cells collapse, repair the measured bottleneck; do not add
+decorative random obstacles or retune targets to create a method advantage.
+
+Noise policy is therefore fixed: no unstructured scene noise and no change to
+N0. Training may replay measured camera/depth, actuation, latency, packet-loss,
+and hidden-obstacle perturbations through the existing physics seed. Paired
+validation/test methods receive exactly the same frozen perturbation. This
+follows FlightBench's measured-latency calibration, SEAMLiS's paired hidden
+obstacles, the RA-L 2026 fleet/clutter/communication factorial design, and
+CARIC's explicit 3-D ViewPose/LoS conditions; noise is a controlled robustness
+factor, not a device for manufacturing QD diversity.
+
+## 31. 2026-07-26 native-scene richness closure and strong-baseline boundary
+
+The CPU pilot in section 30 was insufficient as scene evidence. Its default
+catalogue used a `[-30, 30] x [-30, 30] x [0, 20]` cylinder fixture, while the
+current native scan uses approximately `[-46, 46] x [-48, 44] x [8.9, 15.0]`
+and 13 mesh/voxel support domains. The CPU target z-span of `15.378 m` therefore
+cannot be cited for native City-Lite. This CPU/native mismatch is a confirmed
+root cause, not a presentation detail.
+
+The repair adds a target-free native planning catalogue. It derives support
+sites, four altitude levels, public region labels, and ring ViewPoses only from
+the frozen scan AABBs and scene bounds. It reads no target, witness, route,
+policy, N2, or receipt. Its cylinder LoS is deliberately conservative and
+remains a planning proxy; native raycast, guard, and physics execution retain
+authority.
+
+Reproducible command:
+
+```powershell
+$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
+& $python tools/run_qd_richness_pilot.py `
+  --native-geometry debug/native_runs/geometry/e0_clean_9f8bc7a.json `
+  --output debug/qd_richness_native_planning_20260726.json
+```
+
+Artifact SHA-256:
+`CA1CD74A061A695714C66226FE57C8C43A79A1DF9848C5BE22E5AF7C57B0F5FC`.
+The target-free native planning pools produced 32 unique candidates for every
+fleet. Descriptor cells for 1/2/4/8 UAVs were `12/11/9/7`; route-family counts
+were `6/15/18/26`. No scene noise or target-conditioned route was used.
+
+The native 32-target distribution probe produced these decisions:
+
+- dispersed/balanced-3d/low: four altitude bands, 28 unique z coordinates,
+  11 support domains, and both facade/rubble support; admitted for the next
+  calibration step;
+- mixed/balanced-3d/medium: four altitude bands, 26 unique z coordinates,
+  10 support domains, and both facade/rubble support; admitted as the centre
+  candidate for native N1;
+- clustered/high-access/high: three altitude bands and 28 unique z coordinates,
+  so it is not 2-D, but all 32 targets fell on facade support in only three
+  domains; rejected as a main richness condition and retained only as a
+  single-structure stress condition.
+
+This closes planned native candidate supply, not QD usefulness. The immutable
+next falsification is a committed-clean native rendered N1 pilot for the same
+32-target mixed centre, followed by realised descriptor/N4/N5 spread. QD is
+useful only if multiple realised cells survive and trade quality,
+communication, safety, and confirmation; a large planned archive alone is
+insufficient.
+
+Baseline status is now fail-closed:
+
+- independent 3-D coverage is executable only as a diagnostic lower bound;
+- cooperative region/frontier, FOV-aware allocation, and
+  communication/rendezvous/safety are primary comparator candidates, but the
+  current code implements only their fixed-budget planning candidate pools;
+- no baseline is currently `native_claim_eligible`;
+- the bounded oracle remains evaluator-private and non-executable as a method.
+
+The three primary baselines become strong only after the native runner proves
+their named online behaviour with equal candidate, compute, sensor, time, and
+physics budgets. The paper must beat the strongest admitted non-oracle
+baseline, not merely independent coverage. Arbitrary obstacle, texture, or
+target noise remains forbidden. Training robustness may use frozen measured
+camera/depth, actuation, latency, packet-loss, and hidden-obstacle
+perturbations, paired identically across methods.

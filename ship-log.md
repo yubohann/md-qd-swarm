@@ -1,5 +1,39 @@
 # Ship Log
 
+## 2026-07-26 native QD richness and baseline admission boundary
+
+The CPU/native catalogue mismatch was confirmed and repaired for planning.
+`catalogue_from_native_scan()` now derives target-free public planning geometry
+from the native mesh/voxel scan. The native-planning pilot artifact has SHA-256
+`CA1CD74A061A695714C66226FE57C8C43A79A1DF9848C5BE22E5AF7C57B0F5FC`.
+All 1/2/4/8 fleets supplied 32 unique routes and occupied 12/11/9/7 planned
+descriptor cells. The mixed 32-target centre passed 3-D/structural richness;
+the clustered/high condition failed structural richness because all 32 targets
+landed on facade support. No noise was added. Planned baseline pools remain
+non-claim-eligible until native online receipts prove the named algorithms.
+Full pytest, Ruff, repository checker, package build, editable dev install,
+experiment-freeze validation, and `git diff --check` passed in the frozen
+IsaacLab Python environment. Package version remains exactly `0.1.0`.
+
+## 2026-07-26 QD richness and baseline-strength audit
+
+The first fixed 32-target pilot exposed a real candidate-supply defect: the
+old single-UAV pool could not satisfy the frozen 32-route budget, and larger
+fleets occupied only 1--3 planned descriptor cells. The repair uses target-free
+nested farthest-point starts, public-LoS closed route chains, bounded seeded
+geometry mutation, and low/balanced/high/vertical route families. It does not
+change `0.1.0`, N0, the experiment freeze, target coordinates, or the 522-job
+queue.
+
+The CPU artifact `debug/qd_richness_pilot_20260726.json` has SHA-256
+`69BE9224256845F0FE7AF1FFE6BA7AA7437EDDC46CD4A456B200EA206BB6CF3E`.
+All 1/2/4/8 fleets produced 32 unique routes; planned QD cell counts were
+10/6/4/6 and route-family counts were 5/5/6/20. The registry now marks
+independent coverage as a diagnostic lower bound, keeps three intended primary
+comparators, and prevents the evaluator-private oracle from being launched as
+a method. These are CPU planned-geometry results only; native realised
+descriptors, N4/N5, baseline headroom, and QD/RL gains remain open.
+
 ## 2026-07-25 five-day freeze and batch queue audit
 
 The final freeze remains package version `0.1.0`. The generated queue now has

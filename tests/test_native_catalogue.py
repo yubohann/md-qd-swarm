@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from md_qd_swarm.native_evidence import (
+    NativeBox,
+    NativeGeometryScan,
+    NativeSupportDomain,
+    NativeTarget,
+)
+from md_qd_swarm.runtime.richness import audit_native_target_richness
+from md_qd_swarm.scene.native_catalogue import catalogue_from_native_scan
+
+
+def _scan() -> NativeGeometryScan:
+    boxes = (
+        NativeBox((-10.0, -3.0, 0.0), (-6.0, 3.0, 12.0), "/facade", "facade"),
+        NativeBox((6.0, -3.0, 0.0), (10.0, 3.0, 12.0), "/rubble", "rubble_edge"),
+    )
+    domains = tuple(
+        NativeSupportDomain(
+            f"domain-{index}",
+            box.source_kind,
+            box,
+            0.2 + index * 0.1,
+            0.75,
+            f"{index + 1:064x}",
+        )
+        for index, box in enumerate(boxes)
+    )
+    return NativeGeometryScan(
+        "native-test",
+        "a" * 64,
+        "scan-tool",
+        NativeBox((-20.0, -20.0, 2.0), (20.0, 20.0, 16.0), "/flight", "flight"),
+        boxes,
+        domains,
+        "b" * 64,
+    )
+
+
+def test_native_planning_catalogue_is_target_free_deterministic_and_3d() -> None:
+    scan = _scan()
+    first = catalogue_from_native_scan(scan)
+    second = catalogue_from_native_scan(scan)
+    assert first.content_hash == second.content_hash
+    assert first.layout_hash == scan.scan_sha256
+    assert first.bounds_min.as_tuple() == scan.bounds.minimum
+    assert first.bounds_max.as_tuple() == scan.bounds.maximum
+    assert len(first.legal_viewposes()) >= 32
+    assert len({pose.altitude_band for pose in first.legal_viewposes()}) == 4
+    assert all("target" not in pose.pose_id for pose in first.legal_viewposes())
+
+
+def test_native_target_richness_rejects_structure_collapse_but_not_3d_spread() -> None:
+    scan = _scan()
+    targets = tuple(
+        NativeTarget(
+            f"t-{index}",
+            (-8.0 + 16.0 * (index % 2), -2.0 + index * 0.5, 3.0 + index * 1.5),
+            f"domain-{index % 2}",
+            "facade",
+            index % 4,
+            1.0,
+            0.25,
+            f"native:/target/{index}",
+            geometric_exposure_fraction=0.2 + index * 0.05,
+        )
+        for index in range(8)
+    )
+    audit = audit_native_target_richness(
+        scan, targets, minimum_structure_types=2, minimum_support_domains=2
+    )
+    assert audit.three_dimensional_admitted
+    assert not audit.structural_richness_admitted
+    assert not audit.planned_richness_admitted
+    assert audit.formal is False

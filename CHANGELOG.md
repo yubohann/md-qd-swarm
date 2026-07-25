@@ -4,6 +4,22 @@
 
 ### Changed
 
+- Connected the QD richness pilot to a target-free planning catalogue derived
+  from the frozen native City-Lite mesh/voxel scan. The native 32-target probe
+  now separates true 3-D/structural richness from CPU fixture statistics and
+  rejects the clustered/high condition's single-structure collapse. Baseline
+  metadata also prevents static candidate generators from being reported as
+  native strong comparators before online receipts exist.
+- Added a reproducible 32-target QD richness pilot and a fail-closed planned
+  diversity audit. Target-free nested fleet starts, public-LoS route
+  construction, bounded geometry mutation, and four vertical route families
+  now supply 32 unique candidates for 1/2/4/8 UAVs without changing N0 or any
+  version string. That initial fixture pilot remains CPU-only and cannot replace
+  realised native descriptor/N4/N5 evidence.
+- Added an explicit baseline registry: independent 3-D coverage is a diagnostic
+  lower bound, three cumulative cooperative/FOV/communication-safety methods
+  are intended primary comparators, and the evaluator-private bounded oracle
+  cannot be executed as a method baseline.
 - Frozen the five-day queue at 522 deduplicated physical jobs (train 60,
   validation 282, test 180) and added batch-backend execution as the formal
   default. Queue ordering now keeps each episode-1/episode-2 online pair

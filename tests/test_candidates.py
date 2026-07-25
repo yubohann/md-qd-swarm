@@ -2,14 +2,21 @@ import subprocess
 import sys
 from inspect import signature
 
+from md_qd_swarm.cli import _nested_default_starts
 from md_qd_swarm.contracts import EpisodeSpec, MethodSpec, ScenarioSpec
 from md_qd_swarm.method.qdr import ArchiveEntry, PublicContext, RealizedDescriptor
 from md_qd_swarm.route_cooperation import audit_route_cooperation
+from md_qd_swarm.runtime.baselines import (
+    BASELINES,
+    generate_baseline_candidates,
+    primary_baseline_ids,
+)
 from md_qd_swarm.runtime.candidate_admission import admit_candidate_pool
 from md_qd_swarm.runtime.candidates import (
     CandidateGenerationBudget,
     generate_route_candidates,
 )
+from md_qd_swarm.runtime.richness import audit_candidate_richness
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
 
 
@@ -122,6 +129,84 @@ def test_all_supported_fleet_sizes_receive_complete_noncopy_routes() -> None:
             qd_enabled=False,
         )
         assert all(len(item.agent_route_pose_ids) == fleet_size for item in candidates)
+
+
+def test_nested_default_starts_and_full_candidate_budget_are_stable() -> None:
+    catalogue = default_citylite_catalogue()
+    previous: tuple[str, ...] = ()
+    for fleet_size in (1, 2, 4, 8):
+        starts = _nested_default_starts(catalogue, fleet_size)
+        assert starts[: len(previous)] == previous
+        previous = starts
+        scenario = ScenarioSpec(
+            catalogue.scene_id,
+            catalogue.layout_hash,
+            catalogue.overlay_hash,
+            catalogue.content_hash,
+            2026072601,
+            32,
+            "mixed",
+            "medium",
+            "balanced-3d",
+            4,
+            4.0,
+            0.5,
+        )
+        episode = EpisodeSpec.from_scenario(
+            scenario,
+            fleet_size=fleet_size,
+            agent_start_pose_ids=starts,
+            recognition_range_m=10.0,
+            camera_pitch_deg=15.0,
+            time_budget_s=300.0,
+            communication="delayed",
+        )
+        candidates = generate_route_candidates(
+            episode=episode.public_spec,
+            catalogue=catalogue,
+            seed=2026072602 + fleet_size,
+            budget=CandidateGenerationBudget(candidate_count=32),
+            qd_enabled=False,
+        )
+        audit = audit_candidate_richness(episode.public_spec, catalogue, candidates)
+        assert audit.planned_richness_admitted
+        assert audit.unique_route_count == 32
+        assert audit.occupied_descriptor_cell_count >= 4
+
+
+def test_baseline_ladder_keeps_lower_bound_and_three_primary_comparators() -> None:
+    assert BASELINES["independent-3d-coverage"].comparison_role == (
+        "diagnostic-lower-bound"
+    )
+    assert set(primary_baseline_ids()) == {
+        "cooperative-region-frontier",
+        "fov-aware-region-allocation",
+        "communication-rendezvous-safety",
+    }
+    assert not any(
+        BASELINES[baseline_id].native_claim_eligible
+        for baseline_id in primary_baseline_ids()
+    )
+    assert BASELINES["evaluator-private-bounded-oracle-reference"].evaluator_private
+
+    catalogue, episode = _episode(4)
+    pools = {
+        baseline_id: generate_baseline_candidates(
+            baseline_id=baseline_id,
+            episode=episode,
+            catalogue=catalogue,
+            seed=500 + index,
+            candidate_count=4,
+        )
+        for index, baseline_id in enumerate(primary_baseline_ids())
+    }
+    assert all(len(pool) == 4 for pool in pools.values())
+    assert len(
+        {
+            tuple(candidate.digest() for candidate in pool)
+            for pool in pools.values()
+        }
+    ) == len(pools)
 
 
 def test_hash_bound_budget_and_target_free_preflight_gate_selection() -> None:
