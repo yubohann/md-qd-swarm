@@ -1355,3 +1355,32 @@ Ruff、wheel/sdist build、editable install 和 `git diff --check` 全部通过�
 本轮本地提交为 `2f77373`；两次 `git push origin main` 均因无法连接
 `github.com:443` 失败，远端尚未同步。网络恢复后只允许推送现有 `main`，不 force push，
 不改变冻结文件、版本字符串或队列哈希。
+
+## 28. 2026-07-25 strict evidence and validation-screening repair
+
+This post-freeze repair keeps package version `0.1.0` and does not change the
+ScenarioSpec, seeds, thresholds, N0-N5 definitions, or frozen queue design.
+
+- Successful native results now require complete nested N0-N5 retained IDs,
+  exact adjacent loss sets, count agreement, and an explicit boolean
+  `formal_benchmark_admission`. A low-recall episode may remain execution
+  evidence, but cannot silently become a scientific pass.
+- Validation screening now includes Q1R1, all three ablations, and every
+  executable preregistered baseline. The earlier omission of Q1R1 was a real
+  screening defect.
+- Regression fixtures now use complete retained/loss IDs instead of the
+  historical `{present: true}` placeholder.
+
+Using the project Isaac Python environment, pytest, repository checker, Ruff,
+freeze checker, wheel/sdist build, and `git diff --check` all pass. Commit
+`722d7f1` is pushed to `origin/main`. This authorizes the next native E0/E1
+execution only; it does not establish native N1-N5, formal N2, executable
+baselines, validation admission, or a QD+RL paper result.
+
+The remaining scientific blockers are unchanged: the SAR overlay still needs
+complete support-domain closure, native ViewPose N1 convergence is open, the
+CPU capacity proxy is not formal N2, native N3-to-N5 receipts are open, the
+four strong baselines are not executable, validation admission is not yet
+bound to a statistics artifact, and the native two-episode online causal test
+has not run. These are gates, not reasons to rewrite a valid low-recall result
+or change the version string.
