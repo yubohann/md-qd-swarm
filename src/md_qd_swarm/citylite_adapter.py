@@ -410,6 +410,12 @@ def _structural_category(path: str) -> str | None:
     return None
 
 
+def _supported_structural_geometry(prim: Any, usd_geom: Any) -> bool:
+    """Match support domains to the geometry types consumed by the scanner."""
+
+    return bool(prim.IsA(usd_geom.Mesh) or prim.IsA(usd_geom.Cube))
+
+
 def compose_project_citylite_stage(
     authority: ProjectCityLiteAuthority,
 ) -> tuple[Any, dict[str, Any]]:
@@ -509,7 +515,11 @@ def extract_project_structural_aabbs(
         if not any(path == root or path.startswith(root + "/") for root in authority.support_roots):
             continue
         category = _structural_category(path)
-        if category is None or _ground_or_helper(path) or not prim.IsA(UsdGeom.Boundable):
+        if (
+            category is None
+            or _ground_or_helper(path)
+            or not _supported_structural_geometry(prim, UsdGeom)
+        ):
             continue
         collision_leaf = path in collision_paths and path not in collision_ancestors
         if not collision_leaf and category == "rubble_edge" and "/CityTaskObstacles/" not in path:

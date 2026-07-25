@@ -77,7 +77,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：140 个 pytest case、38 文件 repository checker 和
+- 2026-07-25 最新复核：143 个 pytest case、38 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
@@ -609,7 +609,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 140 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 project adapter、native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
+| CPU pytest | 143 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 project adapter、native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
 | repository checker | 通过，38 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -1083,3 +1083,28 @@ native composition 或 benchmark admission。
 确认，已由 manifest 单测守护。下一步最小可证伪实验不是训练，而是在干净提交后
 只运行项目 adapter 的 native geometry scan，核对 composed prim、结构域容量、
 间接 layer closure 和 artifact hash；失败则回到 B，不启动 N1 sweep。
+
+## 21. 2026-07-25 项目自有 geometry scan 首次实跑
+
+运行命令（提交 `5e8895d`，项目实际 Isaac Python）：
+
+```powershell
+& 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe' tools/native_geometry_scan.py `
+  --scene-contract examples\citylite_native_adapter_v1.json `
+  --output debug\native_runs\geometry\geometry_scan.json `
+  --voxel-resolution-m 0.75 --headless
+```
+
+原生 stage 成功组合了项目 adapter 选定的 City-Lite 内容，但结构域导出得到
+22 个候选后在第 3 个候选停止：`.../rivermark_plaza_building_b/Cube` 的
+`RectLight` 同时带有 building 路径，旧筛选将它误当成 facade；scanner 只支持
+Mesh/Cube，因此报 `support domain has no triangle mesh`。未生成可用 scan，未启动
+N1。另一个可复现问题是 Isaac Kit 的 `app.close()` 在异常路径中提前结束进程，命令
+返回 0 且原外层没有写 failure artifact，属于失败被吞掉而非成功。
+
+新增 F-034：结构域类型过滤过宽；出现 1 次。处置是 adapter 只把 scanner 支持的
+Mesh/Cube 作为结构域，RectLight 等 Boundable 但无三角面的 prim fail closed 且不进入
+容量。新增 F-035：Kit 关闭掩盖异常；出现 1 次。处置是 scan 在关闭 Kit 前写 failure
+artifact，并由 Isaac-free 父进程同时检查子进程返回码和 artifact schema/status；任何
+缺失、失败或不完整 artifact 都返回非零。下一步仍是提交修复后重跑同一 geometry scan，
+然后审计域数量、mesh/voxel hash 和完整间接 layer closure；无 scan 通过前不启动 N1。

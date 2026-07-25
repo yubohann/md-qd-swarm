@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Closed the first project-owned native geometry-scan failure: structural-domain
+  extraction now admits only Mesh/Cube prims consumed by the voxel scanner, and
+  an Isaac-free supervisor validates the worker artifact so Kit shutdown cannot
+  turn a failed scan into exit code 0. Failure artifacts are written before Kit
+  closes and incomplete artifacts fail closed.
+
 - Replaced the native tools' runtime dependency on the separate
   `rivermark-benchmark` repository with a project-owned, fail-closed City-Lite
   adapter. The small tracked contract binds the later local v3.3 static asset
@@ -62,7 +68,7 @@
 
 ### Verification
 
-- 140 CPU pytest cases pass in the pinned `env_isaaclab` interpreter, and the
+- 143 CPU pytest cases pass in the pinned `env_isaaclab` interpreter, and the
   repository checker covers 38 Python files. External comparison artifacts are
   retired failure-history context only and are not project evidence.
 

@@ -12,9 +12,14 @@ import argparse
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+import subprocess
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+_SCAN_SCHEMA = "md-qd-swarm.native-geometry-scan.v1"
+_FAILURE_SCHEMA = "md-qd-swarm.native-geometry-scan-failure.v1"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -39,6 +44,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--voxel-resolution-m", type=float, default=0.5)
     parser.add_argument("--headless", action="store_true", default=True)
+    parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
     return parser
 
 
@@ -304,6 +310,76 @@ def _write(path: Path, payload: dict[str, Any]) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _failure_payload(exc: Exception) -> dict[str, Any]:
+    return {
+        "schema": _FAILURE_SCHEMA,
+        "status": "failed",
+        "formal": False,
+        "error_type": type(exc).__name__,
+        "error": str(exc),
+    }
+
+
+def _artifact_exit_code(path: Path) -> tuple[int, str]:
+    """Derive command success from a fresh worker artifact, not Kit shutdown."""
+
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return 1, f"native worker produced no readable artifact: {exc}"
+    if not isinstance(payload, Mapping):
+        return 1, "native worker artifact must be a JSON object"
+    if payload.get("schema") == _FAILURE_SCHEMA or payload.get("status") == "failed":
+        return 1, str(payload.get("error", "native worker reported failure"))
+    domains = payload.get("domains")
+    scan_sha256 = payload.get("scan_sha256")
+    if (
+        payload.get("schema") != _SCAN_SCHEMA
+        or not isinstance(domains, list)
+        or not domains
+        or not isinstance(scan_sha256, str)
+        or len(scan_sha256) != 64
+    ):
+        return 1, "native worker artifact is incomplete or has the wrong schema"
+    return 0, ""
+
+
+def _run_supervised(raw_argv: Sequence[str], output_path: Path) -> int:
+    """Keep an Isaac-free parent alive to enforce artifact and exit semantics."""
+
+    worker_argv = [argument for argument in raw_argv if argument != "--_worker"]
+    completed = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), *worker_argv, "--_worker"],
+        check=False,
+    )
+    artifact_code, artifact_error = _artifact_exit_code(output_path)
+    if completed.returncode != 0 or artifact_code != 0:
+        print(
+            json.dumps(
+                {
+                    "status": "failed",
+                    "worker_exit_code": completed.returncode,
+                    "error": artifact_error or "native worker exited non-zero",
+                }
+            ),
+            flush=True,
+        )
+        return 1
+    payload = json.loads(output_path.read_text(encoding="utf-8"))
+    print(
+        json.dumps(
+            {
+                "status": "scanned",
+                "domain_count": len(payload["domains"]),
+                "formal": False,
+                "scan_sha256": payload["scan_sha256"],
+            }
+        ),
+        flush=True,
+    )
+    return 0
+
+
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
     from md_qd_swarm.citylite_adapter import (
         activate_local_isaaclab_source,
@@ -395,7 +471,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "source_kind": "native_flight_volume",
         }
         payload: dict[str, Any] = {
-            "schema": "md-qd-swarm.native-geometry-scan.v1",
+            "schema": _SCAN_SCHEMA,
             **source_state,
             # This scanner intentionally does not claim collider raycast or
             # rendered-depth evidence; those belong to the N1 sweep artifact.
@@ -425,6 +501,15 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         print(f"native-geometry-scan: artifact-written={args.output}", flush=True)
         return payload
     except Exception as exc:
+        failure = _failure_payload(exc)
+        try:
+            _write(args.output, failure)
+            print(f"native-geometry-scan: failure-written={args.output}", flush=True)
+        except Exception as write_error:
+            print(
+                f"native-geometry-scan: failure-write-error={write_error}",
+                flush=True,
+            )
         print(
             "native-geometry-scan: "
             f"scan-error-before-close={type(exc).__name__}: {exc}",
@@ -436,13 +521,16 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    args = _parser().parse_args(raw_argv)
     output_path: Path | None = None
     try:
         from md_qd_swarm.citylite_adapter import resolve_artifact_path
 
         output_path = resolve_artifact_path(args.output)
         args.output = output_path
+        if not args._worker:
+            return _run_supervised(raw_argv, output_path)
         payload = _scan(args)
         _write(args.output, payload)
         print(
@@ -458,13 +546,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     except Exception as exc:
-        failure = {
-            "schema": "md-qd-swarm.native-geometry-scan-failure.v1",
-            "status": "failed",
-            "formal": False,
-            "error_type": type(exc).__name__,
-            "error": str(exc),
-        }
+        failure = _failure_payload(exc)
         if output_path is not None:
             try:
                 _write(output_path, failure)

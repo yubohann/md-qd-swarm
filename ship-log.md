@@ -22,7 +22,7 @@ native action is a clean-commit geometry scan through the local adapter.
 
 Pre-push verification for this boundary correction:
 
-- PASS: 140 full CPU tests; 55 adapter/native-tool/repository tests repeated
+- PASS: 143 full CPU tests; 42 adapter/native-tool/repository tests repeated
 - PASS: Ruff, 38-file repository checker, `git diff --check`, wheel/sdist build,
   editable install, README/install/quickstart, license, and project asset resolver
 - PASS: no production `TODO`/`FIXME`/`PLACEHOLDER`/`TBD` and no credential-like
@@ -36,6 +36,15 @@ Pre-push verification for this boundary correction:
   lock merely to hide these warnings.
 - Version remains pre-alpha `0.1.0`; this is a `main` source update, not a package
   registry release.
+
+First project-owned geometry-scan attempt (not passed):
+
+- Command used the committed `5e8895d` source and the local adapter contract only.
+- Isaac composed the stage and reported 22 candidate domains, then stopped on a
+  `RectLight` under a building path because it had no triangle mesh.
+- The old process returned exit code 0 without a failure artifact when Kit closed;
+  this is recorded as F-034/F-035 and is fixed in the pending follow-up commit.
+- No native geometry scan, N0, N1, or benchmark evidence was admitted from this run.
 
 ## 2026-07-25 native N1 three-dimensional lattice correction
 
@@ -83,7 +92,7 @@ Verification for this update must use the absolute IsaacLab interpreter
 
 ## Current verification: N1 lattice, cooperation guard, exact-two, and history review
 
-- PASS: 140 CPU pytest cases in the pinned `env_isaaclab` interpreter
+- PASS: 143 CPU pytest cases in the pinned `env_isaaclab` interpreter
 - PASS: repository checker over 38 Python files
 - PASS: Ruff over `src tests tools`
 - PASS: wheel/sdist build and editable install with `build<1.4`

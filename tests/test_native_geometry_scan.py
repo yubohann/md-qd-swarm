@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -82,3 +83,50 @@ def test_geometry_scanner_rejects_artifacts_outside_project_native_root(
 
     assert scanner.main(["--output", str(output)]) == 1
     assert not output.exists()
+
+
+def test_geometry_scanner_supervisor_rejects_failure_artifact_even_after_zero_exit(
+    tmp_path: Path,
+) -> None:
+    scanner = _scanner_module()
+    output = tmp_path / "failure.json"
+    output.write_text(
+        json.dumps(
+            {
+                "schema": scanner._FAILURE_SCHEMA,
+                "status": "failed",
+                "formal": False,
+                "error": "support domain has no triangle mesh",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    code, error = scanner._artifact_exit_code(output)
+
+    assert code == 1
+    assert error == "support domain has no triangle mesh"
+
+
+def test_geometry_scanner_supervisor_accepts_only_complete_scan_artifact(
+    tmp_path: Path,
+) -> None:
+    scanner = _scanner_module()
+    output = tmp_path / "scan.json"
+    output.write_text(
+        json.dumps(
+            {
+                "schema": scanner._SCAN_SCHEMA,
+                "domains": [{"domain_id": "native-domain-0000"}],
+                "scan_sha256": "a" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert scanner._artifact_exit_code(output) == (0, "")
+
+    output.write_text("{}", encoding="utf-8")
+    code, error = scanner._artifact_exit_code(output)
+    assert code == 1
+    assert "incomplete" in error

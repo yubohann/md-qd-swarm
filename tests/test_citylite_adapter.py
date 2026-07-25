@@ -9,10 +9,30 @@ import pytest
 from md_qd_swarm.citylite_adapter import (
     ADAPTER_SCHEMA,
     ProjectCityLiteError,
+    _supported_structural_geometry,
     resolve_artifact_path,
     resolve_project_citylite_authority,
     validate_project_native_scan_binding,
 )
+
+
+class _GeometryTypes:
+    class Mesh:
+        pass
+
+    class Cube:
+        pass
+
+    class RectLight:
+        pass
+
+
+class _TypedPrim:
+    def __init__(self, schema: type[object]) -> None:
+        self.schema = schema
+
+    def IsA(self, schema: type[object]) -> bool:
+        return self.schema is schema
 
 
 def _contract(tmp_path: Path) -> Path:
@@ -63,6 +83,14 @@ def test_project_citylite_authority_binds_only_local_assets(tmp_path: Path) -> N
     assert first.scene_content_sha256 == second.scene_content_sha256
     assert first.final_scene_path == (tmp_path / "assets" / "final.usda").resolve()
     assert first.flight_minimum == (-10.0, -10.0, 1.0)
+
+
+def test_structural_domains_match_scanner_geometry_types() -> None:
+    assert _supported_structural_geometry(_TypedPrim(_GeometryTypes.Mesh), _GeometryTypes)
+    assert _supported_structural_geometry(_TypedPrim(_GeometryTypes.Cube), _GeometryTypes)
+    assert not _supported_structural_geometry(
+        _TypedPrim(_GeometryTypes.RectLight), _GeometryTypes
+    )
 
 
 def test_project_citylite_authority_rejects_asset_drift(tmp_path: Path) -> None:
