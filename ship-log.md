@@ -42,6 +42,20 @@ rendered). The artifact now records complete/unchecked/rejected witness IDs,
 and only an actually accepted semantic pixel contributes to the observed-ID
 field. Formal N1 convergence remains open.
 
+## 2026-07-25 full-candidate render check
+
+The budget was then raised to `256`, which covers every raycast candidate in
+the fixed coarse/medium/fine lattice. Artifact:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v9_fullcandidate.json`
+with SHA-256
+`50C5017E17CBE38A93F242496C13BBABBA887F689CD334D2BC31CFD7C023FE87`.
+All candidates were rendered (`8/18/171`); positive depth/semantic witnesses
+were `5/12/104`, and rejected rendered candidates were `3/6/67`. The v8
+positive set was fully retained, while 82 additional witnesses appeared. This
+confirms that the earlier low counts were partly a render-budget artifact, but
+the result remains a non-admitted diagnostic because the public ViewPose
+lattice has not converged over position, yaw and pitch.
+
 ## 2026-07-25 native geometry scan
 
 The Isaac-only `tools/native_geometry_scan.py` now composes the external

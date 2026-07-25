@@ -707,9 +707,20 @@ This falsifies the assumption that one rendered candidate per target is a
 stable N1 approximation. Rows now explicitly record `render_complete`,
 `render_unchecked_witness_ids`, and `render_rejected_witness_ids`; unrendered
 candidates are not treated as invisible. The next minimal falsifiable
-experiment is to render all fine candidates (or use a pre-registered adaptive
-sampling rule with a retained uncertainty bound) and compare a third budget
-against v8.
+experiment is now complete: all fine candidates were rendered in v9 and
+compared against v8. The full-candidate artifact is outside the repository:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v9_fullcandidate.json`,
+SHA-256
+`50C5017E17CBE38A93F242496C13BBABBA887F689CD334D2BC31CFD7C023FE87`.
+All coarse/medium/fine raycast candidates were rendered (`8/18/171` checks);
+depth/semantic-positive witnesses were `5/12/104`, with 3/6/67 rendered
+candidates rejected. The v8 budget-4 positive set (39 witnesses) was fully
+retained, but v9 added 82 witnesses. This closes the specific diagnostic that
+render budget was suppressing the observed count, but it does not close formal
+N1: the lattice still has no yaw/pitch resolution convergence, no rendered
+target surface-area/occlusion statistics, and no independent public ViewPose
+universe proof. The next falsifiable experiment is a pose-resolution sweep
+with the full candidate render budget, starting from the same frozen N0.
 
 ## 15. 每次更新模板
 

@@ -18,6 +18,9 @@
   IDs are not reported as observed pixels. A frozen budget-4 rerun showed that
   the budget-1 witness set is not a stable N1 approximation; formal convergence
   remains open.
+- Completed a full-candidate native render diagnostic on the same frozen N0;
+  it retained 104 fine-resolution witnesses versus 22 at budget 4, confirming
+  render-budget sensitivity without changing the non-admitted claim boundary.
 
 - Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
   reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and
