@@ -26,6 +26,32 @@
 
 ## 1. 更新规则
 
+所有正式运行首先服从
+[实验执行冻结纪律](EXPERIMENT_EXECUTION_POLICY.md)：五天硬时间窗、运行中错误处理、
+不机械重跑和版本号绝对冻结均以该文件为准。
+
+### 1.1 实验冻结纪律（必须遵守）
+
+实验在开始运行前必须完成一次集中审计，并冻结实验矩阵、ScenarioSpec、EpisodeSpec、
+方法版本、预算、随机种子、基线和统计终点。冻结后不得因为历史上发现了一个非致命
+问题就边跑边改设计；否则同一实验会被反复重定义，结果无法比较，也会把时间消耗在
+浅层试错上。
+
+运行期间只允许三种处理：
+
+1. **记录**：将问题、复现命令、task/episode hash、影响范围和出现次数写入失败账本，
+   保留原始 artifact，不改变正在运行的配置。
+2. **隔离**：把受影响 episode 标记为失败或不可用，保留在统计分母中；未受影响的
+   episode 继续使用同一个冻结版本完成。
+3. **暂停并隔离**：只有发现会使结果失去科学效力的致命错误时才暂停，例如 N0 被
+   方法或传感器改变、target/manifest 泄漏、N4/N5 证据伪造、跨 episode receipt
+   混用、物理执行与记录不一致，或安全约束未生效。修复保持版本字符串不变，用新的
+   文件落盘时间、独立目录和内容 hash 隔离，不能覆盖已开始的运行。
+
+审计未通过时不得启动正式实验。审计通过并开始运行后，新的想法、非致命重构、指标
+   偏好和文献启发进入后续 backlog，不得中途改变当前矩阵。每次冻结都要保存冻结
+   清单和审计结果，保证之后可以只重跑受影响层，而不是推倒整个实验链。
+
 这不是按日期锁死的甘特图。工作按依赖和证据推进，满足以下任一条件时立即更新：
 
 - 一个 Gate 通过、失败或被撤销；
@@ -1257,8 +1283,9 @@ pytest 通过；需要在新的 clean commit 重新生成 artifact，旧 v4 文�
 | semantic/depth/确认阈值 | N5 和依赖 N5 的分析 | RGB/depth/semantic 原始帧、N0-N4；从帧离线重算 N5 |
 | QD archive、RL selector、reward 或表示版本 | E7 及方法实验 | benchmark E0-E6 和基线原始证据 |
 
-任何上游 hash 不变时禁止无理由重跑。任何阈值变化必须生成新版本和新结果，不能原位修改
-JSON。失败 episode 与成功 episode使用相同 artifact schema。
+任何上游 hash 不变时禁止无理由重跑。任何阈值变化都保持内部版本字符串不变；若变化发生
+在冻结运行开始前，则重新落盘配置和结果，若发生在运行开始后则进入后续 backlog。任何情况
+都不能原位修改 JSON。失败 episode 与成功 episode 使用相同 artifact schema。
 
 ### 26.2 E0-E10 执行顺序
 
@@ -1295,7 +1322,32 @@ JSON。失败 episode 与成功 episode使用相同 artifact schema。
 `8 targets` 的 E1/E2；N1 收敛前不启动 N2 排名，单机 N3-N5 未闭环前不启动四臂训练。
 
 本轮 CPU Gate 使用
-`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`：160 项 pytest、
-40 文件 repository checker、Ruff、wheel/sdist build、editable install 和
+`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`：187 项 pytest、
+54 个 Python 文件 repository checker、Ruff、wheel/sdist build、editable install 和
 `git diff --check` 全部退出 0。它只批准进入 clean-commit E0，不批准任何 native N1、
 N2、N5 或方法结论。
+
+## 27. 2026-07-25 封板前队列与执行协议复核
+
+本轮只做封板修复，没有改变 `0.1.0`、N0-N5 定义、任务参数、seed 划分、方法四臂或统计
+终点。发现并修复一个会影响在线实验的队列排序问题：旧排序把所有 episode 1 排在 episode 2
+之前，导致同一 pair 的临时 archive/RL state 可能跨大量 job 暂存；现在按
+`split -> scenario_seed -> physics_seed -> condition -> method/arm -> episode_index` 排序，
+并由回归测试要求 episode 2 紧跟其依赖的 episode 1。
+
+冻结配置和队列重新计算为：
+
+- freeze SHA-256：`279d542cc30d923b215aa0b3b7718365eb126c5453061cf9bd8d5140fc928267`；
+- 物理去重队列：522 jobs（train 60、validation 282、test 180）；
+- queue SHA-256：`44f6630d7d05ec921350a5591a0a0f58bf492af9f9a77a8faf4e92fdbddae8c9`。
+
+正式运行协议已固定为 batch backend：一次加载 Isaac 场景、连续 reset，多 job 写入独立
+result；`--backend-protocol job` 只用于单 job smoke/debug。成功且证据完整的现有 artifact
+通过 queue/job/schema/hash 校验后直接采用；仅缺可选日志不重跑。backend 非零退出但完整
+result 已落盘时也采用 result，并记录退出码；无效 result 进入失败账本，不能伪造成成功。
+
+本轮验证使用项目解释器完成：187 项 pytest、repository checker（54 个 Python 文件）、
+Ruff、wheel/sdist build、editable install 和 `git diff --check` 全部通过。上述 CPU 结果只
+批准进入 clean-commit/E0，不批准原生 N1-N5、正式 N2 或任何方法排名。下一最小可证伪步骤
+仍是用同一 clean commit 重跑 E0 geometry scan，随后只推进 8-target 的 E1/E2；在原生链
+闭环前不扩大实验矩阵。

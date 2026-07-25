@@ -113,6 +113,46 @@ def test_native_scan_and_target_generation_are_three_dimensional_and_route_free(
     )
 
 
+def test_mixed_generation_reserves_two_targets_per_cluster() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(
+        scan,
+        scenario_hash="9" * 64,
+        target_count=8,
+        seed=20260725,
+        spatial_pattern="mixed",
+        vertical_profile="balanced-3d",
+        cluster_count=2,
+        cluster_radius_m=6.0,
+        cluster_fraction=0.5,
+    )
+    cluster_sizes = {
+        cluster_id: sum(target.cluster_id == cluster_id for target in targets)
+        for cluster_id in {target.cluster_id for target in targets if target.cluster_id}
+    }
+    assert cluster_sizes == {"cluster-0": 2, "cluster-1": 2}
+    assert sum(target.spatial_component == "dispersed" for target in targets) == 4
+
+
+def test_native_occlusion_levels_change_measured_geometric_exposure() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    exposure_by_level = {}
+    for level in ("low", "medium", "high"):
+        targets = generate_native_targets(
+            scan,
+            scenario_hash="8" * 64,
+            target_count=8,
+            seed=31,
+            occlusion=level,
+        )
+        assert {target.occlusion_level for target in targets} == {level}
+        exposure_by_level[level] = sum(
+            target.geometric_exposure_fraction for target in targets
+        ) / len(targets)
+    assert exposure_by_level["low"] > exposure_by_level["medium"]
+    assert exposure_by_level["medium"] > exposure_by_level["high"]
+
+
 def test_native_scan_rejects_cpu_proxy_and_method_conditioning() -> None:
     payload = _scan_payload()
     payload["geometry_evidence_kind"] = "cpu-cylinder-ray-v2"

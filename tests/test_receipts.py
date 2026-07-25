@@ -2,7 +2,15 @@ import math
 
 import pytest
 
-from md_qd_swarm.runtime.receipts import LIFECYCLE, ActionReceipt, ActionToken, ReceiptBuilder
+from md_qd_swarm.contracts import EpisodeSpec, MethodSpec, ScenarioSpec
+from md_qd_swarm.runtime.receipts import (
+    LIFECYCLE,
+    ActionProposal,
+    ActionReceipt,
+    ActionToken,
+    ReceiptBuilder,
+    authorize_action,
+)
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64
@@ -120,3 +128,26 @@ def test_receipt_defensively_freezes_mutable_evidence_inputs() -> None:
     assert receipt.inside_frustum_ids == frozenset({"t0"})
     assert receipt.semantic_depth_confirmed_ids == frozenset({"t0"})
     assert receipt.connectivity_edges == (("uav-0", "uav-1"),)
+
+
+def test_cooperative_authorization_requires_roles_and_communication_events() -> None:
+    scenario = ScenarioSpec(
+        "scene", "layout", "overlay", HASH_A, 1, 8, "dispersed", "low",
+        "balanced-3d", 0, 0.0, 0.0,
+    )
+    episode = EpisodeSpec.from_scenario(
+        scenario,
+        fleet_size=2,
+        agent_start_pose_ids=("s0", "s1"),
+        recognition_range_m=10.0,
+        camera_pitch_deg=15.0,
+        time_budget_s=120.0,
+        communication="full",
+    )
+    method = MethodSpec(episode.public_hash, "method", "Q1R1")
+    proposal = ActionProposal(
+        "a", episode.public_hash, method.method_hash, HASH_B, 20.0,
+        (0.1, 0.2, 0.3), (("p0",), ("p1",)), ((0.0,), (180.0,)),
+    )
+    with pytest.raises(ValueError, match="region subtask"):
+        authorize_action(episode, method, proposal)

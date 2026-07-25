@@ -1,8 +1,7 @@
 """Run a bounded project-owned City-Lite N1 diagnostic sweep.
 
 The sweep imports no external benchmark or run dataset and remains non-admitted.
-It regenerates evaluator-private N0
-targets from a native geometry scan, samples a public flight-volume lattice at
+It consumes one frozen evaluator-private N0 manifest, samples a public flight-volume lattice at
 three resolutions, uses PhysX scene-query raycasts as the coarse visibility
 test, and checks a bounded set of those witnesses with a real Isaac camera.
 The output records the sampling contract and remains ``formal=false`` until a
@@ -36,9 +35,13 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("examples/citylite_native_adapter_v1.json"),
     )
-    parser.add_argument("--scenario-hash", required=True)
-    parser.add_argument("--target-count", type=int, choices=(8, 16, 24, 32, 48, 64), required=True)
-    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--manifest", type=Path, required=False)
+    # Kept only so old preflight invocations fail with their actionable camera
+    # error before the frozen-manifest requirement is checked. They are never
+    # used to run a sweep.
+    parser.add_argument("--scenario-hash", help=argparse.SUPPRESS)
+    parser.add_argument("--target-count", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--seed", type=int, help=argparse.SUPPRESS)
     parser.add_argument(
         "--output",
         type=Path,
@@ -58,8 +61,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar=("COARSE", "MEDIUM", "FINE"),
         default=tuple(_RESOLUTION_STEPS.values()),
         help=(
-            "coarse/medium/fine 3-D lattice steps; values must be positive "
-            "and strictly decrease"
+            "coarse/medium/fine 3-D lattice steps; values must be positive and strictly decrease"
         ),
     )
     parser.add_argument("--horizontal-fov-deg", type=float, default=104.0)
@@ -113,8 +115,7 @@ def _resolution_steps(values: Sequence[float]) -> dict[str, float]:
     if len(values) != len(_RESOLUTION_STEPS):
         raise RuntimeError("position-steps-m must contain coarse, medium, and fine values")
     resolved = tuple(
-        _finite(value, f"position-steps-m[{index}]")
-        for index, value in enumerate(values)
+        _finite(value, f"position-steps-m[{index}]") for index, value in enumerate(values)
     )
     if not resolved[0] > resolved[1] > resolved[2] > 0.0:
         raise RuntimeError("position-steps-m must be positive and strictly decrease")
@@ -142,8 +143,7 @@ def _lattice(bounds: Any, spacing: float) -> list[tuple[float, float, float]]:
     minimum = bounds.minimum
     maximum = bounds.maximum
     axes = tuple(
-        _axis_values(float(minimum[axis]), float(maximum[axis]), spacing)
-        for axis in range(3)
+        _axis_values(float(minimum[axis]), float(maximum[axis]), spacing) for axis in range(3)
     )
     return [(x, y, z) for x in axes[0] for y in axes[1] for z in axes[2]]
 
@@ -160,9 +160,7 @@ def _viewpose_universe_sha256(
     for position in positions:
         for yaw_deg in yaw_values:
             row = [*position, float(yaw_deg), float(pitch_down_deg)]
-            digest.update(
-                (json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n").encode()
-            )
+            digest.update((json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n").encode())
     return digest.hexdigest()
 
 
@@ -352,9 +350,7 @@ def _aperture_for_fov(focal_length: float, fov_deg: float) -> float:
     return 2.0 * focal * math.tan(math.radians(fov) * 0.5)
 
 
-def _fov_from_intrinsics(
-    fx: float, fy: float, width: int, height: int
-) -> tuple[float, float]:
+def _fov_from_intrinsics(fx: float, fy: float, width: int, height: int) -> tuple[float, float]:
     if fx <= 0.0 or fy <= 0.0 or width <= 0 or height <= 0:
         raise RuntimeError("camera intrinsics and image size must be positive")
     return (
@@ -363,17 +359,12 @@ def _fov_from_intrinsics(
     )
 
 
-def _vertical_fov_for_aspect(
-    horizontal_fov_deg: float, width: int, height: int
-) -> float:
+def _vertical_fov_for_aspect(horizontal_fov_deg: float, width: int, height: int) -> float:
     horizontal = _finite(horizontal_fov_deg, "horizontal-fov-deg")
     if not 0.0 < horizontal < 180.0 or width <= 0 or height <= 0:
         raise RuntimeError("FOV and image dimensions must be positive and in range")
     return math.degrees(
-        2.0
-        * math.atan(
-            (float(height) / float(width)) * math.tan(math.radians(horizontal) * 0.5)
-        )
+        2.0 * math.atan((float(height) / float(width)) * math.tan(math.radians(horizontal) * 0.5))
     )
 
 
@@ -450,10 +441,7 @@ def _render_check(
     if usd_pose_error > _POSE_TOLERANCE_M:
         raise RuntimeError(f"USD camera pose closure failed: {usd_pose_error:.6f} m")
     if usd_forward_alignment < _FORWARD_ALIGNMENT_MIN:
-        raise RuntimeError(
-            "USD camera forward closure failed: "
-            f"cosine={usd_forward_alignment:.9f}"
-        )
+        raise RuntimeError(f"USD camera forward closure failed: cosine={usd_forward_alignment:.9f}")
     camera_position = camera.data.pos_w
     observed = (
         camera_position.detach().cpu().numpy()
@@ -467,9 +455,7 @@ def _render_check(
     if not math.isfinite(fabric_pose_error):
         raise RuntimeError("Fabric camera pose error is not finite")
     fx, fy, cx, cy = _intrinsics(camera, np)
-    measured_horizontal_fov, measured_vertical_fov = _fov_from_intrinsics(
-        fx, fy, width, height
-    )
+    measured_horizontal_fov, measured_vertical_fov = _fov_from_intrinsics(fx, fy, width, height)
     if (
         abs(measured_horizontal_fov - expected_horizontal_fov_deg) > _FOV_TOLERANCE_DEG
         or abs(measured_vertical_fov - expected_vertical_fov_deg) > _FOV_TOLERANCE_DEG
@@ -597,11 +583,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         from omni.physx import get_physx_scene_query_interface
         from pxr import Gf, Usd, UsdGeom
 
-        from md_qd_swarm.native_evidence import (
-            NativeGeometryScan,
-            generate_native_targets,
-            load_json,
-        )
+        from md_qd_swarm.native_evidence import NativeGeometryScan, load_json, parse_native_manifest
 
         if args.max_render_checks <= 0:
             raise RuntimeError("max-render-checks must be positive")
@@ -610,19 +592,22 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         pitch_down = _finite(args.camera_pitch_deg, "camera-pitch-deg")
         max_range = _finite(args.recognition_range_m, "recognition-range-m")
         yaw_values = _yaw_values(args.yaw_step_deg)
-        if (
-            not 0.0 <= pitch_down < 90.0
-            or max_range <= 0.0
-        ):
+        if not 0.0 <= pitch_down < 90.0 or max_range <= 0.0:
             raise RuntimeError("invalid camera geometry arguments")
 
         scan_payload = load_json(args.geometry)
         validate_project_native_scan_binding(scan_payload, authority)
         scan = NativeGeometryScan.from_payload(scan_payload)
+        if args.manifest is None:
+            raise RuntimeError(
+                "native N1 requires one frozen private manifest; it never regenerates N0"
+            )
+        manifest_payload = load_json(args.manifest)
+        targets = parse_native_manifest(scan, manifest_payload)
+        scenario_hash = manifest_payload["scenario_hash"]
+        generation = manifest_payload.get("generation", {})
+        seed = generation.get("seed", manifest_payload.get("seed"))
         print("native-n1-sweep: scan-loaded", flush=True)
-        targets = generate_native_targets(
-            scan, scenario_hash=args.scenario_hash, target_count=args.target_count, seed=args.seed
-        )
         omni.usd.get_context().new_stage()
         stage, static_evidence = compose_project_citylite_stage(authority)
         print("native-n1-sweep: city-composed", flush=True)
@@ -669,10 +654,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             positions = [
                 position
                 for position in _lattice(scan.bounds, spacing)
-                if not any(
-                    _box_distance(position, box) < 0.75
-                    for box in scan.protected_boxes
-                )
+                if not any(_box_distance(position, box) < 0.75 for box in scan.protected_boxes)
             ]
             resolution_position_counts[resolution_id] = len(positions)
             resolution_viewpose_counts[resolution_id] = len(positions) * len(yaw_values)
@@ -707,8 +689,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                                 # This is a public ViewPose identity. Target IDs and
                                 # target indices must not influence it.
                                 "witness_id": (
-                                    f"{resolution_id}-p{position_index:05d}"
-                                    f"-y{yaw_index:03d}"
+                                    f"{resolution_id}-p{position_index:05d}-y{yaw_index:03d}"
                                 ),
                                 "position_w_m": list(position),
                                 "target_distance_m": distance,
@@ -801,9 +782,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "geometry_evidence_kind": "native-mesh-voxel-raycast-v1",
             "scene_id": scan.scene_id,
             "scan_sha256": scan.scan_sha256,
-            "scenario_hash": args.scenario_hash,
+            "scenario_hash": scenario_hash,
             "target_count": len(targets),
-            "seed": args.seed,
+            "seed": seed,
             "camera": {
                 "pitch_down_deg": pitch_down,
                 "yaw_step_deg": args.yaw_step_deg,
@@ -819,9 +800,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "width": args.width,
                 "height": args.height,
                 "semantic_metadata": camera_semantic_metadata(camera),
-                "semantic_target_ids": list(
-                    _semantic_target_ids(camera_semantic_metadata(camera))
-                ),
+                "semantic_target_ids": list(_semantic_target_ids(camera_semantic_metadata(camera))),
                 "semantic_target_ids_observed": sorted(observed_semantic_target_ids),
             },
             "sampling": {

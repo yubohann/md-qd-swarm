@@ -62,9 +62,7 @@ def _finite(value: Any, label: str) -> float:
 def _vec3(value: Any, label: str) -> tuple[float, float, float]:
     if isinstance(value, (str, bytes)) or not isinstance(value, Sequence) or len(value) != 3:
         raise NativeEvidenceError(f"{label} must contain three coordinates")
-    return tuple(
-        _finite(component, f"{label}[{index}]") for index, component in enumerate(value)
-    )  # type: ignore[return-value]
+    return tuple(_finite(component, f"{label}[{index}]") for index, component in enumerate(value))  # type: ignore[return-value]
 
 
 def _box_distance(point: tuple[float, float, float], box: NativeBox) -> float:
@@ -177,13 +175,10 @@ class NativeGeometryScan:
         if payload.get("schema") != NATIVE_SCAN_SCHEMA:
             raise NativeEvidenceError("native geometry scan schema mismatch")
         if payload.get("geometry_evidence_kind") != NATIVE_GEOMETRY_KIND:
-            raise NativeEvidenceError(
-                "native scan must carry native mesh/voxel occupancy evidence"
-            )
+            raise NativeEvidenceError("native scan must carry native mesh/voxel occupancy evidence")
         dependencies = payload.get("conditioning_dependencies", [])
         if not isinstance(dependencies, list) or any(
-            not isinstance(item, str) or item in _FORBIDDEN_DEPENDENCIES
-            for item in dependencies
+            not isinstance(item, str) or item in _FORBIDDEN_DEPENDENCIES for item in dependencies
         ):
             raise NativeEvidenceError(
                 "native scan is conditioned on a forbidden method/route artifact"
@@ -198,8 +193,7 @@ class NativeGeometryScan:
         if not isinstance(raw_domains, list) or not raw_domains:
             raise NativeEvidenceError("native scan requires at least one support domain")
         domains = tuple(
-            NativeSupportDomain.from_payload(item, index)
-            for index, item in enumerate(raw_domains)
+            NativeSupportDomain.from_payload(item, index) for index, item in enumerate(raw_domains)
         )
         if len({domain.domain_id for domain in domains}) != len(domains):
             raise NativeEvidenceError("support domain IDs must be unique")
@@ -238,6 +232,10 @@ class NativeTarget:
     obstacle_clearance_m: float
     local_occupancy: float
     provenance: str
+    spatial_component: str = "dispersed"
+    cluster_id: str | None = None
+    geometric_exposure_fraction: float = 0.5
+    occlusion_level: str = "medium"
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any], index: int) -> NativeTarget:
@@ -263,6 +261,25 @@ class NativeTarget:
         occupancy = _finite(payload.get("local_occupancy"), f"{label}.local_occupancy")
         if clearance <= 0.0 or not 0.0 < occupancy <= 1.0:
             raise NativeEvidenceError(f"{label} geometry metrics are invalid")
+        spatial_component = payload.get("spatial_component", "dispersed")
+        cluster_id = payload.get("cluster_id")
+        if spatial_component not in ("dispersed", "clustered"):
+            raise NativeEvidenceError(f"{label}.spatial_component is invalid")
+        if cluster_id is not None and (not isinstance(cluster_id, str) or not cluster_id.strip()):
+            raise NativeEvidenceError(f"{label}.cluster_id is invalid")
+        if spatial_component == "dispersed" and cluster_id is not None:
+            raise NativeEvidenceError(f"{label}.dispersed target cannot carry cluster_id")
+        if spatial_component == "clustered" and cluster_id is None:
+            raise NativeEvidenceError(f"{label}.clustered target must carry cluster_id")
+        exposure = _finite(
+            payload.get("geometric_exposure_fraction", 0.5),
+            f"{label}.geometric_exposure_fraction",
+        )
+        occlusion_level = payload.get("occlusion_level", "medium")
+        if not 0.0 <= exposure <= 1.0:
+            raise NativeEvidenceError(f"{label}.geometric_exposure_fraction is invalid")
+        if occlusion_level not in ("low", "medium", "high"):
+            raise NativeEvidenceError(f"{label}.occlusion_level is invalid")
         return cls(
             target_id,
             _vec3(payload.get("position_w_m"), f"{label}.position_w_m"),
@@ -272,6 +289,10 @@ class NativeTarget:
             clearance,
             occupancy,
             provenance,
+            spatial_component,
+            cluster_id,
+            exposure,
+            occlusion_level,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -284,7 +305,150 @@ class NativeTarget:
             "obstacle_clearance_m": self.obstacle_clearance_m,
             "local_occupancy": self.local_occupancy,
             "provenance": self.provenance,
+            "spatial_component": self.spatial_component,
+            "cluster_id": self.cluster_id,
+            "geometric_exposure_fraction": self.geometric_exposure_fraction,
+            "occlusion_level": self.occlusion_level,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class NativeGenerationSpec:
+    """Frozen native N0 inputs; no episode sensor or method field is allowed."""
+
+    scene_id: str
+    scene_content_sha256: str
+    scan_sha256: str
+    seed: int
+    target_count: int
+    spatial_pattern: str
+    vertical_profile: str
+    cluster_count: int
+    cluster_radius_m: float
+    cluster_fraction: float
+    min_target_separation_m: float
+    obstacle_clearance_m: float
+    max_structure_clearance_m: float
+    minimum_occupancy_fraction: float
+    occlusion: str = "medium"
+    generator_version: str = "native-taskgen-1"
+
+    def __post_init__(self) -> None:
+        _sha256(self.scene_content_sha256, "scene_content_sha256")
+        _sha256(self.scan_sha256, "scan_sha256")
+        if not isinstance(self.scene_id, str) or not self.scene_id.strip():
+            raise NativeEvidenceError("native scenario scene_id must be non-empty")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
+            raise NativeEvidenceError("native scenario seed must be non-negative")
+        if self.target_count not in (8, 16, 24, 32, 48, 64):
+            raise NativeEvidenceError("native scenario target_count is unsupported")
+        if self.spatial_pattern not in ("dispersed", "mixed", "clustered"):
+            raise NativeEvidenceError("native scenario spatial_pattern is unsupported")
+        if self.vertical_profile not in (
+            "low-heavy",
+            "balanced-3d",
+            "high-access",
+            "stratified-4",
+        ):
+            raise NativeEvidenceError("native scenario vertical_profile is unsupported")
+        if self.occlusion not in ("low", "medium", "high"):
+            raise NativeEvidenceError("native scenario occlusion is unsupported")
+        if self.spatial_pattern == "dispersed":
+            if (self.cluster_count, self.cluster_radius_m, self.cluster_fraction) != (
+                0,
+                0.0,
+                0.0,
+            ):
+                raise NativeEvidenceError("dispersed native scenario must disable clusters")
+        else:
+            if self.cluster_count not in (2, 4, 8):
+                raise NativeEvidenceError("native scenario cluster_count is unsupported")
+            if self.cluster_radius_m not in (2.0, 4.0, 6.0):
+                raise NativeEvidenceError("native scenario cluster_radius_m is unsupported")
+            allowed_fraction = (0.25, 0.5, 0.75) if self.spatial_pattern == "mixed" else (1.0,)
+            if self.cluster_fraction not in allowed_fraction:
+                raise NativeEvidenceError("native scenario cluster_fraction contradicts pattern")
+            clustered_count = (
+                self.target_count
+                if self.spatial_pattern == "clustered"
+                else round(self.target_count * self.cluster_fraction)
+            )
+            if self.cluster_count > clustered_count // 2:
+                raise NativeEvidenceError(
+                    "native cluster_count must leave at least two targets per cluster"
+                )
+        for name, value in (
+            ("cluster_radius_m", self.cluster_radius_m),
+            ("cluster_fraction", self.cluster_fraction),
+            ("min_target_separation_m", self.min_target_separation_m),
+            ("obstacle_clearance_m", self.obstacle_clearance_m),
+            ("max_structure_clearance_m", self.max_structure_clearance_m),
+            ("minimum_occupancy_fraction", self.minimum_occupancy_fraction),
+        ):
+            number = _finite(value, name)
+            if number < 0.0:
+                raise NativeEvidenceError(f"native scenario {name} must be non-negative")
+        if self.min_target_separation_m <= 0.0:
+            raise NativeEvidenceError("native scenario separation must be positive")
+        if self.obstacle_clearance_m <= 0.0:
+            raise NativeEvidenceError("native scenario obstacle clearance must be positive")
+        if self.max_structure_clearance_m < self.obstacle_clearance_m:
+            raise NativeEvidenceError("native scenario clearance bounds are inverted")
+        if not 0.0 < self.minimum_occupancy_fraction <= 1.0:
+            raise NativeEvidenceError("native scenario occupancy floor is invalid")
+        if not isinstance(self.generator_version, str) or not self.generator_version.strip():
+            raise NativeEvidenceError("native scenario generator_version must be non-empty")
+
+    def canonical_dict(self) -> dict[str, Any]:
+        return {
+            "scene_id": self.scene_id,
+            "scene_content_sha256": self.scene_content_sha256,
+            "scan_sha256": self.scan_sha256,
+            "seed": self.seed,
+            "target_count": self.target_count,
+            "spatial_pattern": self.spatial_pattern,
+            "vertical_profile": self.vertical_profile,
+            "cluster_count": self.cluster_count,
+            "cluster_radius_m": self.cluster_radius_m,
+            "cluster_fraction": self.cluster_fraction,
+            "min_target_separation_m": self.min_target_separation_m,
+            "obstacle_clearance_m": self.obstacle_clearance_m,
+            "max_structure_clearance_m": self.max_structure_clearance_m,
+            "minimum_occupancy_fraction": self.minimum_occupancy_fraction,
+            "occlusion": self.occlusion,
+            "generator_version": self.generator_version,
+        }
+
+    @property
+    def scenario_hash(self) -> str:
+        return hashlib.sha256(
+            (
+                json.dumps(self.canonical_dict(), sort_keys=True, separators=(",", ":")) + "\n"
+            ).encode()
+        ).hexdigest()
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> NativeGenerationSpec:
+        if not isinstance(payload, Mapping):
+            raise NativeEvidenceError("native generation contract must be an object")
+        return cls(
+            scene_id=payload.get("scene_id"),
+            scene_content_sha256=payload.get("scene_content_sha256"),
+            scan_sha256=payload.get("scan_sha256"),
+            seed=payload.get("seed"),
+            target_count=payload.get("target_count"),
+            spatial_pattern=payload.get("spatial_pattern"),
+            vertical_profile=payload.get("vertical_profile"),
+            cluster_count=payload.get("cluster_count"),
+            cluster_radius_m=payload.get("cluster_radius_m"),
+            cluster_fraction=payload.get("cluster_fraction"),
+            min_target_separation_m=payload.get("min_target_separation_m"),
+            obstacle_clearance_m=payload.get("obstacle_clearance_m"),
+            max_structure_clearance_m=payload.get("max_structure_clearance_m"),
+            minimum_occupancy_fraction=payload.get("minimum_occupancy_fraction"),
+            occlusion=payload.get("occlusion", "medium"),
+            generator_version=payload.get("generator_version", "native-taskgen-1"),
+        )
 
 
 def _band(point_z: float, bounds: NativeBox) -> int:
@@ -320,9 +484,237 @@ def _legal_candidate(
         for axis in range(3)
     ):
         return False
-    return all(
-        _box_distance(point, box) >= protected_margin_m for box in scan.protected_boxes
+    return all(_box_distance(point, box) >= protected_margin_m for box in scan.protected_boxes)
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeCandidate:
+    domain: NativeSupportDomain
+    point: tuple[float, float, float]
+    altitude_band: int
+    clearance_m: float
+    exposure_fraction: float = 0.5
+
+
+_OCCLUSION_DIRECTIONS = tuple(
+    (
+        math.cos(math.radians(elevation)) * math.cos(math.radians(azimuth)),
+        math.cos(math.radians(elevation)) * math.sin(math.radians(azimuth)),
+        math.sin(math.radians(elevation)),
     )
+    for elevation in (-30.0, 0.0, 30.0)
+    for azimuth in range(0, 360, 45)
+)
+
+
+def _segment_intersects_box(
+    start: tuple[float, float, float],
+    end: tuple[float, float, float],
+    box: NativeBox,
+) -> bool:
+    lower, upper = 0.0, 1.0
+    for axis in range(3):
+        delta = end[axis] - start[axis]
+        if abs(delta) <= 1.0e-12:
+            if start[axis] < box.minimum[axis] or start[axis] > box.maximum[axis]:
+                return False
+            continue
+        first = (box.minimum[axis] - start[axis]) / delta
+        second = (box.maximum[axis] - start[axis]) / delta
+        enter, leave = min(first, second), max(first, second)
+        lower, upper = max(lower, enter), min(upper, leave)
+        if lower > upper:
+            return False
+    return upper >= max(lower, 1.0e-4) and lower <= 1.0 - 1.0e-4
+
+
+def _geometric_exposure(
+    point: tuple[float, float, float], scan: NativeGeometryScan, probe_range_m: float = 10.0
+) -> float:
+    visible = 0
+    for direction in _OCCLUSION_DIRECTIONS:
+        observer = tuple(
+            point[axis] + probe_range_m * direction[axis] for axis in range(3)
+        )
+        if any(
+            observer[axis] < scan.bounds.minimum[axis]
+            or observer[axis] > scan.bounds.maximum[axis]
+            for axis in range(3)
+        ):
+            continue
+        if any(_segment_intersects_box(observer, point, box) for box in scan.protected_boxes):
+            continue
+        visible += 1
+    return visible / len(_OCCLUSION_DIRECTIONS)
+
+
+def _occlusion_pool(
+    candidates: Sequence[_NativeCandidate], occlusion: str
+) -> list[_NativeCandidate]:
+    # Stratify within altitude bands. A global exposure quantile can select
+    # only low or high structures and silently collapse an occlusion arm back
+    # toward 2-D, making vertical profile and occlusion inseparable factors.
+    selected: list[_NativeCandidate] = []
+    for band in range(4):
+        ordered = sorted(
+            (item for item in candidates if item.altitude_band == band),
+            key=lambda item: item.exposure_fraction,
+        )
+        if not ordered:
+            continue
+        third = max(1, len(ordered) // 3)
+        if occlusion == "high":
+            selected.extend(ordered[:third])
+        elif occlusion == "low":
+            selected.extend(ordered[-third:])
+        else:
+            begin = max(0, (len(ordered) - third) // 2)
+            selected.extend(ordered[begin : begin + third])
+    return selected
+
+
+def _profile_weights(profile: str) -> tuple[float, float, float, float]:
+    return {
+        "low-heavy": (0.55, 0.25, 0.15, 0.05),
+        "balanced-3d": (0.25, 0.25, 0.25, 0.25),
+        "high-access": (0.05, 0.15, 0.30, 0.50),
+        "stratified-4": (0.25, 0.25, 0.25, 0.25),
+    }[profile]
+
+
+def _band_quota(count: int, profile: str) -> dict[int, int]:
+    weights = _profile_weights(profile)
+    quota = [max(0, int(math.floor(count * weight))) for weight in weights]
+    while sum(quota) < count:
+        index = max(range(4), key=lambda band: (count * weights[band] - quota[band], -band))
+        quota[index] += 1
+    required = 4 if profile == "stratified-4" else 3
+    for band in sorted(range(4), key=lambda item: weights[item], reverse=True)[:required]:
+        if quota[band] > 0:
+            continue
+        donor = max((item for item in range(4) if quota[item] > 1), key=lambda item: quota[item])
+        quota[donor] -= 1
+        quota[band] += 1
+    return dict(enumerate(quota))
+
+
+def _nearest_protected_distance(
+    point: tuple[float, float, float], scan: NativeGeometryScan
+) -> float:
+    return min(_box_distance(point, box) for box in scan.protected_boxes)
+
+
+def _select_diverse(
+    candidates: list[_NativeCandidate],
+    count: int,
+    separation: float,
+    band_quota: Mapping[int, int],
+    rng: random.Random,
+    existing: Sequence[tuple[_NativeCandidate, str | None]] = (),
+) -> list[tuple[_NativeCandidate, str | None]]:
+    selected = list(existing)
+    remaining = list(candidates)
+    structure_counts: dict[str, int] = {}
+    for item, _ in selected:
+        structure_counts[item.domain.structure_type] = (
+            structure_counts.get(item.domain.structure_type, 0) + 1
+        )
+    rng.shuffle(remaining)
+    while len(selected) < len(existing) + count:
+        viable = [
+            item
+            for item in remaining
+            if all(math.dist(item.point, prior.point) >= separation for prior, _ in selected)
+        ]
+        if not viable:
+            raise NativeEvidenceError("native target process cannot satisfy separation")
+        band_counts = {
+            band: sum(item.altitude_band == band for item, _ in selected) for band in range(4)
+        }
+        underfull = [band for band in range(4) if band_counts[band] < band_quota.get(band, 0)]
+        band_candidates = [item for item in viable if item.altitude_band in underfull]
+        if band_candidates:
+            viable = band_candidates
+
+        def score(item: _NativeCandidate) -> tuple[float, float, float]:
+            nearest = min(
+                (math.dist(item.point, prior.point) for prior, _ in selected),
+                default=1.0e9,
+            )
+            balance = -float(structure_counts.get(item.domain.structure_type, 0))
+            return (nearest, balance, item.domain.occupancy_fraction)
+
+        chosen = max(viable, key=score)
+        selected.append((chosen, None))
+        structure_counts[chosen.domain.structure_type] = (
+            structure_counts.get(chosen.domain.structure_type, 0) + 1
+        )
+        remaining.remove(chosen)
+    return selected[len(existing) :]
+
+
+def _select_clustered(
+    candidates: list[_NativeCandidate],
+    count: int,
+    separation: float,
+    radius: float,
+    cluster_count: int,
+    band_quota: Mapping[int, int],
+    rng: random.Random,
+    existing: Sequence[tuple[_NativeCandidate, str | None]] = (),
+) -> list[tuple[_NativeCandidate, str | None]]:
+    if count == 0:
+        return []
+    pool = list(candidates)
+    rng.shuffle(pool)
+    centres: list[_NativeCandidate] = []
+    while len(centres) < cluster_count:
+        viable = [
+            item
+            for item in pool
+            if all(math.dist(item.point, centre.point) > radius for centre in centres)
+        ] or pool
+        chosen = max(
+            viable,
+            key=lambda item: sum(math.dist(item.point, other.point) <= radius for other in pool),
+        )
+        centres.append(chosen)
+        pool.remove(chosen)
+    selected = list(existing)
+    used = {id(item) for item, _ in selected}
+    # The contract admits a cluster only when it contains at least two targets.
+    # Random choices after a one-per-cluster prefix allowed valid requests such
+    # as four targets in two clusters to become 3+1.  Reserve two members for
+    # every centre first, then distribute only the remainder stochastically.
+    if count < 2 * len(centres):
+        raise NativeEvidenceError("native cluster process requires two targets per cluster")
+    schedule = [index for index in range(len(centres)) for _ in range(2)]
+    schedule.extend(rng.choices(range(len(centres)), k=count - len(schedule)))
+    rng.shuffle(schedule)
+    for cluster_index in schedule:
+        viable = [
+            item
+            for item in candidates
+            if id(item) not in used
+            and math.dist(item.point, centres[cluster_index].point) <= radius
+            and all(math.dist(item.point, prior.point) >= separation for prior, _ in selected)
+        ]
+        if not viable:
+            raise NativeEvidenceError("native cluster process cannot satisfy the requested radius")
+        band_counts = {
+            band: sum(item.altitude_band == band for item, _ in selected) for band in range(4)
+        }
+        band_viable = [
+            item
+            for item in viable
+            if band_counts[item.altitude_band] < band_quota.get(item.altitude_band, 0)
+        ]
+        if band_viable:
+            viable = band_viable
+        chosen = min(viable, key=lambda item: math.dist(item.point, centres[cluster_index].point))
+        selected.append((chosen, f"cluster-{cluster_index}"))
+        used.add(id(chosen))
+    return selected[len(existing) :]
 
 
 def generate_native_targets(
@@ -333,7 +725,14 @@ def generate_native_targets(
     seed: int,
     min_target_separation_m: float = 1.75,
     obstacle_clearance_m: float = 1.0,
-    minimum_occupancy_fraction: float = 0.08,
+    minimum_occupancy_fraction: float = 0.02,
+    spatial_pattern: str = "dispersed",
+    vertical_profile: str = "balanced-3d",
+    cluster_count: int = 0,
+    cluster_radius_m: float = 0.0,
+    cluster_fraction: float = 0.0,
+    max_structure_clearance_m: float = 4.0,
+    occlusion: str = "medium",
 ) -> tuple[NativeTarget, ...]:
     """Generate method-independent private N0 targets from native domains.
 
@@ -348,65 +747,108 @@ def generate_native_targets(
         raise NativeEvidenceError("seed must be a non-negative integer")
     separation = _finite(min_target_separation_m, "min_target_separation_m")
     clearance = _finite(obstacle_clearance_m, "obstacle_clearance_m")
+    max_clearance = _finite(max_structure_clearance_m, "max_structure_clearance_m")
     occupancy_floor = _finite(minimum_occupancy_fraction, "minimum_occupancy_fraction")
-    if separation <= 0.0 or clearance <= 0.0 or not 0.0 < occupancy_floor <= 1.0:
+    if (
+        separation <= 0.0
+        or clearance <= 0.0
+        or max_clearance < clearance
+        or not 0.0 < occupancy_floor <= 1.0
+    ):
         raise NativeEvidenceError("native target geometry thresholds are invalid")
+    if spatial_pattern not in ("dispersed", "mixed", "clustered"):
+        raise NativeEvidenceError("native spatial_pattern is invalid")
+    if vertical_profile not in ("low-heavy", "balanced-3d", "high-access", "stratified-4"):
+        raise NativeEvidenceError("native vertical_profile is invalid")
+    if occlusion not in ("low", "medium", "high"):
+        raise NativeEvidenceError("native occlusion is invalid")
+    if spatial_pattern == "dispersed":
+        cluster_count, cluster_radius_m, cluster_fraction = 0, 0.0, 0.0
+    elif cluster_count not in (2, 4, 8) or cluster_radius_m not in (2.0, 4.0, 6.0):
+        raise NativeEvidenceError("native cluster parameters are invalid")
     domains = tuple(
         domain for domain in scan.domains if domain.occupancy_fraction >= occupancy_floor
     )
     if not domains:
         raise NativeEvidenceError("native scan has no occupied support domain above the floor")
     rng = random.Random(seed)
-    candidates: list[tuple[NativeSupportDomain, tuple[float, float, float], int]] = []
+    candidates: list[_NativeCandidate] = []
     for domain in domains:
-        for _ in range(max(64, target_count * 16)):
-            point = _surface_candidate(
-                domain, rng, clearance, scan.bounds, rng.randrange(6)
-            )
-            if _legal_candidate(point, scan, clearance):
-                candidates.append((domain, point, _band(point[2], scan.bounds)))
+        for _ in range(max(128, target_count * 24)):
+            drawn_clearance = clearance + rng.betavariate(1.5, 2.5) * (max_clearance - clearance)
+            point = _surface_candidate(domain, rng, drawn_clearance, scan.bounds, rng.randrange(6))
+            actual_clearance = _nearest_protected_distance(point, scan)
+            if (
+                _legal_candidate(point, scan, clearance)
+                and actual_clearance <= max_clearance + 1.0e-6
+            ):
+                candidates.append(
+                    _NativeCandidate(
+                        domain,
+                        point,
+                        _band(point[2], scan.bounds),
+                        actual_clearance,
+                        _geometric_exposure(point, scan),
+                    )
+                )
     if len(candidates) < target_count * 4:
         raise NativeEvidenceError(
             "native support domains cannot provide enough legal 3-D candidates"
         )
-    rng.shuffle(candidates)
-    selected: list[tuple[NativeSupportDomain, tuple[float, float, float], int]] = []
-    while len(selected) < target_count:
-        viable = [
-            candidate
-            for candidate in candidates
-            if all(math.dist(candidate[1], prior[1]) >= separation for prior in selected)
-        ]
-        if not viable:
-            raise NativeEvidenceError("native domains cannot satisfy target separation")
-        if len({item[2] for item in selected}) < 3:
-            missing = [item for item in viable if item[2] not in {chosen[2] for chosen in selected}]
-            if missing:
-                viable = missing
-        chosen = max(
-            viable,
-            key=lambda item: (
-                min((math.dist(item[1], prior[1]) for prior in selected), default=1.0e9),
-                item[0].occupancy_fraction,
-            ),
+    candidates = _occlusion_pool(candidates, occlusion)
+    if len(candidates) < target_count * 4:
+        raise NativeEvidenceError(
+            "native occlusion stratum cannot provide enough legal 3-D candidates"
         )
-        selected.append(chosen)
-        candidates.remove(chosen)
-    if len({item[2] for item in selected}) < 3:
+    band_quota = _band_quota(target_count, vertical_profile)
+    if spatial_pattern == "dispersed":
+        selections = _select_diverse(candidates, target_count, separation, band_quota, rng)
+    else:
+        clustered_count = (
+            target_count
+            if spatial_pattern == "clustered"
+            else round(target_count * cluster_fraction)
+        )
+        clustered = _select_clustered(
+            candidates,
+            clustered_count,
+            separation,
+            cluster_radius_m,
+            cluster_count,
+            band_quota,
+            rng,
+        )
+        selections = list(clustered)
+        if spatial_pattern == "mixed":
+            selections.extend(
+                _select_diverse(
+                    candidates,
+                    target_count - clustered_count,
+                    separation,
+                    band_quota,
+                    rng,
+                    selections,
+                )
+            )
+    if len({item.altitude_band for item, _ in selections}) < 3:
         raise NativeEvidenceError("native target set collapsed to fewer than three height bands")
     target_namespace = hashlib.sha256(f"{scenario_hash}:{seed}".encode()).hexdigest()[:10]
     return tuple(
         NativeTarget(
             target_id=f"{target_namespace}-nt{index:03d}",
-            position=item[1],
-            domain_id=item[0].domain_id,
-            structure_type=item[0].structure_type,
-            altitude_band=item[2],
-            obstacle_clearance_m=clearance,
-            local_occupancy=item[0].occupancy_fraction,
-            provenance=f"{NATIVE_GEOMETRY_KIND}:{item[0].geometry.source_prim}",
+            position=item.point,
+            domain_id=item.domain.domain_id,
+            structure_type=item.domain.structure_type,
+            altitude_band=item.altitude_band,
+            obstacle_clearance_m=item.clearance_m,
+            local_occupancy=item.domain.occupancy_fraction,
+            provenance=f"{NATIVE_GEOMETRY_KIND}:{item.domain.geometry.source_prim}",
+            spatial_component=("clustered" if cluster_id is not None else "dispersed"),
+            cluster_id=cluster_id,
+            geometric_exposure_fraction=item.exposure_fraction,
+            occlusion_level=occlusion,
         )
-        for index, item in enumerate(selected)
+        for index, (item, cluster_id) in enumerate(selections)
     )
 
 
@@ -553,8 +995,7 @@ def normalize_n1_diagnostic_sweep(
             row.get("render_rejected_witness_ids"), "render_rejected_witness_ids"
         )
         if source_schema == NATIVE_N1_DIAGNOSTIC_SCHEMA_V3 and any(
-            not (match := _V3_WITNESS_ID.fullmatch(witness_id))
-            or match.group(1) != resolution_id
+            not (match := _V3_WITNESS_ID.fullmatch(witness_id)) or match.group(1) != resolution_id
             for witness_id in raycast_ids
         ):
             raise NativeEvidenceError(
@@ -577,9 +1018,7 @@ def normalize_n1_diagnostic_sweep(
         if row.get("render_complete") is not (not unchecked_ids):
             raise NativeEvidenceError("render_complete is inconsistent with unchecked witnesses")
 
-        witness_by_id = {
-            str(witness["witness_id"]): witness for witness in row["witnesses"]
-        }
+        witness_by_id = {str(witness["witness_id"]): witness for witness in row["witnesses"]}
         for witness_id in rendered_ids:
             rendered = witness_by_id[witness_id].get("rendered_depth")
             if not isinstance(rendered, Mapping) or rendered.get("visible") is not True:
@@ -653,12 +1092,8 @@ def evaluate_n1_diagnostic_sweep(
     }
     per_resolution: dict[str, dict[str, Any]] = {}
     for resolution_id, rows in by_resolution.items():
-        raycast_targets = {
-            row["target_id"] for row in rows if row["raycast_witness_ids"]
-        }
-        rendered_targets = {
-            row["target_id"] for row in rows if row["rendered_depth_witness_ids"]
-        }
+        raycast_targets = {row["target_id"] for row in rows if row["raycast_witness_ids"]}
+        rendered_targets = {row["target_id"] for row in rows if row["rendered_depth_witness_ids"]}
         raycast_witness_count = sum(len(row["raycast_witness_ids"]) for row in rows)
         rendered_witness_count = sum(len(row["rendered_depth_witness_ids"]) for row in rows)
         rejected_witness_count = sum(len(row["render_rejected_witness_ids"]) for row in rows)
@@ -679,8 +1114,7 @@ def evaluate_n1_diagnostic_sweep(
     membership_delta_fraction = len(membership_delta) / len(target_ids)
     boundary = normalized.get("claim_boundary")
     full_universe = (
-        isinstance(boundary, Mapping)
-        and boundary.get("full_public_viewpose_universe") is True
+        isinstance(boundary, Mapping) and boundary.get("full_public_viewpose_universe") is True
     )
     blockers: list[str] = []
     if not all(report["render_complete"] for report in per_resolution.values()):
@@ -740,8 +1174,7 @@ def validate_n1_observations(
     )
     if report["formal_blockers"]:
         raise NativeEvidenceError(
-            "N1 diagnostic cannot mint a formal N1 receipt: "
-            + "; ".join(report["formal_blockers"])
+            "N1 diagnostic cannot mint a formal N1 receipt: " + "; ".join(report["formal_blockers"])
         )
     fine_ids = report["rendered_n1_ids_at_fine"]
     n0_ids = report["n0_ids"]
@@ -810,6 +1243,7 @@ def native_manifest(
     min_target_separation_m: float,
     obstacle_clearance_m: float,
     minimum_occupancy_fraction: float,
+    generation: NativeGenerationSpec | None = None,
 ) -> dict[str, Any]:
     """Create a private manifest whose coordinates can be regenerated exactly."""
 
@@ -817,7 +1251,7 @@ def native_manifest(
     if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
         raise NativeEvidenceError("seed must be a non-negative integer")
     rows = [target.as_dict() for target in targets]
-    return {
+    payload: dict[str, Any] = {
         "schema": NATIVE_MANIFEST_SCHEMA,
         "private": True,
         "formal": False,
@@ -837,6 +1271,16 @@ def native_manifest(
             (json.dumps(rows, sort_keys=True, separators=(",", ":")) + "\n").encode()
         ).hexdigest(),
     }
+    if generation is not None:
+        if generation.scenario_hash != scenario_hash:
+            raise NativeEvidenceError("native generation contract hash does not match manifest")
+        if (
+            generation.scene_id != scan.scene_id
+            or generation.scene_content_sha256 != scan.scene_content_sha256
+        ):
+            raise NativeEvidenceError("native generation contract is bound to another scan")
+        payload["generation"] = generation.canonical_dict()
+    return payload
 
 
 def parse_native_manifest(
@@ -861,11 +1305,42 @@ def parse_native_manifest(
         raise NativeEvidenceError("native target manifest seed is invalid")
     if isinstance(target_count, bool) or not isinstance(target_count, int) or target_count <= 0:
         raise NativeEvidenceError("native target manifest target_count is invalid")
-    separation = _finite(payload.get("min_target_separation_m"), "min_target_separation_m")
-    clearance = _finite(payload.get("obstacle_clearance_m"), "obstacle_clearance_m")
-    occupancy_floor = _finite(
-        payload.get("minimum_occupancy_fraction"), "minimum_occupancy_fraction"
+    generation_payload = payload.get("generation")
+    generation = (
+        NativeGenerationSpec.from_payload(generation_payload)
+        if isinstance(generation_payload, Mapping)
+        else None
     )
+    if generation is not None:
+        if generation.scenario_hash != scenario_hash:
+            raise NativeEvidenceError("native generation contract hash is inconsistent")
+        if (
+            generation.scene_id != scan.scene_id
+            or generation.scene_content_sha256 != scan.scene_content_sha256
+            or generation.scan_sha256 != scan.scan_sha256
+        ):
+            raise NativeEvidenceError("native generation contract is not bound to this scan")
+        seed = generation.seed
+        target_count = generation.target_count
+        separation = generation.min_target_separation_m
+        clearance = generation.obstacle_clearance_m
+        occupancy_floor = generation.minimum_occupancy_fraction
+        generation_kwargs = {
+            "spatial_pattern": generation.spatial_pattern,
+            "vertical_profile": generation.vertical_profile,
+            "cluster_count": generation.cluster_count,
+            "cluster_radius_m": generation.cluster_radius_m,
+            "cluster_fraction": generation.cluster_fraction,
+            "max_structure_clearance_m": generation.max_structure_clearance_m,
+            "occlusion": generation.occlusion,
+        }
+    else:
+        separation = _finite(payload.get("min_target_separation_m"), "min_target_separation_m")
+        clearance = _finite(payload.get("obstacle_clearance_m"), "obstacle_clearance_m")
+        occupancy_floor = _finite(
+            payload.get("minimum_occupancy_fraction"), "minimum_occupancy_fraction"
+        )
+        generation_kwargs = {}
     expected = generate_native_targets(
         scan,
         scenario_hash=scenario_hash,
@@ -874,6 +1349,7 @@ def parse_native_manifest(
         min_target_separation_m=separation,
         obstacle_clearance_m=clearance,
         minimum_occupancy_fraction=occupancy_floor,
+        **generation_kwargs,
     )
     rows = payload.get("targets")
     if not isinstance(rows, list) or len(rows) != target_count:

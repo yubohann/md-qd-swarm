@@ -26,11 +26,18 @@ kinematics, return, energy, collision, communication, makespan, and bound
 evidence; the older distance-only capacity proxy remains non-formal. Native
 Isaac N1 convergence and N3-N5 remain open, so no method result is admitted.
 
-The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), the architecture sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md), and current work, gates, failures, and review triggers are tracked in the [living implementation plan](docs/LIVING_IMPLEMENTATION_PLAN.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
+The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), the architecture sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md), and current work, gates, failures, and review triggers are tracked in the [living implementation plan](docs/LIVING_IMPLEMENTATION_PLAN.md). Runtime freeze, no-rerun, five-day deadline, and version-string rules are in the [experiment execution policy](docs/EXPERIMENT_EXECUTION_POLICY.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
 The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
 
 The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 54-case generation matrix, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
+
+The five-day execution is frozen in [docs/FINAL_FIVE_DAY_PROMPT.md](docs/FINAL_FIVE_DAY_PROMPT.md)
+and [docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md](docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md). The current
+queue is 522 deduplicated physical jobs (train 60, validation 282, test 180); formal execution
+uses the batch protocol in `tools/run_experiment_queue.py`. A valid existing result is adopted
+after hash/evidence validation, so a missing optional log does not trigger a rerun. This queue,
+the version string `0.1.0`, and the claim boundaries are frozen for the run window.
 
 For a frozen CPU contract bundle, the evaluator-only bounded planner can be
 run without exposing target truth to the method:

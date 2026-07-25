@@ -1,5 +1,25 @@
 # Ship Log
 
+## 2026-07-25 five-day freeze and batch queue audit
+
+The final freeze remains package version `0.1.0`. The generated queue now has
+522 deduplicated physical jobs: train 60, validation 282, and test 180. Its
+current queue hash is
+`44f6630d7d05ec921350a5591a0a0f58bf492af9f9a77a8faf4e92fdbddae8c9`, bound to
+freeze hash
+`279d542cc30d923b215aa0b3b7718365eb126c5453061cf9bd8d5140fc928267`.
+Episode pairs are adjacent in deterministic queue order. Formal execution uses
+one batch backend invocation per ready batch and adopts complete existing
+results after schema, job, queue, and evidence validation; it does not rerun a
+successful episode only because an optional log is absent.
+
+The final prompt and five-day plan now state the fixed order, no-redesign rule,
+the 522-job count, and the claim boundaries for fleet scaling and online QD+RL.
+The project interpreter completed 187 pytest cases, repository checker (54
+Python files), Ruff, build, editable install, and diff-check. These are CPU and
+software gates only. Native N1 convergence, N2 admission, N3-N5 execution, and
+QD/RL ranking remain open and are not represented as completed results.
+
 ## 2026-07-25 N0, fleet, action, and learning-boundary correction
 
 Current source work makes N0 independent of episode camera/range parameters,
@@ -17,8 +37,8 @@ default receipt builder accepts evaluator perception snapshots; direct target-ID
 injection requires an explicit test-only switch.
 
 Verification used
-`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`: 160 pytest
-cases, the repository checker over 40 Python files, Ruff, wheel/sdist build,
+`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`: 187 pytest
+cases, the repository checker over 54 Python files, Ruff, wheel/sdist build,
 editable install, and `git diff --check` all exited 0. The commit containing this
 entry is the publication unit; Git and `origin/main` are checked immediately
 after push. These are CPU/software gates only. Native N1 convergence, N2

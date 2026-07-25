@@ -49,6 +49,8 @@ def candidate(candidate_id: str = "candidate") -> RouteCandidate:
         descriptor=(0.2, 0.3, 0.4),
         agent_route_pose_ids=(("p0",), ("p1",)),
         agent_route_headings_deg=((0.0,), (180.0,)),
+        agent_region_subtask_ids=("region-0", "region-1"),
+        agent_communication_pose_ids=(("p0",), ("p1",)),
     )
 
 
@@ -79,8 +81,8 @@ def test_qdr_updates_realized_archive_from_bound_physical_receipt() -> None:
     assert outcome.inside_frustum_count == 2
     assert outcome.semantic_depth_confirmed_count == 1
     realized = method.update_from_outcome(proposal, outcome)
-    assert realized.confirmation_fraction == 1 / 16
-    assert realized.frustum_exposure_fraction == 2 / 16
+    assert realized.spatial_coverage_fraction == 0.0
+    assert realized.vertical_coverage_fraction == 0.0
     assert len(method.archive) == 1
 
 
@@ -114,6 +116,7 @@ def test_candidate_learning_identity_binds_geometry_not_reusable_id() -> None:
     changed = replace(
         first,
         agent_route_pose_ids=(("different-0",), ("different-1",)),
+        agent_communication_pose_ids=(("different-0",), ("different-1",)),
     )
     assert renamed.digest() == first.digest()
     assert changed.digest() != first.digest()
@@ -256,3 +259,156 @@ def test_outcome_projection_rejects_execution_over_action_budget() -> None:
             receipt,
             admissible_inside_ids=frozenset(),
         )
+
+
+def test_constrained_outcome_penalties_are_recorded_and_reduce_learning_value() -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q0R1")
+    selector = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
+    proposal = selector.select(context, (candidate(),))
+    token = authorize_action(episode, method_spec, proposal)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+    for stage in LIFECYCLE:
+        builder.advance(stage)
+    receipt = builder.observe(
+        {"t0"},
+        {"t0"},
+        4.0,
+        energy_j=episode.energy_budget_j,
+        collision_count=1,
+        guard_intervention_count=2,
+        false_positive_count=3,
+        duplicate_coverage_fraction=0.5,
+        timed_out=True,
+        return_failed=True,
+    ).build()
+    outcome = project_outcome(
+        proposal, token, receipt, admissible_inside_ids=frozenset({"t0"})
+    )
+    selector.update_from_outcome(proposal, outcome)
+    assert outcome.collision_count == 1
+    assert outcome.false_positive_count == 3
+    assert outcome.timed_out is True
+    assert next(iter(selector.value_estimates.values())) < 0.0
+
+
+def test_checkpoint_reload_changes_selection_for_unseen_route_geometry(tmp_path) -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q0R1")
+    selector = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
+    training_candidate = replace(
+        candidate("training"),
+        descriptor=(1.0, 0.0, 0.0),
+    )
+    proposal = selector.select(context, (training_candidate,))
+    token = authorize_action(episode, method_spec, proposal)
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+    for stage in LIFECYCLE:
+        builder.advance(stage)
+    target_ids = {f"t{index}" for index in range(scenario.target_count)}
+    receipt = builder.observe(target_ids, target_ids, 4.0).build()
+    outcome = project_outcome(
+        proposal, token, receipt, admissible_inside_ids=frozenset(target_ids)
+    )
+    selector.update_from_outcome(proposal, outcome)
+
+    checkpoint = tmp_path / "selector.json"
+    state_hash = selector.save_state(checkpoint)
+    assert len(state_hash) == 64
+
+    reloaded = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    reloaded.load_state(checkpoint)
+    favorable = replace(
+        candidate("a-favorable"),
+        descriptor=(1.0, 0.0, 0.0),
+        agent_route_pose_ids=(("new-p0",), ("new-p1",)),
+        agent_communication_pose_ids=(("new-p0",), ("new-p1",)),
+    )
+    unfavorable = replace(
+        candidate("z-unfavorable"),
+        descriptor=(0.0, 0.0, 0.0),
+        agent_route_pose_ids=(("other-p0",), ("other-p1",)),
+        agent_communication_pose_ids=(("other-p0",), ("other-p1",)),
+    )
+    selected = reloaded.select(context, (unfavorable, favorable))
+    assert selected.agent_route_pose_ids == favorable.agent_route_pose_ids
+
+
+def test_checkpoint_rejects_tampering_and_incompatible_arm(tmp_path) -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q1R0")
+    selector = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    path = tmp_path / "archive.json"
+    selector.save_state(path)
+    payload = __import__("json").loads(path.read_text(encoding="utf-8"))
+    payload["completed_updates"] = 99
+    path.write_text(__import__("json").dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        selector.load_state(path)
+
+    selector.save_state(path)
+    other_method = MethodSpec(episode.public_hash, "contextual-online-qd-rl", "Q0R0")
+    incompatible = ContextualOnlineQDRL(
+        scenario.public_spec, episode.public_spec, other_method
+    )
+    with pytest.raises(ValueError, match="factor_arm"):
+        incompatible.load_state(path)
+
+
+def test_nonterminal_td_bootstraps_from_the_admitted_next_state() -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q0R1")
+    next_context = PublicContext.from_episode(episode.public_spec, 20.0, 0.9, 0.8)
+    next_candidate = replace(candidate("next"), expected_cost_s=10.0, descriptor=(1.0, 0.0, 0.0))
+
+    def trained_selector() -> ContextualOnlineQDRL:
+        selector = ContextualOnlineQDRL(
+            scenario.public_spec, episode.public_spec, method_spec
+        )
+        proposal = selector.select(next_context, (next_candidate,))
+        token = authorize_action(episode, method_spec, proposal)
+        builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        target_ids = {f"t{index}" for index in range(scenario.target_count)}
+        outcome = project_outcome(
+            proposal,
+            token,
+            builder.observe(target_ids, target_ids, 4.0).build(),
+            admissible_inside_ids=frozenset(target_ids),
+        )
+        selector.update_from_outcome(proposal, outcome)
+        return selector
+
+    current_context = PublicContext.from_episode(episode.public_spec, 100.0, 0.1, 0.8)
+    current_candidate = replace(candidate("current"), descriptor=(0.0, 1.0, 0.0))
+
+    bootstrapped = trained_selector()
+    terminal_control = trained_selector()
+    proposals = []
+    outcomes = []
+    for selector in (bootstrapped, terminal_control):
+        proposal = selector.select(current_context, (current_candidate,))
+        token = authorize_action(episode, method_spec, proposal)
+        builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        outcome = project_outcome(
+            proposal,
+            token,
+            builder.observe(set(), set(), 4.0).build(),
+            admissible_inside_ids=frozenset(),
+        )
+        proposals.append(proposal)
+        outcomes.append(outcome)
+
+    bootstrapped.update_from_outcome(
+        proposals[0],
+        outcomes[0],
+        next_context=next_context,
+        next_candidates=(next_candidate,),
+        terminal=False,
+    )
+    terminal_control.update_from_outcome(proposals[1], outcomes[1])
+    current_cell = bootstrapped._context_cell(current_context)
+    assert bootstrapped.learned_weights[current_cell] != terminal_control.learned_weights[
+        current_cell
+    ]

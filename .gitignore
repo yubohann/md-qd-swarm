@@ -11,6 +11,8 @@
 !/README.md
 !/SECURITY.md
 !/pyproject.toml
+!/reason/
+!/reason/**
 !/ship-log.md
 
 !/docs/

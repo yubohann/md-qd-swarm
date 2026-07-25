@@ -20,6 +20,7 @@ ALLOWED_TOP = {
     "docs",
     "examples",
     "pyproject.toml",
+    "reason",
     "ship-log.md",
     "src",
     "tests",

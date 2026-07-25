@@ -58,6 +58,8 @@ def _validate_action_fields(
     descriptor: tuple[float, float, float],
     routes: tuple[tuple[str, ...], ...],
     headings: tuple[tuple[float, ...], ...],
+    region_subtask_ids: tuple[str, ...] = (),
+    communication_pose_ids: tuple[tuple[str, ...], ...] = (),
 ) -> None:
     if not isinstance(action_id, str) or not action_id.strip():
         raise ValueError("action_id must be non-empty")
@@ -72,6 +74,17 @@ def _validate_action_fields(
     ):
         raise ValueError("descriptor must contain three finite values in [0, 1]")
     _validate_routes(routes, headings)
+    if region_subtask_ids:
+        if len(region_subtask_ids) != len(routes) or any(
+            not isinstance(item, str) or not item.strip() for item in region_subtask_ids
+        ):
+            raise ValueError("region subtasks require one non-empty ID per agent")
+    if communication_pose_ids:
+        if len(communication_pose_ids) != len(routes):
+            raise ValueError("communication events require one chain per agent")
+        for route, events in zip(routes, communication_pose_ids, strict=True):
+            if any(not event or event not in route for event in events):
+                raise ValueError("communication event pose must occur on that agent route")
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +99,8 @@ class ActionProposal:
     descriptor: tuple[float, float, float]
     agent_route_pose_ids: tuple[tuple[str, ...], ...]
     agent_route_headings_deg: tuple[tuple[float, ...], ...]
+    agent_region_subtask_ids: tuple[str, ...] = ()
+    agent_communication_pose_ids: tuple[tuple[str, ...], ...] = ()
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -98,6 +113,8 @@ class ActionProposal:
             self.descriptor,
             self.agent_route_pose_ids,
             self.agent_route_headings_deg,
+            self.agent_region_subtask_ids,
+            self.agent_communication_pose_ids,
         )
         object.__setattr__(self, "action_budget_s", float(self.action_budget_s))
         object.__setattr__(self, "descriptor", tuple(float(value) for value in self.descriptor))
@@ -113,6 +130,12 @@ class ActionProposal:
                 tuple(float(heading) for heading in headings)
                 for headings in self.agent_route_headings_deg
             ),
+        )
+        object.__setattr__(self, "agent_region_subtask_ids", tuple(self.agent_region_subtask_ids))
+        object.__setattr__(
+            self,
+            "agent_communication_pose_ids",
+            tuple(tuple(events) for events in self.agent_communication_pose_ids),
         )
 
     def digest(self) -> str:
@@ -141,6 +164,8 @@ class ActionToken:
     descriptor: tuple[float, float, float]
     agent_route_pose_ids: tuple[tuple[str, ...], ...]
     agent_route_headings_deg: tuple[tuple[float, ...], ...]
+    agent_region_subtask_ids: tuple[str, ...] = ()
+    agent_communication_pose_ids: tuple[tuple[str, ...], ...] = ()
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_hash):
@@ -155,6 +180,8 @@ class ActionToken:
             self.descriptor,
             self.agent_route_pose_ids,
             self.agent_route_headings_deg,
+            self.agent_region_subtask_ids,
+            self.agent_communication_pose_ids,
         )
         object.__setattr__(self, "action_budget_s", float(self.action_budget_s))
         object.__setattr__(self, "descriptor", tuple(float(value) for value in self.descriptor))
@@ -170,6 +197,12 @@ class ActionToken:
                 tuple(float(heading) for heading in headings)
                 for headings in self.agent_route_headings_deg
             ),
+        )
+        object.__setattr__(self, "agent_region_subtask_ids", tuple(self.agent_region_subtask_ids))
+        object.__setattr__(
+            self,
+            "agent_communication_pose_ids",
+            tuple(tuple(events) for events in self.agent_communication_pose_ids),
         )
 
     @property
@@ -205,6 +238,11 @@ def authorize_action(
         raise ValueError("action proposal exceeds the episode time budget")
     if len(proposal.agent_route_pose_ids) != episode.fleet_size:
         raise ValueError("action proposal does not contain the full fleet route")
+    if method.cooperation_requirement == "required" and episode.fleet_size > 1:
+        if len(proposal.agent_region_subtask_ids) != episode.fleet_size:
+            raise ValueError("cooperative action requires one region subtask per agent")
+        if len(proposal.agent_communication_pose_ids) != episode.fleet_size:
+            raise ValueError("cooperative action requires planned communication events")
     return ActionToken(
         proposal.action_id,
         episode.episode_hash,
@@ -215,6 +253,8 @@ def authorize_action(
         proposal.descriptor,
         proposal.agent_route_pose_ids,
         proposal.agent_route_headings_deg,
+        proposal.agent_region_subtask_ids,
+        proposal.agent_communication_pose_ids,
     )
 
 
@@ -231,6 +271,15 @@ class ActionReceipt:
     communication_packet_loss_rate: float = 0.0
     map_staleness_s: float = 0.0
     connectivity_edges: tuple[tuple[str, str], ...] = ()
+    energy_j: float = 0.0
+    collision_count: int = 0
+    guard_intervention_count: int = 0
+    false_positive_count: int = 0
+    duplicate_coverage_fraction: float = 0.0
+    timed_out: bool = False
+    return_failed: bool = False
+    realized_spatial_coverage_fraction: float = 0.0
+    realized_vertical_coverage_fraction: float = 0.0
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_hash):
@@ -258,6 +307,10 @@ class ActionReceipt:
             "communication_latency_ms",
             "communication_packet_loss_rate",
             "map_staleness_s",
+            "energy_j",
+            "duplicate_coverage_fraction",
+            "realized_spatial_coverage_fraction",
+            "realized_vertical_coverage_fraction",
         ):
             object.__setattr__(self, name, _finite_non_negative(getattr(self, name), name))
         if not isinstance(self.communication_bytes, int) or isinstance(
@@ -266,6 +319,19 @@ class ActionReceipt:
             raise ValueError("communication_bytes must be a non-negative integer")
         if not 0.0 <= self.communication_packet_loss_rate < 1.0:
             raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+        if not 0.0 <= self.duplicate_coverage_fraction <= 1.0:
+            raise ValueError("duplicate_coverage_fraction must be in [0, 1]")
+        if not 0.0 <= self.realized_spatial_coverage_fraction <= 1.0:
+            raise ValueError("realized_spatial_coverage_fraction must be in [0, 1]")
+        if not 0.0 <= self.realized_vertical_coverage_fraction <= 1.0:
+            raise ValueError("realized_vertical_coverage_fraction must be in [0, 1]")
+        for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        for name in ("timed_out", "return_failed"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be boolean")
         if any(
             not isinstance(target_id, str) or not target_id
             for target_id in self.inside_frustum_ids
@@ -293,6 +359,15 @@ class PublicActionOutcome:
     communication_latency_ms: float
     communication_packet_loss_rate: float
     map_staleness_s: float
+    energy_j: float = 0.0
+    collision_count: int = 0
+    guard_intervention_count: int = 0
+    false_positive_count: int = 0
+    duplicate_coverage_fraction: float = 0.0
+    timed_out: bool = False
+    return_failed: bool = False
+    realized_spatial_coverage_fraction: float = 0.0
+    realized_vertical_coverage_fraction: float = 0.0
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -312,6 +387,10 @@ class PublicActionOutcome:
             "communication_latency_ms",
             "communication_packet_loss_rate",
             "map_staleness_s",
+            "energy_j",
+            "duplicate_coverage_fraction",
+            "realized_spatial_coverage_fraction",
+            "realized_vertical_coverage_fraction",
         ):
             object.__setattr__(self, name, _finite_non_negative(getattr(self, name), name))
         if not isinstance(self.communication_bytes, int) or isinstance(
@@ -320,6 +399,19 @@ class PublicActionOutcome:
             raise ValueError("communication_bytes must be a non-negative integer")
         if not 0.0 <= self.communication_packet_loss_rate < 1.0:
             raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+        if not 0.0 <= self.duplicate_coverage_fraction <= 1.0:
+            raise ValueError("duplicate_coverage_fraction must be in [0, 1]")
+        if not 0.0 <= self.realized_spatial_coverage_fraction <= 1.0:
+            raise ValueError("realized_spatial_coverage_fraction must be in [0, 1]")
+        if not 0.0 <= self.realized_vertical_coverage_fraction <= 1.0:
+            raise ValueError("realized_vertical_coverage_fraction must be in [0, 1]")
+        for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        for name in ("timed_out", "return_failed"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be boolean")
 
 
 def project_outcome(
@@ -339,6 +431,8 @@ def project_outcome(
         and token.descriptor == proposal.descriptor
         and token.agent_route_pose_ids == proposal.agent_route_pose_ids
         and token.agent_route_headings_deg == proposal.agent_route_headings_deg
+        and token.agent_region_subtask_ids == proposal.agent_region_subtask_ids
+        and token.agent_communication_pose_ids == proposal.agent_communication_pose_ids
     )
     if not public_fields_match:
         raise ValueError("action token does not authorize this method proposal")
@@ -359,6 +453,15 @@ def project_outcome(
         receipt.communication_latency_ms,
         receipt.communication_packet_loss_rate,
         receipt.map_staleness_s,
+        receipt.energy_j,
+        receipt.collision_count,
+        receipt.guard_intervention_count,
+        receipt.false_positive_count,
+        receipt.duplicate_coverage_fraction,
+        receipt.timed_out,
+        receipt.return_failed,
+        receipt.realized_spatial_coverage_fraction,
+        receipt.realized_vertical_coverage_fraction,
     )
 
 
@@ -382,6 +485,15 @@ class ReceiptBuilder:
         self._communication_packet_loss_rate = 0.0
         self._map_staleness_s = 0.0
         self._connectivity_edges: tuple[tuple[str, str], ...] = ()
+        self._energy_j = 0.0
+        self._collision_count = 0
+        self._guard_intervention_count = 0
+        self._false_positive_count = 0
+        self._duplicate_coverage_fraction = 0.0
+        self._timed_out = False
+        self._return_failed = False
+        self._realized_spatial_coverage_fraction = 0.0
+        self._realized_vertical_coverage_fraction = 0.0
         self._has_observation = False
 
     def advance(self, stage: str) -> ReceiptBuilder:
@@ -402,6 +514,15 @@ class ReceiptBuilder:
         communication_packet_loss_rate: float = 0.0,
         map_staleness_s: float = 0.0,
         connectivity_edges: Iterable[tuple[str, str]] = (),
+        energy_j: float = 0.0,
+        collision_count: int = 0,
+        guard_intervention_count: int = 0,
+        false_positive_count: int = 0,
+        duplicate_coverage_fraction: float = 0.0,
+        timed_out: bool = False,
+        return_failed: bool = False,
+        realized_spatial_coverage_fraction: float = 0.0,
+        realized_vertical_coverage_fraction: float = 0.0,
     ) -> ReceiptBuilder:
         """Inject evaluator IDs only in an explicitly marked test fixture."""
         if not self._test_only_allow_direct_ids:
@@ -417,6 +538,15 @@ class ReceiptBuilder:
             communication_packet_loss_rate=communication_packet_loss_rate,
             map_staleness_s=map_staleness_s,
             connectivity_edges=connectivity_edges,
+            energy_j=energy_j,
+            collision_count=collision_count,
+            guard_intervention_count=guard_intervention_count,
+            false_positive_count=false_positive_count,
+            duplicate_coverage_fraction=duplicate_coverage_fraction,
+            timed_out=timed_out,
+            return_failed=return_failed,
+            realized_spatial_coverage_fraction=realized_spatial_coverage_fraction,
+            realized_vertical_coverage_fraction=realized_vertical_coverage_fraction,
         )
 
     def _record_observation(
@@ -430,6 +560,15 @@ class ReceiptBuilder:
         communication_packet_loss_rate: float = 0.0,
         map_staleness_s: float = 0.0,
         connectivity_edges: Iterable[tuple[str, str]] = (),
+        energy_j: float = 0.0,
+        collision_count: int = 0,
+        guard_intervention_count: int = 0,
+        false_positive_count: int = 0,
+        duplicate_coverage_fraction: float = 0.0,
+        timed_out: bool = False,
+        return_failed: bool = False,
+        realized_spatial_coverage_fraction: float = 0.0,
+        realized_vertical_coverage_fraction: float = 0.0,
     ) -> ReceiptBuilder:
         if tuple(self._stages) != LIFECYCLE:
             raise ValueError("observations require the complete physical lifecycle")
@@ -445,6 +584,15 @@ class ReceiptBuilder:
         self._connectivity_edges = tuple(
             (str(left), str(right)) for left, right in connectivity_edges
         )
+        self._energy_j = float(energy_j)
+        self._collision_count = collision_count
+        self._guard_intervention_count = guard_intervention_count
+        self._false_positive_count = false_positive_count
+        self._duplicate_coverage_fraction = float(duplicate_coverage_fraction)
+        self._timed_out = timed_out
+        self._return_failed = return_failed
+        self._realized_spatial_coverage_fraction = float(realized_spatial_coverage_fraction)
+        self._realized_vertical_coverage_fraction = float(realized_vertical_coverage_fraction)
         self._has_observation = True
         return self
 
@@ -458,6 +606,15 @@ class ReceiptBuilder:
         communication_packet_loss_rate: float = 0.0,
         map_staleness_s: float = 0.0,
         connectivity_edges: Iterable[tuple[str, str]] = (),
+        energy_j: float = 0.0,
+        collision_count: int = 0,
+        guard_intervention_count: int = 0,
+        false_positive_count: int = 0,
+        duplicate_coverage_fraction: float = 0.0,
+        timed_out: bool = False,
+        return_failed: bool = False,
+        realized_spatial_coverage_fraction: float = 0.0,
+        realized_vertical_coverage_fraction: float = 0.0,
     ) -> ReceiptBuilder:
         """Attach the evaluator's measured N4/N5 snapshot without recounting IDs."""
         from .perception import ConfirmationSnapshot
@@ -473,6 +630,15 @@ class ReceiptBuilder:
             communication_packet_loss_rate=communication_packet_loss_rate,
             map_staleness_s=map_staleness_s,
             connectivity_edges=connectivity_edges,
+            energy_j=energy_j,
+            collision_count=collision_count,
+            guard_intervention_count=guard_intervention_count,
+            false_positive_count=false_positive_count,
+            duplicate_coverage_fraction=duplicate_coverage_fraction,
+            timed_out=timed_out,
+            return_failed=return_failed,
+            realized_spatial_coverage_fraction=realized_spatial_coverage_fraction,
+            realized_vertical_coverage_fraction=realized_vertical_coverage_fraction,
         )
 
     def build(self) -> ActionReceipt:
@@ -492,4 +658,13 @@ class ReceiptBuilder:
             self._communication_packet_loss_rate,
             self._map_staleness_s,
             self._connectivity_edges,
+            self._energy_j,
+            self._collision_count,
+            self._guard_intervention_count,
+            self._false_positive_count,
+            self._duplicate_coverage_fraction,
+            self._timed_out,
+            self._return_failed,
+            self._realized_spatial_coverage_fraction,
+            self._realized_vertical_coverage_fraction,
         )

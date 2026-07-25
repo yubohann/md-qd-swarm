@@ -50,6 +50,10 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert "factor_arm" not in public_episode["episode"]
     assert public_method["method"]["factor_arm"] == "Q1R1"
     assert public_method["method"]["cooperation_requirement"] == "required"
+    assert public_method["method"]["candidate_budget"] == 32
+    assert public_method["method"]["archive_parent_fraction"] == 0.5
+    assert public_method["method"]["rl_discount"] == 0.95
+    assert public_method["method"]["rl_learning_rate"] == 0.2
     assert public_method["method"]["episode_public_hash"] == public_episode[
         "episode_public_hash"
     ]

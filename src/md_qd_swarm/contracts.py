@@ -381,6 +381,10 @@ class MethodSpec:
     descriptor_bins: int = 8
     context_bins: int = 8
     cooperation_requirement: CooperationRequirement = "required"
+    candidate_budget: int = 32
+    archive_parent_fraction: float = 0.5
+    rl_discount: float = 0.95
+    rl_learning_rate: float = 0.20
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -395,6 +399,20 @@ class MethodSpec:
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 2:
                 raise ValueError(f"{name} must be an integer of at least two")
+        if (
+            not isinstance(self.candidate_budget, int)
+            or isinstance(self.candidate_budget, bool)
+            or self.candidate_budget < 2
+        ):
+            raise ValueError("candidate_budget must be an integer of at least two")
+        for name in ("archive_parent_fraction", "rl_discount", "rl_learning_rate"):
+            object.__setattr__(self, name, _finite(getattr(self, name), name))
+        if not 0.0 <= self.archive_parent_fraction <= 1.0:
+            raise ValueError("archive_parent_fraction must be in [0, 1]")
+        if not 0.0 <= self.rl_discount < 1.0:
+            raise ValueError("rl_discount must be in [0, 1)")
+        if not 0.0 < self.rl_learning_rate <= 1.0:
+            raise ValueError("rl_learning_rate must be in (0, 1]")
 
     def canonical_dict(self) -> dict[str, Any]:
         return asdict(self)

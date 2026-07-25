@@ -26,6 +26,9 @@ def cooperation_fixture() -> tuple[SceneCatalogue, EpisodeSpec]:
             ViewPose("diverge-1", Vec3(10.0, 4.0, 1.0), Vec3(9.0, 4.0, 1.0), "east", 0),
             ViewPose("alias-a", Vec3(5.0, 5.0, 1.0), Vec3(5.0, 6.0, 1.0), "center", 0),
             ViewPose("alias-b", Vec3(5.0, 5.0, 1.0), Vec3(5.0, 6.0, 1.0), "center", 0),
+            ViewPose("east-2", Vec3(4.0, 0.0, 1.0), Vec3(5.0, 0.0, 1.0), "east", 0),
+            ViewPose("north-1", Vec3(10.0, 2.0, 1.0), Vec3(10.0, 3.0, 1.0), "north", 0),
+            ViewPose("north-2", Vec3(10.0, 4.0, 1.0), Vec3(10.0, 5.0, 1.0), "north", 0),
         ),
     )
     scenario = ScenarioSpec(
@@ -88,6 +91,17 @@ def test_divergent_routes_with_exclusive_work_pass_geometry_preflight() -> None:
     assert audit.route_diversity
     assert audit.coverage_decomposition
     assert audit.potential_contact_graph_connected
+
+
+def test_rotated_copy_of_same_route_shape_is_rejected() -> None:
+    catalogue, episode = cooperation_fixture()
+    audit = audit_route_cooperation(
+        episode,
+        catalogue,
+        (("forward-0", "east-2"), ("north-1", "north-2")),
+    )
+    assert not audit.geometry_preflight_admitted
+    assert audit.rigid_shape_similar_pairs == ((0, 1),)
 
 
 def test_small_detour_does_not_hide_a_translated_route_template() -> None:

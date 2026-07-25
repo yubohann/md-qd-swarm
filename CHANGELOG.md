@@ -4,6 +4,15 @@
 
 ### Changed
 
+- Frozen the five-day queue at 522 deduplicated physical jobs (train 60,
+  validation 282, test 180) and added batch-backend execution as the formal
+  default. Queue ordering now keeps each episode-1/episode-2 online pair
+  adjacent, and complete hash-validated results are adopted without rerun.
+  The experiment freeze and package version remain unchanged (`0.1.0`).
+- Updated the final prompt, frozen execution plan, living plan, and innovation
+  positioning with the current queue/freeze hashes and explicit claim
+  boundaries. CPU gates pass; native N1-N5 and method conclusions remain open.
+
 - Made N0 target generation sensor-independent (`taskgen-4`): scenario identity
   no longer contains a generation camera/range, while episode sensor settings
   affect N1-N5 only. Added actual-coordinate vertical-span/band checks so forged

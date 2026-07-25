@@ -92,6 +92,10 @@ def _method(args: argparse.Namespace, episode: EpisodeSpec) -> MethodSpec:
         method_id=args.method_id,
         factor_arm=args.factor_arm,
         cooperation_requirement=args.cooperation_requirement,
+        candidate_budget=args.candidate_budget,
+        archive_parent_fraction=args.archive_parent_fraction,
+        rl_discount=args.rl_discount,
+        rl_learning_rate=args.rl_learning_rate,
     )
 
 
@@ -526,6 +530,14 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--split-role", choices=("train", "validation", "test"), default="train")
     build.add_argument("--method-id", default="contextual-online-qd-rl")
     build.add_argument("--factor-arm", choices=("Q1R1", "Q1R0", "Q0R1", "Q0R0"), default="Q1R1")
+    build.add_argument("--candidate-budget", type=int, choices=(16, 32, 64), default=32)
+    build.add_argument(
+        "--archive-parent-fraction", type=float, choices=(0.25, 0.5, 0.75), default=0.5
+    )
+    build.add_argument("--rl-discount", type=float, choices=(0.90, 0.95, 0.99), default=0.95)
+    build.add_argument(
+        "--rl-learning-rate", type=float, choices=(0.1, 0.2, 0.3), default=0.2
+    )
     build.add_argument(
         "--cooperation-requirement",
         choices=("required", "diagnostic-only"),

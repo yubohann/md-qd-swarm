@@ -10,7 +10,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 from ..contracts import MethodSpec, PublicEpisodeSpec, PublicScenarioSpec
 from ..runtime.receipts import ActionProposal, PublicActionOutcome
@@ -116,6 +119,8 @@ class RouteCandidate:
     descriptor: tuple[float, float, float]
     agent_route_pose_ids: tuple[tuple[str, ...], ...]
     agent_route_headings_deg: tuple[tuple[float, ...], ...]
+    agent_region_subtask_ids: tuple[str, ...] = ()
+    agent_communication_pose_ids: tuple[tuple[str, ...], ...] = ()
     representation_version: str = ROUTE_CANDIDATE_REPRESENTATION_VERSION
 
     def __post_init__(self) -> None:
@@ -147,6 +152,20 @@ class RouteCandidate:
                 raise ValueError("route pose IDs must be non-empty")
             if any(not math.isfinite(float(heading)) for heading in headings):
                 raise ValueError("route headings must be finite")
+        if self.agent_region_subtask_ids:
+            if len(self.agent_region_subtask_ids) != len(self.agent_route_pose_ids) or any(
+                not isinstance(item, str) or not item.strip()
+                for item in self.agent_region_subtask_ids
+            ):
+                raise ValueError("region subtasks require one non-empty ID per agent")
+        if self.agent_communication_pose_ids:
+            if len(self.agent_communication_pose_ids) != len(self.agent_route_pose_ids):
+                raise ValueError("communication events require one chain per agent")
+            for route, events in zip(
+                self.agent_route_pose_ids, self.agent_communication_pose_ids, strict=True
+            ):
+                if any(not event or event not in route for event in events):
+                    raise ValueError("communication event pose must occur on that agent route")
         object.__setattr__(self, "expected_cost_s", expected_cost_s)
         object.__setattr__(self, "descriptor", tuple(float(value) for value in self.descriptor))
         object.__setattr__(
@@ -162,6 +181,12 @@ class RouteCandidate:
                 for headings in self.agent_route_headings_deg
             ),
         )
+        object.__setattr__(self, "agent_region_subtask_ids", tuple(self.agent_region_subtask_ids))
+        object.__setattr__(
+            self,
+            "agent_communication_pose_ids",
+            tuple(tuple(events) for events in self.agent_communication_pose_ids),
+        )
 
     @property
     def route_pose_ids(self) -> tuple[str, ...]:
@@ -175,6 +200,8 @@ class RouteCandidate:
             "descriptor": self.descriptor,
             "agent_route_pose_ids": self.agent_route_pose_ids,
             "agent_route_headings_deg": self.agent_route_headings_deg,
+            "agent_region_subtask_ids": self.agent_region_subtask_ids,
+            "agent_communication_pose_ids": self.agent_communication_pose_ids,
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(encoded).hexdigest()
@@ -182,21 +209,21 @@ class RouteCandidate:
 
 @dataclass(frozen=True, slots=True)
 class RealizedDescriptor:
-    confirmation_fraction: float
-    frustum_exposure_fraction: float
+    spatial_coverage_fraction: float
+    vertical_coverage_fraction: float
     communication_load_fraction: float
 
     def as_tuple(self) -> tuple[float, float, float]:
         return (
-            self.confirmation_fraction,
-            self.frustum_exposure_fraction,
+            self.spatial_coverage_fraction,
+            self.vertical_coverage_fraction,
             self.communication_load_fraction,
         )
 
 
 @dataclass(frozen=True, slots=True)
 class ArchiveEntry:
-    proposal: ActionProposal
+    candidate: RouteCandidate
     realized: RealizedDescriptor
     score: float
     candidate_digest: str
@@ -208,6 +235,8 @@ class _PendingSelection:
     context_cell: tuple[int, ...]
     candidate_digest: str
     representation_version: str
+    features: tuple[float, ...]
+    candidate: RouteCandidate
 
 
 class ContextualOnlineQDRL:
@@ -232,14 +261,22 @@ class ContextualOnlineQDRL:
         self.scenario_public_hash = scenario.public_hash
         self.episode_public_hash = episode.public_hash
         self.method_hash = method.method_hash
+        self.method_id = method.method_id
+        self.method_version = method.method_version
         self._episode = episode
         self._target_count = scenario.target_count
         self._communication_bandwidth_kbps = float(episode.communication_bandwidth_kbps)
         self.factor_arm = method.factor_arm
         self.descriptor_bins = method.descriptor_bins
         self.context_bins = method.context_bins
+        self.candidate_budget = method.candidate_budget
+        self.archive_parent_fraction = method.archive_parent_fraction
+        self.rl_discount = method.rl_discount
+        self.rl_learning_rate = method.rl_learning_rate
         self._archive: dict[tuple[str | int, ...], ArchiveEntry] = {}
         self._value: dict[tuple[tuple[int, ...], str], float] = {}
+        self._weights: dict[tuple[int, ...], list[float]] = {}
+        self._visits: dict[tuple[int, ...], int] = {}
         self._pending: dict[str, _PendingSelection] = {}
         self._step = 0
 
@@ -258,6 +295,37 @@ class ContextualOnlineQDRL:
     @property
     def value_estimates(self) -> dict[tuple[tuple[int, ...], str], float]:
         return dict(self._value)
+
+    @property
+    def learned_weights(self) -> dict[tuple[int, ...], tuple[float, ...]]:
+        return {key: tuple(value) for key, value in self._weights.items()}
+
+    @staticmethod
+    def _features(
+        candidate: RouteCandidate, context: PublicContext
+    ) -> tuple[float, ...]:
+        cost_fraction = min(
+            1.0, candidate.expected_cost_s / max(context.remaining_budget_s, 1.0)
+        )
+        first, second, third = candidate.descriptor
+        return (
+            1.0,
+            first,
+            second,
+            third,
+            cost_fraction,
+            first * cost_fraction,
+            second * cost_fraction,
+            third * cost_fraction,
+        )
+
+    def _predicted_value(
+        self, context_cell: tuple[int, ...], features: tuple[float, ...]
+    ) -> float:
+        weights = self._weights.get(context_cell)
+        if weights is None:
+            return 0.0
+        return sum(weight * feature for weight, feature in zip(weights, features, strict=True))
 
     def _cell(self, descriptor: tuple[float, float, float]) -> tuple[int, int, int]:
         indices = tuple(
@@ -305,11 +373,10 @@ class ContextualOnlineQDRL:
                 qd_score = (1.0 if archive_key not in self._archive else 0.0) + 0.05 * sum(
                     item.descriptor
                 )
-            rl_score = (
-                self._value.get((context_cell, item.digest()), 0.0)
-                if self.rl_enabled
-                else 0.0
-            )
+            features = self._features(item, context)
+            rl_score = self._predicted_value(context_cell, features) if self.rl_enabled else 0.0
+            if self.rl_enabled:
+                rl_score += self._value.get((context_cell, item.digest()), 0.0)
             return baseline + qd_score + rl_score
 
         ranked = sorted(feasible, key=lambda item: (score(item), item.candidate_id), reverse=True)
@@ -330,11 +397,15 @@ class ContextualOnlineQDRL:
             descriptor=selected.descriptor,
             agent_route_pose_ids=selected.agent_route_pose_ids,
             agent_route_headings_deg=selected.agent_route_headings_deg,
+            agent_region_subtask_ids=selected.agent_region_subtask_ids,
+            agent_communication_pose_ids=selected.agent_communication_pose_ids,
         )
         self._pending[proposal.digest()] = _PendingSelection(
             context_cell,
             selected.digest(),
             selected.representation_version,
+            self._features(selected, context),
+            selected,
         )
         return proposal
 
@@ -342,6 +413,10 @@ class ContextualOnlineQDRL:
         self,
         proposal: ActionProposal,
         outcome: PublicActionOutcome,
+        *,
+        next_context: PublicContext | None = None,
+        next_candidates: tuple[RouteCandidate, ...] = (),
+        terminal: bool = True,
     ) -> RealizedDescriptor:
         if proposal.episode_public_hash != self.episode_public_hash:
             raise ValueError("proposal belongs to another public episode")
@@ -356,10 +431,16 @@ class ContextualOnlineQDRL:
             raise ValueError("proposal was not selected by this method or was already updated")
         if outcome.inside_frustum_count > self._target_count:
             raise ValueError("outcome count exceeds the public scenario target count")
+        if terminal and (next_context is not None or next_candidates):
+            raise ValueError("terminal transition cannot carry a next state")
+        if not terminal:
+            if next_context is None or not next_candidates:
+                raise ValueError("non-terminal transition requires next context and candidates")
+            next_context.validate_against(self._episode)
         confirmation_fraction = outcome.semantic_depth_confirmed_count / self._target_count
         realized = RealizedDescriptor(
-            confirmation_fraction,
-            min(1.0, outcome.inside_frustum_count / self._target_count),
+            outcome.realized_spatial_coverage_fraction,
+            outcome.realized_vertical_coverage_fraction,
             min(
                 1.0,
                 outcome.communication_bytes
@@ -372,11 +453,22 @@ class ContextualOnlineQDRL:
         )
         cell = self._cell(realized.as_tuple())
         archive_key = (pending.representation_version, *pending.context_cell, *cell)
-        score = confirmation_fraction - 0.05 * realized.communication_load_fraction
+        energy_fraction = min(1.0, outcome.energy_j / max(self._episode.energy_budget_j, 1.0))
+        score = (
+            confirmation_fraction
+            - 0.05 * realized.communication_load_fraction
+            - 0.05 * energy_fraction
+            - 0.10 * outcome.duplicate_coverage_fraction
+            - 0.10 * min(1.0, outcome.false_positive_count / max(self._target_count, 1))
+            - 0.20 * min(1.0, float(outcome.collision_count))
+            - 0.02 * min(1.0, outcome.guard_intervention_count / 10.0)
+            - 0.10 * float(outcome.timed_out)
+            - 0.10 * float(outcome.return_failed)
+        )
         incumbent = self._archive.get(archive_key)
         if self.qd_enabled and (incumbent is None or score > incumbent.score):
             self._archive[archive_key] = ArchiveEntry(
-                proposal,
+                pending.candidate,
                 realized,
                 score,
                 pending.candidate_digest,
@@ -385,5 +477,214 @@ class ContextualOnlineQDRL:
         if self.rl_enabled:
             value_key = (pending.context_cell, pending.candidate_digest)
             self._value[value_key] = 0.8 * self._value.get(value_key, 0.0) + 0.2 * score
+            weights = self._weights.setdefault(
+                pending.context_cell, [0.0 for _ in pending.features]
+            )
+            visits = self._visits.get(pending.context_cell, 0) + 1
+            prediction = sum(
+                weight * feature for weight, feature in zip(weights, pending.features, strict=True)
+            )
+            bootstrap = 0.0
+            if not terminal:
+                assert next_context is not None
+                next_cell = self._context_cell(next_context)
+                feasible_next = tuple(
+                    item
+                    for item in next_candidates
+                    if item.expected_cost_s <= next_context.remaining_budget_s
+                )
+                if not feasible_next:
+                    raise ValueError("next state has no feasible admitted candidate")
+                bootstrap = max(
+                    self._predicted_value(
+                        next_cell, self._features(item, next_context)
+                    )
+                    for item in feasible_next
+                )
+            td_target = score + self.rl_discount * bootstrap
+            learning_rate = self.rl_learning_rate / math.sqrt(visits)
+            error = max(-1.0, min(1.0, td_target - prediction))
+            for index, feature in enumerate(pending.features):
+                weights[index] += learning_rate * error * feature
+            self._visits[pending.context_cell] = visits
         del self._pending[proposal.digest()]
         return realized
+
+    def state_dict(self) -> dict[str, Any]:
+        """Return JSON-safe state after every selected action has a receipt."""
+        if self._pending:
+            raise ValueError("cannot checkpoint while selected actions are pending")
+        archive_rows = []
+        for key, entry in sorted(self._archive.items(), key=lambda item: repr(item[0])):
+            archive_rows.append(
+                {
+                    "key": list(key),
+                    "realized": list(entry.realized.as_tuple()),
+                    "score": entry.score,
+                    "candidate_digest": entry.candidate_digest,
+                    "representation_version": entry.representation_version,
+                    "candidate": {
+                        "candidate_id": entry.candidate.candidate_id,
+                        "expected_cost_s": entry.candidate.expected_cost_s,
+                        "descriptor": list(entry.candidate.descriptor),
+                        "agent_route_pose_ids": [
+                            list(route) for route in entry.candidate.agent_route_pose_ids
+                        ],
+                        "agent_route_headings_deg": [
+                            list(headings)
+                            for headings in entry.candidate.agent_route_headings_deg
+                        ],
+                        "agent_region_subtask_ids": list(
+                            entry.candidate.agent_region_subtask_ids
+                        ),
+                        "agent_communication_pose_ids": [
+                            list(events)
+                            for events in entry.candidate.agent_communication_pose_ids
+                        ],
+                        "representation_version": entry.candidate.representation_version,
+                    },
+                }
+            )
+        value_rows = [
+            {
+                "context_cell": list(context_cell),
+                "candidate_digest": candidate_digest,
+                "value": value,
+            }
+            for (context_cell, candidate_digest), value in sorted(
+                self._value.items(), key=lambda item: (item[0][0], item[0][1])
+            )
+        ]
+        weight_rows = [
+            {
+                "context_cell": list(context_cell),
+                "weights": weights,
+                "visits": self._visits.get(context_cell, 0),
+            }
+            for context_cell, weights in sorted(self._weights.items())
+        ]
+        payload: dict[str, Any] = {
+            "schema": "md-qd-swarm.contextual-qdr-state",
+            "method_id": self.method_id,
+            "method_version": self.method_version,
+            "factor_arm": self.factor_arm,
+            "descriptor_bins": self.descriptor_bins,
+            "context_bins": self.context_bins,
+            "candidate_budget": self.candidate_budget,
+            "archive_parent_fraction": self.archive_parent_fraction,
+            "rl_discount": self.rl_discount,
+            "rl_learning_rate": self.rl_learning_rate,
+            "representation_version": ROUTE_CANDIDATE_REPRESENTATION_VERSION,
+            "archive": archive_rows,
+            "memorized_values": value_rows,
+            "learned_weights": weight_rows,
+            "completed_updates": self._step,
+        }
+        payload["state_sha256"] = hashlib.sha256(
+            (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        ).hexdigest()
+        return payload
+
+    def load_state_dict(self, payload: Mapping[str, Any]) -> None:
+        if self._pending:
+            raise ValueError("cannot load state while selected actions are pending")
+        raw = dict(payload)
+        supplied_hash = raw.pop("state_sha256", None)
+        calculated_hash = hashlib.sha256(
+            (json.dumps(raw, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        ).hexdigest()
+        if supplied_hash != calculated_hash:
+            raise ValueError("QD/RL state hash mismatch")
+        expected = {
+            "schema": "md-qd-swarm.contextual-qdr-state",
+            "method_id": self.method_id,
+            "method_version": self.method_version,
+            "factor_arm": self.factor_arm,
+            "descriptor_bins": self.descriptor_bins,
+            "context_bins": self.context_bins,
+            "candidate_budget": self.candidate_budget,
+            "archive_parent_fraction": self.archive_parent_fraction,
+            "rl_discount": self.rl_discount,
+            "rl_learning_rate": self.rl_learning_rate,
+            "representation_version": ROUTE_CANDIDATE_REPRESENTATION_VERSION,
+        }
+        for name, value in expected.items():
+            if raw.get(name) != value:
+                raise ValueError(f"QD/RL state {name} is incompatible")
+        archive: dict[tuple[str | int, ...], ArchiveEntry] = {}
+        for row in raw.get("archive", []):
+            key = tuple(row["key"])
+            realized = RealizedDescriptor(*map(float, row["realized"]))
+            candidate_payload = row.get("candidate")
+            if not isinstance(candidate_payload, Mapping):
+                raise ValueError("QD/RL archive entry is missing public candidate geometry")
+            candidate = RouteCandidate(
+                candidate_id=str(candidate_payload["candidate_id"]),
+                expected_cost_s=float(candidate_payload["expected_cost_s"]),
+                descriptor=tuple(map(float, candidate_payload["descriptor"])),
+                agent_route_pose_ids=tuple(
+                    tuple(map(str, route))
+                    for route in candidate_payload["agent_route_pose_ids"]
+                ),
+                agent_route_headings_deg=tuple(
+                    tuple(map(float, headings))
+                    for headings in candidate_payload["agent_route_headings_deg"]
+                ),
+                agent_region_subtask_ids=tuple(
+                    map(str, candidate_payload.get("agent_region_subtask_ids", ()))
+                ),
+                agent_communication_pose_ids=tuple(
+                    tuple(map(str, events))
+                    for events in candidate_payload.get("agent_communication_pose_ids", ())
+                ),
+                representation_version=str(candidate_payload["representation_version"]),
+            )
+            if candidate.digest() != str(row["candidate_digest"]):
+                raise ValueError("QD/RL archive candidate digest mismatch")
+            archive[key] = ArchiveEntry(
+                candidate,
+                realized,
+                float(row["score"]),
+                str(row["candidate_digest"]),
+                str(row["representation_version"]),
+            )
+        values: dict[tuple[tuple[int, ...], str], float] = {}
+        for row in raw.get("memorized_values", []):
+            values[(tuple(map(int, row["context_cell"])), str(row["candidate_digest"]))] = float(
+                row["value"]
+            )
+        weights: dict[tuple[int, ...], list[float]] = {}
+        visits: dict[tuple[int, ...], int] = {}
+        for row in raw.get("learned_weights", []):
+            cell = tuple(map(int, row["context_cell"]))
+            vector = [float(value) for value in row["weights"]]
+            if len(vector) != 8 or any(not math.isfinite(value) for value in vector):
+                raise ValueError("QD/RL state contains invalid learned weights")
+            visit_count = row["visits"]
+            if not isinstance(visit_count, int) or isinstance(visit_count, bool) or visit_count < 0:
+                raise ValueError("QD/RL state contains invalid visit count")
+            weights[cell] = vector
+            visits[cell] = visit_count
+        completed = raw.get("completed_updates", 0)
+        if not isinstance(completed, int) or isinstance(completed, bool) or completed < 0:
+            raise ValueError("QD/RL state contains invalid completed update count")
+        self._archive = archive
+        self._value = values
+        self._weights = weights
+        self._visits = visits
+        self._step = completed
+
+    def save_state(self, path: str | Path) -> str:
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        payload = self.state_dict()
+        temporary = destination.with_name(destination.name + ".tmp")
+        temporary.write_text(json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(destination)
+        return str(payload["state_sha256"])
+
+    def load_state(self, path: str | Path) -> None:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping):
+            raise ValueError("QD/RL state must be a JSON object")
+        self.load_state_dict(payload)

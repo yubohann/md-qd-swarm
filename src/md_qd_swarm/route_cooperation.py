@@ -15,7 +15,7 @@ import math
 import statistics
 from dataclasses import dataclass
 
-from .contracts import EpisodeSpec, Vec3
+from .contracts import EpisodeSpec, PublicEpisodeSpec, Vec3
 from .scene.catalogue import SceneCatalogue
 
 ROUTE_SAMPLE_COUNT = 64
@@ -37,6 +37,7 @@ class RouteCooperationAudit:
     coverage_decomposition: bool
     potential_contact_graph_connected: bool
     translated_similar_pairs: tuple[tuple[int, int], ...]
+    rigid_shape_similar_pairs: tuple[tuple[int, int], ...]
     reversed_alignment_pairs: tuple[tuple[int, int], ...]
     pairwise_translation_rms_m: tuple[tuple[float, ...], ...]
     pairwise_translation_max_m: tuple[tuple[float, ...], ...]
@@ -52,6 +53,7 @@ class RouteCooperationAudit:
         return {
             "cooperation_geometry_preflight_admitted": self.geometry_preflight_admitted,
             "cooperation_translated_similar_pairs": self.translated_similar_pairs,
+            "cooperation_rigid_shape_similar_pairs": self.rigid_shape_similar_pairs,
             "cooperation_reversed_alignment_pairs": self.reversed_alignment_pairs,
             "cooperation_pairwise_translation_rms_m": self.pairwise_translation_rms_m,
             "cooperation_pairwise_translation_max_m": self.pairwise_translation_max_m,
@@ -94,6 +96,9 @@ class RouteCooperationAudit:
             "coverage_decomposition": self.coverage_decomposition,
             "potential_contact_graph_connected": self.potential_contact_graph_connected,
             "translated_similar_pairs": [list(pair) for pair in self.translated_similar_pairs],
+            "rigid_shape_similar_pairs": [
+                list(pair) for pair in self.rigid_shape_similar_pairs
+            ],
             "reversed_alignment_pairs": [list(pair) for pair in self.reversed_alignment_pairs],
             "pairwise_translation_rms_m": [list(row) for row in self.pairwise_translation_rms_m],
             "pairwise_translation_max_m": [list(row) for row in self.pairwise_translation_max_m],
@@ -210,6 +215,30 @@ def _path_overlap(
     )
 
 
+def _rigid_shape_residual(
+    first: tuple[Vec3, ...], second: tuple[Vec3, ...]
+) -> tuple[float, float]:
+    """Compare intrinsic path geometry, invariant to translation and rotation.
+
+    Pairwise distances are unchanged by any rigid transform.  Mirrored copies
+    are also rejected deliberately: assigning reflected copies of one sweep is
+    still template duplication rather than role-complementary collaboration.
+    """
+    if len(first) != len(second):
+        raise ValueError("route samples must have equal length")
+    residuals = tuple(
+        abs(first[left].distance(first[right]) - second[left].distance(second[right]))
+        for left in range(len(first))
+        for right in range(left + 1, len(first))
+    )
+    if not residuals:
+        return 0.0, 0.0
+    return (
+        math.sqrt(sum(value * value for value in residuals) / len(residuals)),
+        max(residuals),
+    )
+
+
 def _connected(graph: tuple[set[int], ...]) -> bool:
     if not graph:
         return True
@@ -224,7 +253,7 @@ def _connected(graph: tuple[set[int], ...]) -> bool:
 
 
 def audit_route_cooperation(
-    episode: EpisodeSpec,
+    episode: EpisodeSpec | PublicEpisodeSpec,
     catalogue: SceneCatalogue,
     agent_route_pose_ids: tuple[tuple[str, ...], ...],
 ) -> RouteCooperationAudit:
@@ -245,6 +274,7 @@ def audit_route_cooperation(
             coverage_decomposition=True,
             potential_contact_graph_connected=True,
             translated_similar_pairs=(),
+            rigid_shape_similar_pairs=(),
             reversed_alignment_pairs=(),
             pairwise_translation_rms_m=(),
             pairwise_translation_max_m=(),
@@ -281,6 +311,7 @@ def audit_route_cooperation(
     potential_contact_matrix = [[0 for _ in routes] for _ in routes]
     potential_contact_graph = [set() for _ in routes]
     similar_pairs: list[tuple[int, int]] = []
+    rigid_shape_pairs: list[tuple[int, int]] = []
     reversed_pairs: list[tuple[int, int]] = []
     for first in range(len(routes)):
         for second in range(first + 1, len(routes)):
@@ -326,6 +357,21 @@ def audit_route_cooperation(
             ):
                 similar_pairs.append((first, second))
                 reasons.append(f"translated_similar_routes:{first}-{second}")
+            rigid_forward = _rigid_shape_residual(samples[first], samples[second])
+            rigid_reverse = _rigid_shape_residual(
+                samples[first], tuple(reversed(samples[second]))
+            )
+            rigid_rms, rigid_max = min(
+                (rigid_forward, rigid_reverse), key=lambda item: (item[0], item[1])
+            )
+            if (
+                len(routes[first]) >= 2
+                and len(routes[second]) >= 2
+                and rigid_rms <= ROUTE_TRANSLATION_RMS_TOLERANCE_M
+                and rigid_max <= ROUTE_TRANSLATION_MAX_TOLERANCE_M
+            ):
+                rigid_shape_pairs.append((first, second))
+                reasons.append(f"rigid_shape_similar_routes:{first}-{second}")
 
             contacts = sum(
                 point.distance(other) <= episode.communication_range_m
@@ -370,7 +416,11 @@ def audit_route_cooperation(
         if exclusive_fraction < ROUTE_EXCLUSIVE_WORK_FRACTION_MIN:
             coverage_decomposition = False
             reasons.append(f"insufficient_exclusive_route_work:{index}")
-    route_diversity = not similar_pairs and not any(not route for route in routes)
+    route_diversity = (
+        not similar_pairs
+        and not rigid_shape_pairs
+        and not any(not route for route in routes)
+    )
     return RouteCooperationAudit(
         geometry_preflight_admitted=(
             route_diversity
@@ -381,6 +431,7 @@ def audit_route_cooperation(
         coverage_decomposition=coverage_decomposition,
         potential_contact_graph_connected=potential_contact_graph_connected,
         translated_similar_pairs=tuple(similar_pairs),
+        rigid_shape_similar_pairs=tuple(rigid_shape_pairs),
         reversed_alignment_pairs=tuple(reversed_pairs),
         pairwise_translation_rms_m=tuple(tuple(row) for row in rms_matrix),
         pairwise_translation_max_m=tuple(tuple(row) for row in max_matrix),
