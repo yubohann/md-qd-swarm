@@ -69,6 +69,7 @@ def _contract(tmp_path: Path) -> Path:
         ],
         "flight_bounds_w_m": {"min": [-10, -10, 1], "max": [10, 10, 12]},
         "support_roots": ["/World/StaticScene/City/Rivermark"],
+        "neutral_material_roots": ["/World/StaticScene/City/Rivermark/TaskObstacles"],
         "sar_overlay": {"version": "fixture-overlay-v1", "method_conditioning": False},
     }
     contract = tmp_path / "adapter.json"
@@ -134,6 +135,18 @@ def test_project_citylite_authority_rejects_workspace_escape(tmp_path: Path) -> 
     contract.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(ProjectCityLiteError, match="stay within"):
+        resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+
+
+def test_project_citylite_authority_rejects_neutral_material_root_escape(
+    tmp_path: Path,
+) -> None:
+    contract = _contract(tmp_path)
+    payload = json.loads(contract.read_text(encoding="utf-8"))
+    payload["neutral_material_roots"] = ["/World/Mission"]
+    contract.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ProjectCityLiteError, match="neutral_material_roots"):
         resolve_project_citylite_authority(contract, workspace_root=tmp_path)
 
 

@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（F-038 材质闭包修复待原生复核）
+- 最后更新：2026-07-25（F-038/F-039/F-040 材质闭包修复待原生复核）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -1177,3 +1177,21 @@ build、editable install 和 `git diff --check`。它不关闭 F-038；下一步
 绑定为零、无
 materials scope 警告、无 Mission/route/target prim，且仅把新 scene-content hash 的 scan
 作为后续 N1 诊断输入。失败则保留 F-038 并停止 N1/N2/QD/RL。
+
+## 24. 2026-07-25 F-040：USD 丢弃 target 后的零计数假象
+
+提交 `14b7617` 的 adapter v3 原生 scan 生成了 non-formal artifact，但没有通过本轮
+验收。artifact 报告 2 个 approved static-local Looks、0 个 unknown target 和 0 个
+最终残留；与此同时 Isaac stdout 明确打印 8 个 CityTask material relationship 越
+reference scope 警告。原因是 USD 在 `GetTargets()` 返回前已经丢弃这些 source target，
+所以“枚举到 0 个”不等于“源 binding 不存在”。该 artifact 的 internal scan hash 是
+`725c3bde...eb6d`，file SHA-256 是 `0217baf4...995e`，只作为失败诊断，不得进入 N1。
+
+新增 F-040：被 USD 丢弃的关系造成零计数假象；出现 1 次。adapter v4 把
+`neutral_material_roots` 写入项目合同和 scene-content hash，目前只允许
+`/World/StaticScene/CityTaskObstacles`。composition 在读取任何源 binding 前先对该根
+下 Gprim author 项目中性材质；配置逃出 support roots 或重复根均拒绝。scan 另记录
+`neutral_material_policy_gprim_count`。下一步仍是 adapter v4 clean commit 上重跑同一
+scan；必须同时满足 policy count 与实际静态 Gprim 一致、unknown/residual 为 0、stdout
+无 material scope warning。只满足 artifact 数值而日志仍警告，继续判失败。v4 提交前
+146 项 CPU pytest、repository checker、Ruff、build、editable install 和 diff check 通过。

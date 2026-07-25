@@ -1,5 +1,5 @@
 {
-  "adapter_version": "mdqd-citylite-static-v3",
+  "adapter_version": "mdqd-citylite-static-v4",
   "asset_root_relative": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_c3_v3_3_20260719_001",
   "assets": {
     "base_scene": {
@@ -23,6 +23,9 @@
     "min": [-46.0, -48.0, 8.9]
   },
   "formal_admission": false,
+  "neutral_material_roots": [
+    "/World/StaticScene/CityTaskObstacles"
+  ],
   "sar_overlay": {
     "allowed_structure_types": [
       "alley",

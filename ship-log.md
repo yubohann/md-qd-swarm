@@ -28,6 +28,15 @@ Adapter v3 separately counts excluded world-material targets, approved
 static-local Looks, and unexpected paths. It may neutralize only the first two;
 unknown or residual bindings fail closed.
 
+The adapter v3 native run at `14b7617` produced a scan artifact but failed the
+log-level criterion. The artifact counted two approved local Looks and zero
+unknown/residual targets, while Isaac still logged eight CityTask targets being
+dropped outside reference scope. This is F-040: zero after USD discards a target
+is not proof of clean composition. The ignored v3 artifact is retired from N1.
+Adapter v4 moves the CityTask neutralization policy into the hashed contract and
+applies it before any source-binding query; the next clean native run must also
+have warning-free stdout.
+
 CPU verification is complete; another native scan from the adapter v3 clean
 commit is required. Until that command reports zero unknown/residual bindings
 and no scope warning, F-038/F-039, formal layer closure, N1 convergence, and

@@ -94,6 +94,7 @@ class ProjectCityLiteAuthority:
     flight_minimum: tuple[float, float, float]
     flight_maximum: tuple[float, float, float]
     support_roots: tuple[str, ...]
+    neutral_material_roots: tuple[str, ...]
     sar_overlay: Mapping[str, Any]
 
     @property
@@ -200,6 +201,16 @@ def resolve_project_citylite_authority(
         for item in raw_roots
     ):
         raise ProjectCityLiteError("support_roots must contain project static-scene prims")
+    neutral_roots = payload.get("neutral_material_roots")
+    if not isinstance(neutral_roots, list) or not neutral_roots or any(
+        not isinstance(item, str) or not _under_static_roots(item, raw_roots)
+        for item in neutral_roots
+    ):
+        raise ProjectCityLiteError(
+            "neutral_material_roots must stay within project support_roots"
+        )
+    if len(set(neutral_roots)) != len(neutral_roots):
+        raise ProjectCityLiteError("neutral_material_roots must be unique")
     overlay = payload.get("sar_overlay")
     if not isinstance(overlay, Mapping) or not isinstance(overlay.get("version"), str):
         raise ProjectCityLiteError("sar_overlay must carry a version")
@@ -214,6 +225,7 @@ def resolve_project_citylite_authority(
         "selective_references": references,
         "flight_bounds_w_m": {"min": minimum, "max": maximum},
         "support_roots": list(raw_roots),
+        "neutral_material_roots": neutral_roots,
         "sar_overlay": overlay,
     }
     content_hash = hashlib.sha256(
@@ -230,6 +242,7 @@ def resolve_project_citylite_authority(
         flight_minimum=minimum,
         flight_maximum=maximum,
         support_roots=tuple(raw_roots),
+        neutral_material_roots=tuple(neutral_roots),
         sar_overlay=dict(overlay),
     )
 
@@ -457,6 +470,7 @@ def _replace_missing_static_material_bindings(
     material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
 
     missing_bindings: list[tuple[Any, Any, list[Any]]] = []
+    policy_neutralized = 0
     category_counts = {
         "excluded_world_material": 0,
         "approved_static_local_look": 0,
@@ -467,6 +481,10 @@ def _replace_missing_static_material_bindings(
         if not _under_static_roots(path, authority.support_roots) or not prim.IsA(
             UsdGeom.Gprim
         ):
+            continue
+        if _under_static_roots(path, authority.neutral_material_roots):
+            UsdShade.MaterialBindingAPI(prim).Bind(material)
+            policy_neutralized += 1
             continue
         binding = UsdShade.MaterialBindingAPI(prim)
         targets = binding.GetDirectBindingRel().GetTargets()
@@ -515,6 +533,7 @@ def _replace_missing_static_material_bindings(
             f"{unresolved}"
         )
     return {
+        "neutral_material_policy_gprim_count": policy_neutralized,
         "static_gprim_missing_material_binding_count": len(missing_bindings),
         "excluded_world_material_target_count": category_counts[
             "excluded_world_material"

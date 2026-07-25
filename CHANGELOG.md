@@ -22,6 +22,14 @@
   paths and any residual unresolved binding still fail closed. The failed
   artifact remains ignored and is not geometry evidence.
 
+- A second native run exposed a zero-count trap: USD logs and discards
+  out-of-reference relationship targets before `GetTargets()` returns, so an
+  artifact can report no unresolved target while stdout still proves a broken
+  source binding. Adapter v4 therefore makes neutral-material roots explicit in
+  the hashed scene contract and binds those Gprims before reading source
+  relationships. Configured roots must remain inside approved support roots.
+  The v3 artifact is retired diagnostic output, not N1 input.
+
 - Closed the first project-owned native geometry-scan failure: structural-domain
   extraction now admits only Mesh/Cube prims consumed by the voxel scanner, and
   an Isaac-free supervisor validates the worker artifact so Kit shutdown cannot
