@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import random
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ NATIVE_SCAN_SCHEMA = "md-qd-swarm.native-geometry-scan.v1"
 NATIVE_MANIFEST_SCHEMA = "md-qd-swarm.native-private-target-manifest.v1"
 NATIVE_RECEIPT_SCHEMA = "md-qd-swarm.native-n0-n1-receipt.v1"
 NATIVE_N1_DIAGNOSTIC_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v2"
+NATIVE_N1_DIAGNOSTIC_SCHEMA_V3 = "md-qd-swarm.native-n1-diagnostic-sweep.v3"
 NATIVE_N1_NORMALIZED_SCHEMA = "md-qd-swarm.native-n1-rendered-diagnostic.v1"
 # A geometry scan only proves native USD mesh/voxel extraction.  Raycast and
 # rendered-depth evidence is a separate N1 artifact and must not be implied by
@@ -29,6 +31,7 @@ NATIVE_N1_NORMALIZED_SCHEMA = "md-qd-swarm.native-n1-rendered-diagnostic.v1"
 NATIVE_GEOMETRY_KIND = "native-mesh-voxel-v1"
 NATIVE_RAYCAST_GEOMETRY_KIND = "native-mesh-voxel-raycast-v1"
 _HEX = frozenset("0123456789abcdef")
+_V3_WITNESS_ID = re.compile(r"^(coarse|medium|fine)-p[0-9]{5,}-y[0-9]{3,}$")
 _FORBIDDEN_DEPENDENCIES = frozenset(
     {"method", "route", "policy", "evaluator", "discovery", "episode_sensor", "target_ids"}
 )
@@ -421,7 +424,7 @@ def normalize_n1_diagnostic_sweep(
     *,
     expected_scan_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Normalize a v2 native diagnostic without pretending raycasts are N1.
+    """Normalize a v2/v3 native diagnostic without pretending raycasts are N1.
 
     The native sweep deliberately uses a collider raycast only as a cheap
     candidate filter.  A candidate rejected by depth/semantic rendering is a
@@ -429,12 +432,15 @@ def normalize_n1_diagnostic_sweep(
     those two evidence layers separate and checks their complete partition.
     """
 
+    source_schema = observations.get("schema") if isinstance(observations, Mapping) else None
     if (
         not isinstance(observations, Mapping)
-        or observations.get("schema") != NATIVE_N1_DIAGNOSTIC_SCHEMA
+        or source_schema not in (NATIVE_N1_DIAGNOSTIC_SCHEMA, NATIVE_N1_DIAGNOSTIC_SCHEMA_V3)
         or observations.get("geometry_evidence_kind") != NATIVE_RAYCAST_GEOMETRY_KIND
     ):
-        raise NativeEvidenceError("N1 diagnostic must carry v2 native raycast/render evidence")
+        raise NativeEvidenceError(
+            "N1 diagnostic must carry supported native raycast/render evidence"
+        )
     if observations.get("formal") is not False:
         raise NativeEvidenceError("native N1 diagnostic must explicitly declare formal=false")
     source_scan_sha256 = _sha256(observations.get("scan_sha256"), "scan_sha256")
@@ -453,6 +459,63 @@ def normalize_n1_diagnostic_sweep(
     rows = observations.get("resolutions")
     if not isinstance(rows, list):
         raise NativeEvidenceError("N1 diagnostic resolutions must be a list")
+
+    if source_schema == NATIVE_N1_DIAGNOSTIC_SCHEMA_V3:
+        source_revision = observations.get("source_revision")
+        if (
+            not isinstance(source_revision, str)
+            or len(source_revision) not in (40, 64)
+            or any(char not in _HEX for char in source_revision)
+        ):
+            raise NativeEvidenceError("N1 v3 diagnostic lacks a Git source revision")
+        if observations.get("source_tree_clean") is not True:
+            raise NativeEvidenceError("N1 v3 diagnostic was not captured from a clean source tree")
+        _sha256(observations.get("tool_sha256"), "tool_sha256")
+        sampling = observations.get("sampling")
+        if not isinstance(sampling, Mapping) or sampling.get("kind") != (
+            "native-flight-volume-lattice-v2"
+        ):
+            raise NativeEvidenceError("N1 v3 diagnostic lacks the corrected 3-D lattice contract")
+        if sampling.get("bounds_endpoint_inclusive") is not True:
+            raise NativeEvidenceError("N1 v3 lattice must include both flight-volume endpoints")
+        if sampling.get("pitch_mode") != "fixed-episode-camera-mount":
+            raise NativeEvidenceError("N1 v3 diagnostic has an unsupported pitch contract")
+        steps = sampling.get("resolution_spacing_m")
+        required_resolutions = ("coarse", "medium", "fine")
+        if not isinstance(steps, Mapping) or set(steps) != set(required_resolutions):
+            raise NativeEvidenceError("N1 v3 diagnostic has invalid position resolution steps")
+        resolved_steps = tuple(
+            _finite(steps[key], f"sampling.{key}") for key in required_resolutions
+        )
+        if not resolved_steps[0] > resolved_steps[1] > resolved_steps[2] > 0.0:
+            raise NativeEvidenceError("N1 v3 position steps must be positive and strictly decrease")
+        yaw_values = sampling.get("yaw_values_deg")
+        if not isinstance(yaw_values, list) or not yaw_values:
+            raise NativeEvidenceError("N1 v3 diagnostic must enumerate public yaw values")
+        resolved_yaws = tuple(_finite(value, "sampling.yaw_values_deg") for value in yaw_values)
+        if len(set(resolved_yaws)) != len(resolved_yaws):
+            raise NativeEvidenceError("N1 v3 yaw values must be unique")
+        positions = sampling.get("resolution_position_counts")
+        viewposes = sampling.get("resolution_viewpose_counts")
+        digests = sampling.get("resolution_viewpose_sha256")
+        if any(
+            not isinstance(value, Mapping) or set(value) != set(required_resolutions)
+            for value in (positions, viewposes, digests)
+        ):
+            raise NativeEvidenceError("N1 v3 diagnostic lacks complete ViewPose universe metadata")
+        for resolution_id in required_resolutions:
+            position_count = positions[resolution_id]
+            viewpose_count = viewposes[resolution_id]
+            if (
+                isinstance(position_count, bool)
+                or not isinstance(position_count, int)
+                or position_count < 1
+                or isinstance(viewpose_count, bool)
+                or not isinstance(viewpose_count, int)
+                or viewpose_count != position_count * len(resolved_yaws)
+            ):
+                raise NativeEvidenceError("N1 v3 ViewPose counts are inconsistent")
+            _sha256(digests[resolution_id], f"sampling.{resolution_id}.viewpose_sha256")
 
     grouped: dict[str, dict[str, dict[str, Any]]] = {}
     for index, row in enumerate(rows):
@@ -489,6 +552,14 @@ def normalize_n1_diagnostic_sweep(
         rejected_ids = _witness_ids(
             row.get("render_rejected_witness_ids"), "render_rejected_witness_ids"
         )
+        if source_schema == NATIVE_N1_DIAGNOSTIC_SCHEMA_V3 and any(
+            not (match := _V3_WITNESS_ID.fullmatch(witness_id))
+            or match.group(1) != resolution_id
+            for witness_id in raycast_ids
+        ):
+            raise NativeEvidenceError(
+                "N1 v3 witness IDs must be target-independent public ViewPose IDs"
+            )
         if row.get("raycast_candidate_count") != len(raycast_ids):
             raise NativeEvidenceError("raycast_candidate_count does not match candidate IDs")
         if row.get("render_checked_count") != len(checked_ids):
@@ -540,11 +611,13 @@ def normalize_n1_diagnostic_sweep(
         )
     return {
         "schema": NATIVE_N1_NORMALIZED_SCHEMA,
-        "source_schema": NATIVE_N1_DIAGNOSTIC_SCHEMA,
+        "source_schema": source_schema,
         "formal": False,
         "source_scan_sha256": source_scan_sha256,
         "source_scenario_hash": scenario_hash,
         "source_seed": seed,
+        "source_revision": observations.get("source_revision"),
+        "source_tool_sha256": observations.get("tool_sha256"),
         "target_ids": sorted(target_ids),
         "sampling": observations.get("sampling"),
         "camera": observations.get("camera"),
@@ -560,7 +633,7 @@ def evaluate_n1_diagnostic_sweep(
     convergence_tolerance: float = 0.02,
     expected_scan_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Produce a diagnostic-only N1 convergence report from a v2 sweep.
+    """Produce a diagnostic-only N1 convergence report from a v2/v3 sweep.
 
     This function deliberately returns a non-admitted report even when target
     membership happens to stabilize.  The v2 sweep samples one yaw spacing and
@@ -619,7 +692,7 @@ def evaluate_n1_diagnostic_sweep(
     blockers.extend(
         [
             "yaw resolution has not been swept",
-            "pitch resolution has not been swept",
+            "fixed camera-pitch configurations have not each been validated",
             "rendered target surface-area and occlusion statistics are absent",
         ]
     )

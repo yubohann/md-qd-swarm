@@ -11,13 +11,15 @@ full public ViewPose universe and an independently validated N1 receipt exist.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v2"
+_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v3"
 _RESOLUTION_STEPS = {"coarse": 12.0, "medium": 8.0, "fine": 4.0}
 _RAY_TOLERANCE_M = 0.15
 _POSE_TOLERANCE_M = 0.05
@@ -40,6 +42,17 @@ def _parser() -> argparse.ArgumentParser:
         type=float,
         default=45.0,
         help="public ViewPose yaw spacing; must divide 360 degrees",
+    )
+    parser.add_argument(
+        "--position-steps-m",
+        type=float,
+        nargs=3,
+        metavar=("COARSE", "MEDIUM", "FINE"),
+        default=tuple(_RESOLUTION_STEPS.values()),
+        help=(
+            "coarse/medium/fine 3-D lattice steps; values must be positive "
+            "and strictly decrease"
+        ),
     )
     parser.add_argument("--horizontal-fov-deg", type=float, default=104.0)
     parser.add_argument(
@@ -88,20 +101,89 @@ def _box_distance(point: Sequence[float], box: Any) -> float:
     return math.sqrt(distance_squared)
 
 
+def _resolution_steps(values: Sequence[float]) -> dict[str, float]:
+    if len(values) != len(_RESOLUTION_STEPS):
+        raise RuntimeError("position-steps-m must contain coarse, medium, and fine values")
+    resolved = tuple(
+        _finite(value, f"position-steps-m[{index}]")
+        for index, value in enumerate(values)
+    )
+    if not resolved[0] > resolved[1] > resolved[2] > 0.0:
+        raise RuntimeError("position-steps-m must be positive and strictly decrease")
+    return dict(zip(_RESOLUTION_STEPS, resolved, strict=True))
+
+
+def _axis_values(minimum: float, maximum: float, spacing: float) -> tuple[float, ...]:
+    if maximum < minimum:
+        raise RuntimeError("ViewPose bounds are inverted")
+    if spacing <= 0.0 or not math.isfinite(spacing):
+        raise RuntimeError("ViewPose spacing must be finite and positive")
+    extent = maximum - minimum
+    if extent <= 1.0e-12:
+        return (float(minimum),)
+    count = int(math.floor(extent / spacing))
+    values = [float(minimum + index * spacing) for index in range(count + 1)]
+    if maximum - values[-1] > 1.0e-9:
+        values.append(float(maximum))
+    else:
+        values[-1] = float(maximum)
+    return tuple(values)
+
+
 def _lattice(bounds: Any, spacing: float) -> list[tuple[float, float, float]]:
     minimum = bounds.minimum
     maximum = bounds.maximum
-    if spacing <= 0.0 or not math.isfinite(spacing):
-        raise RuntimeError("ViewPose spacing must be finite and positive")
-    points: list[tuple[float, float, float]] = []
-    for x_index in range(max(1, int(math.floor((maximum[0] - minimum[0]) / spacing)) + 1)):
-        x = min(maximum[0], minimum[0] + x_index * spacing)
-        for y_index in range(max(1, int(math.floor((maximum[1] - minimum[1]) / spacing)) + 1)):
-            y = min(maximum[1], minimum[1] + y_index * spacing)
-            for z_index in range(max(1, int(math.floor((maximum[2] - minimum[2]) / spacing)) + 1)):
-                z = min(maximum[2], minimum[2] + z_index * spacing)
-                points.append((float(x), float(y), float(z)))
-    return points
+    axes = tuple(
+        _axis_values(float(minimum[axis]), float(maximum[axis]), spacing)
+        for axis in range(3)
+    )
+    return [(x, y, z) for x in axes[0] for y in axes[1] for z in axes[2]]
+
+
+def _viewpose_universe_sha256(
+    positions: Sequence[tuple[float, float, float]],
+    yaw_values: Sequence[float],
+    pitch_down_deg: float,
+) -> str:
+    """Hash the target-independent public ViewPose approximation."""
+
+    digest = hashlib.sha256()
+    digest.update(b"md-qd-swarm.public-viewpose-lattice.v1\n")
+    for position in positions:
+        for yaw_deg in yaw_values:
+            row = [*position, float(yaw_deg), float(pitch_down_deg)]
+            digest.update(
+                (json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n").encode()
+            )
+    return digest.hexdigest()
+
+
+def _source_state() -> dict[str, Any]:
+    """Bind native evidence to one committed, clean implementation."""
+
+    root = Path(__file__).resolve().parents[1]
+
+    def git(*args: str) -> str:
+        completed = subprocess.run(
+            ["git", "-C", str(root), *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(f"git source preflight failed: {completed.stderr.strip()}")
+        return completed.stdout.strip()
+
+    revision = git("rev-parse", "HEAD")
+    dirty = git("status", "--porcelain", "--untracked-files=normal")
+    if dirty:
+        raise RuntimeError("native N1 capture requires a clean committed source tree")
+    return {
+        "source_revision": revision,
+        "source_tree_clean": True,
+        "tool_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    }
 
 
 def _normalised_direction(
@@ -487,6 +569,8 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         args.width,
         args.height,
     )
+    resolution_steps = _resolution_steps(args.position_steps_m)
+    source_state = _source_state()
     from rivermark_benchmark.isaac_capture import _activate_local_isaaclab_source
 
     if _activate_local_isaaclab_source() is None:
@@ -582,16 +666,29 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         rows: list[dict[str, Any]] = []
         observed_semantic_target_ids: set[int] = set()
         measured_fov: tuple[float, float] | None = None
-        for resolution_id, spacing in _RESOLUTION_STEPS.items():
+        resolution_position_counts: dict[str, int] = {}
+        resolution_viewpose_counts: dict[str, int] = {}
+        resolution_viewpose_sha256: dict[str, str] = {}
+        for resolution_id, spacing in resolution_steps.items():
             print(f"native-n1-sweep: resolution={resolution_id}", flush=True)
-            positions = _lattice(scan.bounds, spacing)
+            positions = [
+                position
+                for position in _lattice(scan.bounds, spacing)
+                if not any(
+                    _box_distance(position, box) < 0.75
+                    for box in scan.protected_boxes
+                )
+            ]
+            resolution_position_counts[resolution_id] = len(positions)
+            resolution_viewpose_counts[resolution_id] = len(positions) * len(yaw_values)
+            resolution_viewpose_sha256[resolution_id] = _viewpose_universe_sha256(
+                positions, yaw_values, pitch_down
+            )
             by_target: dict[str, list[dict[str, Any]]] = {
                 target.target_id: [] for target in targets
             }
             for position_index, position in enumerate(positions):
-                if any(_box_distance(position, box) < 0.75 for box in scan.protected_boxes):
-                    continue
-                for target_index, target in enumerate(targets):
+                for target in targets:
                     target_position = target.position
                     direction, distance = _normalised_direction(position, target_position)
                     if distance > max_range or not _elevation_in_pitch_fov(
@@ -612,9 +709,11 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                             continue
                         by_target[target.target_id].append(
                             {
+                                # This is a public ViewPose identity. Target IDs and
+                                # target indices must not influence it.
                                 "witness_id": (
                                     f"{resolution_id}-p{position_index:05d}"
-                                    f"-y{yaw_index:03d}-t{target_index:03d}"
+                                    f"-y{yaw_index:03d}"
                                 ),
                                 "position_w_m": list(position),
                                 "target_distance_m": distance,
@@ -701,6 +800,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 )
         payload = {
             "schema": _SCHEMA,
+            **source_state,
             "formal": False,
             "benchmark_admission": "not-admitted",
             "geometry_evidence_kind": "native-mesh-voxel-raycast-v1",
@@ -730,10 +830,15 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "semantic_target_ids_observed": sorted(observed_semantic_target_ids),
             },
             "sampling": {
-                "kind": "native-flight-volume-lattice-v1",
-                "resolution_spacing_m": dict(_RESOLUTION_STEPS),
+                "kind": "native-flight-volume-lattice-v2",
+                "resolution_spacing_m": resolution_steps,
                 "yaw_values_deg": list(yaw_values),
+                "pitch_mode": "fixed-episode-camera-mount",
                 "protected_clearance_m": 0.75,
+                "bounds_endpoint_inclusive": True,
+                "resolution_position_counts": resolution_position_counts,
+                "resolution_viewpose_counts": resolution_viewpose_counts,
+                "resolution_viewpose_sha256": resolution_viewpose_sha256,
                 "render_budget_per_target_resolution": args.max_render_checks,
             },
             "stage_evidence": {
@@ -802,6 +907,7 @@ def main(argv: list[str] | None = None) -> int:
             args.width,
             args.height,
         )
+        _resolution_steps(args.position_steps_m)
         payload = _scan(args)
         print(
             json.dumps({"status": "scanned", "formal": False, "rows": len(payload["resolutions"])})

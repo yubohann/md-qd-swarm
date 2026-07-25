@@ -63,7 +63,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：124 个 pytest case、36 文件 repository checker 和
+- 2026-07-25 最新复核：128 个 pytest case、36 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
@@ -595,7 +595,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 124 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
+| CPU pytest | 128 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
 | repository checker | 通过，36 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -603,7 +603,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
 | City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
 | native target-free smoke | 通过，8 agents/8 steps；不含目标、不含正式 episode | [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
-| native N1 diagnostic | 已完成 v1/v2 bounded raycast/rendered-depth sweep；`formal=false` | v7/v9/v10/v11 外部 artifact 与 hash；不等于 N1 admission |
+| native N1 diagnostic | 已完成 v1/v2 bounded raycast/rendered-depth sweep；v3 三维格点合同已通过 CPU 回归但尚未采集；`formal=false` | 历史 v7-v14 外部 artifact 与 hash；不等于 N1 admission |
 | native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false`；N2-N5 未启动 |
 
 Isaac-free preflight passed disk, GPU, runtime-lock, CF2X, and City-Lite
@@ -1001,3 +1001,42 @@ N3 admission on a bad audit. A classical independent-coverage baseline may be
 registered as `diagnostic-only`; its N3-N5 remains measurable, while the report
 retains `planned_cooperation_admitted=false`. This avoids erasing comparison
 baselines while preventing them from being presented as cooperative methods.
+
+## 19. 2026-07-25 N1 3-D lattice root-cause correction
+
+Incremental audit found that the native v2 position lattice did not cover both
+ends of an axis. It generated `floor(extent / spacing) + 1` values from the
+minimum and therefore omitted the maximum whenever the extent was not an exact
+multiple of the step. The frozen City-Lite flight volume has
+`z=8.9..15.0 m`, an extent of only `6.1 m`; its old 12 m and 8 m resolutions
+each sampled only `z=8.9 m`. Consequently, v14's coarse/medium/fine labels did
+not constitute a valid three-dimensional position-convergence experiment.
+This is a confirmed implementation cause of under-sampling, not evidence that
+all historical low recall came from this one bug.
+
+The v3 diagnostic contract now:
+
+- includes both lower and upper bounds on x/y/z;
+- accepts explicit `--position-steps-m COARSE MEDIUM FINE` values and rejects
+  non-positive or non-decreasing schedules before Isaac starts;
+- freezes and hashes every target-independent position/yaw ViewPose universe;
+- uses public ViewPose witness IDs without target IDs or target indices;
+- records position/ViewPose counts per resolution;
+- fails native collection on an uncommitted or dirty tree and records source
+  revision plus tool hash;
+- continues to read historical v2 evidence without relabeling it as v3.
+
+The next minimal falsifiable experiment keeps the v14 scan, scenario hash,
+8-target N0, seed, range, FOV, pitch and yaw spacing fixed, changes only the
+position schedule to `8/4/2 m`, and renders every raycast candidate. Its result
+may either converge or falsify the proposed schedule; no tolerance will be
+changed after seeing it. Yaw resolution is a separate later sweep. Camera
+pitch is a fixed Episode sensor configuration, so position/yaw convergence
+must be repeated for the allowed `0/15/30` degree mount settings rather than
+pretending pitch is a freely controllable ViewPose action.
+
+Gate boundary remains unchanged: v3 sampling correctness alone does not close
+Gate E. Formal N1 still requires the native artifact, target membership and
+witness-distribution convergence, rendered visible-area/occlusion statistics,
+yaw refinement, and fixed-pitch configuration coverage. N2-N5 and method
+training remain blocked.

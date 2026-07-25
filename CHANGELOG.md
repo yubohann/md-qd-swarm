@@ -4,6 +4,15 @@
 
 ### Changed
 
+- Upgraded the native N1 position sampler to schema v3. Its three-dimensional
+  lattice now includes both bounds on every axis, preventing coarse City-Lite
+  sweeps from silently collapsing the `8.9..15.0 m` flight interval to one
+  altitude. The CLI accepts explicit coarse/medium/fine position steps and
+  stores target-independent ViewPose counts and hashes. Public witness IDs no
+  longer contain target indices. Native collection now fails on a dirty source
+  tree and records the Git revision and tool hash. Historical v2 artifacts stay
+  readable but cannot inherit the corrected sampling claim.
+
 - Added a target-free multi-agent cooperation audit. Methods with the hash-bound
   `cooperation_requirement=required` now reject N3 route sets
   that become similar after translation-only alignment, give an agent no
@@ -34,7 +43,7 @@
 
 ### Verification
 
-- 124 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
+- 128 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
   two-agent comparison artifact is external, hash-linked, and non-formal.
 
 - Added an explicit episode energy budget to private and public episode

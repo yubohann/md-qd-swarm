@@ -143,8 +143,9 @@ depth/semantic checks. The command remains explicitly non-admitted:
   --scene-contract isaaclab_high_fidelity_scenes\hi_fi_search_rescue_rivermark_city_lite_v1_r2\rivermark_city_lite_scene_contract_v1.json `
   --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
   --target-count 8 --seed 20260725 `
-  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep.json `
-  --max-render-checks 1 --yaw-step-deg 45 --headless
+  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep_v15_position842.json `
+  --position-steps-m 8 4 2 --max-render-checks 4096 `
+  --yaw-step-deg 45 --headless
 ```
 
 The default `104` degree horizontal FOV derives the vertical FOV from the
@@ -160,6 +161,12 @@ Yaw is sampled from a target-independent public ViewPose grid and targets are
 admitted only when they fall inside that fixed yaw/pitch FOV; the tool does not
 turn the camera toward each target. Render rows explicitly separate complete,
 rejected, and not-yet-rendered candidates.
+The v3 sampler includes both ends of every flight-volume axis. This matters for
+City-Lite's `8.9..15.0 m` vertical interval: the old floor-only lattice produced
+only one altitude when its step exceeded `6.1 m`, so old v2 artifacts cannot
+prove three-dimensional position convergence. V3 also hashes every
+target-independent position/yaw ViewPose set, uses target-free ViewPose IDs,
+and refuses native collection from an uncommitted or dirty source tree.
 It does not establish converged N1, N2, native execution, N5 confirmation, or
 any QD/RL result. The live status and latest artifact hash are recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
@@ -178,9 +185,10 @@ are never committed:
 ```
 
 The report keeps raycast candidates, rendered positives, rejected checks, and
-unchecked candidates separate. The strict `validate` subcommand rejects the
-v2 diagnostic until public position/yaw/pitch coverage, convergence, and
-rendered surface/occlusion evidence are complete.
+unchecked candidates separate. The strict `validate` subcommand rejects both
+historical v2 and current v3 diagnostics until position/yaw convergence is
+shown for each fixed Episode camera-pitch configuration and rendered
+surface/occlusion evidence is complete.
 
 ## Repository Layout
 

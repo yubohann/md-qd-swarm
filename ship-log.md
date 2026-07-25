@@ -1,5 +1,20 @@
 # Ship Log
 
+## 2026-07-25 native N1 three-dimensional lattice correction
+
+The old native v2 lattice used `floor(extent / spacing) + 1` samples and did
+not append the upper bound. City-Lite's frozen flight volume is only `6.1 m`
+high (`z=8.9..15.0 m`), so the old 12 m and 8 m levels each contained only
+`z=8.9 m`. Those artifacts remain useful raycast/render diagnostics but cannot
+support a three-dimensional position-convergence claim.
+
+Schema v3 includes both axis endpoints, accepts explicit position steps,
+records target-independent public ViewPose counts/hashes, and removes target
+indices from witness IDs. It also refuses native capture from a dirty tree and
+binds the artifact to a Git revision and tool hash. The next frozen-N0 run is
+`8/4/2 m` with yaw fixed at 45-degree spacing. It is not yet a yaw-convergence,
+surface/occlusion, N2, or formal-admission result.
+
 ## 2026-07-25 multi-agent route cooperation guard
 
 N3 admission and CPU multi-agent oracle evidence now reject translated copies,
@@ -29,9 +44,9 @@ Verification for this update must use the absolute IsaacLab interpreter
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`, then check
 `HEAD == origin/main` and that only `main` exists.
 
-## Current verification: cooperation guard, exact-two, and history review
+## Current verification: N1 lattice, cooperation guard, exact-two, and history review
 
-- PASS: 124 CPU pytest cases in the pinned `env_isaaclab` interpreter
+- PASS: 128 CPU pytest cases in the pinned `env_isaaclab` interpreter
 - PASS: repository checker over 36 Python files
 - PASS: Ruff over `src tests tools`
 - PASS: wheel/sdist build and editable install with `build<1.4`

@@ -62,6 +62,36 @@ def test_lattice_is_three_dimensional_and_clamped() -> None:
     assert all(2.0 <= point[2] <= 4.0 for point in points)
 
 
+def test_lattice_includes_both_vertical_bounds_when_spacing_exceeds_height() -> None:
+    sweep = _sweep_module()
+
+    class Bounds:
+        minimum = (-46.0, -48.0, 8.9)
+        maximum = (46.0, 44.0, 15.0)
+
+    points = sweep._lattice(Bounds(), 8.0)
+    assert {point[2] for point in points} == {8.9, 15.0}
+    assert min(point[0] for point in points) == -46.0
+    assert max(point[0] for point in points) == 46.0
+    assert min(point[1] for point in points) == -48.0
+    assert max(point[1] for point in points) == 44.0
+
+
+def test_position_steps_and_viewpose_hash_are_target_independent() -> None:
+    sweep = _sweep_module()
+    assert sweep._resolution_steps((8.0, 4.0, 2.0)) == {
+        "coarse": 8.0,
+        "medium": 4.0,
+        "fine": 2.0,
+    }
+    positions = [(0.0, 0.0, 1.0), (2.0, 0.0, 1.0)]
+    first = sweep._viewpose_universe_sha256(positions, (0.0, 90.0), 15.0)
+    assert first == sweep._viewpose_universe_sha256(positions, (0.0, 90.0), 15.0)
+    assert first != sweep._viewpose_universe_sha256(positions, (0.0, 45.0), 15.0)
+    with pytest.raises(RuntimeError, match="strictly decrease"):
+        sweep._resolution_steps((4.0, 4.0, 2.0))
+
+
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:
     sweep = _sweep_module()
     assert sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (5.0, 0.0, 8.0), 15.0, 74.0)
@@ -142,3 +172,34 @@ def test_cli_fov_preflight_writes_failure_without_starting_isaac(tmp_path: Path)
     failure = json.loads(output.read_text(encoding="utf-8"))
     assert failure["status"] == "failed"
     assert "inconsistent with image aspect" in failure["error"]
+
+
+def test_cli_position_step_preflight_writes_failure_without_starting_isaac(
+    tmp_path: Path,
+) -> None:
+    sweep = _sweep_module()
+    output = tmp_path / "steps-rejected.json"
+    status = sweep.main(
+        [
+            "--geometry",
+            str(tmp_path / "missing-geometry.json"),
+            "--scene-contract",
+            str(tmp_path / "missing-scene.json"),
+            "--scenario-hash",
+            "a" * 64,
+            "--target-count",
+            "8",
+            "--seed",
+            "1",
+            "--output",
+            str(output),
+            "--position-steps-m",
+            "4",
+            "8",
+            "2",
+        ]
+    )
+    assert status == 1
+    failure = json.loads(output.read_text(encoding="utf-8"))
+    assert failure["status"] == "failed"
+    assert "strictly decrease" in failure["error"]
