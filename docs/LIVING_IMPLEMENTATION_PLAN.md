@@ -63,7 +63,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 复核：87 个 pytest case、25 文件 repository checker 和 Ruff 全部通过；
+- 2026-07-25 最新复核：96 个 pytest case、34 文件 repository checker 和 Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
@@ -231,7 +231,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
   完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
   target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
   manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
-  均已实现并进入 87 个 pytest case。静态边界不是进程隔离。
+  均已实现并进入 96 个 pytest case。静态边界不是进程隔离。
 - 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
   fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
@@ -578,8 +578,8 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 95 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
-| repository checker | 通过，27 个 Python 文件 | `python tools/check_repository.py` |
+| CPU pytest | 96 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
+| repository checker | 通过，34 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
@@ -690,9 +690,26 @@ process.
 
 Gate status: B/native geometry scan PASS; E diagnostic evidence PASS; E formal
 convergence NOT PASSED; F through J NOT STARTED. CPU tests now cover semantic
-target-ID extraction, 3-D lattice sampling, and pitch-band rejection. The next
-minimal falsifiable experiment is a larger render budget on the same frozen
-N0, followed by a raycast/rendered-depth retained-ID comparison.
+target-ID extraction, 3-D lattice sampling, and pitch-band rejection. The
+larger-budget follow-up below is the current falsifiable evidence for render
+coverage sensitivity.
+
+The budget-4 follow-up used exactly the same geometry scan, scenario hash,
+target seed, camera and scene contract. Its artifact is outside the repository:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v8_budget4.json`,
+SHA-256
+`D603D6B8E1D1327F7ADA73125A361CD9ADB627F0D9850B4F0418D5799B54B149`.
+Raycast candidates stayed fixed at `8/18/171`, while render checks increased
+to `8/18/32` and depth/semantic-positive witnesses were `5/12/22` for
+coarse/medium/fine. The budget-1 positive set (14 witnesses) was a strict
+subset of the budget-4 set (39 witnesses), with 25 newly retained witnesses.
+This falsifies the assumption that one rendered candidate per target is a
+stable N1 approximation. Rows now explicitly record `render_complete`,
+`render_unchecked_witness_ids`, and `render_rejected_witness_ids`; unrendered
+candidates are not treated as invisible. The next minimal falsifiable
+experiment is to render all fine candidates (or use a pre-registered adaptive
+sampling rule with a retained uncertainty bound) and compare a third budget
+against v8.
 
 ## 15. 每次更新模板
 

@@ -192,6 +192,26 @@ def _semantic_target_ids(metadata: Any) -> tuple[int, ...]:
     return tuple(sorted(found))
 
 
+def _observed_semantic_id(rendered: Mapping[str, Any]) -> int | None:
+    """Return the actual accepted pixel ID, never a metadata-only mapping."""
+
+    if not rendered.get("semantic_ok"):
+        return None
+    raw_value = rendered.get("semantic_value")
+    if raw_value is None or isinstance(raw_value, bool):
+        return None
+    try:
+        numeric_value = float(raw_value)
+    except (TypeError, ValueError):
+        raise RuntimeError("observed semantic value is not numeric") from None
+    if not math.isfinite(numeric_value) or numeric_value < 0.0:
+        raise RuntimeError("observed semantic value is not a finite non-negative ID")
+    integer_value = int(numeric_value)
+    if numeric_value != integer_value:
+        raise RuntimeError("observed semantic value is not an integer ID")
+    return integer_value
+
+
 def _intrinsics(camera: Any, np: Any) -> tuple[float, float, float, float]:
     raw = camera.data.intrinsic_matrices
     matrix = raw.detach().cpu().numpy() if hasattr(raw, "detach") else np.asarray(raw)
@@ -458,17 +478,34 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                         np=np,
                     )
                     candidate["rendered_depth"] = rendered
-                    observed_semantic_target_ids.update(
-                        int(value) for value in rendered.get("semantic_target_ids", [])
-                    )
+                    # Only a semantic pixel that passed the target predicate is
+                    # an observation.  Metadata mappings describe possible IDs,
+                    # but do not prove that a target pixel was rendered.
+                    observed_semantic_id = _observed_semantic_id(rendered)
+                    if observed_semantic_id is not None:
+                        observed_semantic_target_ids.add(observed_semantic_id)
                     if rendered.get("visible"):
                         depth_witnesses.append(candidate)
+                checked_ids = {candidate["witness_id"] for candidate in checked}
+                render_unchecked_ids = [
+                    candidate["witness_id"]
+                    for candidate in candidates
+                    if candidate["witness_id"] not in checked_ids
+                ]
+                render_rejected_ids = [
+                    candidate["witness_id"]
+                    for candidate in checked
+                    if not candidate.get("rendered_depth", {}).get("visible", False)
+                ]
                 rows.append(
                     {
                         "resolution_id": resolution_id,
                         "target_id": target.target_id,
                         "raycast_candidate_count": len(candidates),
                         "render_checked_count": len(checked),
+                        "render_complete": len(checked) == len(candidates),
+                        "render_unchecked_witness_ids": render_unchecked_ids,
+                        "render_rejected_witness_ids": render_rejected_ids,
                         "raycast_witness_ids": [
                             candidate["witness_id"] for candidate in candidates
                         ],

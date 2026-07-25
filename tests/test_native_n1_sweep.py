@@ -38,6 +38,14 @@ def test_semantic_target_ids_reject_non_integer_renderer_id() -> None:
         sweep._semantic_target_ids({"idToLabels": {"target": {"class": "search_target"}}})
 
 
+def test_semantic_observation_requires_a_positive_pixel() -> None:
+    sweep = _sweep_module()
+    assert sweep._observed_semantic_id({"semantic_ok": False, "semantic_value": 8}) is None
+    assert sweep._observed_semantic_id({"semantic_ok": True, "semantic_value": 8}) == 8
+    with pytest.raises(RuntimeError, match="not an integer"):
+        sweep._observed_semantic_id({"semantic_ok": True, "semantic_value": 8.5})
+
+
 def test_lattice_is_three_dimensional_and_clamped() -> None:
     sweep = _sweep_module()
 

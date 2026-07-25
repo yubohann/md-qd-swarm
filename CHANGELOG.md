@@ -13,6 +13,11 @@
   `formal=false` and cannot close N1 convergence or any N2-N5 gate.
 - Added CPU regression tests for semantic target-ID extraction, 3-D lattice
   sampling, and vertical FOV filtering.
+- Added explicit native sweep fields for incomplete render coverage and
+  rejected witnesses, and corrected semantic observation accounting so metadata
+  IDs are not reported as observed pixels. A frozen budget-4 rerun showed that
+  the budget-1 witness set is not a stable N1 approximation; formal convergence
+  remains open.
 
 - Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
   reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and

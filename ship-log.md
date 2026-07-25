@@ -27,6 +27,21 @@ cleanup; the v7 process exited without a residual Python process. Gate E formal
 convergence remains open because the lattice and render budget are intentionally
 bounded for diagnosis.
 
+## 2026-07-25 N1 render-budget sensitivity
+
+The same frozen N0 was rerun with `--max-render-checks 4` after the v7 budget-1
+diagnostic. Artifact:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v8_budget4.json`
+with SHA-256
+`D603D6B8E1D1327F7ADA73125A361CD9ADB627F0D9850B4F0418D5799B54B149`.
+Raycast candidate totals stayed `8/18/171`; render checks were `8/18/32` and
+positive depth/semantic witnesses were `5/12/22`. The 14 budget-1 positives
+were all retained, but budget 4 added 25 witnesses, so budget 1 is not a stable
+visibility estimate. The fine pass remains incomplete (`32/171` candidates
+rendered). The artifact now records complete/unchecked/rejected witness IDs,
+and only an actually accepted semantic pixel contributes to the observed-ID
+field. Formal N1 convergence remains open.
+
 ## 2026-07-25 native geometry scan
 
 The Isaac-only `tools/native_geometry_scan.py` now composes the external
@@ -58,8 +73,8 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 
 ## Verification
 
-- PASS: 95 CPU contract/adversarial pytest cases (`pytest -q`)
-- PASS: repository boundary checker over 32 Python files
+- PASS: 96 CPU contract/adversarial pytest cases (`pytest -q`)
+- PASS: repository boundary checker over 34 Python files
 - PASS: Ruff lint over `src tests tools`
 - PASS: wheel and sdist build with isolated build dependencies
 - PASS: editable install after constraining `build<1.4` for Isaac packaging compatibility
