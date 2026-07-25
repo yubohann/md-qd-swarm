@@ -1,6 +1,7 @@
-"""Run a bounded native City-Lite raycast/depth N1 diagnostic sweep.
+"""Run a bounded project-owned City-Lite N1 diagnostic sweep.
 
-The sweep is deliberately non-admitted.  It regenerates evaluator-private N0
+The sweep imports no external benchmark or run dataset and remains non-admitted.
+It regenerates evaluator-private N0
 targets from a native geometry scan, samples a public flight-volume lattice at
 three resolutions, uses PhysX scene-query raycasts as the coarse visibility
 test, and checks a bounded set of those witnesses with a real Isaac camera.
@@ -14,7 +15,6 @@ import argparse
 import hashlib
 import json
 import math
-import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -31,11 +31,19 @@ _TARGET_RADIUS_M = 0.20
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="native-n1-sweep")
     parser.add_argument("--geometry", type=Path, required=True)
-    parser.add_argument("--scene-contract", type=Path, required=True)
+    parser.add_argument(
+        "--scene-contract",
+        type=Path,
+        default=Path("examples/citylite_native_adapter_v1.json"),
+    )
     parser.add_argument("--scenario-hash", required=True)
     parser.add_argument("--target-count", type=int, choices=(8, 16, 24, 32, 48, 64), required=True)
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("debug/native_runs/n1/n1_sweep.json"),
+    )
     parser.add_argument("--camera-pitch-deg", type=float, default=15.0)
     parser.add_argument(
         "--yaw-step-deg",
@@ -156,34 +164,6 @@ def _viewpose_universe_sha256(
                 (json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n").encode()
             )
     return digest.hexdigest()
-
-
-def _source_state() -> dict[str, Any]:
-    """Bind native evidence to one committed, clean implementation."""
-
-    root = Path(__file__).resolve().parents[1]
-
-    def git(*args: str) -> str:
-        completed = subprocess.run(
-            ["git", "-C", str(root), *args],
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        if completed.returncode != 0:
-            raise RuntimeError(f"git source preflight failed: {completed.stderr.strip()}")
-        return completed.stdout.strip()
-
-    revision = git("rev-parse", "HEAD")
-    dirty = git("status", "--porcelain", "--untracked-files=normal")
-    if dirty:
-        raise RuntimeError("native N1 capture requires a clean committed source tree")
-    return {
-        "source_revision": revision,
-        "source_tree_clean": True,
-        "tool_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-    }
 
 
 def _normalised_direction(
@@ -562,7 +542,39 @@ def _write(path: Path, payload: Mapping[str, Any]) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _target_manifest(targets: Sequence[Any]) -> dict[str, list[dict[str, Any]]]:
+    """Preserve private target identity through native semantic authoring."""
+
+    rows = [
+        {
+            "target_id": target.target_id,
+            "position_w_m": list(target.position),
+            "radius_m": _TARGET_RADIUS_M,
+        }
+        for target in targets
+    ]
+    if len({row["target_id"] for row in rows}) != len(rows):
+        raise RuntimeError("native N1 targets must have unique target IDs")
+    return {"targets": rows}
+
+
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
+    from md_qd_swarm.citylite_adapter import (
+        activate_local_isaaclab_source,
+        author_camera_usd_look_at,
+        camera_semantic_metadata,
+        camera_usd_pose_closure_for_view,
+        committed_source_state,
+        compose_project_citylite_stage,
+        extract_project_structural_aabbs,
+        resolve_artifact_path,
+        resolve_project_citylite_authority,
+        spawn_collision_proxies,
+        spawn_search_targets,
+        validate_project_native_scan_binding,
+    )
+
+    args.output = resolve_artifact_path(args.output)
     horizontal_fov, vertical_fov = _resolve_fov_pair(
         args.horizontal_fov_deg,
         args.vertical_fov_deg,
@@ -570,11 +582,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         args.height,
     )
     resolution_steps = _resolution_steps(args.position_steps_m)
-    source_state = _source_state()
-    from rivermark_benchmark.isaac_capture import _activate_local_isaaclab_source
-
-    if _activate_local_isaaclab_source() is None:
-        raise RuntimeError("the local IsaacLab source could not be activated")
+    source_state = committed_source_state(Path(__file__))
+    authority = resolve_project_citylite_authority(args.scene_contract)
+    activate_local_isaaclab_source()
     from isaaclab.app import AppLauncher
 
     launcher = AppLauncher({"headless": bool(args.headless), "enable_cameras": True})
@@ -586,16 +596,6 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         from isaaclab.sensors import Camera, CameraCfg
         from omni.physx import get_physx_scene_query_interface
         from pxr import Gf, Usd, UsdGeom
-        from rivermark_benchmark.citylite_scene import resolve_city_lite_authority
-        from rivermark_benchmark.isaac_capture import (
-            _author_camera_usd_look_at,
-            _camera_semantic_metadata,
-            _camera_usd_pose_closure_for_view,
-            _compose_city_lite_stage,
-            _extract_structural_aabbs,
-            _make_scene,
-            _spawn_collision_proxies,
-        )
 
         from md_qd_swarm.native_evidence import (
             NativeGeometryScan,
@@ -616,28 +616,23 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         ):
             raise RuntimeError("invalid camera geometry arguments")
 
-        scan = NativeGeometryScan.from_payload(load_json(args.geometry))
+        scan_payload = load_json(args.geometry)
+        validate_project_native_scan_binding(scan_payload, authority)
+        scan = NativeGeometryScan.from_payload(scan_payload)
         print("native-n1-sweep: scan-loaded", flush=True)
         targets = generate_native_targets(
             scan, scenario_hash=args.scenario_hash, target_count=args.target_count, seed=args.seed
         )
         omni.usd.get_context().new_stage()
-        stage, static_evidence = _compose_city_lite_stage(
-            resolve_city_lite_authority(args.scene_contract)
-        )
+        stage, static_evidence = compose_project_citylite_stage(authority)
         print("native-n1-sweep: city-composed", flush=True)
-        structural_aabbs = _extract_structural_aabbs(stage)
-        proxy_paths = _spawn_collision_proxies(stage, structural_aabbs)
-        manifest = {
-            "targets": [
-                {"position_w_m": list(target.position), "radius_m": _TARGET_RADIUS_M}
-                for target in targets
-            ]
-        }
+        structural_aabbs = extract_project_structural_aabbs(stage, authority)
+        proxy_paths = spawn_collision_proxies(stage, structural_aabbs)
+        manifest = _target_manifest(targets)
         sim_cfg = sim_utils.SimulationCfg(dt=1.0 / 60.0, device="cuda:0")
         sim = sim_utils.SimulationContext(sim_cfg)
         print("native-n1-sweep: simulation-created", flush=True)
-        target_paths = _make_scene(sim_utils, manifest)
+        target_paths = spawn_search_targets(sim_utils, manifest["targets"])
         camera_path = "/World/N1Camera"
         focal_length = 24.0
         camera_cfg = CameraCfg(
@@ -739,9 +734,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                         target_position=target.position,
                         view_target_position=tuple(candidate["view_target_w_m"]),
                         camera_path=camera_path,
-                        author_look_at=_author_camera_usd_look_at,
-                        usd_pose_closure=_camera_usd_pose_closure_for_view,
-                        camera_semantic_metadata=_camera_semantic_metadata,
+                        author_look_at=author_camera_usd_look_at,
+                        usd_pose_closure=camera_usd_pose_closure_for_view,
+                        camera_semantic_metadata=camera_semantic_metadata,
                         expected_horizontal_fov_deg=horizontal_fov,
                         expected_vertical_fov_deg=vertical_fov,
                         width=args.width,
@@ -823,9 +818,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "recognition_range_m": max_range,
                 "width": args.width,
                 "height": args.height,
-                "semantic_metadata": _camera_semantic_metadata(camera),
+                "semantic_metadata": camera_semantic_metadata(camera),
                 "semantic_target_ids": list(
-                    _semantic_target_ids(_camera_semantic_metadata(camera))
+                    _semantic_target_ids(camera_semantic_metadata(camera))
                 ),
                 "semantic_target_ids_observed": sorted(observed_semantic_target_ids),
             },
@@ -843,8 +838,10 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             },
             "stage_evidence": {
                 "active_static_prim_count": static_evidence["active_static_prim_count"],
+                "adapter_contract_sha256": authority.contract_sha256,
                 "proxy_count": len(proxy_paths),
                 "target_prim_count": len(target_paths),
+                "formal_admission": False,
             },
             "resolutions": rows,
             "claim_boundary": {

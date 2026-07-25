@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（exact-two CPU 诊断、历史失败复核与发布状态核对）
+- 最后更新：2026-07-25（项目自有 City-Lite 边界纠正与 native 工具换根）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -9,6 +9,20 @@
 [重构决策](RESTRUCTURE_DECISION_2026-07-24.md)，而是把决策拆成可执行工作、
 实验、验收门和反思记录。架构变化先更新重构决策；进度、证据、阻塞和下一步
 在同一个提交中更新本文档。
+
+## 0. 当前唯一 authority 边界
+
+- 工作空间唯一 authority 是本仓库及其
+  `examples/citylite_native_adapter_v1.json` 所绑定的项目内 City-Lite 静态资产。
+- `C:\Users\Administrator\rivermark-benchmark` 只允许参考合同思想；项目运行时代码
+  和 native 工具禁止导入 `rivermark_benchmark`。
+- `E:\rivermark-runs` 是另一个尚不成熟数据集的运行产物，只能用于回顾历史故障，
+  不得进入本项目的场景 identity、N0、N1-N5、Gate PASS、admission 或论文结果。
+- v1-v14 原生诊断均未通过本项目自有 adapter，现统一标为 `retired external
+  diagnostic`。其中发现的三维格点、FOV、render budget 等 bug 可以保留为工程依据，
+  但旧计数和 hash 不能继承为新实验结果。
+- `30505d9` 的路线协作准入和 `2ddd0df` 的三轴端点采样、步长配置、公开 ViewPose
+  hash 继续复用；只撤销外部场景装载与外部 artifact authority。
 
 ## 1. 更新规则
 
@@ -63,7 +77,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：128 个 pytest case、36 文件 repository checker 和
+- 2026-07-25 最新复核：140 个 pytest case、38 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
@@ -73,31 +87,26 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 历史失败的 100 项防回归清单见
   [历史失败复核](HISTORICAL_FAILURE_REVIEW_2026-07-25.md)。其中只有
   `confirmed`/`guarded` 项可作为当前证据，`open` 项仍禁止写成论文结论。
-- 原生 City-Lite 静态资产哈希、碰撞计数、飞行域和 claim boundary 见
-  [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md)。该记录明确
-  `scene_runtime_admission=false` 和 `formal_collection=false`，不能替代 N1-N5。
-- 8-step 原生 target-free smoke 已通过；receipt 哈希和有限 claim boundary 见
-  [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md)。它没有目标，
-  `formal_episode=false`，所以只关闭 runtime compatibility 子门，不关闭 B/E/G/H。
+- 项目自有 City-Lite adapter 已实现 direct-asset hash、工作空间路径、静态选择性
+  reference 和 artifact 根约束，见
+  [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md)。完整间接 USD layer
+  closure 尚未冻结，所以 `formal_admission=false`，B 仍为 `active`。
+- 旧 8-step target-free smoke 已撤销为本项目证据；它来自另一个仓库和数据集，见
+  [retired external smoke](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md)。本项目 runtime
+  compatibility 子门需要通过自有 adapter 重跑。
 - 新增 `native_evidence.py`、`native_n0_n1.py` 和原生证据回归测试：只接受带
   mesh/voxel 证据类型、protected geometry、scene content hash 的 native scan；
   目标 ID 现在绑定 `scenario_hash + generation seed`，manifest 必须可从 seed 完整再生成；
   N1 diagnostic 强制 `coarse/medium/fine`、每目标每分辨率唯一一行，并完整记录
   raycast candidate、rendered-positive、rejected 和 unchecked witness；target-level
   fine-medium membership 仍须在容差内。所有诊断产物明确 `formal=false`。
-- 新增 `tools/native_geometry_scan.py`：从外部 benchmark 的 City-Lite selective
+- `tools/native_geometry_scan.py` 已改为从项目自有 adapter 的 City-Lite selective
   composition 读取原生 USD `Cube`/`Mesh`，通过 stage traversal、`UsdGeom.XformCache`
-  和有界三角面表面采样生成 13 个结构域的 mesh hash、保护几何和 voxel occupancy。
+  和有界三角面表面采样生成结构域 mesh hash、保护几何和 voxel occupancy。
   该工具绕开 Isaac Sim 5.1 中会导致 Kit 进程退出的 `Prim.GetDescendants`、
   `BBoxCache.GetLocalToWorldTransform` 和薄片网格 solid-fill 路径；这只是 native
-  geometry scan，仍不是 N1/N2/N3-N5 或 formal admission。
-- 原生扫描 artifact（外部运行目录，不提交私有数据）：
-  `E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json`，
-  文件 SHA-256=`941a8a2a00fb958f71a0107d6a25df5438464f4c3881ea76660852df89d6b28d`，
-  内部 `scan_sha256=c9e40e5ee8d9f30f34bf8ee152b2ed2e82f5111e49fc0037ec9e184ca2b29bee`。
-  `NativeGeometryScan.from_payload()` 已通过；8/16/24/32/48/64 目标生成试验均可
-  返回指定数量，但低 occupancy 结构域会按阈值排除；v1/v2 bounded raycast/depth
-  witness 已在外部运行目录留证，formal N1 仍未收敛。
+  geometry scan，仍不是 N1/N2/N3-N5 或 formal admission。旧外部 scan 的 13 域、
+  目标容量和 witness 计数全部撤销；新 adapter 尚未产出可准入 artifact。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -106,16 +115,17 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 ### 正在进行
 
 - `active`：实现真实三维分布诊断和 benchmark 校准协议；合同 v2 的 CPU 身份链已关闭。
-- `active`：从原生 City-Lite 资产导出结构、collider、可飞域和 SAR overlay；
-  静态资产已完成哈希审计，但公开结构支撑域和目标生成合同仍未冻结。
+- `active`：从项目自有 City-Lite adapter 导出结构、collider、可飞域和 SAR overlay；
+  direct asset 已完成哈希审计，但完整 layer closure、公开结构支撑域和目标生成合同仍未冻结。
 - `active`：持续核验 2024-2026 论文正式出版状态与作者代码。
 
 ### 尚未完成或被阻塞
 
-- `active`：City-Lite 原生静态 composition、collider 和飞行/命令域已由外部
-  authority resolver 核验；SAR 目标支撑域、mesh occupancy、no-fly/slow zone
-  和运行时 admission 尚未冻结，CPU 圆柱 catalogue 不能替代它。
-- `active`（CPU 与原生诊断）：bundle 已输出 evaluator-private N0→N1 audit；原生 v1/v2 sweep 已完成 bounded raycast/rendered-depth checks，但仍未完成位置/yaw/pitch 分辨率收敛。
+- `active`：项目自有 adapter 已核验 direct asset 与选择性静态 composition 合同；
+  尚未完成干净提交后的原生 composition、结构域容量、mesh occupancy、no-fly/slow
+  zone 和运行时 admission，CPU 圆柱 catalogue 不能替代它。
+- `active`（CPU only）：bundle 已输出 evaluator-private N0→N1 audit；旧外部 v1-v14
+  sweep 已退休，本项目尚无原生 N1，位置/yaw/pitch 分辨率收敛仍未完成。
 - `active`（CPU bounded；依赖 E 才能 formal）：已加入带上下界、路线、动力学、
   通信、避碰、返航和能量约束的 `bounded-oracle-v1`；原生 N1 收敛与正式 N2
   admission 仍未通过。新增 `exact-two-agent-partition-v1` 只做小规模 CPU
@@ -592,34 +602,31 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 
 ### 12.2 2026-07-25 原生资产与环境复核
 
+> 边界更正：本节原先混合了另一个仓库和 `E:\rivermark-runs` 的证据。
+> 所有 native PASS、域数量、witness 数和 artifact hash 均已撤销为本项目证据。
+> 仅 CPU 测试和由本仓库可重算的合同结果可以继续引用。
+
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 128 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
-| repository checker | 通过，36 个 Python 文件 | `python tools/check_repository.py` |
+| CPU pytest | 140 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 project adapter、native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
+| repository checker | 通过，38 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
 | bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
-| City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
-| native target-free smoke | 通过，8 agents/8 steps；不含目标、不含正式 episode | [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
-| native N1 diagnostic | 已完成 v1/v2 bounded raycast/rendered-depth sweep；v3 三维格点合同已通过 CPU 回归但尚未采集；`formal=false` | 历史 v7-v14 外部 artifact 与 hash；不等于 N1 admission |
-| native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false`；N2-N5 未启动 |
+| City-Lite project adapter | direct asset hash 与 CPU resolver 通过；原生 composition 待重跑 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
+| native target-free smoke | NOT PASSED；旧外部 smoke 已退休 | [retired external smoke](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
+| native N1 diagnostic | NOT PASSED；v3 三维格点合同仅通过 CPU 回归 | 必须由项目 adapter 重新采集 |
+| native runtime/N1-N5 | NOT PASSED | N0-N5 无项目自有 native 闭环 |
 
-Isaac-free preflight passed disk, GPU, runtime-lock, CF2X, and City-Lite
-authority checks when run against a clean external checkout. The first attempt
-against the user's dirty external worktree returned `valid=false` and was not
-used for capture. The smoke therefore ran only from the clean checkout and is
-recorded as compatibility evidence, not a formal episode.
+旧外部 checkout 的 preflight 和 smoke 不再计入本项目状态。它们只说明历史上应检查
+disk、GPU、runtime lock、CF2X 和资源上限，不能说明当前 adapter 可以加载或执行。
 
-本轮没有生成 formal task 或 private manifest；native smoke receipt 和 geometry
-scan 只保留在外部运行目录，其哈希已记录在本页。`native_evidence` 适配层已完成
-fail-closed 输入合同，旧的外部 `scene.json` 仍只有 AABB，不能拿它冒充 native
-几何；新的 scanner artifact 已提供 mesh/voxel occupancy，v1/v2 另有 bounded
-raycast/depth witness。反思结论是：静态资产和几何扫描已经足以开始 B/D 的证据接线，但不能跳过
-独立目标生成和 ViewPose 收敛。v1/v2 已完成两类结构、8 个目标的 bounded
-raycast/depth sweep；下一步最小可证伪实验是固定朝向网格上的位置/yaw/pitch 收敛，
-并且必须输出 `formal=false`。
+本轮没有生成 formal task 或 private manifest。`native_evidence` 的 fail-closed 数据
+合同继续保留，但旧外部 scan、AABB、mesh occupancy 和 raycast/depth witness 不能
+进入新证据链。下一步必须先由项目 adapter 生成新的 `formal=false` geometry scan，
+审计结构域容量后再做固定公开朝向网格上的位置/yaw/pitch 收敛。
 
 本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
@@ -630,6 +637,9 @@ fail closed；raycast 只作为候选筛选，rendered depth/semantic 才是接�
 `main`。
 
 ### 12.3 2026-07-25 原生几何扫描竖切
+
+> 历史外部诊断，当前状态为 `retired`。下列旧计数只保留为失败复盘，不能作为
+> 本项目 City-Lite、N0 容量或 Gate B/E 的 PASS。
 
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
@@ -648,6 +658,8 @@ fail closed；raycast 只作为候选筛选，rendered depth/semantic 才是接�
 
 ### 12.4 2026-07-25 N1 scene-query 接口探测
 
+> API 可用性是本机环境事实；当时未通过项目 adapter 发射射线，不是本项目 N1 证据。
+
 使用项目实际的 `env_isaaclab` Python 启动 headless Isaac Sim 5.1，探测
 `omni.physx.get_physx_scene_query_interface()`。结果为
 `omni.physx.bindings._physx.PhysXSceneQuery`，并确认存在
@@ -661,7 +673,7 @@ rendered-depth 对照，并把候选 ViewPose 采样范围和相机标定写入 
 ## 13. 下一段可执行工作
 
 1. A/C 的 CPU 合同已通过 F-006 至 F-024 回归；原生进程隔离仍在 G/H 验证，不再重复扩写合同脚手架。
-2. 将本轮 native geometry scan 接入 B/D 的结构支撑域导出；先对低 occupancy 域、
+2. 用项目 adapter 重新生成 native geometry scan 并接入 B/D 的结构支撑域导出；先对低 occupancy 域、
    目标 clearance 和真实结构 provenance 做容量审计，不把“能生成 64 个坐标”写成
    “64 个目标可见或可达”。
 3. 完成 D/E 的最小竖切：只选两类结构和 8/16 目标，跑真实点过程、raycast/depth 和
@@ -682,6 +694,10 @@ rendered-depth 对照，并把候选 ViewPose 采样范围和相机标定写入 
 - 文献结论、GitHub commit 和论文 claim boundary 经过最终增量复核。
 
 ## 12.5 2026-07-25 Native N1 diagnostic sweep
+
+> `retired external diagnostic`：本节 v1-v14 均来自另一仓库/数据集的运行链。
+> 只保留其中暴露的 target-directed look-at、render budget、FOV 和三维格点故障，
+> 所有目标数、witness 数、路径和 hash 不再是本项目实验结果。
 
 Update / commit: 2026-07-25 / local work after `c2f77f8` (to be published with this update).
 
@@ -891,13 +907,9 @@ rivermark-task bounded-oracle --solver exact-two-partition `
   --bundle <frozen-two-agent-bundle> --output <private-evidence.json>
 ```
 
-外部诊断目录 `E:\rivermark-runs\cpu-n2-exact-two-20260725` 的结果为：bounded
-与 exact-two 均在 8/8 目标上可执行；makespan 分别为 `32.3101 s` 与 `22.9556 s`；
-分区枚举 `6561`；artifact SHA-256 分别为
-`9A458A4FE159E5B338805F8240EFA5F1261D30AAEEFD2AE9A67ACFF2A20ABC3B`、
-`039F4F751D0AAE037788C708A88A94A14B03D90CDFAE47BC7F6718D438A45C0E` 和
-`BA1A922F4037B2DA47FE4B1E3D873641EC902BE82361D3709AE73ED2302BEB65`。
-三份都明确 `formal=false`，不是 native N2 证据。
+旧外部目录中的 bounded/exact-two 数值现已撤销为本项目证据。求解器实现及其
+CPU 单元反例继续有效，但 makespan、8/8 结果和 artifact hash 必须在本仓库冻结的
+bundle 上重算后才能进入项目结果；即使重算仍为 `formal=false`，不是 native N2。
 
 历史复核新增 F-025--F-031，并建立 100 项清单
 [HISTORICAL_FAILURE_REVIEW_2026-07-25.md](HISTORICAL_FAILURE_REVIEW_2026-07-25.md)。
@@ -937,14 +949,16 @@ receipt path rejects the v2 diagnostic until all public ViewPose axes (position,
 yaw, pitch), full coverage, rendered surface/occlusion statistics, and the
 declared convergence tolerance are independently satisfied.
 
-The external calibrated v14 artifact was re-analysed without copying its
-private manifest into the repository. Its result is `7/8` rendered targets at
+The retired external v14 artifact was once re-analysed without copying its
+private manifest into the repository. Its historical result was `7/8` rendered targets at
 fine resolution, with one target changing between medium and fine (`0.125` of
 N0 versus the `0.02` tolerance). Raycast/rendered witness totals are
 `21/6`, `44/24`, and `405/203` for coarse/medium/fine; all candidates were
 rendered, and the remainder are explicit rejections. Formal blockers remain
 position membership non-convergence, no yaw/pitch sweep, no proof of the full
-public ViewPose universe, and absent surface/occlusion statistics.
+public ViewPose universe, and absent surface/occlusion statistics. After the
+authority correction, these counts are failure-history context only and no
+longer form any project evidence.
 
 Verification:
 
@@ -1026,9 +1040,10 @@ The v3 diagnostic contract now:
   revision plus tool hash;
 - continues to read historical v2 evidence without relabeling it as v3.
 
-The next minimal falsifiable experiment keeps the v14 scan, scenario hash,
-8-target N0, seed, range, FOV, pitch and yaw spacing fixed, changes only the
-position schedule to `8/4/2 m`, and renders every raycast candidate. Its result
+The next minimal falsifiable experiment starts from a new geometry scan made by
+the committed project adapter, freezes a new scenario hash and 8-target N0,
+then holds seed, range, FOV, pitch and yaw spacing fixed while comparing the
+position schedule `8/4/2 m`. It must render every raycast candidate. Its result
 may either converge or falsify the proposed schedule; no tolerance will be
 changed after seeing it. Yaw resolution is a separate later sweep. Camera
 pitch is a fixed Episode sensor configuration, so position/yaw convergence
@@ -1040,3 +1055,31 @@ Gate E. Formal N1 still requires the native artifact, target membership and
 witness-distribution convergence, rendered visible-area/occlusion statistics,
 yaw refinement, and fixed-pitch configuration coverage. N2-N5 and method
 training remain blocked.
+
+## 20. 2026-07-25 项目自有 City-Lite 换根
+
+边界错误：`native_geometry_scan.py` 和 `native_n1_sweep.py` 曾在运行时导入另一
+仓库的 scene resolver/capture helper，并把 `E:\rivermark-runs` 中另一数据集的
+产物写成当前证据。这会把两个项目的场景 identity、代码版本和 artifact authority
+混在一起，因此 v15 已终止且没有生成可准入结果。
+
+本轮修复：
+
+- 新增 `md_qd_swarm.citylite_adapter` 和小型 adapter JSON，只绑定项目内 v3.3
+  静态 City-Lite 三件套、选择性静态 prim、飞行域和 provisional SAR overlay；
+- native 工具不再导入 `rivermark_benchmark`，repository checker 增加禁止回归；
+- native artifact 只能写入本项目 ignored `debug/native_runs`；
+- geometry scan 与 N1 运行时必须核对同一 `scene_id` 和 `scene_content_sha256`；
+- 修复 N1 生成目标球时漏传 `target_id` 的错误，确保 semantic authoring 与私有
+  manifest 身份一致；
+- 保留三维端点格点、ViewPose hash、raycast/render partition 和路线协作 Gate。
+
+当前 Gate：A 的仓库依赖边界增加保护；B 仍为 `active`；E 仍为 `not passed`；
+F-J 无变化。direct asset hash 通过不等于完整 resolved-layer closure，更不等于
+native composition 或 benchmark admission。
+
+新增失败 F-032：跨项目 scene/capture runtime 耦合；出现 1 次，已由禁止 import
+和项目 adapter 守护。F-033：N1 native target manifest 丢失 `target_id`；静态排查
+确认，已由 manifest 单测守护。下一步最小可证伪实验不是训练，而是在干净提交后
+只运行项目 adapter 的 native geometry scan，核对 composed prim、结构域容量、
+间接 layer closure 和 artifact hash；失败则回到 B，不启动 N1 sweep。

@@ -1,75 +1,74 @@
-# Native City-Lite Asset Audit
+# Project City-Lite Adapter Boundary
 
 Date: 2026-07-25
-Audit baseline: `6ea1a9e`
-Authority: `RIVERMARK_CITY_LITE_v1` / `pass_city_lite_static_construction`
+Status: project-local adapter implemented; native admission not passed
 
-This is a provenance and claim-boundary record for the native Isaac asset. It
-is not a formal benchmark admission and contains no target manifest, capture
-frames, private evaluator data, or machine-specific runtime output.
+## Authority boundary
 
-## Reproducible authority
+The only native scene adapter owned by this project is
+`examples/citylite_native_adapter_v1.json`, resolved by
+`src/md_qd_swarm/citylite_adapter.py`. It selects the later project-local v3.3
+static City-Lite asset bundle under `isaaclab_high_fidelity_scenes` and imports
+only `/World/City/Rivermark` and `/World/CityTaskObstacles` into
+`/World/StaticScene`.
 
-The approved local asset directory is the ignored runtime directory
-`isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_v1_r2`.
-The files are intentionally not tracked because they are generated/native
-assets; the following hashes are the portable identity of the authority:
+The adapter verifies these direct project assets before Isaac starts:
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `hi_fi_search_rescue_rivermark_city_lite_v1.usda` | `c8ec943618322c07f1ce8799e366b5fb984d3b302566b4404892fb50bfa86567` |
+| `hi_fi_search_rescue_rivermark_city_lite_v1.usda` | `5cd4401021a60317a6a213179b5874bbc96ddc49719c469c9708ab5b37f45b07` |
 | `rivermark_city_lite_base_v1.usda` | `162dfcf12e1a3f48257fab8c06e1de6b063e63559d3953fca22330750c63c6ad` |
 | `rivermark_city_lite_structural_props_v1.usda` | `a30874dc3ca4e3919ad0d6281879092cd4146b2a21b71bce269a8c20a5d76f5e` |
-| `rivermark_city_lite_scene_contract_v1.json` | `f7837d248b4797592c66d4b8b8bd48380de444eca305b8ef03d297dcf32051ea` |
 
-The canonical contract payload hash is
-`1d5838d90c9920a849fd68d4051c81ad519ce0b79fb3cb3ffa2bcb643ac8544d`.
-The external `rivermark-benchmark` authority resolver validated these hashes
-without starting Isaac:
+The scene identity is `RIVERMARK_CITY_LITE_MDQD_v1`. Its current direct-content
+hash is `71b6bea4774870031783196fc8a2ee70bcd83c735b608379d3991e0a86889f1a`.
+This hash binds the three direct files, selective references, flight bounds,
+support roots, and provisional SAR overlay. It does not yet bind every
+indirect NVIDIA USD dependency, so the adapter contract deliberately sets
+`formal_admission=false`.
 
-```powershell
-$env:PYTHONPATH = 'C:\path\to\rivermark-benchmark\src'
-python -c "from rivermark_benchmark.citylite_scene import resolve_city_lite_authority; resolve_city_lite_authority('...\\rivermark_city_lite_scene_contract_v1.json')"
-```
+## Explicit exclusions
 
-The command must be run with the actual local asset path. Paths are omitted
-from this repository so the record remains portable.
+- `E:\rivermark-runs` is another immature dataset's output tree. It is not a
+  scene authority, N0 source, N1-N5 receipt store, admission source, or paper
+  result for this project.
+- `C:\Users\Administrator\rivermark-benchmark` is a reference repository only.
+  No project runtime module or native tool may import `rivermark_benchmark`.
+- The ignored `md_qd_swarm/rivermark_benchmark` directory is not tracked and is
+  not an authority.
+- Historical v1-v14 native diagnostics cannot be relabeled as project-native
+  evidence after changing the adapter.
 
-## What is established
+`tools/check_repository.py` now rejects runtime imports of the external
+benchmark package. Native artifacts are restricted to the ignored project
+tree `debug/native_runs`.
 
-- Static City-Lite composition gate passed.
-- The final stage, base layer, and filtered structural-prop layer have stable
-  content hashes.
-- The contract records 4,811 native collision entries: 4,807 drivable
-  surfaces, 4 task obstacles, and 0 structural-prop collision entries.
-- The public flight volume is `[-46,-48,8.9]` to `[46,44,15]` m; the command
-  volume is `[-46,-48,9.0]` to `[46,44,14.25]` m.
-- The public route clearance contract is `0.85 m`, with eight target-free
-  starts/routes available for later runtime checks.
+## Reused work
 
-## What is explicitly not established
+The boundary correction does not discard valid later work. It keeps:
 
-The source contract sets `scene_runtime_admission=false` and
-`formal_collection=false`. It does not establish:
+- method-independent N0 and target identity contracts;
+- continuous three-dimensional target generation and height-band guards;
+- inclusive three-axis ViewPose lattice sampling and public ViewPose hashes;
+- raycast candidate versus rendered depth/semantic partitions;
+- planned multi-agent cooperation checks that reject translated route copies.
 
-- target support domains or a method-independent native target generator;
-- mesh/voxel occupancy measurements or legal ViewPose convergence;
-- Isaac runtime physics, multi-UAV execution, guard behavior, or communication;
-- rendered RGB/depth/semantic N1-N5 evidence;
-- a private manifest, formal episode, blind test, training result, or method
-  ranking.
+It replaces only the external scene resolver/capture dependency and invalid
+evidence location. It also fixes the native N1 target authoring manifest so
+each semantic target retains its private `target_id`.
 
-The CPU cylinder catalogue remains a contract fixture only. It cannot be used
-to fill native target capacity, and changing route width, recognition range,
-or a VLA does not close this missing evidence.
+## Current claim boundary
 
-## Required next falsification
+CPU tests can establish contract validation, direct asset hash closure, target
+manifest identity, three-dimensional lattice construction, and repository
+dependency isolation. They do not establish:
 
-Before any training or ranking, add two public native structural support-domain
-classes, generate an 8-target private manifest independently of routes, and
-run a resolution sweep over legal native ViewPoses. The experiment must save
-per-target candidate, rendered-positive, rejected, and unchecked witness IDs,
-visible-area and occlusion statistics, and an explicit `formal=false` receipt.
-Raycast is a candidate filter; rendered depth/semantic is the acceptance stage.
-Systematic disagreement must be investigated as a geometry/calibration issue,
-not silently converted into an N1 pass.
+- a frozen complete resolved-layer inventory;
+- an admitted SAR overlay or native support-domain capacity;
+- native N0 or converged N1;
+- native N2, N3-N4 execution, N5 confirmation, communication, or safety;
+- any contextual online QD+RL gain.
+
+The next native run must be generated by the committed project adapter into
+`debug/native_runs`, after a clean commit. Its artifact must remain
+`formal=false` until the indirect layer closure and N1 convergence gates pass.

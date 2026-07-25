@@ -33,6 +33,7 @@ METHOD_PUBLIC_CONTRACTS = {
     "PublicScenarioSpec",
 }
 METHOD_PUBLIC_RUNTIME = {"ActionProposal", "PublicActionOutcome"}
+FORBIDDEN_RUNTIME_PACKAGES = {"rivermark_benchmark"}
 
 
 def _python_files() -> list[Path]:
@@ -145,6 +146,47 @@ def _method_boundary_failures(path: Path, tree: ast.AST) -> list[str]:
     return failures
 
 
+def _external_runtime_import_failures(path: Path, tree: ast.AST) -> list[str]:
+    """Keep reference repositories out of this project's runtime graph."""
+
+    failures: list[str] = []
+    relative = path if not path.is_absolute() else path.relative_to(ROOT)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            modules = [node.module or ""]
+        elif (
+            isinstance(node, ast.Call)
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            function_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else ""
+            )
+            modules = (
+                [node.args[0].value]
+                if function_name in {"__import__", "import_module"}
+                else []
+            )
+        else:
+            modules = []
+        for module in modules:
+            if any(
+                module == package or module.startswith(package + ".")
+                for package in FORBIDDEN_RUNTIME_PACKAGES
+            ):
+                failures.append(
+                    f"external reference package imported at runtime {module!r}: {relative}"
+                )
+    return failures
+
+
 def check() -> list[str]:
     failures: list[str] = []
     for path in _tracked_existing():
@@ -166,6 +208,7 @@ def check() -> list[str]:
         except SyntaxError as exc:
             failures.append(f"syntax error {path.relative_to(ROOT)}: {exc}")
             continue
+        failures.extend(_external_runtime_import_failures(path, tree))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level:
                 candidate = _local_module(path, node.module or "", node.level)

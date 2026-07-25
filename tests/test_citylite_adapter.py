@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from md_qd_swarm.citylite_adapter import (
+    ADAPTER_SCHEMA,
+    ProjectCityLiteError,
+    resolve_artifact_path,
+    resolve_project_citylite_authority,
+    validate_project_native_scan_binding,
+)
+
+
+def _contract(tmp_path: Path) -> Path:
+    asset_root = tmp_path / "assets"
+    asset_root.mkdir()
+    files = {
+        "base_scene": asset_root / "base.usda",
+        "structural_props": asset_root / "props.usda",
+        "final_scene": asset_root / "final.usda",
+    }
+    for name, path in files.items():
+        path.write_text(f"#usda 1.0\n# {name}\n", encoding="utf-8")
+    payload = {
+        "schema": ADAPTER_SCHEMA,
+        "scene_id": "fixture-citylite",
+        "adapter_version": "fixture-v1",
+        "formal_admission": False,
+        "asset_root_relative": "assets",
+        "assets": {
+            name: {
+                "path": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size_bytes": path.stat().st_size,
+            }
+            for name, path in files.items()
+        },
+        "selective_references": [
+            {
+                "source_prim": "/World/City/Rivermark",
+                "destination_prim": "/World/StaticScene/City/Rivermark",
+            }
+        ],
+        "flight_bounds_w_m": {"min": [-10, -10, 1], "max": [10, 10, 12]},
+        "support_roots": ["/World/StaticScene/City/Rivermark"],
+        "sar_overlay": {"version": "fixture-overlay-v1", "method_conditioning": False},
+    }
+    contract = tmp_path / "adapter.json"
+    contract.write_text(json.dumps(payload), encoding="utf-8")
+    return contract
+
+
+def test_project_citylite_authority_binds_only_local_assets(tmp_path: Path) -> None:
+    contract = _contract(tmp_path)
+    first = resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+    second = resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+
+    assert first.scene_id == "fixture-citylite"
+    assert first.scene_content_sha256 == second.scene_content_sha256
+    assert first.final_scene_path == (tmp_path / "assets" / "final.usda").resolve()
+    assert first.flight_minimum == (-10.0, -10.0, 1.0)
+
+
+def test_project_citylite_authority_rejects_asset_drift(tmp_path: Path) -> None:
+    contract = _contract(tmp_path)
+    (tmp_path / "assets" / "final.usda").write_text("changed", encoding="utf-8")
+
+    with pytest.raises(ProjectCityLiteError, match="asset size drift|asset hash drift"):
+        resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+
+
+def test_project_citylite_authority_rejects_workspace_escape(tmp_path: Path) -> None:
+    contract = _contract(tmp_path)
+    payload = json.loads(contract.read_text(encoding="utf-8"))
+    payload["asset_root_relative"] = "../external-assets"
+    contract.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ProjectCityLiteError, match="stay within"):
+        resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+
+
+def test_native_artifact_path_is_project_local() -> None:
+    assert resolve_artifact_path("debug/native_runs/probe.json").parts[-3:] == (
+        "debug",
+        "native_runs",
+        "probe.json",
+    )
+    with pytest.raises(ProjectCityLiteError, match="native artifacts must stay"):
+        resolve_artifact_path("results/not-native-evidence.json")
+
+
+def test_project_scan_binding_rejects_external_or_uncommitted_artifacts(tmp_path: Path) -> None:
+    authority = resolve_project_citylite_authority(
+        _contract(tmp_path), workspace_root=tmp_path
+    )
+    payload = {
+        "scene_id": authority.scene_id,
+        "scene_content_sha256": authority.scene_content_sha256,
+        "source_tree_clean": True,
+        "source_revision": "a" * 40,
+        "tool_path": "tools/native_geometry_scan.py",
+        "tool_sha256": "b" * 64,
+        "stage_evidence": {
+            "adapter_contract_sha256": authority.contract_sha256,
+            "formal_admission": False,
+        },
+    }
+    validate_project_native_scan_binding(payload, authority)
+
+    payload.pop("source_revision")
+    with pytest.raises(ProjectCityLiteError, match="source_revision"):
+        validate_project_native_scan_binding(payload, authority)

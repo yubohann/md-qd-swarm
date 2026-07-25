@@ -75,11 +75,11 @@ The 100-item historical failure review is tracked in
 It separates confirmed reproductions, current guards, and open risks; open risks
 must not be converted into paper claims.
 
-The native scene provenance and its explicit non-admission boundary are recorded
+The project-owned native scene adapter and its explicit non-admission boundary are recorded
 in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).
-The bounded target-free native runtime smoke is recorded in
+The separate external target-free runtime smoke is retained only as a historical reference in
 [docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md](docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md);
-it is compatibility evidence only, not N0-N5 evidence.
+it is not evidence for this benchmark or any N0-N5 gate.
 
 ## Install
 
@@ -117,18 +117,20 @@ rivermark-task validate --bundle task_bundle
 The public mission is safe for a method to read. The private target manifest and N0-N5 loss sets are evaluator-only.
 
 The Isaac-only native geometry scanner is a separate, non-admission step. It
-composes the pinned external City-Lite authority, reads USD mesh/cube prims,
-and writes a native mesh/voxel scan outside this repository:
+validates the small project-owned adapter contract, selectively composes only
+the static City-Lite and SAR-obstacle prims, reads USD mesh/cube prims, and
+writes diagnostics under this repository's ignored `debug/native_runs` tree:
 
 ```powershell
-$isaacPython = "C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe"
+$isaacPython = "$env:USERPROFILE\anaconda3\envs\env_isaaclab\python.exe"
 & $isaacPython tools/native_geometry_scan.py `
-  --scene-contract isaaclab_high_fidelity_scenes\hi_fi_search_rescue_rivermark_city_lite_v1_r2\rivermark_city_lite_scene_contract_v1.json `
-  --output E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan.json `
-  --bounds -46 46 -48 44 8.9 15 --voxel-resolution-m 0.75 --headless
+  --scene-contract examples\citylite_native_adapter_v1.json `
+  --output debug\native_runs\geometry\geometry_scan.json `
+  --voxel-resolution-m 0.75 --headless
 ```
 
-The scan is evidence for native geometry and candidate N0 support domains only;
+A completed project-owned scan is evidence for native geometry and candidate
+N0 support domains only;
 raycast/depth ViewPose convergence, N2, and physical N3-N5 are still required
 before training, ranking, or formal benchmark admission.
 
@@ -139,11 +141,11 @@ depth/semantic checks. The command remains explicitly non-admitted:
 
 ```powershell
 & $isaacPython tools/native_n1_sweep.py `
-  --geometry E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json `
-  --scene-contract isaaclab_high_fidelity_scenes\hi_fi_search_rescue_rivermark_city_lite_v1_r2\rivermark_city_lite_scene_contract_v1.json `
+  --geometry debug\native_runs\geometry\geometry_scan.json `
+  --scene-contract examples\citylite_native_adapter_v1.json `
   --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
   --target-count 8 --seed 20260725 `
-  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep_v15_position842.json `
+  --output debug\native_runs\n1\n1_sweep.json `
   --position-steps-m 8 4 2 --max-render-checks 4096 `
   --yaw-step-deg 45 --headless
 ```
@@ -167,8 +169,12 @@ only one altitude when its step exceeded `6.1 m`, so old v2 artifacts cannot
 prove three-dimensional position convergence. V3 also hashes every
 target-independent position/yaw ViewPose set, uses target-free ViewPose IDs,
 and refuses native collection from an uncommitted or dirty source tree.
-It does not establish converged N1, N2, native execution, N5 confirmation, or
-any QD/RL result. The live status and latest artifact hash are recorded in
+The v1-v14 files produced through another repository and stored in
+`E:\rivermark-runs` are explicitly excluded from this project's authority,
+admission, and paper evidence. They may only explain historical failure modes.
+The corrected project-owned adapter has not yet produced an admitted native
+scan or N1 result. It does not establish converged N1, N2, native execution,
+N5 confirmation, or any QD/RL result. The live status is recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
 
 To inspect a completed diagnostic without accidentally minting an N1 receipt,
@@ -178,10 +184,10 @@ are never committed:
 
 ```powershell
 & $isaacPython tools/native_n0_n1.py evaluate `
-  --geometry E:\rivermark-runs\native-geometry-scan-20260725\geometry_scan_final_clean.json `
-  --manifest E:\rivermark-runs\native-n1-diagnostic-20260725\private_manifest.json `
-  --observations E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep_v14_yaw45_aspect_fullcandidate.json `
-  --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_diagnostic_report.json
+  --geometry debug\native_runs\geometry\geometry_scan.json `
+  --manifest debug\native_runs\n1\private_manifest.json `
+  --observations debug\native_runs\n1\n1_sweep.json `
+  --output debug\native_runs\n1\n1_diagnostic_report.json
 ```
 
 The report keeps raycast candidates, rendered positives, rejected checks, and
@@ -194,6 +200,7 @@ surface/occlusion evidence is complete.
 
 ```text
 src/md_qd_swarm/contracts.py     Scenario, episode, and independent method contracts
+src/md_qd_swarm/citylite_adapter.py  Project-owned native City-Lite boundary
 src/md_qd_swarm/scene/          Public SAR scene/support catalogue validation
 src/md_qd_swarm/taskgen/        Method-independent 3D target generation and audits
 src/md_qd_swarm/oracle/         Evaluator-only reachability evidence and non-formal proxy

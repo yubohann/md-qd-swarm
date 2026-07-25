@@ -1,5 +1,42 @@
 # Ship Log
 
+## 2026-07-25 project-owned City-Lite boundary correction
+
+Current authority is this repository's
+`examples/citylite_native_adapter_v1.json` and
+`src/md_qd_swarm/citylite_adapter.py`. `E:\rivermark-runs` is output from a
+different immature dataset, and the separate `rivermark-benchmark` repository
+is reference material only. Their v1-v14 files, smoke receipt, domain counts,
+witness counts, and hashes are retired from this project's Gate and paper
+evidence. Historical sections below remain a failure log, not current status.
+
+The project reuses the valid N0 contracts, inclusive three-dimensional lattice,
+public ViewPose hashes, raycast/render partitions, and route-cooperation Gate.
+It replaces the external scene/capture imports with a project-owned adapter,
+restricts native output to `debug/native_runs`, binds geometry/N1 to the same
+scene content hash, and fixes missing target IDs in native semantic authoring.
+
+Current native status: no project-owned geometry scan, N1 convergence, N2,
+N3-N4 execution, N5, benchmark admission, or QD/RL result has passed. The next
+native action is a clean-commit geometry scan through the local adapter.
+
+Pre-push verification for this boundary correction:
+
+- PASS: 140 full CPU tests; 55 adapter/native-tool/repository tests repeated
+- PASS: Ruff, 38-file repository checker, `git diff --check`, wheel/sdist build,
+  editable install, README/install/quickstart, license, and project asset resolver
+- PASS: no production `TODO`/`FIXME`/`PLACEHOLDER`/`TBD` and no credential-like
+  assignments found by the repository source scan
+- WARNING: neither `pip-audit` nor `safety` is installed, so no vulnerability-
+  database claim is made
+- WARNING: shared `env_isaaclab` `pip check` reports four pre-existing tool/runtime
+  conflicts (`hatchling`/`wheel` versus Isaac's `packaging==23.0`, OpenAI versus
+  `typing-extensions`, and OpenCV versus NumPy). The project has no runtime Python
+  dependencies; tests and isolated build pass. Do not upgrade Isaac's packaging
+  lock merely to hide these warnings.
+- Version remains pre-alpha `0.1.0`; this is a `main` source update, not a package
+  registry release.
+
 ## 2026-07-25 native N1 three-dimensional lattice correction
 
 The old native v2 lattice used `floor(extent / spacing) + 1` samples and did
@@ -46,15 +83,14 @@ Verification for this update must use the absolute IsaacLab interpreter
 
 ## Current verification: N1 lattice, cooperation guard, exact-two, and history review
 
-- PASS: 128 CPU pytest cases in the pinned `env_isaaclab` interpreter
-- PASS: repository checker over 36 Python files
+- PASS: 140 CPU pytest cases in the pinned `env_isaaclab` interpreter
+- PASS: repository checker over 38 Python files
 - PASS: Ruff over `src tests tools`
 - PASS: wheel/sdist build and editable install with `build<1.4`
 - PASS: `git diff --check`
 - PASS: exact-single and exact-two infeasible-budget regressions
-- PASS: native N1 v2 diagnostic normalization on the external v14 artifact;
-  raycast/render partitions and medium-to-fine target membership are reported
-  without treating candidates as confirmed witnesses
+- RETIRED: external v14 normalization remains failure-history context only;
+  none of its counts or hashes are project evidence
 - NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
   semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
 
@@ -248,9 +284,9 @@ depth/semantic-positive witness counts were `6/24/203`. The measured FOV was
 `104.0000016 x 87.6591124` degrees. This is still a non-admitted diagnostic:
 the public ViewPose universe has not converged and N2-N5 remain unimplemented.
 
-## 2026-07-25 native geometry scan
+## 2026-07-25 native geometry scan (retired external diagnostic)
 
-The Isaac-only `tools/native_geometry_scan.py` now composes the external
+At that historical point, `tools/native_geometry_scan.py` composed the external
 City-Lite authority and reads native USD geometry directly. The implementation
 uses stage traversal instead of the unstable `Prim.GetDescendants` binding,
 `UsdGeom.XformCache` instead of the crashing BBox transform path, and bounded
@@ -264,7 +300,7 @@ The external artifact contains 13 domains and 13 protected prims:
 
 `NativeGeometryScan.from_payload()` passed, and the native target adapter
 generated 8/16/24/32/48/64 candidates from the same frozen scan. This is
-geometry/N0 smoke evidence only. It does not establish N1 visibility, N2
+retired external diagnostic only. It is not project geometry/N0 evidence and does not establish N1 visibility, N2
 reachability, physical N4/N5, or a formal benchmark admission.
 
 The follow-up Isaac API probe confirmed that `PhysXSceneQuery` exposes

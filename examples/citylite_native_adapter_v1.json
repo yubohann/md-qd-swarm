@@ -1,0 +1,54 @@
+{
+  "adapter_version": "mdqd-citylite-static-v1",
+  "asset_root_relative": "isaaclab_high_fidelity_scenes/hi_fi_search_rescue_rivermark_city_lite_c3_v3_3_20260719_001",
+  "assets": {
+    "base_scene": {
+      "path": "rivermark_city_lite_base_v1.usda",
+      "sha256": "162dfcf12e1a3f48257fab8c06e1de6b063e63559d3953fca22330750c63c6ad",
+      "size_bytes": 1755
+    },
+    "final_scene": {
+      "path": "hi_fi_search_rescue_rivermark_city_lite_v1.usda",
+      "sha256": "5cd4401021a60317a6a213179b5874bbc96ddc49719c469c9708ab5b37f45b07",
+      "size_bytes": 155104
+    },
+    "structural_props": {
+      "path": "rivermark_city_lite_structural_props_v1.usda",
+      "sha256": "a30874dc3ca4e3919ad0d6281879092cd4146b2a21b71bce269a8c20a5d76f5e",
+      "size_bytes": 57660
+    }
+  },
+  "flight_bounds_w_m": {
+    "max": [46.0, 44.0, 15.0],
+    "min": [-46.0, -48.0, 8.9]
+  },
+  "formal_admission": false,
+  "sar_overlay": {
+    "allowed_structure_types": [
+      "alley",
+      "entrance",
+      "facade",
+      "roof",
+      "rubble_edge"
+    ],
+    "method_conditioning": false,
+    "source": "project_static_scene_only",
+    "version": "sar-overlay-provisional-v1"
+  },
+  "scene_id": "RIVERMARK_CITY_LITE_MDQD_v1",
+  "schema": "md-qd-swarm.project-citylite-adapter.v1",
+  "selective_references": [
+    {
+      "destination_prim": "/World/StaticScene/City/Rivermark",
+      "source_prim": "/World/City/Rivermark"
+    },
+    {
+      "destination_prim": "/World/StaticScene/CityTaskObstacles",
+      "source_prim": "/World/CityTaskObstacles"
+    }
+  ],
+  "support_roots": [
+    "/World/StaticScene/City/Rivermark",
+    "/World/StaticScene/CityTaskObstacles"
+  ]
+}

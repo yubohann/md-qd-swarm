@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,24 @@ def test_position_steps_and_viewpose_hash_are_target_independent() -> None:
     assert first != sweep._viewpose_universe_sha256(positions, (0.0, 45.0), 15.0)
     with pytest.raises(RuntimeError, match="strictly decrease"):
         sweep._resolution_steps((4.0, 4.0, 2.0))
+
+
+def test_native_target_manifest_preserves_private_ids() -> None:
+    sweep = _sweep_module()
+
+    @dataclass
+    class Target:
+        target_id: str
+        position: tuple[float, float, float]
+
+    manifest = sweep._target_manifest(
+        [Target("target-a", (1.0, 2.0, 3.0)), Target("target-b", (4.0, 5.0, 6.0))]
+    )
+    assert [row["target_id"] for row in manifest["targets"]] == ["target-a", "target-b"]
+    with pytest.raises(RuntimeError, match="unique target IDs"):
+        sweep._target_manifest(
+            [Target("target-a", (1.0, 2.0, 3.0)), Target("target-a", (4.0, 5.0, 6.0))]
+        )
 
 
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:

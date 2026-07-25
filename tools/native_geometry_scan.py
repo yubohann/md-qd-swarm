@@ -1,10 +1,9 @@
-"""Scan composed City-Lite mesh geometry into a non-admitted native artifact.
+"""Scan the project-owned City-Lite adapter into a non-admitted artifact.
 
-This tool is intentionally Isaac-only.  It uses the external benchmark's
-stage composition authority, then reads the composed USD mesh data rather than
-the benchmark's conservative AABB catalogue.  The resulting scan is still
-``formal=false``: ViewPose/raycast/depth convergence and independent target
-admission happen in the next step.
+This tool is intentionally Isaac-only.  It reads the static scene selected by
+``md_qd_swarm.citylite_adapter`` and never imports an external benchmark or run
+dataset.  The result remains ``formal=false`` until the full resolved USD layer
+closure, ViewPose convergence, and downstream N1-N5 gates are admitted.
 """
 
 from __future__ import annotations
@@ -20,15 +19,23 @@ from typing import Any
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="native-geometry-scan")
-    parser.add_argument("--scene-contract", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--scene-contract",
+        type=Path,
+        default=Path("examples/citylite_native_adapter_v1.json"),
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("debug/native_runs/geometry/geometry_scan.json"),
+    )
     parser.add_argument(
         "--bounds",
         type=float,
         nargs=6,
         metavar=("XMIN", "XMAX", "YMIN", "YMAX", "ZMIN", "ZMAX"),
-        required=True,
-        help="native flight-volume bounds in world metres",
+        default=None,
+        help="optional assertion of the contract's flight bounds in world metres",
     )
     parser.add_argument("--voxel-resolution-m", type=float, default=0.5)
     parser.add_argument("--headless", action="store_true", default=True)
@@ -298,10 +305,24 @@ def _write(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
-    from rivermark_benchmark.isaac_capture import _activate_local_isaaclab_source
+    from md_qd_swarm.citylite_adapter import (
+        activate_local_isaaclab_source,
+        committed_source_state,
+        compose_project_citylite_stage,
+        extract_project_structural_aabbs,
+        resolve_project_citylite_authority,
+    )
 
-    if _activate_local_isaaclab_source() is None:
-        raise RuntimeError("the local IsaacLab source could not be activated")
+    authority = resolve_project_citylite_authority(args.scene_contract)
+    source_state = committed_source_state(Path(__file__))
+    if args.bounds is not None:
+        asserted_bounds = (
+            (float(args.bounds[0]), float(args.bounds[2]), float(args.bounds[4])),
+            (float(args.bounds[1]), float(args.bounds[3]), float(args.bounds[5])),
+        )
+        if asserted_bounds != (authority.flight_minimum, authority.flight_maximum):
+            raise RuntimeError("--bounds must exactly match the project City-Lite contract")
+    activate_local_isaaclab_source()
     from isaaclab.app import AppLauncher
 
     launcher = AppLauncher({"headless": bool(args.headless)})
@@ -310,18 +331,12 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
     try:
         import omni.usd
         from pxr import Gf, Usd, UsdGeom
-        from rivermark_benchmark.citylite_scene import ENVIRONMENT_ID, resolve_city_lite_authority
-        from rivermark_benchmark.isaac_capture import (
-            _compose_city_lite_stage,
-            _extract_structural_aabbs,
-        )
 
         omni.usd.get_context().new_stage()
         print("native-geometry-scan: stage-ready", flush=True)
-        authority = resolve_city_lite_authority(args.scene_contract)
-        stage, static_evidence = _compose_city_lite_stage(authority)
+        stage, static_evidence = compose_project_citylite_stage(authority)
         print("native-geometry-scan: city-composed", flush=True)
-        domains = _extract_structural_aabbs(stage)
+        domains = extract_project_structural_aabbs(stage, authority)
         print(f"native-geometry-scan: domains={len(domains)}", flush=True)
         xform_cache = UsdGeom.XformCache(Usd.TimeCode.Default())
         resolution = float(args.voxel_resolution_m)
@@ -363,7 +378,14 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                     "mesh_sha256": _mesh_hash(domain.source_prim, vertices, faces),
                 }
             )
-        bounds = args.bounds
+        bounds = (
+            authority.flight_minimum[0],
+            authority.flight_maximum[0],
+            authority.flight_minimum[1],
+            authority.flight_maximum[1],
+            authority.flight_minimum[2],
+            authority.flight_maximum[2],
+        )
         if bounds[0] >= bounds[1] or bounds[2] >= bounds[3] or bounds[4] >= bounds[5]:
             raise RuntimeError("native flight bounds must have positive volume")
         box = {
@@ -374,20 +396,23 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         }
         payload: dict[str, Any] = {
             "schema": "md-qd-swarm.native-geometry-scan.v1",
+            **source_state,
             # This scanner intentionally does not claim collider raycast or
             # rendered-depth evidence; those belong to the N1 sweep artifact.
             "geometry_evidence_kind": "native-mesh-voxel-v1",
-            "scene_id": ENVIRONMENT_ID,
-            "scene_content_sha256": authority.contract_payload_sha256,
-            "generator_version": "native-geometry-scan-v1",
+            "scene_id": authority.scene_id,
+            "scene_content_sha256": authority.scene_content_sha256,
+            "generator_version": "project-native-geometry-scan-v2",
             "conditioning_dependencies": ["frozen_scene", "seed-independent-geometry"],
             "bounds": box,
             "protected_boxes": [row["aabb"] for row in domain_rows],
             "domains": domain_rows,
             "stage_evidence": {
                 "active_static_prim_count": static_evidence["active_static_prim_count"],
-                "native_collision_counts": static_evidence["native_collision_counts"],
+                "native_collision_count": static_evidence["native_collision_count"],
                 "mesh_domain_count": len(domain_rows),
+                "adapter_contract_sha256": authority.contract_sha256,
+                "formal_admission": False,
             },
         }
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n"
@@ -412,7 +437,12 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    output_path: Path | None = None
     try:
+        from md_qd_swarm.citylite_adapter import resolve_artifact_path
+
+        output_path = resolve_artifact_path(args.output)
+        args.output = output_path
         payload = _scan(args)
         _write(args.output, payload)
         print(
@@ -428,6 +458,23 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     except Exception as exc:
+        failure = {
+            "schema": "md-qd-swarm.native-geometry-scan-failure.v1",
+            "status": "failed",
+            "formal": False,
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+        }
+        if output_path is not None:
+            try:
+                _write(output_path, failure)
+            except Exception as write_error:
+                print(
+                    json.dumps(
+                        {"status": "failure-artifact-error", "error": str(write_error)}
+                    ),
+                    flush=True,
+                )
         print(json.dumps({"status": "failed", "error": str(exc)}), flush=True)
         return 1
 

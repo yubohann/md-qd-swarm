@@ -1,7 +1,7 @@
 """Fail-closed adapters for native City-Lite N0/N1 evidence.
 
 The CPU ``SceneCatalogue`` is deliberately not used here.  A native scan is
-an external artifact produced by Isaac and must bind scene content, mesh/voxel
+a project-local artifact produced by Isaac and must bind scene content, mesh/voxel
 occupancy, and protected geometry before it can mint private targets.  This
 module only performs deterministic projection and validation; it does not
 claim that a scan is a formal benchmark episode.

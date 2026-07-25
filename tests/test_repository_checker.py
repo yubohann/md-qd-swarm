@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.check_repository import _method_boundary_failures
+from tools.check_repository import _external_runtime_import_failures, _method_boundary_failures
 
 METHOD_FILE = Path("src/md_qd_swarm/method/probe.py")
 
@@ -55,3 +55,22 @@ def test_method_boundary_allows_only_public_method_abi(source: str) -> None:
     failures = _method_boundary_failures(METHOD_FILE, ast.parse(source))
 
     assert failures == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        "import rivermark_benchmark",
+        "from rivermark_benchmark.citylite_scene import resolve_city_lite_authority",
+        "__import__('rivermark_benchmark.isaac_capture')",
+        "import importlib\nimportlib.import_module('rivermark_benchmark')",
+    ),
+)
+def test_repository_rejects_external_benchmark_runtime_imports(source: str) -> None:
+    failures = _external_runtime_import_failures(Path("tools/probe.py"), ast.parse(source))
+    assert failures
+
+
+def test_repository_allows_project_citylite_adapter_import() -> None:
+    tree = ast.parse("from md_qd_swarm.citylite_adapter import project_root")
+    assert _external_runtime_import_failures(Path("tools/probe.py"), tree) == []

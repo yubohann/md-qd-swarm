@@ -72,3 +72,13 @@ def test_native_triangle_surface_sampling_rejects_oversized_grid() -> None:
     vertices, faces = _cube_mesh()
     with pytest.raises(RuntimeError, match="exceeds bounded scan capacity"):
         scanner._voxel_metrics(vertices, faces, (0.0, 0.0, 0.0), (200.0, 200.0, 200.0), 0.1)
+
+
+def test_geometry_scanner_rejects_artifacts_outside_project_native_root(
+    tmp_path: Path,
+) -> None:
+    scanner = _scanner_module()
+    output = tmp_path / "external-scan.json"
+
+    assert scanner.main(["--output", str(output)]) == 1
+    assert not output.exists()

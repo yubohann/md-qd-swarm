@@ -4,6 +4,25 @@
 
 ### Changed
 
+- Replaced the native tools' runtime dependency on the separate
+  `rivermark-benchmark` repository with a project-owned, fail-closed City-Lite
+  adapter. The small tracked contract binds the later local v3.3 static asset
+  files, selective static prims, flight bounds, provisional SAR overlay, and a
+  project scene-content hash. Native artifacts are restricted to the ignored
+  `debug/native_runs` tree, and geometry/N1 must bind the same scene identity.
+  The adapter remains `formal_admission=false` until the complete indirect USD
+  layer closure and native gates are frozen.
+
+- Retired all `E:\rivermark-runs` v1-v14 artifacts and the external target-free
+  smoke from this project's admission and paper evidence. Their discovered
+  failure modes remain useful history, but their counts and hashes cannot be
+  inherited. Added a repository rule rejecting future runtime imports of
+  `rivermark_benchmark`.
+
+- Fixed native N1 target authoring to preserve each evaluator-private
+  `target_id` in the semantic manifest. Previously the sweep omitted that key
+  before calling the target spawner and would fail during scene construction.
+
 - Upgraded the native N1 position sampler to schema v3. Its three-dimensional
   lattice now includes both bounds on every axis, preventing coarse City-Lite
   sweeps from silently collapsing the `8.9..15.0 m` flight interval to one
@@ -43,8 +62,9 @@
 
 ### Verification
 
-- 128 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
-  two-agent comparison artifact is external, hash-linked, and non-formal.
+- 140 CPU pytest cases pass in the pinned `env_isaaclab` interpreter, and the
+  repository checker covers 38 Python files. External comparison artifacts are
+  retired failure-history context only and are not project evidence.
 
 - Added an explicit episode energy budget to private and public episode
   identities, including a CLI override and a deterministic default. Added the
