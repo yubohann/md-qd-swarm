@@ -57,6 +57,19 @@ For a two-agent diagnostic bundle with at most 10 targets, use
 routes and checks the pair jointly, but remains `formal=false`: a solo Pareto
 partition is not a proof of a native multi-agent optimum.
 
+Methods whose hash-bound `cooperation_requirement` is `required` are
+fail-closed at N3 unless public geometry shows all three
+of the following: pairwise trajectory shapes are not copies after a pure
+translation in either traversal direction, every agent has at least one
+spatially exclusive route segment, and the
+post-departure route samples form a connected communication/contact graph. The
+audit uses no target IDs. It is only planned-geometry evidence; native N4
+receipts must still prove time-aligned packet exchange, relay/rendezvous events,
+realized route diversity, and non-duplicated coverage before cooperation can be
+claimed.
+Classical non-cooperative baselines may use the explicit `diagnostic-only`
+setting so they remain scoreable without being mislabeled as cooperative.
+
 The 100-item historical failure review is tracked in
 [docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).
 It separates confirmed reproductions, current guards, and open risks; open risks

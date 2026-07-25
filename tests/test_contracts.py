@@ -104,6 +104,9 @@ def test_method_arms_share_one_physical_episode_identity() -> None:
     baseline = MethodSpec(episode.public_hash, "contextual-online-qd-rl", "Q0R0")
     assert qd_rl.method_hash != baseline.method_hash
     assert qd_rl.method_hash != replace(qd_rl, context_bins=4).method_hash
+    assert qd_rl.method_hash != replace(
+        qd_rl, cooperation_requirement="diagnostic-only"
+    ).method_hash
     assert qd_rl.episode_public_hash == baseline.episode_public_hash == episode.public_hash
     assert episode.episode_hash == make_episode(scenario).episode_hash
 

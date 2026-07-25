@@ -20,6 +20,7 @@ Communication = Literal["full", "delayed", "limited"]
 SplitRole = Literal["train", "validation", "test"]
 FleetProfile = Literal["homogeneous-cf2x"]
 FactorArm = Literal["Q1R1", "Q1R0", "Q0R1", "Q0R0"]
+CooperationRequirement = Literal["required", "diagnostic-only"]
 
 _COMMUNICATION_DEFAULTS: dict[str, tuple[float, float, float, float]] = {
     # bandwidth (kb/s), one-way latency (ms), packet loss, radio range (m)
@@ -424,6 +425,7 @@ class MethodSpec:
     method_version: str = "contextual-qdr-1"
     descriptor_bins: int = 8
     context_bins: int = 8
+    cooperation_requirement: CooperationRequirement = "required"
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -432,6 +434,8 @@ class MethodSpec:
             raise ValueError("method ID and version must be non-empty")
         if self.factor_arm not in ("Q1R1", "Q1R0", "Q0R1", "Q0R0"):
             raise ValueError("unsupported factor_arm")
+        if self.cooperation_requirement not in ("required", "diagnostic-only"):
+            raise ValueError("unsupported cooperation_requirement")
         for name in ("descriptor_bins", "context_bins"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 2:

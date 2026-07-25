@@ -4,6 +4,17 @@
 
 ### Changed
 
+- Added a target-free multi-agent cooperation audit. Methods with the hash-bound
+  `cooperation_requirement=required` now reject N3 route sets
+  that become similar after translation-only alignment, give an agent no
+  exclusive route work, or fail to form a connected post-departure
+  communication/contact graph. CPU oracle diagnostics expose the same checks;
+  they do not change the physical N2 reachable set. Zero-work routes remain
+  physically executable but fail `planned_cooperation_admitted`. This is a
+  geometric N3 admission guard, not a native claim that the agents communicated
+  or adapted online. Explicit `diagnostic-only` baselines remain scoreable but
+  cannot receive a cooperation claim.
+
 - Added the evaluator-private `exact-two-agent-partition-v1` CPU diagnostic and
   `--solver exact-two-partition`. It reuses per-agent Pareto subset caches,
   checks disjoint assignments jointly for time, per-agent energy, collision,
@@ -23,7 +34,7 @@
 
 ### Verification
 
-- 116 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
+- 124 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
   two-agent comparison artifact is external, hash-linked, and non-formal.
 
 - Added an explicit episode energy budget to private and public episode

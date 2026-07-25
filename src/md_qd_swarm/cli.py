@@ -87,6 +87,7 @@ def _method(args: argparse.Namespace, episode: EpisodeSpec) -> MethodSpec:
         episode_public_hash=episode.public_hash,
         method_id=args.method_id,
         factor_arm=args.factor_arm,
+        cooperation_requirement=args.cooperation_requirement,
     )
 
 
@@ -505,6 +506,15 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--split-role", choices=("train", "validation", "test"), default="train")
     build.add_argument("--method-id", default="contextual-online-qd-rl")
     build.add_argument("--factor-arm", choices=("Q1R1", "Q1R0", "Q0R1", "Q0R0"), default="Q1R1")
+    build.add_argument(
+        "--cooperation-requirement",
+        choices=("required", "diagnostic-only"),
+        default="required",
+        help=(
+            "required for cooperative methods; diagnostic-only permits explicitly "
+            "non-cooperative comparison baselines without granting a cooperation claim"
+        ),
+    )
     build.add_argument("--output", required=True)
     build.set_defaults(handler=build_bundle)
     validate = subparsers.add_parser("validate", help="validate a generated contract bundle")

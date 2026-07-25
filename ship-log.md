@@ -1,5 +1,20 @@
 # Ship Log
 
+## 2026-07-25 multi-agent route cooperation guard
+
+N3 admission and CPU multi-agent oracle evidence now reject translated copies,
+routes without per-agent exclusive work, and disconnected post-departure
+communication/contact graphs. Pairwise translation residuals, contact counts,
+thresholds, and failure reasons are preserved in the audit. Empty low-energy
+routes remain visible as physically executable evidence with
+`planned_cooperation_admitted=false`. The cooperation audit does not change N2,
+because N2 is a physical reachability bound rather than a method-style score.
+
+This change does not close Gate G or prove intelligent cooperation. Native N4
+must still bind route timing, actual camera/vehicle poses, packet traces,
+relay/rendezvous events, guard changes, and realized non-duplicated coverage to
+the action token.
+
 ## 2026-07-25 exact-two diagnostic and historical failure review
 
 The current publication baseline is the single `main` branch. The exact-two
@@ -14,10 +29,10 @@ Verification for this update must use the absolute IsaacLab interpreter
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`, then check
 `HEAD == origin/main` and that only `main` exists.
 
-## Current verification: exact-two and history review
+## Current verification: cooperation guard, exact-two, and history review
 
-- PASS: 116 CPU pytest cases in the pinned `env_isaaclab` interpreter
-- PASS: repository checker over 34 Python files
+- PASS: 124 CPU pytest cases in the pinned `env_isaaclab` interpreter
+- PASS: repository checker over 36 Python files
 - PASS: Ruff over `src tests tools`
 - PASS: wheel/sdist build and editable install with `build<1.4`
 - PASS: `git diff --check`

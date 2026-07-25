@@ -1,6 +1,7 @@
 """Method-independent Rivermark benchmark contracts and QD+RL primitives."""
 
 from .contracts import (
+    CooperationRequirement,
     EpisodeSpec,
     MethodSpec,
     PublicEpisodeSpec,
@@ -13,6 +14,7 @@ from .contracts import (
 )
 
 __all__ = [
+    "CooperationRequirement",
     "EpisodeSpec",
     "MethodSpec",
     "PublicEpisodeSpec",

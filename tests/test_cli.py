@@ -49,6 +49,7 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert "scenario_hash" not in public_episode["episode"]
     assert "factor_arm" not in public_episode["episode"]
     assert public_method["method"]["factor_arm"] == "Q1R1"
+    assert public_method["method"]["cooperation_requirement"] == "required"
     assert public_method["method"]["episode_public_hash"] == public_episode[
         "episode_public_hash"
     ]
@@ -74,6 +75,22 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     target_path.write_text(json.dumps(targets), encoding="utf-8")
     with pytest.raises(ValueError, match="incorrect obstacle clearance"):
         main(["validate", "--bundle", str(bundle)])
+
+
+def test_cli_hashes_explicit_noncooperative_baseline_identity(tmp_path: Path) -> None:
+    required = tmp_path / "required"
+    diagnostic = tmp_path / "diagnostic"
+    assert main(_build_args(required)) == 0
+    diagnostic_args = [
+        *_build_args(diagnostic),
+        "--cooperation-requirement",
+        "diagnostic-only",
+    ]
+    assert main(diagnostic_args) == 0
+    required_method = json.loads((required / "public" / "method.json").read_text())
+    diagnostic_method = json.loads((diagnostic / "public" / "method.json").read_text())
+    assert diagnostic_method["method"]["cooperation_requirement"] == "diagnostic-only"
+    assert diagnostic_method["method_hash"] != required_method["method_hash"]
 
 
 def test_cli_rejects_forged_envelopes_and_unknown_manifest_fields(tmp_path: Path) -> None:

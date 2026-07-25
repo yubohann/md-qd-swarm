@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from ..contracts import EpisodeSpec, ScenarioSpec, TargetManifest, Vec3
+from ..route_cooperation import audit_route_cooperation
 from ..scene.catalogue import SceneCatalogue
 
 
@@ -643,6 +644,9 @@ def compute_bounded_oracle(
     valid, collision_ok, communication_ok, min_clearance, communication_bytes = _constraint_check(
         metrics, typed_starts, episode
     )
+    cooperation = audit_route_cooperation(
+        episode, catalogue, tuple(route.pose_ids for route in metrics)
+    )
     makespan = max((route.makespan_s for route in metrics), default=0.0)
     selected_targets = tuple(
         target for target in manifest.targets if target.target_id in resolved_ids
@@ -661,6 +665,10 @@ def compute_bounded_oracle(
         ),
         "collision_avoidance": collision_ok,
         "communication_topology": communication_ok,
+        "cooperative_route_diversity": cooperation.route_diversity,
+        "cooperative_coverage_decomposition": cooperation.coverage_decomposition,
+        "coordination_graph_connected": cooperation.coordination_graph_connected,
+        "planned_cooperation_admitted": cooperation.planned_cooperation_admitted,
         "executable": valid,
     }
     return FleetReachabilityResult(
@@ -682,6 +690,7 @@ def compute_bounded_oracle(
         communication_bytes=len(resolved_ids) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
         communication_latency_s=len(resolved_ids) * communication_delay_s,
         minimum_clearance_m=min_clearance,
+        solver_metadata=cooperation.as_solver_metadata(),
     )
 
 
@@ -1201,6 +1210,9 @@ def compute_exact_two_agent_partition_oracle(
         for route in routes
     )
     communication_bytes = len(reachable) * _COMMUNICATION_PACKET_BYTES * expected_attempts
+    cooperation = audit_route_cooperation(
+        episode, catalogue, (first_route.pose_ids, second_route.pose_ids)
+    )
     return FleetReachabilityResult(
         scenario.scenario_hash,
         episode.episode_hash,
@@ -1222,6 +1234,10 @@ def compute_exact_two_agent_partition_oracle(
             "energy_budget": energy_ok,
             "collision_avoidance": collision_ok,
             "communication_topology": communication_ok,
+            "cooperative_route_diversity": cooperation.route_diversity,
+            "cooperative_coverage_decomposition": cooperation.coverage_decomposition,
+            "coordination_graph_connected": cooperation.coordination_graph_connected,
+            "planned_cooperation_admitted": cooperation.planned_cooperation_admitted,
             "executable": True,
         },
         unresolved_ids=unresolved,
@@ -1230,6 +1246,7 @@ def compute_exact_two_agent_partition_oracle(
         communication_latency_s=len(reachable) * communication_delay_s,
         minimum_clearance_m=minimum_clearance,
         solver_metadata={
+            **cooperation.as_solver_metadata(),
             "target_count": target_count,
             "partition_evaluations": evaluations,
             "max_targets": max_targets,

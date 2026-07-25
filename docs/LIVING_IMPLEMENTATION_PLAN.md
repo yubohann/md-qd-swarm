@@ -63,7 +63,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：116 个 pytest case、34 文件 repository checker 和
+- 2026-07-25 最新复核：124 个 pytest case、36 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
@@ -595,8 +595,8 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 116 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep 与 bounded/exact oracle 回归 |
-| repository checker | 通过，34 个 Python 文件 | `python tools/check_repository.py` |
+| CPU pytest | 124 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep、bounded/exact oracle 与路线协作回归 |
+| repository checker | 通过，36 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
@@ -904,7 +904,7 @@ rivermark-task bounded-oracle --solver exact-two-partition `
 清单将 127 个历史提交中的已确认根因、当前 validator 防护和仍开放风险分开，
 不把“有测试”写成“有科学结论”。
 
-本轮最小回归命令与结果：`env_isaaclab\python.exe -m pytest -q` 通过 116 个用例；
+该历史提交当时的最小回归命令与结果：`env_isaaclab\python.exe -m pytest -q` 通过 116 个用例；
 exact single/双机低能量反例均保留完整 `unresolved_ids`；repository checker、
 Ruff、build、editable install 和 `git diff --check` 仍需在提交前重新执行。
 
@@ -959,3 +959,45 @@ could not represent a legitimate raycast false positive. It is now strict on
 evidence completeness and explicit about why a diagnostic cannot be formal.
 The next falsifiable experiment remains a fixed-scenario position-resolution
 sweep with complete renders, followed separately by yaw and pitch sweeps.
+
+## 18. 2026-07-25 multi-agent route cooperation guard
+
+User requirement: fleet routes must not be translated copies and a result may
+not call independent duplicated flying "cooperation".
+
+The current CPU/public-geometry guard resamples each path from its frozen agent
+start, checks both traversal directions under translation-only alignment, and
+records RMS/max residuals. A
+multi-agent route fails N3 admission when any pair is within the versioned
+`0.75 m` RMS and `1.50 m` maximum thresholds. It also fails when an agent has no
+spatially exclusive route ViewPose within `0.75 m`, even if duplicate positions
+use different IDs, or when post-departure samples within the EpisodeSpec
+radio range do not form a connected coordination graph. The check reads no
+target IDs, manifest, N2 witness assignment, or discovery outcome.
+
+This guard is necessary but not sufficient evidence of cooperation. Geometric
+contact is not synchronized communication, and different routes do not prove
+online task allocation. Gate G/H must additionally retain time-aligned applied
+trajectories, packet traces, connectivity, relay/rendezvous events, duplicate
+coverage, retask decisions, and the causal action change following shared
+observations. Until those native receipts exist, the project may say "planned
+cooperation admitted" but not "the agents learned to cooperate".
+
+New regressions cover exact translated paths, duplicate work, disconnected
+coordination graphs, and zero-energy idle fleets. The translation thresholds
+are ABI constants and must undergo a preregistered sensitivity sweep before
+formal experiments; they cannot be tuned on method test performance.
+
+Boundary correction: the oracle records the same audit but it does not remove
+targets from N2 or change physical `executable`. N2 remains a method-independent
+physical reachability bound. The cooperation requirement becomes fail-closed at
+N3, where the evaluated method selects its route. Otherwise a preferred route
+style would contaminate the N2 denominator and recreate a benchmark/method
+dependency.
+
+Method-independence correction: `MethodSpec.cooperation_requirement` is part of
+the method hash. The contextual QD/RL treatment defaults to `required` and fails
+N3 admission on a bad audit. A classical independent-coverage baseline may be
+registered as `diagnostic-only`; its N3-N5 remains measurable, while the report
+retains `planned_cooperation_admitted=false`. This avoids erasing comparison
+baselines while preventing them from being presented as cooperative methods.

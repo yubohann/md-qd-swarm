@@ -5,8 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from ..contracts import EpisodeSpec, MethodSpec, ScenarioSpec, TargetManifest, VisibilityContract
+from ..contracts import (
+    CooperationRequirement,
+    EpisodeSpec,
+    MethodSpec,
+    ScenarioSpec,
+    TargetManifest,
+    VisibilityContract,
+)
 from ..oracle.contracts import FleetReachabilityResult
+from ..route_cooperation import RouteCooperationAudit, audit_route_cooperation
 from ..runtime.receipts import ActionReceipt, ActionToken
 from ..scene.catalogue import SceneCatalogue
 from ..taskgen.generator import generate_targets
@@ -24,6 +32,8 @@ class FunnelReport:
     formal_n2_evidence: bool
     formal_benchmark_admission: bool
     evaluator_version: str = "n0-n5-2"
+    cooperation_audit: RouteCooperationAudit | None = None
+    cooperation_requirement: CooperationRequirement | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -34,6 +44,14 @@ class FunnelReport:
             "n2_evidence_kind": self.n2_evidence_kind,
             "formal_n2_evidence": self.formal_n2_evidence,
             "formal_benchmark_admission": self.formal_benchmark_admission,
+            "cooperation_audit": (
+                None
+                if self.cooperation_audit is None
+                else {
+                    **self.cooperation_audit.as_dict(),
+                    "requirement": self.cooperation_requirement,
+                }
+            ),
             "counts": dict(self.counts),
             "retained": {key: sorted(value) for key, value in self.retained.items()},
             "loss_sets": {key: sorted(value) for key, value in self.loss_sets.items()},
@@ -154,6 +172,15 @@ def evaluate_funnel(
             raise ValueError("selected action token contradicts MethodSpec")
         if len(token.agent_route_pose_ids) != episode.fleet_size:
             raise ValueError("selected action token does not contain the full fleet route")
+        cooperation = audit_route_cooperation(
+            episode, catalogue, token.agent_route_pose_ids
+        )
+        if (
+            method.cooperation_requirement == "required"
+            and not cooperation.planned_cooperation_admitted
+        ):
+            reasons = ", ".join(cooperation.failure_reasons) or "unknown reason"
+            raise ValueError(f"multi-agent route fails cooperation audit: {reasons}")
         n3 = n2 & _visible_targets(
             manifest, catalogue, episode.visibility, token.route_commands
         )
@@ -195,4 +222,6 @@ def evaluate_funnel(
         reachability.evidence_kind,
         reachability.formal,
         False,
+        cooperation_audit=None if token is None else cooperation,
+        cooperation_requirement=None if method is None else method.cooperation_requirement,
     )
