@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（项目自有 City-Lite 边界纠正与 native 工具换根）
+- 最后更新：2026-07-25（F-038 材质闭包修复待原生复核）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -1143,3 +1143,25 @@ rubble_edge，64 候选严重由四个 rubble domain 提供，roof/entrance/alle
 提高 render budget 覆盖 fine 全部 4,153 candidates，保留各 target 的 visible-area、
 occlusion、raycast-only 和 rendered loss sets。任何一项失败都停在 B/E，不启动 N2
 或 QD/RL 训练。
+
+## 23. 2026-07-25 F-038 最小修复与待证伪原生复核
+
+静态文本审计确认 `/World/CityTaskObstacles` 只含四个碰撞障碍物（south collapsed
+facade、midblock service wall、west tower rubble screen、north skybridge debris）和
+四个 warning lights；旧 SearchRegion、StartPads、RouteTubes、Targets 等 Mission
+对象不在被选择根中，且禁止整棵 `/World` reference。问题仅在这八个静态 Gprim 使用
+绝对 `/World/Materials/...` 关系，而选择性 composition 没有该材质作用域。
+
+adapter v2 的最小边界修复为：只在 stage 的 strongest project layer 覆盖不存在的
+direct material binding，绑定到 `/World/MDQDStaticMaterials/NeutralStructural`；任何
+不是 `/World/Materials/...` 的缺失目标或任何覆盖后的残留缺失 target 都立即失败。
+有效的源材质不改动。scan artifact 现保存三项可审计计数：
+`static_gprim_missing_material_binding_count`、
+`static_gprim_rebound_to_project_material_count`、
+`static_gprim_unresolved_material_binding_count`。
+
+该代码在提交前完成 144 项 CPU pytest、38 文件 repository checker、Ruff、wheel/sdist
+build、editable install 和 `git diff --check`。它不关闭 F-038；下一步最小可证伪实验是
+在此 clean commit 用同一 `0.75 m` geometry scan 命令重跑，要求残留绑定为零、无
+materials scope 警告、无 Mission/route/target prim，且仅把新 scene-content hash 的 scan
+作为后续 N1 诊断输入。失败则保留 F-038 并停止 N1/N2/QD/RL。

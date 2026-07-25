@@ -4,6 +4,16 @@
 
 ### Changed
 
+- Prepared a minimal, auditable repair for the City-Lite selective-composition
+  material-scope failure (F-038). The v2 adapter leaves valid source materials
+  alone and replaces only unresolved `/World/Materials/...` direct bindings
+  inside approved static roots with one project-owned neutral material. It does
+  not import the old task's materials, Mission, route, or target hierarchy.
+  Native scan artifacts now record missing, rebound, and remaining unresolved
+  static material-binding counts; a nonzero remainder fails closed. This has
+  passed CPU verification and awaits a clean-commit native scan, so it is not a
+  layer-closure or benchmark-admission claim.
+
 - Closed the first project-owned native geometry-scan failure: structural-domain
   extraction now admits only Mesh/Cube prims consumed by the voxel scanner, and
   an Isaac-free supervisor validates the worker artifact so Kit shutdown cannot

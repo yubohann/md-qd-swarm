@@ -487,6 +487,15 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "active_static_prim_count": static_evidence["active_static_prim_count"],
                 "native_collision_count": static_evidence["native_collision_count"],
                 "mesh_domain_count": len(domain_rows),
+                "static_gprim_missing_material_binding_count": static_evidence[
+                    "static_gprim_missing_material_binding_count"
+                ],
+                "static_gprim_rebound_to_project_material_count": static_evidence[
+                    "static_gprim_rebound_to_project_material_count"
+                ],
+                "static_gprim_unresolved_material_binding_count": static_evidence[
+                    "static_gprim_unresolved_material_binding_count"
+                ],
                 "adapter_contract_sha256": authority.contract_sha256,
                 "formal_admission": False,
             },

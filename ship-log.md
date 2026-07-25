@@ -10,6 +10,22 @@ is reference material only. Their v1-v14 files, smoke receipt, domain counts,
 witness counts, and hashes are retired from this project's Gate and paper
 evidence. Historical sections below remain a failure log, not current status.
 
+### Pending native verification: F-038 material closure repair
+
+The initial project-native scan exposed unresolved absolute material bindings on
+the four static collapse obstacles and four warning lights. Text audit confirms
+that the selected `CityTaskObstacles` root contains only those eight static
+objects; old Mission routes, pads, and targets are elsewhere and remain
+excluded. Adapter v2 now replaces only missing `/World/Materials/...` direct
+bindings beneath approved static roots with a local neutral material and records
+missing/rebound/residual counts in every scan. It does not reference
+`/World/Materials` or `/World`, so no old task hierarchy enters the scene.
+
+CPU verification is complete; a native scan from the clean commit is still
+required. Until that command reports zero residual bindings and no scope warning,
+F-038, formal layer closure, N1 convergence, and benchmark admission remain
+unpassed.
+
 The project reuses the valid N0 contracts, inclusive three-dimensional lattice,
 public ViewPose hashes, raycast/render partitions, and route-cooperation Gate.
 It replaces the external scene/capture imports with a project-owned adapter,

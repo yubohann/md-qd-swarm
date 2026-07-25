@@ -22,6 +22,7 @@ from typing import Any
 ADAPTER_SCHEMA = "md-qd-swarm.project-citylite-adapter.v1"
 ARTIFACT_ROOT_RELATIVE = Path("debug") / "native_runs"
 _HEX = frozenset("0123456789abcdef")
+_NEUTRAL_STATIC_MATERIAL_PATH = "/World/MDQDStaticMaterials/NeutralStructural"
 
 
 class ProjectCityLiteError(ValueError):
@@ -416,6 +417,81 @@ def _supported_structural_geometry(prim: Any, usd_geom: Any) -> bool:
     return bool(prim.IsA(usd_geom.Mesh) or prim.IsA(usd_geom.Cube))
 
 
+def _under_static_roots(path: str, roots: Sequence[str]) -> bool:
+    return any(path == root or path.startswith(root + "/") for root in roots)
+
+
+def _replace_missing_static_material_bindings(
+    stage: Any,
+    authority: ProjectCityLiteAuthority,
+) -> dict[str, int]:
+    """Replace only broken imported material targets with a project-owned material.
+
+    The City-Lite source's four static collapse objects and their warning lights
+    carry absolute bindings below ``/World/Materials``.  Selective reference
+    composition deliberately excludes the old task's full materials hierarchy,
+    so those targets cannot resolve.  Importing that hierarchy would bring old
+    task-labelled assets into the public scene.  This function instead authors
+    one neutral local material over precisely the unresolved direct bindings.
+    Valid source materials are left unchanged.
+    """
+
+    from pxr import Sdf, UsdGeom, UsdShade
+
+    material = UsdShade.Material.Define(stage, _NEUTRAL_STATIC_MATERIAL_PATH)
+    shader = UsdShade.Shader.Define(stage, f"{_NEUTRAL_STATIC_MATERIAL_PATH}/Shader")
+    shader.CreateIdAttr("UsdPreviewSurface")
+    shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set((0.34, 0.31, 0.28))
+    shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.82)
+    material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+
+    candidates = 0
+    rebound = 0
+    for prim in stage.Traverse():
+        path = str(prim.GetPath())
+        if not _under_static_roots(path, authority.support_roots) or not prim.IsA(
+            UsdGeom.Gprim
+        ):
+            continue
+        binding = UsdShade.MaterialBindingAPI(prim)
+        targets = binding.GetDirectBindingRel().GetTargets()
+        missing = [target for target in targets if not stage.GetPrimAtPath(target).IsValid()]
+        if not missing:
+            continue
+        candidates += 1
+        unexpected = [
+            target for target in missing if not str(target).startswith("/World/Materials/")
+        ]
+        if unexpected:
+            raise RuntimeError(
+                "project City-Lite static geometry has an unexpected unresolved material "
+                f"binding at {path}: {unexpected[0]}"
+            )
+        binding.Bind(material)
+        rebound += 1
+
+    unresolved = 0
+    for prim in stage.Traverse():
+        path = str(prim.GetPath())
+        if not _under_static_roots(path, authority.support_roots) or not prim.IsA(
+            UsdGeom.Gprim
+        ):
+            continue
+        for target in UsdShade.MaterialBindingAPI(prim).GetDirectBindingRel().GetTargets():
+            if not stage.GetPrimAtPath(target).IsValid():
+                unresolved += 1
+    if unresolved:
+        raise RuntimeError(
+            "project City-Lite material normalization left unresolved static bindings: "
+            f"{unresolved}"
+        )
+    return {
+        "static_gprim_missing_material_binding_count": candidates,
+        "static_gprim_rebound_to_project_material_count": rebound,
+        "static_gprim_unresolved_material_binding_count": unresolved,
+    }
+
+
 def compose_project_citylite_stage(
     authority: ProjectCityLiteAuthority,
 ) -> tuple[Any, dict[str, Any]]:
@@ -440,6 +516,7 @@ def compose_project_citylite_stage(
             str(authority.final_scene_path), source_prim
         ):
             raise RuntimeError(f"could not reference project City-Lite prim {source_prim}")
+    material_evidence = _replace_missing_static_material_bindings(stage, authority)
     stage.Load()
     diagnostics = [str(error) for error in mark.GetErrors()]
     unresolved = [
@@ -480,6 +557,7 @@ def compose_project_citylite_stage(
         "active_static_prim_count": len(static_paths),
         "native_collision_count": len(collision_paths),
         "composition_diagnostic_count": len(diagnostics),
+        **material_evidence,
         "formal_admission": False,
     }
 

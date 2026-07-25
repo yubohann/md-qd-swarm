@@ -10,6 +10,7 @@ from md_qd_swarm.citylite_adapter import (
     ADAPTER_SCHEMA,
     ProjectCityLiteError,
     _supported_structural_geometry,
+    _under_static_roots,
     resolve_artifact_path,
     resolve_project_citylite_authority,
     validate_project_native_scan_binding,
@@ -91,6 +92,14 @@ def test_structural_domains_match_scanner_geometry_types() -> None:
     assert not _supported_structural_geometry(
         _TypedPrim(_GeometryTypes.RectLight), _GeometryTypes
     )
+
+
+def test_static_root_check_cannot_match_a_shared_prefix() -> None:
+    roots = ("/World/StaticScene/City", "/World/StaticScene/CityTaskObstacles")
+
+    assert _under_static_roots("/World/StaticScene/City/Rivermark", roots)
+    assert _under_static_roots("/World/StaticScene/CityTaskObstacles/collapse", roots)
+    assert not _under_static_roots("/World/StaticScene/CityTaskObstaclesOld", roots)
 
 
 def test_project_citylite_authority_rejects_asset_drift(tmp_path: Path) -> None:
