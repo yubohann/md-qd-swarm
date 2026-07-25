@@ -10,7 +10,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .contracts import EpisodeSpec, MethodSpec, ScenarioSpec, Target, TargetManifest, Vec3
-from .oracle.contracts import compute_bounded_oracle, compute_exact_single_agent_oracle
+from .oracle.contracts import (
+    compute_bounded_oracle,
+    compute_exact_single_agent_oracle,
+    compute_exact_two_agent_partition_oracle,
+)
 from .scene.catalogue import SceneCatalogue, default_citylite_catalogue, load_catalogue
 from .taskgen.diagnostics import audit_episode_visibility, distribution_diagnostics
 from .taskgen.generator import generate_targets, validate_manifest
@@ -392,8 +396,12 @@ def run_bounded_oracle(args: argparse.Namespace) -> int:
     catalogue = _catalogue(args.catalogue)
     if args.solver == "bounded":
         result = compute_bounded_oracle(scenario, episode, manifest, catalogue)
-    else:
+    elif args.solver == "exact-single":
         result = compute_exact_single_agent_oracle(scenario, episode, manifest, catalogue)
+    else:
+        result = compute_exact_two_agent_partition_oracle(
+            scenario, episode, manifest, catalogue
+        )
     output = Path(args.output)
     if output.exists():
         raise ValueError(f"output file already exists: {output}")
@@ -508,7 +516,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     oracle.add_argument("--bundle", required=True)
     oracle.add_argument("--catalogue")
-    oracle.add_argument("--solver", choices=("bounded", "exact-single"), default="bounded")
+    oracle.add_argument(
+        "--solver",
+        choices=("bounded", "exact-single", "exact-two-partition"),
+        default="bounded",
+    )
     oracle.add_argument("--output", required=True)
     oracle.set_defaults(handler=run_bounded_oracle)
     return parser

@@ -113,7 +113,14 @@ def evaluate_funnel(
     n1 = _visible_targets(manifest, catalogue, episode.visibility)
     if not reachability.reachable_ids.issubset(n1):
         raise ValueError("reachability evidence claims targets outside N1")
-    if reachability.evidence_kind in {"bounded-oracle-v1", "exact-single-agent-v1"}:
+    if reachability.evidence_kind in {
+        "bounded-oracle-v1",
+        "exact-single-agent-v1",
+        "exact-two-agent-partition-v1",
+    }:
+        route_indices = tuple(route.agent_index for route in reachability.agent_routes)
+        if route_indices != tuple(range(episode.fleet_size)):
+            raise ValueError("oracle route evidence does not cover the fleet exactly once")
         route_target_ids = tuple(
             target_id for route in reachability.agent_routes for target_id in route.target_ids
         )

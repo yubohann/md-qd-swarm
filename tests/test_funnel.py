@@ -9,6 +9,7 @@ from md_qd_swarm.oracle.contracts import (
     compute_bounded_oracle,
     compute_capacity_proxy,
     compute_exact_single_agent_oracle,
+    compute_exact_two_agent_partition_oracle,
 )
 from md_qd_swarm.runtime.receipts import LIFECYCLE, ActionToken, ReceiptBuilder
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
@@ -268,6 +269,59 @@ def test_exact_single_agent_oracle_rejects_multi_agent_episode() -> None:
     catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
     with pytest.raises(ValueError, match="fleet_size=1"):
         compute_exact_single_agent_oracle(scenario, episode, manifest, catalogue)
+
+
+def test_exact_single_agent_preserves_unresolved_ids_when_budget_is_infeasible() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    single = replace(
+        episode,
+        fleet_size=1,
+        agent_start_pose_ids=(episode.agent_start_pose_ids[0],),
+        energy_budget_j=1.0,
+    )
+    result = compute_exact_single_agent_oracle(scenario, single, manifest, catalogue)
+    assert result.reachable_ids == frozenset()
+    assert result.unresolved_ids == manifest.ids()
+    assert result.agent_routes[0].target_ids == ()
+    assert result.agent_routes[0].energy_j == 0.0
+
+
+def test_exact_two_agent_partition_is_jointly_checked_and_auditable() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    result = compute_exact_two_agent_partition_oracle(scenario, episode, manifest, catalogue)
+    assert result.evidence_kind == "exact-two-agent-partition-v1"
+    assert not result.formal
+    assert result.constraint_status["executable"]
+    assert result.constraint_status["collision_avoidance"]
+    assert result.constraint_status["communication_topology"]
+    assert result.reachable_ids | result.unresolved_ids == manifest.ids()
+    assert result.reachable_ids.isdisjoint(result.unresolved_ids)
+    assert len(result.agent_routes) == 2
+    route_ids = [target_id for route in result.agent_routes for target_id in route.target_ids]
+    assert len(route_ids) == len(set(route_ids))
+    assert set(route_ids) == result.reachable_ids
+    assert result.solver_metadata["partition_evaluations"] > 0
+
+
+def test_exact_two_agent_uses_per_agent_energy_budget() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    constrained = replace(episode, energy_budget_j=1.0)
+    result = compute_exact_two_agent_partition_oracle(
+        scenario, constrained, manifest, catalogue
+    )
+    assert result.reachable_ids == frozenset()
+    assert result.unresolved_ids == manifest.ids()
+    assert len(result.agent_routes) == 2
+    assert all(route.target_ids == () for route in result.agent_routes)
+    assert all(route.energy_j <= constrained.energy_budget_j / 2.0 for route in result.agent_routes)
+
+
+def test_exact_two_agent_partition_rejects_oversized_instances() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    with pytest.raises(ValueError, match="at most 7 targets"):
+        compute_exact_two_agent_partition_oracle(
+            scenario, episode, manifest, catalogue, max_targets=7
+        )
 
 
 def test_funnel_rejects_tampered_exact_oracle_route_evidence() -> None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..contracts import EpisodeSpec, ScenarioSpec, TargetManifest, Vec3
 from ..scene.catalogue import SceneCatalogue
@@ -39,6 +39,7 @@ class FleetReachabilityResult:
     communication_bytes: float = 0.0
     communication_latency_s: float = 0.0
     minimum_clearance_m: float = 0.0
+    solver_metadata: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_hash) or not _is_sha256(self.episode_hash):
@@ -48,6 +49,7 @@ class FleetReachabilityResult:
         object.__setattr__(self, "agent_routes", tuple(self.agent_routes))
         object.__setattr__(self, "constraint_status", dict(self.constraint_status))
         object.__setattr__(self, "unresolved_ids", frozenset(self.unresolved_ids))
+        object.__setattr__(self, "solver_metadata", dict(self.solver_metadata))
         if self.reachable_ids & self.unreachable_ids:
             raise ValueError("reachable and unreachable target sets must be disjoint")
         if not self.unresolved_ids.issubset(self.unreachable_ids):
@@ -105,6 +107,7 @@ class FleetReachabilityResult:
             "communication_bytes": self.communication_bytes,
             "communication_latency_s": self.communication_latency_s,
             "minimum_clearance_m": self.minimum_clearance_m,
+            "solver_metadata": dict(self.solver_metadata),
         }
 
 
@@ -876,9 +879,364 @@ def compute_exact_single_agent_oracle(
             "communication_topology": True,
             "executable": True,
         },
-        unresolved_ids=frozenset(),
+        unresolved_ids=unresolved,
         solver_version="exact-single-agent-v1",
         communication_bytes=len(reachable) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
         communication_latency_s=len(reachable) * communication_delay_s,
         minimum_clearance_m=0.0,
+    )
+
+
+EXACT_TWO_AGENT_VERSION = "exact-two-agent-partition-v1"
+
+
+def _enumerate_exact_single_agent_routes(
+    targets: tuple[object, ...],
+    start: object,
+    episode: EpisodeSpec,
+    poses: Mapping[str, object],
+    catalogue: SceneCatalogue,
+    *,
+    max_targets: int,
+) -> dict[int, _RouteMetrics]:
+    """Compute one deterministic best route for every feasible target subset.
+
+    This is the shared DP cache for the two-agent partition diagnostic.  It is
+    intentionally separate from the public result-producing single-agent
+    wrapper so the partition loop never reruns an identical subset search.
+    """
+    if len(targets) > max_targets:
+        raise ValueError(f"exact route enumeration supports at most {max_targets} targets")
+    candidate_map = {
+        target.target_id: _target_candidates(target, poses, catalogue, episode)
+        for target in targets
+    }
+    edge_cache: dict[tuple[str, str], tuple[float, float, float] | None] = {}
+
+    def cached_edge(
+        current_pose_id: str, waypoint_pose_id: str
+    ) -> tuple[float, float, float] | None:
+        key = (current_pose_id, waypoint_pose_id)
+        if key not in edge_cache:
+            edge_cache[key] = _edge_cost(
+                poses[current_pose_id], poses[waypoint_pose_id], catalogue
+            )
+        return edge_cache[key]
+
+    target_index = {target.target_id: index for index, target in enumerate(targets)}
+    communication_delay_s, _expected_attempts = _communication_delay_s(episode)
+    frontiers: dict[tuple[int, str], list[_SingleAgentState]] = {
+        (0, start.pose_id): [_SingleAgentState(0.0, 0.0, 0.0, (), (), ())]
+    }
+    state_count = 1
+
+    def insert(key: tuple[int, str], state: _SingleAgentState) -> None:
+        nonlocal state_count
+        existing = frontiers.setdefault(key, [])
+        if any(
+            candidate.time_s <= state.time_s + 1e-9
+            and candidate.energy_j <= state.energy_j + 1e-9
+            for candidate in existing
+        ):
+            return
+        before = len(existing)
+        existing[:] = [
+            candidate
+            for candidate in existing
+            if not (
+                state.time_s <= candidate.time_s + 1e-9
+                and state.energy_j <= candidate.energy_j + 1e-9
+            )
+        ]
+        existing.append(state)
+        state_count += len(existing) - before
+        if state_count > _EXACT_STATE_LIMIT:
+            raise ValueError(
+                "exact route enumeration state budget exceeded; no exact result was produced"
+            )
+
+    for mask in range(1 << len(targets)):
+        states = [
+            (key[1], state)
+            for key, values in frontiers.items()
+            if key[0] == mask
+            for state in values
+        ]
+        for current_pose_id, state in states:
+            for target in targets:
+                bit = 1 << target_index[target.target_id]
+                if mask & bit:
+                    continue
+                for pose_id in candidate_map[target.target_id]:
+                    edge = cached_edge(current_pose_id, pose_id)
+                    if edge is None:
+                        continue
+                    distance, travel_time, travel_energy = edge
+                    next_time = (
+                        state.time_s
+                        + travel_time
+                        + _TARGET_DWELL_S
+                        + communication_delay_s
+                    )
+                    next_energy = state.energy_j + travel_energy + _ENERGY_PER_DWELL_J
+                    if (
+                        next_time > episode.time_budget_s + 1e-9
+                        or next_energy > episode.energy_budget_j + 1e-9
+                    ):
+                        continue
+                    insert(
+                        (mask | bit, pose_id),
+                        _SingleAgentState(
+                            next_time,
+                            state.distance_m + distance,
+                            next_energy,
+                            (*state.pose_ids, pose_id),
+                            (*state.target_ids, target.target_id),
+                            (*state.arrival_times_s, state.time_s + travel_time),
+                        ),
+                    )
+
+    best: dict[int, tuple[tuple[float, float, float, tuple[str, ...]], _RouteMetrics]] = {}
+    for (mask, pose_id), states in frontiers.items():
+        for state in states:
+            edge = cached_edge(pose_id, start.pose_id)
+            if edge is None:
+                continue
+            _distance, travel_time, travel_energy = edge
+            if (
+                state.time_s + travel_time > episode.time_budget_s + 1e-9
+                or state.energy_j + travel_energy > episode.energy_budget_j + 1e-9
+            ):
+                continue
+            route = _route_metrics(
+                start.pose_id,
+                tuple(zip(state.target_ids, state.pose_ids, strict=True)),
+                poses,
+                catalogue,
+                start_delay_s=0.0,
+                communication_delay_s=communication_delay_s,
+            )
+            if route is None:
+                continue
+            score = (
+                route.makespan_s,
+                route.energy_j,
+                route.route_distance_m,
+                route.pose_ids,
+            )
+            current_best = best.get(mask)
+            if current_best is None or score < current_best[0]:
+                best[mask] = (score, route)
+    return {mask: value[1] for mask, value in best.items()}
+
+
+def compute_exact_two_agent_partition_oracle(
+    scenario: ScenarioSpec,
+    episode: EpisodeSpec,
+    manifest: TargetManifest,
+    catalogue: SceneCatalogue,
+    *,
+    max_targets: int = 10,
+    max_partition_evaluations: int = 200_000,
+) -> FleetReachabilityResult:
+    """Exhaustively check small two-agent target partitions under the CPU ABI.
+
+    Each disjoint assignment of targets to the two agents is solved with the
+    single-agent Pareto solver, then the resulting pair is checked jointly for
+    time, energy, collision clearance, return-to-base, and communication
+    connectivity.  The single-agent Pareto frontier is deliberately not a
+    formal multi-agent optimum because a dominated solo route could sometimes
+    avoid a collision; consequently this evidence is ``formal=False`` and is
+    only a bounded CPU diagnostic until a joint native solver exists.
+    """
+    if episode.fleet_size != 2:
+        raise ValueError("exact two-agent partition oracle requires fleet_size=2")
+    if max_targets < 1:
+        raise ValueError("max_targets must be positive")
+    if len(manifest.targets) > max_targets:
+        raise ValueError(f"exact two-agent partition supports at most {max_targets} targets")
+    if max_partition_evaluations < 1:
+        raise ValueError("max_partition_evaluations must be positive")
+    if manifest.scenario_hash != scenario.scenario_hash:
+        raise ValueError("manifest and ScenarioSpec are not bound")
+    if episode.scenario_hash != scenario.scenario_hash:
+        raise ValueError("EpisodeSpec and ScenarioSpec are not bound")
+    if episode.scenario_public_hash != scenario.public_hash:
+        raise ValueError("EpisodeSpec public scenario binding is inconsistent")
+    if scenario.catalogue_hash != catalogue.content_hash:
+        raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
+
+    targets = tuple(manifest.targets)
+    target_count = len(targets)
+    all_mask = (1 << target_count) - 1
+    pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
+    starts = tuple(pose_map.get(pose_id) for pose_id in episode.agent_start_pose_ids)
+    if any(start is None for start in starts):
+        unknown = sorted(set(episode.agent_start_pose_ids) - pose_map.keys())
+        raise ValueError(f"unknown start ViewPose IDs: {unknown}")
+    typed_starts = tuple(start for start in starts if start is not None)
+    communication_delay_s, expected_attempts = _communication_delay_s(episode)
+
+    # Cache every feasible solo subset with one DP per agent.  The partition
+    # loop below only combines cached routes, so runtime is bounded by two
+    # exponential DPs plus a small 3^N joint-assignment scan.
+    solo_episodes = tuple(
+        replace(
+            episode,
+            fleet_size=1,
+            agent_start_pose_ids=(episode.agent_start_pose_ids[index],),
+            energy_budget_j=episode.energy_budget_j / episode.fleet_size,
+        )
+        for index in range(2)
+    )
+    solo_routes = tuple(
+        _enumerate_exact_single_agent_routes(
+            targets,
+            typed_starts[index],
+            solo_episodes[index],
+            pose_map,
+            catalogue,
+            max_targets=max_targets,
+        )
+        for index in range(2)
+    )
+
+    best: tuple[
+        tuple[object, ...],
+        _RouteMetrics,
+        _RouteMetrics,
+        float,
+        float,
+        bool,
+        bool,
+    ] | None = None
+    evaluations = 0
+    for first_mask in range(1 << target_count):
+        remaining = all_mask ^ first_mask
+        second_mask = remaining
+        while True:
+            evaluations += 1
+            if evaluations > max_partition_evaluations:
+                raise ValueError(
+                    "exact two-agent partition evaluation budget exceeded; "
+                    "no exact result was produced"
+                )
+            first_route = solo_routes[0].get(first_mask)
+            second_route = solo_routes[1].get(second_mask)
+            if first_route is not None and second_route is not None:
+                valid, collision_ok, communication_ok, clearance, _bytes = _constraint_check(
+                    (first_route, second_route), typed_starts, episode
+                )
+                reachable = frozenset(first_route.target_ids + second_route.target_ids)
+                makespan = max(first_route.makespan_s, second_route.makespan_s)
+                energy = first_route.energy_j + second_route.energy_j
+                score = (
+                    len(reachable),
+                    -makespan,
+                    -energy,
+                    tuple(sorted(reachable)),
+                )
+                if valid and (best is None or score > best[0]):
+                    best = (
+                        score,
+                        first_route,
+                        second_route,
+                        clearance,
+                        makespan,
+                        collision_ok,
+                        communication_ok,
+                    )
+            if second_mask == 0:
+                break
+            second_mask = (second_mask - 1) & remaining
+
+    if best is None:
+        raise ValueError(
+            "no jointly executable two-agent partition exists under the CPU constraints"
+        )
+
+    (
+        _score,
+        first_route,
+        second_route,
+        minimum_clearance,
+        makespan,
+        collision_ok,
+        communication_ok,
+    ) = best
+    reachable = frozenset(first_route.target_ids + second_route.target_ids)
+    unresolved = manifest.ids() - reachable
+    selected_targets = tuple(target for target in targets if target.target_id in reachable)
+    lower_bound = _lower_bound(selected_targets, typed_starts, pose_map, episode)
+    gap = max(0.0, (makespan - lower_bound) / max(lower_bound, 1e-9))
+    routes = (
+        AgentRouteEvidence(
+            0,
+            typed_starts[0].pose_id,
+            first_route.pose_ids,
+            first_route.target_ids,
+            first_route.arrival_times_s,
+            0.0,
+            first_route.route_distance_m,
+            first_route.makespan_s,
+            first_route.energy_j,
+            True,
+        ),
+        AgentRouteEvidence(
+            1,
+            typed_starts[1].pose_id,
+            second_route.pose_ids,
+            second_route.target_ids,
+            second_route.arrival_times_s,
+            0.0,
+            second_route.route_distance_m,
+            second_route.makespan_s,
+            second_route.energy_j,
+            True,
+        ),
+    )
+    time_ok = all(route.makespan_s <= episode.time_budget_s + 1e-9 for route in routes)
+    energy_ok = all(
+        route.energy_j <= episode.energy_budget_j / episode.fleet_size + 1e-9
+        for route in routes
+    )
+    communication_bytes = len(reachable) * _COMMUNICATION_PACKET_BYTES * expected_attempts
+    return FleetReachabilityResult(
+        scenario.scenario_hash,
+        episode.episode_hash,
+        reachable,
+        unresolved,
+        sum(route.route_distance_m for route in routes),
+        evidence_kind=EXACT_TWO_AGENT_VERSION,
+        formal=False,
+        optimality_gap=gap,
+        agent_routes=routes,
+        makespan_s=makespan,
+        lower_bound_s=lower_bound,
+        upper_bound_s=makespan,
+        constraint_status={
+            "kinematics": True,
+            "static_geometry": True,
+            "return_to_base": all(route.return_to_base for route in routes),
+            "time_budget": time_ok,
+            "energy_budget": energy_ok,
+            "collision_avoidance": collision_ok,
+            "communication_topology": communication_ok,
+            "executable": True,
+        },
+        unresolved_ids=unresolved,
+        solver_version=EXACT_TWO_AGENT_VERSION,
+        communication_bytes=communication_bytes,
+        communication_latency_s=len(reachable) * communication_delay_s,
+        minimum_clearance_m=minimum_clearance,
+        solver_metadata={
+            "target_count": target_count,
+            "partition_evaluations": evaluations,
+            "max_targets": max_targets,
+            "max_partition_evaluations": max_partition_evaluations,
+            "joint_collision_and_connectivity_check": True,
+            "formal_boundary": (
+                "solo Pareto frontiers are exact; joint native optimum is not certified"
+            ),
+        },
     )

@@ -172,6 +172,33 @@ def test_cli_runs_bounded_oracle_without_promoting_it_to_formal_admission(
     assert exact["optimality_gap"] == 0.0
 
 
+def test_cli_runs_exact_two_agent_partition_diagnostic(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle"
+    evidence = tmp_path / "two-agent-oracle.json"
+    args = _build_args(bundle)
+    args[args.index("1", args.index("--fleet-size"))] = "2"
+    assert main(args) == 0
+    assert (
+        main(
+            [
+                "bounded-oracle",
+                "--solver",
+                "exact-two-partition",
+                "--bundle",
+                str(bundle),
+                "--output",
+                str(evidence),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(evidence.read_text(encoding="utf-8"))
+    assert result["evidence_kind"] == "exact-two-agent-partition-v1"
+    assert result["formal"] is False
+    assert len(result["agent_routes"]) == 2
+    assert result["solver_metadata"]["partition_evaluations"] > 0
+
+
 def test_cli_refuses_existing_output_without_leaving_staging_files(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle"
     bundle.mkdir()

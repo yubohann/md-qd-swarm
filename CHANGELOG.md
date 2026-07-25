@@ -4,6 +4,21 @@
 
 ### Changed
 
+- Added the evaluator-private `exact-two-agent-partition-v1` CPU diagnostic and
+  `--solver exact-two-partition`. It reuses per-agent Pareto subset caches,
+  checks disjoint assignments jointly for time, per-agent energy, collision,
+  return, and communication constraints, and records both route lineages. It is
+  deliberately `formal=false`: a CPU partition diagnostic is not a native
+  multi-agent N2 optimum.
+- Added exact-single and exact-two infeasible-energy regressions so unresolved
+  target IDs cannot disappear when no non-empty route fits. Added the 100-item
+  historical failure review, with confirmed, guarded, and open risks separated.
+
+### Verification
+
+- 116 CPU pytest cases pass in the pinned `env_isaaclab` interpreter. The exact
+  two-agent comparison artifact is external, hash-linked, and non-formal.
+
 - Added an explicit episode energy budget to private and public episode
   identities, including a CLI override and a deterministic default. Added the
   evaluator-only `bounded-oracle-v1` planner: it emits one coherent multi-agent

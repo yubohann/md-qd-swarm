@@ -1,8 +1,8 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（原生 N1 FOV 标定与前置拒绝修复）
+- 最后更新：2026-07-25（exact-two CPU 诊断、历史失败复核与发布状态核对）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main`（v14 FOV 一致 full-candidate 诊断待提交）
+- 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -63,13 +63,16 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：111 个 pytest case、34 文件 repository checker 和
+- 2026-07-25 最新复核：116 个 pytest case、34 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
 - 完整代码与反例记录见
   [2026-07-25 合同重构与复查](CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md)。
+- 历史失败的 100 项防回归清单见
+  [历史失败复核](HISTORICAL_FAILURE_REVIEW_2026-07-25.md)。其中只有
+  `confirmed`/`guarded` 项可作为当前证据，`open` 项仍禁止写成论文结论。
 - 原生 City-Lite 静态资产哈希、碰撞计数、飞行域和 claim boundary 见
   [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md)。该记录明确
   `scene_runtime_admission=false` 和 `formal_collection=false`，不能替代 N1-N5。
@@ -114,7 +117,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - `active`（CPU 与原生诊断）：bundle 已输出 evaluator-private N0→N1 audit；原生 v1/v2 sweep 已完成 bounded raycast/rendered-depth checks，但仍未完成位置/yaw/pitch 分辨率收敛。
 - `active`（CPU bounded；依赖 E 才能 formal）：已加入带上下界、路线、动力学、
   通信、避碰、返航和能量约束的 `bounded-oracle-v1`；原生 N1 收敛与正式 N2
-  admission 仍未通过。
+  admission 仍未通过。新增 `exact-two-agent-partition-v1` 只做小规模 CPU
+  分区诊断，明确 `formal=false`，不能替代 native joint solver。
 - `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
 - `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-3 私有 manifest 上完成原生归档闭环。
 - `not-started`：1/2/4/8 机和经过 N2 校准的正式任务矩阵。
@@ -573,6 +577,13 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | F-022 | funnel/CLI 接受局部替换的冻结输入 | evaluator 不重验 manifest；CLI 忽略 envelope hash/未知字段 | 内层对象可重算不等于完整 artifact 未变 | 重生成 manifest 并全量核对 JSON envelope/metadata | 重排 manifest、伪造外层 hash、额外字段均失败 |
 | F-023 | 冻结合同可被外部容器突变 | frozen dataclass 原样保存 list/set | 属性不可赋值不等于深层不可变 | tuple/frozenset 防御性复制，数值规范化 | 外部突变不改变内容/hash；bool 整数被拒绝；等价数值同 hash |
 | F-024 | 超时 receipt 仍能投影给在线学习 | funnel 拦截了超时，但 `project_outcome` 没拦 | 最终计分拒绝不等于学习链未污染 | outcome 投影也检查 token action budget | 超时 receipt 无法产生 PublicActionOutcome |
+| F-025 | exact single 在不可行实例丢失 unresolved IDs | 空路线没有回写剩余目标 | 空结果可能被误读成没有目标 | 返回 manifest 全量差集并回归断言 | 1 J 单机保留全部 unresolved |
+| F-026 | exact two 重复 DP 导致诊断卡顿 | 每个 partition 重算相同 solo subset | 运行时间随分区重复指数膨胀 | 每个 agent 只建一次 Pareto subset cache | 8 目标分区在预算内完成 |
+| F-027 | exact two 第二架路线错误标为 agent 0 | route evidence 使用固定索引 | 无法证明完整 fleet lineage | 使用真实 agent index 并要求 `range(fleet)` | route indices 恰为 0,1 |
+| F-028 | exact two 偷用总能量预算 | 两个 solo solver 共享 episode 总预算 | 多机可达上限被虚增 | 每机使用 `total/fleet` 并联合复核 | 1 J 双机均为空路线 |
+| F-029 | solo Pareto 被误称联合多机最优 | 逐机最优不保证联合碰撞/通信最优 | optimality gap 语义错误 | evidence 明确 `formal=false` | 只能作 CPU diagnostic |
+| F-030 | 默认 `python` 不是 IsaacLab Python | 系统 PATH 曾指向 Inkscape | native 命令可能假成功或报错 | native 命令记录绝对解释器路径 | `env_isaaclab` 导入通过 |
+| F-031 | 文档发布状态落后于真实 remote | 旧 ship-log 保留未推送结论 | 本地/远端状态被误报 | 提交前核对 HEAD、origin/main、branch -a | 两者一致才写已发布 |
 
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
@@ -582,7 +593,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 111 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep 与 bounded/exact oracle 回归 |
+| CPU pytest | 116 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep 与 bounded/exact oracle 回归 |
 | repository checker | 通过，34 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -843,10 +854,11 @@ surface/occlusion statistics, and N2-N5 are still open.
 - Next falsifiable experiment: extend exact checking to a bounded 2-agent
   partition on the same frozen manifest, then report target-set agreement and
   lower/upper-bound coverage before expanding to 4/8 agents.
-- Publication: local `main` contains implementation commit `6a12f69` and
-  verification commit `4824b18`; remote `origin/main` is still `11d3352`.
-  Two push attempts and one `ls-remote` failed on the external GitHub 443
-  connection. No force push or history rewrite was attempted.
+- Historical publication note (superseded): the earlier bounded-oracle update
+  recorded local commits `6a12f69`/`4824b18` while the remote was temporarily
+  unreachable. The current remote state is always determined by the latest
+  `git rev-parse HEAD`, `git rev-parse origin/main`, and `git branch -a` check,
+  not by this historical paragraph.
 
 ## 15. 每次更新模板
 
@@ -860,3 +872,39 @@ surface/occlusion statistics, and N2-N5 are still open.
 这次反思改变了什么：
 下一步最小可证伪实验：
 ```
+
+## 16. 2026-07-25 exact-two 与历史失败复核
+
+更新时间 / commit：2026-07-25 / 本轮工作树（待提交）。
+
+本轮在 `src/md_qd_swarm/oracle/contracts.py` 增加
+`exact-two-agent-partition-v1`：对两个 agent 的不相交目标分区复用每机 Pareto
+子集缓存，再对联合路线执行时间、每机能量、碰撞、返航和通信连通性检查。它的
+`formal=false` 是有意的：逐机 Pareto 最优不能证明联合多机最优，CPU 直线模型也
+不能替代原生 Isaac 动力学。CLI 入口为：
+
+```powershell
+rivermark-task bounded-oracle --solver exact-two-partition `
+  --bundle <frozen-two-agent-bundle> --output <private-evidence.json>
+```
+
+外部诊断目录 `E:\rivermark-runs\cpu-n2-exact-two-20260725` 的结果为：bounded
+与 exact-two 均在 8/8 目标上可执行；makespan 分别为 `32.3101 s` 与 `22.9556 s`；
+分区枚举 `6561`；artifact SHA-256 分别为
+`9A458A4FE159E5B338805F8240EFA5F1261D30AAEEFD2AE9A67ACFF2A20ABC3B`、
+`039F4F751D0AAE037788C708A88A94A14B03D90CDFAE47BC7F6718D438A45C0E` 和
+`BA1A922F4037B2DA47FE4B1E3D873641EC902BE82361D3709AE73ED2302BEB65`。
+三份都明确 `formal=false`，不是 native N2 证据。
+
+历史复核新增 F-025--F-031，并建立 100 项清单
+[HISTORICAL_FAILURE_REVIEW_2026-07-25.md](HISTORICAL_FAILURE_REVIEW_2026-07-25.md)。
+清单将 127 个历史提交中的已确认根因、当前 validator 防护和仍开放风险分开，
+不把“有测试”写成“有科学结论”。
+
+本轮最小回归命令与结果：`env_isaaclab\python.exe -m pytest -q` 通过 116 个用例；
+exact single/双机低能量反例均保留完整 `unresolved_ids`；repository checker、
+Ruff、build、editable install 和 `git diff --check` 仍需在提交前重新执行。
+
+当前阻塞不变：native N1 位置/yaw/pitch 收敛、native joint N2、N3→N4→N5 receipt、
+双 episode online QD+RL 和正式统计尚未完成。下一步最小实验仍是固定公开姿态网格、
+只增加位置分辨率，比较 raycast/depth witness 的收敛并保持 `formal=false`。

@@ -52,6 +52,16 @@ For a one-agent bundle with at most 12 targets, add
 scoped to that explicit model and does not certify native Isaac dynamics or
 multi-agent optimality.
 
+For a two-agent diagnostic bundle with at most 10 targets, use
+`--solver exact-two-partition`. It exhaustively combines cached per-agent CPU
+routes and checks the pair jointly, but remains `formal=false`: a solo Pareto
+partition is not a proof of a native multi-agent optimum.
+
+The 100-item historical failure review is tracked in
+[docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).
+It separates confirmed reproductions, current guards, and open risks; open risks
+must not be converted into paper claims.
+
 The native scene provenance and its explicit non-admission boundary are recorded
 in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).
 The bounded target-free native runtime smoke is recorded in

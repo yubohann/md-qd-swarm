@@ -1,5 +1,30 @@
 # Ship Log
 
+## 2026-07-25 exact-two diagnostic and historical failure review
+
+The current publication baseline is the single `main` branch. The exact-two
+CPU partition diagnostic, its infeasible-budget regressions, and the 100-item
+historical failure review are being shipped in this update. The diagnostic is
+explicitly `formal=false`; it does not admit native N2 or any QD/RL result.
+Git is the authority for the current commit SHA and publication state. Older
+publication-blocker entries in this file are historical records and are not the
+current remote state.
+
+Verification for this update must use the absolute IsaacLab interpreter
+`C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`, then check
+`HEAD == origin/main` and that only `main` exists.
+
+## Current verification: exact-two and history review
+
+- PASS: 116 CPU pytest cases in the pinned `env_isaaclab` interpreter
+- PASS: repository checker over 34 Python files
+- PASS: Ruff over `src tests tools`
+- PASS: wheel/sdist build and editable install with `build<1.4`
+- PASS: `git diff --check`
+- PASS: exact-single and exact-two infeasible-budget regressions
+- NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
+  semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
+
 ## Scenario, episode, method, and evidence boundaries
 
 Date: 2026-07-25
@@ -32,11 +57,11 @@ On the frozen 8-target fixture, it retained all 8 in about 27.03 s while the
 greedy bounded planner retained all 8 in about 38.06 s. This validates that the
 bounded route is feasible but not optimal; it does not validate native N2.
 
-## Verification: bounded/exact CPU contracts
+## Historical verification: bounded/exact CPU contracts
 
 Implementation commit: `6a12f69` (`Add auditable bounded N2 oracle`)
 
-- PASS: 111 CPU pytest cases (`pytest -q`)
+- PASS: 111 CPU pytest cases (`pytest -q`) at the time of that historical commit
 - PASS: repository checker over 34 Python files
 - PASS: Ruff over `src tests tools`
 - PASS: wheel/sdist build and editable install with `build<1.4`
@@ -46,7 +71,7 @@ Implementation commit: `6a12f69` (`Add auditable bounded N2 oracle`)
 - NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
   semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
 
-## Publication status
+## Historical publication status (superseded)
 
 Local implementation commits `6a12f69` and `4824b18` are present on the only
 local branch `main`. Two `git push origin main` attempts and a read-only
