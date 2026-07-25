@@ -21,6 +21,14 @@
 - Completed a full-candidate native render diagnostic on the same frozen N0;
   it retained 104 fine-resolution witnesses versus 22 at budget 4, confirming
   render-budget sensitivity without changing the non-admitted claim boundary.
+- Upgraded the native N1 diagnostic schema to v2: yaw is now sampled from a
+  target-independent public grid and fixed yaw/pitch FOV admission replaces the
+  previous per-target look-at orientation. Added CPU coverage for yaw wrapping,
+  pitch-aware camera forward vectors, and invalid yaw spacing.
+- Added fail-closed pinhole FOV aspect validation. The native diagnostic now
+  derives vertical FOV from the render dimensions when it is omitted and rejects
+  an explicit aspect-inconsistent pair before Isaac Kit allocation; a compatible
+  native smoke confirmed the measured intrinsics.
 
 - Added the Isaac-only `native-geometry-scan` tool and regression coverage. It
   reads the composed City-Lite USD `Cube`/`Mesh` prims, binds mesh hashes and

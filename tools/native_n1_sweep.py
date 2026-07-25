@@ -17,11 +17,12 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v1"
+_SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v2"
 _RESOLUTION_STEPS = {"coarse": 12.0, "medium": 8.0, "fine": 4.0}
 _RAY_TOLERANCE_M = 0.15
 _POSE_TOLERANCE_M = 0.05
 _FORWARD_ALIGNMENT_MIN = 0.999
+_FOV_TOLERANCE_DEG = 0.5
 _TARGET_RADIUS_M = 0.20
 
 
@@ -34,8 +35,19 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--camera-pitch-deg", type=float, default=15.0)
+    parser.add_argument(
+        "--yaw-step-deg",
+        type=float,
+        default=45.0,
+        help="public ViewPose yaw spacing; must divide 360 degrees",
+    )
     parser.add_argument("--horizontal-fov-deg", type=float, default=104.0)
-    parser.add_argument("--vertical-fov-deg", type=float, default=74.0)
+    parser.add_argument(
+        "--vertical-fov-deg",
+        type=float,
+        default=None,
+        help="vertical FOV; defaults to the aspect-consistent value for width/height",
+    )
     parser.add_argument("--recognition-range-m", type=float, default=10.0)
     parser.add_argument("--width", type=int, default=96)
     parser.add_argument("--height", type=int, default=72)
@@ -141,6 +153,48 @@ def _elevation_in_pitch_fov(
     return abs(elevation_deg + pitch_down_deg) <= vertical_fov_deg * 0.5
 
 
+def _azimuth_in_yaw_fov(
+    origin: Sequence[float],
+    target: Sequence[float],
+    yaw_deg: float,
+    horizontal_fov_deg: float,
+) -> bool:
+    """Check a target against a fixed, target-independent camera yaw."""
+
+    dx = float(target[0]) - float(origin[0])
+    dy = float(target[1]) - float(origin[1])
+    if math.hypot(dx, dy) <= 1.0e-9:
+        return True
+    target_yaw = math.degrees(math.atan2(dy, dx))
+    yaw_error = abs((target_yaw - yaw_deg + 180.0) % 360.0 - 180.0)
+    return yaw_error <= horizontal_fov_deg * 0.5
+
+
+def _camera_forward_from_yaw_pitch(
+    yaw_deg: float, pitch_down_deg: float
+) -> tuple[float, float, float]:
+    """Return USD/OpenGL camera -Z forward for public yaw/pitch angles."""
+
+    yaw = math.radians(float(yaw_deg))
+    pitch_down = math.radians(float(pitch_down_deg))
+    horizontal = math.cos(pitch_down)
+    return (
+        horizontal * math.cos(yaw),
+        horizontal * math.sin(yaw),
+        -math.sin(pitch_down),
+    )
+
+
+def _yaw_values(step_deg: float) -> tuple[float, ...]:
+    step = _finite(step_deg, "yaw-step-deg")
+    if step <= 0.0 or step > 360.0:
+        raise RuntimeError("yaw-step-deg must be in (0, 360]")
+    count = 360.0 / step
+    if abs(count - round(count)) > 1.0e-9:
+        raise RuntimeError("yaw-step-deg must divide 360 degrees")
+    return tuple(index * step for index in range(int(round(count))))
+
+
 def _world_to_camera(
     stage: Any, prim_path: str, point: Sequence[float], pxr: Any
 ) -> tuple[float, float, float]:
@@ -228,6 +282,73 @@ def _intrinsics(camera: Any, np: Any) -> tuple[float, float, float, float]:
     return values
 
 
+def _aperture_for_fov(focal_length: float, fov_deg: float) -> float:
+    focal = _finite(focal_length, "focal-length")
+    fov = _finite(fov_deg, "fov-deg")
+    if focal <= 0.0 or not 0.0 < fov < 180.0:
+        raise RuntimeError("focal length and FOV must be finite and in range")
+    return 2.0 * focal * math.tan(math.radians(fov) * 0.5)
+
+
+def _fov_from_intrinsics(
+    fx: float, fy: float, width: int, height: int
+) -> tuple[float, float]:
+    if fx <= 0.0 or fy <= 0.0 or width <= 0 or height <= 0:
+        raise RuntimeError("camera intrinsics and image size must be positive")
+    return (
+        math.degrees(2.0 * math.atan(float(width) / (2.0 * fx))),
+        math.degrees(2.0 * math.atan(float(height) / (2.0 * fy))),
+    )
+
+
+def _vertical_fov_for_aspect(
+    horizontal_fov_deg: float, width: int, height: int
+) -> float:
+    horizontal = _finite(horizontal_fov_deg, "horizontal-fov-deg")
+    if not 0.0 < horizontal < 180.0 or width <= 0 or height <= 0:
+        raise RuntimeError("FOV and image dimensions must be positive and in range")
+    return math.degrees(
+        2.0
+        * math.atan(
+            (float(height) / float(width)) * math.tan(math.radians(horizontal) * 0.5)
+        )
+    )
+
+
+def _resolve_fov_pair(
+    horizontal_fov_deg: float,
+    vertical_fov_deg: float | None,
+    width: int,
+    height: int,
+) -> tuple[float, float]:
+    """Resolve a physically consistent pinhole FOV pair for the image aspect.
+
+    Isaac's pinhole camera derives the vertical aperture from the horizontal
+    aperture and render aspect ratio.  Accepting an independently specified,
+    incompatible vertical FOV would make the public geometry test one FOV and
+    the rendered camera use another, so explicit mismatches fail closed.
+    """
+
+    horizontal = _finite(horizontal_fov_deg, "horizontal-fov-deg")
+    if width < 1 or height < 1:
+        raise RuntimeError("camera image dimensions must be positive")
+    if not 1.0 < horizontal < 179.0:
+        raise RuntimeError("horizontal-fov-deg must be in (1, 179)")
+    aspect_vertical = _vertical_fov_for_aspect(horizontal, width, height)
+    if vertical_fov_deg is None:
+        return horizontal, aspect_vertical
+    vertical = _finite(vertical_fov_deg, "vertical-fov-deg")
+    if not 1.0 < vertical < 179.0:
+        raise RuntimeError("vertical-fov-deg must be in (1, 179)")
+    if abs(vertical - aspect_vertical) > _FOV_TOLERANCE_DEG:
+        raise RuntimeError(
+            "vertical-fov-deg is inconsistent with image aspect ratio: "
+            f"requested={vertical:.3f}, expected={aspect_vertical:.3f} "
+            f"for horizontal={horizontal:.3f} and size={width}x{height}"
+        )
+    return horizontal, vertical
+
+
 def _render_check(
     *,
     stage: Any,
@@ -236,14 +357,19 @@ def _render_check(
     target: Any,
     pose: tuple[float, float, float],
     target_position: tuple[float, float, float],
+    view_target_position: tuple[float, float, float],
     camera_path: str,
     author_look_at: Any,
     usd_pose_closure: Any,
     camera_semantic_metadata: Any,
+    expected_horizontal_fov_deg: float,
+    expected_vertical_fov_deg: float,
+    width: int,
+    height: int,
     pxr: Any,
     np: Any,
 ) -> dict[str, Any]:
-    author_look_at(stage, camera_path, eye=pose, target=target_position)
+    author_look_at(stage, camera_path, eye=pose, target=view_target_position)
     sim.render()
     camera.update(0.0)
     # Direct USD authoring is the render-facing source of truth.  IsaacLab's
@@ -253,7 +379,7 @@ def _render_check(
         stage,
         camera_path,
         expected_eye=pose,
-        expected_target=target_position,
+        expected_target=view_target_position,
     )
     usd_pose_error = _finite(usd_closure.get("position_error_m"), "USD camera pose error")
     usd_forward_alignment = _finite(
@@ -278,6 +404,19 @@ def _render_check(
     fabric_pose_error = float(np.linalg.norm(observed[0] - np.asarray(pose, dtype=np.float64)))
     if not math.isfinite(fabric_pose_error):
         raise RuntimeError("Fabric camera pose error is not finite")
+    fx, fy, cx, cy = _intrinsics(camera, np)
+    measured_horizontal_fov, measured_vertical_fov = _fov_from_intrinsics(
+        fx, fy, width, height
+    )
+    if (
+        abs(measured_horizontal_fov - expected_horizontal_fov_deg) > _FOV_TOLERANCE_DEG
+        or abs(measured_vertical_fov - expected_vertical_fov_deg) > _FOV_TOLERANCE_DEG
+    ):
+        raise RuntimeError(
+            "camera FOV calibration mismatch: "
+            f"measured=({measured_horizontal_fov:.3f},{measured_vertical_fov:.3f}) "
+            f"expected=({expected_horizontal_fov_deg:.3f},{expected_vertical_fov_deg:.3f})"
+        )
     camera_point = _world_to_camera(stage, camera_path, target_position, pxr)
     forward_depth = -camera_point[2]
     if forward_depth <= 0.0:
@@ -288,8 +427,9 @@ def _render_check(
             "usd_forward_alignment_cosine": usd_forward_alignment,
             "fabric_pose_error_m": fabric_pose_error,
             "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
+            "measured_horizontal_fov_deg": measured_horizontal_fov,
+            "measured_vertical_fov_deg": measured_vertical_fov,
         }
-    fx, fy, cx, cy = _intrinsics(camera, np)
     u = int(round(fx * camera_point[0] / forward_depth + cx))
     v = int(round(cy - fy * camera_point[1] / forward_depth))
     depth = _image_2d(camera.data.output["distance_to_image_plane"], np)
@@ -306,6 +446,8 @@ def _render_check(
             "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
             "semantic_target_ids": list(target_semantic_ids),
             "semantic_mapping_available": bool(target_semantic_ids),
+            "measured_horizontal_fov_deg": measured_horizontal_fov,
+            "measured_vertical_fov_deg": measured_vertical_fov,
         }
     depth_value = float(depth[v, u])
     semantic_value = int(semantic[v, u])
@@ -328,6 +470,8 @@ def _render_check(
         "fabric_pose_error_m": fabric_pose_error,
         "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
         "intrinsics": [fx, fy, cx, cy],
+        "measured_horizontal_fov_deg": measured_horizontal_fov,
+        "measured_vertical_fov_deg": measured_vertical_fov,
     }
 
 
@@ -337,6 +481,12 @@ def _write(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
+    horizontal_fov, vertical_fov = _resolve_fov_pair(
+        args.horizontal_fov_deg,
+        args.vertical_fov_deg,
+        args.width,
+        args.height,
+    )
     from rivermark_benchmark.isaac_capture import _activate_local_isaaclab_source
 
     if _activate_local_isaaclab_source() is None:
@@ -374,13 +524,10 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         if args.width < 32 or args.height < 24:
             raise RuntimeError("camera resolution is too small")
         pitch_down = _finite(args.camera_pitch_deg, "camera-pitch-deg")
-        horizontal_fov = _finite(args.horizontal_fov_deg, "horizontal-fov-deg")
-        vertical_fov = _finite(args.vertical_fov_deg, "vertical-fov-deg")
         max_range = _finite(args.recognition_range_m, "recognition-range-m")
+        yaw_values = _yaw_values(args.yaw_step_deg)
         if (
             not 0.0 <= pitch_down < 90.0
-            or not 1.0 < horizontal_fov < 179.0
-            or not 1.0 < vertical_fov < 179.0
             or max_range <= 0.0
         ):
             raise RuntimeError("invalid camera geometry arguments")
@@ -408,12 +555,18 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         print("native-n1-sweep: simulation-created", flush=True)
         target_paths = _make_scene(sim_utils, manifest)
         camera_path = "/World/N1Camera"
+        focal_length = 24.0
         camera_cfg = CameraCfg(
             prim_path=camera_path,
             offset=CameraCfg.OffsetCfg(
                 pos=(0.0, 0.0, 0.0), rot=(1.0, 0.0, 0.0, 0.0), convention="world"
             ),
-            spawn=sim_utils.PinholeCameraCfg(clipping_range=(0.1, max(20.0, max_range + 2.0))),
+            spawn=sim_utils.PinholeCameraCfg(
+                focal_length=focal_length,
+                horizontal_aperture=_aperture_for_fov(focal_length, horizontal_fov),
+                vertical_aperture=_aperture_for_fov(focal_length, vertical_fov),
+                clipping_range=(0.1, max(20.0, max_range + 2.0)),
+            ),
             width=args.width,
             height=args.height,
             data_types=["rgb", "distance_to_image_plane", "semantic_segmentation"],
@@ -428,6 +581,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         query = get_physx_scene_query_interface()
         rows: list[dict[str, Any]] = []
         observed_semantic_target_ids: set[int] = set()
+        measured_fov: tuple[float, float] | None = None
         for resolution_id, spacing in _RESOLUTION_STEPS.items():
             print(f"native-n1-sweep: resolution={resolution_id}", flush=True)
             positions = _lattice(scan.bounds, spacing)
@@ -444,20 +598,34 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                         position, target_position, pitch_down, vertical_fov
                     ):
                         continue
-                    clear, ray = _ray_clear(query, position, target_position, max_range)
-                    if not clear:
-                        continue
-                    by_target[target.target_id].append(
-                        {
-                            "witness_id": (
-                                f"{resolution_id}-p{position_index:05d}-t{target_index:03d}"
-                            ),
-                            "position_w_m": list(position),
-                            "target_distance_m": distance,
-                            "raycast": ray,
-                            "direction_w": list(direction),
-                        }
-                    )
+                    for yaw_index, yaw_deg in enumerate(yaw_values):
+                        if not _azimuth_in_yaw_fov(
+                            position, target_position, yaw_deg, horizontal_fov
+                        ):
+                            continue
+                        view_forward = _camera_forward_from_yaw_pitch(yaw_deg, pitch_down)
+                        view_target = tuple(
+                            position[axis] + view_forward[axis] for axis in range(3)
+                        )
+                        clear, ray = _ray_clear(query, position, target_position, max_range)
+                        if not clear:
+                            continue
+                        by_target[target.target_id].append(
+                            {
+                                "witness_id": (
+                                    f"{resolution_id}-p{position_index:05d}"
+                                    f"-y{yaw_index:03d}-t{target_index:03d}"
+                                ),
+                                "position_w_m": list(position),
+                                "target_distance_m": distance,
+                                "raycast": ray,
+                                "direction_w": list(direction),
+                                "view_forward_w": list(view_forward),
+                                "view_target_w_m": list(view_target),
+                                "view_yaw_deg": yaw_deg,
+                                "view_pitch_down_deg": pitch_down,
+                            }
+                        )
             for _target_index, target in enumerate(targets):
                 candidates = by_target[target.target_id]
                 checked = candidates[: args.max_render_checks]
@@ -470,14 +638,30 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                         target=target,
                         pose=tuple(candidate["position_w_m"]),
                         target_position=target.position,
+                        view_target_position=tuple(candidate["view_target_w_m"]),
                         camera_path=camera_path,
                         author_look_at=_author_camera_usd_look_at,
                         usd_pose_closure=_camera_usd_pose_closure_for_view,
                         camera_semantic_metadata=_camera_semantic_metadata,
+                        expected_horizontal_fov_deg=horizontal_fov,
+                        expected_vertical_fov_deg=vertical_fov,
+                        width=args.width,
+                        height=args.height,
                         pxr=type("PXR", (), {"Gf": Gf, "Usd": Usd, "UsdGeom": UsdGeom}),
                         np=np,
                     )
                     candidate["rendered_depth"] = rendered
+                    rendered_fov = (
+                        float(rendered["measured_horizontal_fov_deg"]),
+                        float(rendered["measured_vertical_fov_deg"]),
+                    )
+                    if measured_fov is None:
+                        measured_fov = rendered_fov
+                    elif any(
+                        abs(rendered_fov[index] - measured_fov[index]) > _FOV_TOLERANCE_DEG
+                        for index in range(2)
+                    ):
+                        raise RuntimeError("camera FOV changed between rendered witnesses")
                     # Only a semantic pixel that passed the target predicate is
                     # an observation.  Metadata mappings describe possible IDs,
                     # but do not prove that a target pixel was rendered.
@@ -527,8 +711,15 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "seed": args.seed,
             "camera": {
                 "pitch_down_deg": pitch_down,
+                "yaw_step_deg": args.yaw_step_deg,
                 "horizontal_fov_deg": horizontal_fov,
                 "vertical_fov_deg": vertical_fov,
+                "measured_horizontal_fov_deg": (
+                    measured_fov[0] if measured_fov is not None else None
+                ),
+                "measured_vertical_fov_deg": (
+                    measured_fov[1] if measured_fov is not None else None
+                ),
                 "recognition_range_m": max_range,
                 "width": args.width,
                 "height": args.height,
@@ -541,6 +732,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "sampling": {
                 "kind": "native-flight-volume-lattice-v1",
                 "resolution_spacing_m": dict(_RESOLUTION_STEPS),
+                "yaw_values_deg": list(yaw_values),
                 "protected_clearance_m": 0.75,
                 "render_budget_per_target_resolution": args.max_render_checks,
             },
@@ -555,6 +747,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "native_collider_raycast": True,
                 "rendered_depth_semantic_checked": True,
                 "full_public_viewpose_universe": False,
+                "target_independent_orientation": True,
                 "formal_n1": False,
                 "n2_n5": False,
             },
@@ -602,12 +795,30 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        # Reject aspect-inconsistent camera geometry before starting Isaac Kit.
+        _resolve_fov_pair(
+            args.horizontal_fov_deg,
+            args.vertical_fov_deg,
+            args.width,
+            args.height,
+        )
         payload = _scan(args)
         print(
             json.dumps({"status": "scanned", "formal": False, "rows": len(payload["resolutions"])})
         )
         return 0
     except Exception as exc:
+        failure = {
+            "schema": _SCHEMA,
+            "status": "failed",
+            "formal": False,
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+        }
+        try:
+            _write(args.output, failure)
+        except Exception as write_error:
+            print(json.dumps({"status": "failure-artifact-error", "error": str(write_error)}))
         print(json.dumps({"status": "failed", "error": str(exc)}))
         return 1
 

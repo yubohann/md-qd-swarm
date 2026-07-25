@@ -98,12 +98,22 @@ depth/semantic checks. The command remains explicitly non-admitted:
   --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
   --target-count 8 --seed 20260725 `
   --output E:\rivermark-runs\native-n1-diagnostic-20260725\n1_sweep.json `
-  --max-render-checks 1 --headless
+  --max-render-checks 1 --yaw-step-deg 45 --headless
 ```
+
+The default `104` degree horizontal FOV derives the vertical FOV from the
+`96x72` render aspect (`87.659` degrees). An explicitly supplied vertical FOV
+must match that pinhole-camera aspect relation within `0.5` degrees; for
+example, `104x74` is rejected before Isaac Kit starts. This prevents the public
+FOV filter from disagreeing with the rendered camera calibration.
 
 The diagnostic uses USD camera pose closure as the render-facing source of
 truth, retains any stale Fabric pose as a separate field, and accepts a
 semantic pixel only when renderer metadata labels its id `search_target`.
+Yaw is sampled from a target-independent public ViewPose grid and targets are
+admitted only when they fall inside that fixed yaw/pitch FOV; the tool does not
+turn the camera toward each target. Render rows explicitly separate complete,
+rejected, and not-yet-rendered candidates.
 It does not establish converged N1, N2, native execution, N5 confirmation, or
 any QD/RL result. The live status and latest artifact hash are recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).

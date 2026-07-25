@@ -1,8 +1,8 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（原生 City-Lite 几何扫描竖切）
+- 最后更新：2026-07-25（原生 N1 FOV 标定与前置拒绝修复）
 - 当前阶段：benchmark 重构
-- 当前审计基线：`main`（本轮原生几何扫描修复待提交）
+- 当前审计基线：`main`（本轮 FOV 标定修复待提交）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
 
 本文档是项目唯一的实时执行状态页。它不替代
@@ -63,7 +63,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：96 个 pytest case、34 文件 repository checker 和 Ruff 全部通过；
+- 2026-07-25 最新复核：103 个 pytest case、34 文件 repository checker 和 Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
@@ -91,7 +91,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   文件 SHA-256=`941a8a2a00fb958f71a0107d6a25df5438464f4c3881ea76660852df89d6b28d`，
   内部 `scan_sha256=c9e40e5ee8d9f30f34bf8ee152b2ed2e82f5111e49fc0037ec9e184ca2b29bee`。
   `NativeGeometryScan.from_payload()` 已通过；8/16/24/32/48/64 目标生成试验均可
-  返回指定数量，但低 occupancy 结构域会按阈值排除，且尚无 raycast/depth witness。
+  返回指定数量，但低 occupancy 结构域会按阈值排除；v1/v2 bounded raycast/depth
+  witness 已在外部运行目录留证，formal N1 仍未收敛。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -109,7 +110,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - `active`：City-Lite 原生静态 composition、collider 和飞行/命令域已由外部
   authority resolver 核验；SAR 目标支撑域、mesh occupancy、no-fly/slow zone
   和运行时 admission 尚未冻结，CPU 圆柱 catalogue 不能替代它。
-- `active`（CPU 诊断）：bundle 已输出 evaluator-private N0→N1 visibility audit；仍未用 Isaac raycast/rendered depth 做分辨率收敛验证。
+- `active`（CPU 与原生诊断）：bundle 已输出 evaluator-private N0→N1 audit；原生 v1/v2 sweep 已完成 bounded raycast/rendered-depth checks，但仍未完成位置/yaw/pitch 分辨率收敛。
 - `not-started`（依赖 E）：N2 目前只是贪心脚手架，没有最优性界、动力学、通信、避碰和返航。
 - `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
 - `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-3 私有 manifest 上完成原生归档闭环。
@@ -231,7 +232,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
   完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
   target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
   manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
-  均已实现并进入 96 个 pytest case。静态边界不是进程隔离。
+  均已实现并进入 103 个 pytest case。静态边界不是进程隔离。
 - 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
   fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
@@ -270,7 +271,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
 - 科学问题：分布标签是否真的对应可测的三维空间差异和 SAR 结构语义？
 - 已完成：连续三维候选、硬核最远点分散、显式中心/半径聚簇、mixed 组合、概率高度 profile、
   cylinder-ray 遮挡筛选、结构 provenance、私有分布/N0→N1 diagnostics 和容量失败。
-- 待做：原生 mesh 邻域 occupancy、Isaac raycast/rendered-depth 遮挡证据、可见面积和 ViewPose 收敛。
+- 已完成：原生 mesh/voxel occupancy、Isaac collider raycast、bounded rendered-depth/semantic checks；待做：可见面积/遮挡统计和完整 ViewPose 收敛。
 - Gate D：不同 pattern 的最近邻距离、区域熵、Ripley K/配对相关和高度熵方向正确；
   同 seed 可复现；任何方法路线变化不改变 manifest；每个目标有结构与几何证据。
 - 失败判据：标签分类准确率接近随机、目标数靠重复/放宽约束补齐、或退化到少数高度平面。
@@ -578,7 +579,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 96 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
+| CPU pytest | 103 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
 | repository checker | 通过，34 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -586,7 +587,8 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
 | City-Lite static authority | 哈希和静态 composition 通过 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
 | native target-free smoke | 通过，8 agents/8 steps；不含目标、不含正式 episode | [native smoke evidence](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
-| native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false` |
+| native N1 diagnostic | 已完成 v1/v2 bounded raycast/rendered-depth sweep；`formal=false` | v7/v9/v10/v11 外部 artifact 与 hash；不等于 N1 admission |
+| native runtime/N1-N5 | 未通过也未声称通过 | authority permissions 明确为 `false`；N2-N5 未启动 |
 
 Isaac-free preflight passed disk, GPU, runtime-lock, CF2X, and City-Lite
 authority checks when run against a clean external checkout. The first attempt
@@ -597,15 +599,17 @@ recorded as compatibility evidence, not a formal episode.
 本轮没有生成 formal task 或 private manifest；native smoke receipt 和 geometry
 scan 只保留在外部运行目录，其哈希已记录在本页。`native_evidence` 适配层已完成
 fail-closed 输入合同，旧的外部 `scene.json` 仍只有 AABB，不能拿它冒充 native
-几何；新的 scanner artifact 已提供 mesh/voxel occupancy，但尚无 raycast/depth
-witness。反思结论是：静态资产和几何扫描已经足以开始 B/D 的证据接线，但不能跳过
-独立目标生成和 ViewPose 收敛。下一步最小可证伪实验仍是“两类结构、8 个目标、
-raycast/depth 分辨率 sweep”，并且必须输出 `formal=false`。
+几何；新的 scanner artifact 已提供 mesh/voxel occupancy，v1/v2 另有 bounded
+raycast/depth witness。反思结论是：静态资产和几何扫描已经足以开始 B/D 的证据接线，但不能跳过
+独立目标生成和 ViewPose 收敛。v1/v2 已完成两类结构、8 个目标的 bounded
+raycast/depth sweep；下一步最小可证伪实验是固定朝向网格上的位置/yaw/pitch 收敛，
+并且必须输出 `formal=false`。
 
 本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
 修复后 manifest 必须从 scan、scenario hash、seed 和参数完整重生成，N1 未收敛或
-raycast/depth 不一致会 fail closed。该提交已推送到 `origin/main`；远端分支核对仍只有
+raycast/depth 不一致会 fail closed。随后 v1/v2 原生诊断补齐了 bounded raycast/depth
+证据，并发现目标感知 look-at 与渲染预算两个独立偏差，但仍不等于正式 N1。该提交已推送到 `origin/main`；远端分支核对仍只有
 `main`。
 
 ### 12.3 2026-07-25 原生几何扫描竖切
@@ -721,6 +725,57 @@ N1: the lattice still has no yaw/pitch resolution convergence, no rendered
 target surface-area/occlusion statistics, and no independent public ViewPose
 universe proof. The next falsifiable experiment is a pose-resolution sweep
 with the full candidate render budget, starting from the same frozen N0.
+
+### v2 target-independent orientation diagnostic
+
+The v1 sweep used a target-directed `look_at` for every candidate, which is not
+a valid public ViewPose orientation universe. The tool is now schema
+`md-qd-swarm.native-n1-diagnostic-sweep.v2`: it samples yaw independently of
+target coordinates (default 45 degree spacing), admits targets through fixed
+horizontal/vertical FOV checks, and renders using the sampled camera forward
+vector. Existing v1 artifacts remain historical and are not silently relabeled.
+
+The v2 budget-1 smoke artifact is outside the repository:
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v10_yaw45_budget1.json`,
+SHA-256
+`090A03FCA9FB10591D7C1A696CED7541B32B40A94215393F5ABDD15874D206A9`.
+It used the same frozen N0 and produced raycast candidate totals `19/42/383`
+with USD pose error `0.0 m` and forward cosine `>=0.9999999999999999` for all
+19 rendered witnesses. The full-candidate v2 artifact is
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v11_yaw45_fullcandidate.json`,
+SHA-256
+`DF5291D8B40A872385FA32B43BE39787F600038DA31389DB825911C4255C95AC`.
+It rendered all `19/42/383` candidates and retained `3/7/65` depth/semantic
+witnesses. Both artifacts remain `formal=false`: position spacing is still
+coarse/medium/fine only, yaw has not been resolution-swept, pitch remains a
+single sensor setting, and N2-N5 are not implemented.
+
+### FOV aspect calibration guard and compatible smoke
+
+The v12 run failed closed because the requested `104 x 74` degree pair
+disagreed with the `96 x 72` pinhole render aspect. Isaac measured
+`104.000 x 87.659` degrees. The failed artifact hash is
+`8C950BDCCE97B111D318541E472B59514D773EC95A0B6F9742583476371833E1`.
+
+The native CLI now derives vertical FOV from image aspect when the option is
+omitted and rejects an explicit mismatch (tolerance `0.5` degree) before Kit
+allocation. The compatible v13 budget-1 smoke was written outside the
+repository to
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v13_yaw45_aspect_budget1.json`
+with SHA-256
+`6EC4DE542D7E755701B33D61C6CDCA69E1B63FA78422F01A422E383A7CA470FE`.
+It measured `104.0000016 x 87.6591124` degrees for the requested/resolved
+`104.0 x 87.6591108` pair. Candidate totals were `21/44/405` at
+coarse/medium/fine; budget-1 rendered `6/6/8` candidates and retained
+`2/5/4` depth/semantic witnesses. The artifact remains `formal=false` and is
+only a calibration/runtime diagnostic; position/yaw/pitch convergence and
+N2-N5 remain open.
+
+The explicit-mismatch preflight was retained at
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_fov_preflight_reject.json`
+with SHA-256
+`20777DBC691A2912210F01D3DB023623B9E11CDDB2C7016D14E013B03EE1B5B0`; it
+returned exit code `1` without allocating Isaac Kit.
 
 ## 15. 每次更新模板
 

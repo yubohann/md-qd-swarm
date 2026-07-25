@@ -56,6 +56,48 @@ confirms that the earlier low counts were partly a render-budget artifact, but
 the result remains a non-admitted diagnostic because the public ViewPose
 lattice has not converged over position, yaw and pitch.
 
+## 2026-07-25 target-independent ViewPose orientation
+
+The v1 sweep's per-target `look_at` orientation was a target-information leak,
+so the native diagnostic is now schema v2. It samples a public yaw grid and
+uses fixed yaw/pitch FOV admission before rendering. The budget-1 smoke was
+`n1_sweep_v10_yaw45_budget1.json` (SHA-256
+`090A03FCA9FB10591D7C1A696CED7541B32B40A94215393F5ABDD15874D206A9`) with
+candidate totals `19/42/383` and USD pose closure `0.0 m` for all rendered
+witnesses. The full-candidate run was
+`n1_sweep_v11_yaw45_fullcandidate.json` (SHA-256
+`DF5291D8B40A872385FA32B43BE39787F600038DA31389DB825911C4255C95AC`): all
+`19/42/383` candidates rendered and `3/7/65` passed depth/semantic. This is
+still diagnostic evidence only; yaw/pitch resolution convergence and N2-N5
+remain open.
+
+## 2026-07-25 FOV aspect calibration guard
+
+The v12 attempt intentionally failed closed because the requested `104 x 74`
+degree FOV was incompatible with the `96 x 72` pinhole render aspect. Isaac
+measured `104.000 x 87.659` degrees, so the failed artifact was
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v12_yaw45_fovcal_budget1.json`
+with SHA-256 `8C950BDCCE97B111D318541E472B59514D773EC95A0B6F9742583476371833E1`.
+
+The CLI now derives the aspect-consistent vertical FOV when omitted and rejects
+an explicit mismatch before Kit starts. The compatible v13 budget-1 smoke used
+the same geometry, scenario hash, target seed, `96 x 72` image and public
+45-degree yaw grid:
+
+The explicit-mismatch preflight was also retained as a failed artifact at
+`E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_fov_preflight_reject.json`
+with SHA-256 `20777DBC691A2912210F01D3DB023623B9E11CDDB2C7016D14E013B03EE1B5B0`;
+it returned exit code `1` without allocating Isaac Kit.
+
+- File: `E:\\rivermark-runs\\native-n1-diagnostic-20260725\\n1_sweep_v13_yaw45_aspect_budget1.json`
+- SHA-256: `6EC4DE542D7E755701B33D61C6CDCA69E1B63FA78422F01A422E383A7CA470FE`
+- Requested/resolved FOV: `104.0 x 87.6591108` degrees
+- Measured FOV: `104.0000016 x 87.6591124` degrees
+- Candidate totals coarse/medium/fine: `21/44/405`; budget-1 render checks: `6/6/8`;
+  accepted depth/semantic witnesses: `2/5/4`
+- Claim boundary: `formal=false`; calibration/runtime diagnostic only, not
+  converged N1 and not N2-N5 evidence.
+
 ## 2026-07-25 native geometry scan
 
 The Isaac-only `tools/native_geometry_scan.py` now composes the external
@@ -87,7 +129,7 @@ mutable-hash, online-outcome, and method-import boundary failures documented in
 
 ## Verification
 
-- PASS: 96 CPU contract/adversarial pytest cases (`pytest -q`)
+- PASS: 103 CPU contract/adversarial pytest cases (`pytest -q`)
 - PASS: repository boundary checker over 34 Python files
 - PASS: Ruff lint over `src tests tools`
 - PASS: wheel and sdist build with isolated build dependencies

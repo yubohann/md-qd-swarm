@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -65,3 +66,79 @@ def test_pitch_fov_rejects_target_outside_vertical_band() -> None:
     sweep = _sweep_module()
     assert sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (5.0, 0.0, 8.0), 15.0, 74.0)
     assert not sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (0.1, 0.0, 30.0), 15.0, 20.0)
+
+
+def test_public_yaw_fov_is_target_independent() -> None:
+    sweep = _sweep_module()
+    assert sweep._azimuth_in_yaw_fov((0.0, 0.0, 0.0), (5.0, 1.0, 0.0), 0.0, 30.0)
+    assert not sweep._azimuth_in_yaw_fov((0.0, 0.0, 0.0), (0.0, 5.0, 0.0), 0.0, 30.0)
+
+
+def test_yaw_values_and_camera_forward_are_three_dimensional() -> None:
+    sweep = _sweep_module()
+    assert sweep._yaw_values(90.0) == (0.0, 90.0, 180.0, 270.0)
+    forward = sweep._camera_forward_from_yaw_pitch(0.0, 30.0)
+    assert forward[0] > 0.8
+    assert forward[1] == 0.0
+    assert forward[2] < -0.4
+    with pytest.raises(RuntimeError, match="divide 360"):
+        sweep._yaw_values(7.0)
+
+
+def test_fov_aperture_round_trip_matches_requested_intrinsics() -> None:
+    sweep = _sweep_module()
+    horizontal_aperture = sweep._aperture_for_fov(24.0, 104.0)
+    vertical_aperture = sweep._aperture_for_fov(24.0, 74.0)
+    fx = 24.0 * 96.0 / horizontal_aperture
+    fy = 24.0 * 72.0 / vertical_aperture
+    horizontal, vertical = sweep._fov_from_intrinsics(fx, fy, 96, 72)
+    assert horizontal == pytest.approx(104.0)
+    assert vertical == pytest.approx(74.0)
+
+
+def test_fov_pair_defaults_to_render_aspect() -> None:
+    sweep = _sweep_module()
+    horizontal, vertical = sweep._resolve_fov_pair(104.0, None, 96, 72)
+    assert horizontal == pytest.approx(104.0)
+    assert vertical == pytest.approx(87.659, abs=0.001)
+
+
+def test_fov_pair_rejects_inconsistent_explicit_vertical_fov() -> None:
+    sweep = _sweep_module()
+    with pytest.raises(RuntimeError, match="inconsistent with image aspect"):
+        sweep._resolve_fov_pair(104.0, 74.0, 96, 72)
+
+
+def test_fov_pair_accepts_explicit_aspect_consistent_vertical_fov() -> None:
+    sweep = _sweep_module()
+    expected = sweep._vertical_fov_for_aspect(104.0, 96, 72)
+    horizontal, vertical = sweep._resolve_fov_pair(104.0, expected, 96, 72)
+    assert horizontal == pytest.approx(104.0)
+    assert vertical == pytest.approx(expected)
+
+
+def test_cli_fov_preflight_writes_failure_without_starting_isaac(tmp_path: Path) -> None:
+    sweep = _sweep_module()
+    output = tmp_path / "fov-rejected.json"
+    status = sweep.main(
+        [
+            "--geometry",
+            str(tmp_path / "missing-geometry.json"),
+            "--scene-contract",
+            str(tmp_path / "missing-scene.json"),
+            "--scenario-hash",
+            "a" * 64,
+            "--target-count",
+            "8",
+            "--seed",
+            "1",
+            "--output",
+            str(output),
+            "--vertical-fov-deg",
+            "74",
+        ]
+    )
+    assert status == 1
+    failure = json.loads(output.read_text(encoding="utf-8"))
+    assert failure["status"] == "failed"
+    assert "inconsistent with image aspect" in failure["error"]
