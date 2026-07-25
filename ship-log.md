@@ -16,9 +16,10 @@ It replaces the external scene/capture imports with a project-owned adapter,
 restricts native output to `debug/native_runs`, binds geometry/N1 to the same
 scene content hash, and fixes missing target IDs in native semantic authoring.
 
-Current native status: no project-owned geometry scan, N1 convergence, N2,
-N3-N4 execution, N5, benchmark admission, or QD/RL result has passed. The next
-native action is a clean-commit geometry scan through the local adapter.
+Current native status: a project-owned, non-admitted geometry scan and one
+project-owned, non-admitted N1 diagnostic now exist. N1 convergence, N2, N3-N4
+execution, N5, benchmark admission, and QD/RL results remain unpassed. The next
+action is to close the native layer/overlay and N1 coverage blockers, not to train.
 
 Pre-push verification for this boundary correction:
 
@@ -43,8 +44,30 @@ First project-owned geometry-scan attempt (not passed):
 - Isaac composed the stage and reported 22 candidate domains, then stopped on a
   `RectLight` under a building path because it had no triangle mesh.
 - The old process returned exit code 0 without a failure artifact when Kit closed;
-  this is recorded as F-034/F-035 and is fixed in the pending follow-up commit.
+  this is recorded as F-034/F-035 and is fixed in committed revision `d14b582`.
 - No native geometry scan, N0, N1, or benchmark evidence was admitted from this run.
+
+Latest project-owned geometry and N1 diagnostics (still non-admitted):
+
+- Geometry scan source `d14b582`, scene `RIVERMARK_CITY_LITE_MDQD_v1`, internal
+  scan hash `f64352755bd7c2cbb0379f89fa71af3de2c9e6dc647401009352f686c496f02e`;
+  13 Mesh/Cube domains (`facade=9`, `rubble_edge=4`), 4,811 native collision
+  prims, and positive voxel occupancy for every domain (`0.02..0.5833`).
+- Capacity smoke regenerated 8/16/24/32/48/64 method-independent candidates
+  from the scan, but 64 is dominated by the four rubble domains and the overlay
+  has no roof/entrance/alley support. This is geometry capacity, not admitted SAR
+  target capacity.
+- N1 diagnostic artifact `debug/native_runs/n1/n1_8targets_steps8_4_2.json` uses
+  the same scan, scenario hash, seed, and clean source. Coarse/medium rendered
+  all 100/627 candidates; fine had 4,153 candidates but only 2,048 checked and
+  2,105 unchecked. Fine rendered 8/8 target IDs, but this cannot establish
+  convergence while the fine partition is incomplete.
+- Measured FOV was `104.0000016 x 87.6591124` degrees against the declared
+  `104 x 87.6591`; the artifact records stale Fabric pose separately and uses
+  USD pose closure as the render-facing source of truth.
+- Isaac emitted material-binding relationships outside the selective reference
+  scope for CityTaskObstacles. They did not abort this diagnostic, but complete
+  indirect layer closure is still unverified, so `formal_admission=false` remains.
 
 ## 2026-07-25 native N1 three-dimensional lattice correction
 

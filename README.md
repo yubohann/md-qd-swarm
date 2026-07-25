@@ -172,9 +172,9 @@ and refuses native collection from an uncommitted or dirty source tree.
 The v1-v14 files produced through another repository and stored in
 `E:\rivermark-runs` are explicitly excluded from this project's authority,
 admission, and paper evidence. They may only explain historical failure modes.
-The corrected project-owned adapter has not yet produced an admitted native
-scan or N1 result. It does not establish converged N1, N2, native execution,
-N5 confirmation, or any QD/RL result. The live status is recorded in
+The corrected project-owned adapter has produced a non-admitted geometry scan
+and a bounded, non-admitted N1 diagnostic. They do not establish converged N1,
+N2, native execution, N5 confirmation, or any QD/RL result. The live status is recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
 
 To inspect a completed diagnostic without accidentally minting an N1 receipt,

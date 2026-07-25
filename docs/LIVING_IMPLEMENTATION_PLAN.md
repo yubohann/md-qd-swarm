@@ -615,18 +615,20 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | build | wheel/sdist 通过 | `python -m build` |
 | editable install | 通过；`build<1.4` 防止覆盖 Isaac 的 `packaging==23.0` | `python -m pip install -e ".[dev]"` |
 | bundle admission envelope | 通过；CPU fixture 明确 `not-admitted` 并绑定几何证据来源 | `tests/test_cli.py` |
-| City-Lite project adapter | direct asset hash 与 CPU resolver 通过；原生 composition 待重跑 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
+| City-Lite project adapter | direct asset hash、原生 composition 与 13 域 geometry scan 通过；完整 layer closure 未准入 | [原生资产审计](NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md) |
 | native target-free smoke | NOT PASSED；旧外部 smoke 已退休 | [retired external smoke](NATIVE_TARGET_FREE_SMOKE_2026-07-25.md) |
-| native N1 diagnostic | NOT PASSED；v3 三维格点合同仅通过 CPU 回归 | 必须由项目 adapter 重新采集 |
+| native N1 diagnostic | 已生成 non-admitted artifact；fine 仍有 2,105 个 unchecked candidates，formal N1 NOT PASSED | `debug/native_runs/n1/n1_8targets_steps8_4_2.json`；仍需完整预算、yaw/pitch 与遮挡统计 |
 | native runtime/N1-N5 | NOT PASSED | N0-N5 无项目自有 native 闭环 |
 
 旧外部 checkout 的 preflight 和 smoke 不再计入本项目状态。它们只说明历史上应检查
 disk、GPU、runtime lock、CF2X 和资源上限，不能说明当前 adapter 可以加载或执行。
 
-本轮没有生成 formal task 或 private manifest。`native_evidence` 的 fail-closed 数据
-合同继续保留，但旧外部 scan、AABB、mesh occupancy 和 raycast/depth witness 不能
-进入新证据链。下一步必须先由项目 adapter 生成新的 `formal=false` geometry scan，
-审计结构域容量后再做固定公开朝向网格上的位置/yaw/pitch 收敛。
+本轮没有生成 formal task 或可公开的 private manifest。项目 adapter 已生成新的
+`formal=false` geometry scan，并在同一 frozen scan 上完成一组 non-admitted N1
+诊断；旧外部 scan、AABB、mesh occupancy 和 raycast/depth witness 仍不能进入新
+证据链。当前 scan 只有 facade/rubble 两类结构，且 CityTaskObstacles 的材质绑定
+出现 reference scope 警告，故 B/D overlay 与完整间接 layer closure 仍未通过。
+N1 fine resolution 还有 2,105 个未渲染候选，不能用 8/8 target membership 暂代收敛。
 
 本轮提交（`d6e1a7b`）前检查发现并修复了三个可复现问题：目标 ID 未绑定 generation seed、
 N1 未强制 coarse/medium/fine 及逐目标唯一行、校验 CLI 直接信任可篡改 manifest。
@@ -1108,3 +1110,36 @@ Mesh/Cube 作为结构域，RectLight 等 Boundable 但无三角面的 prim fail
 artifact，并由 Isaac-free 父进程同时检查子进程返回码和 artifact schema/status；任何
 缺失、失败或不完整 artifact 都返回非零。下一步仍是提交修复后重跑同一 geometry scan，
 然后审计域数量、mesh/voxel hash 和完整间接 layer closure；无 scan 通过前不启动 N1。
+
+## 22. 2026-07-25 项目自有 geometry scan 与 N1 诊断结果
+
+geometry scan 修复后在提交 `d14b582` 的 clean tree 上成功运行：
+
+- `scene_id=RIVERMARK_CITY_LITE_MDQD_v1`；`scene_content_sha256=71b6bea4...89f1a`；
+  `scan_sha256=f6435275...f02e`；`formal=false`；
+- 13 个 Mesh/Cube support domains，结构类型为 `facade=9`、`rubble_edge=4`；
+  occupancy 范围 `0.02..0.5833`；native collision prim 数为 4,811；
+- 8/16/24/32/48/64 的 CPU candidate-capacity smoke 均能生成，但 64 个候选中
+  53 个来自 rubble domains，不能作为 64 个自然 SAR 目标的容量证明；
+- 同一 scan 上的 8 目标、seed `20260725`、`8/4/2 m` position lattice、45 度
+  yaw、15 度 pitch、10 m range 诊断已生成；coarse/medium 候选 100/627 全部
+  render，fine 候选 4,153 中 2,048 render、2,105 unchecked；fine 暂时 8/8
+  target IDs，但因为完整分区未覆盖，位置收敛仍不能宣称；
+- 相机实际 FOV 与声明误差小于 `2e-6` 度，target-independent ViewPose hash、
+  raycast→render partition 和 public orientation contract 通过 CPU/native parser；
+- Isaac 记录了 CityTaskObstacles material binding 指向 selective reference scope
+  外部路径的警告。这不改变本次 non-admitted artifact，但阻止完整间接 layer closure。
+
+新增 F-036：结构域类别/容量不代表 SAR overlay；出现 1 次。当前仅有 facade 与
+rubble_edge，64 候选严重由四个 rubble domain 提供，roof/entrance/alley 等结构
+必须在 B/D 增加并重新测量。新增 F-037：N1 fine render budget 不完整；出现 1 次。
+2,105 个 raycast candidates 未进入相机检查，8/8 target membership 只能作诊断观察，
+不能作为 N1 收敛。新增 F-038：selective reference 的材质关系越 scope；出现 1 次。
+必须冻结完整间接 layer closure 或调整 adapter composition 并重新 hash，不能用
+`formal_admission=false` 掩盖它。
+
+下一步最小可证伪实验：先在不改变场景 identity 的前提下完成 public SAR overlay
+结构域清单和间接 layer inventory；然后固定同一 8-target manifest，按可复现分块或
+提高 render budget 覆盖 fine 全部 4,153 candidates，保留各 target 的 visible-area、
+occlusion、raycast-only 和 rendered loss sets。任何一项失败都停在 B/E，不启动 N2
+或 QD/RL 训练。
