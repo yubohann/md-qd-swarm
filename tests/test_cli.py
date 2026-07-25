@@ -138,6 +138,40 @@ def test_cli_uses_capacity_aware_default_for_64_clustered_targets(tmp_path: Path
     assert main(["validate", "--bundle", str(bundle)]) == 0
 
 
+def test_cli_runs_bounded_oracle_without_promoting_it_to_formal_admission(
+    tmp_path: Path,
+) -> None:
+    bundle = tmp_path / "bundle"
+    evidence = tmp_path / "oracle.json"
+    exact_evidence = tmp_path / "exact-oracle.json"
+    assert main(_build_args(bundle)) == 0
+    assert main(["bounded-oracle", "--bundle", str(bundle), "--output", str(evidence)]) == 0
+    result = json.loads(evidence.read_text(encoding="utf-8"))
+    assert result["evidence_kind"] == "bounded-oracle-v1"
+    assert result["formal"] is False
+    assert result["makespan_s"] == result["upper_bound_s"]
+    assert result["agent_routes"]
+    assert "target_ids" in result["agent_routes"][0]
+    assert (
+        main(
+            [
+                "bounded-oracle",
+                "--solver",
+                "exact-single",
+                "--bundle",
+                str(bundle),
+                "--output",
+                str(exact_evidence),
+            ]
+        )
+        == 0
+    )
+    exact = json.loads(exact_evidence.read_text(encoding="utf-8"))
+    assert exact["evidence_kind"] == "exact-single-agent-v1"
+    assert exact["formal"] is True
+    assert exact["optimality_gap"] == 0.0
+
+
 def test_cli_refuses_existing_output_without_leaving_staging_files(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle"
     bundle.mkdir()

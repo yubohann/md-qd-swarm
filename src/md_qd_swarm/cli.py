@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .contracts import EpisodeSpec, MethodSpec, ScenarioSpec, Target, TargetManifest, Vec3
+from .oracle.contracts import compute_bounded_oracle, compute_exact_single_agent_oracle
 from .scene.catalogue import SceneCatalogue, default_citylite_catalogue, load_catalogue
 from .taskgen.diagnostics import audit_episode_visibility, distribution_diagnostics
 from .taskgen.generator import generate_targets, validate_manifest
@@ -73,6 +74,7 @@ def _episode(
         communication_latency_ms=args.communication_latency_ms,
         communication_packet_loss_rate=args.communication_packet_loss_rate,
         communication_range_m=args.communication_range_m,
+        energy_budget_j=args.energy_budget_j,
     )
 
 
@@ -374,6 +376,46 @@ def validate_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_bounded_oracle(args: argparse.Namespace) -> int:
+    """Run the evaluator-private bounded N2 planner on one frozen bundle."""
+    validate_bundle(args)
+    bundle = Path(args.bundle)
+    scenario_payload = json.loads(
+        (bundle / "evaluator" / "scenario.json").read_text(encoding="utf-8")
+    )
+    episode_payload = json.loads(
+        (bundle / "evaluator" / "episode.json").read_text(encoding="utf-8")
+    )
+    scenario = ScenarioSpec(**scenario_payload["scenario"])
+    episode = EpisodeSpec(**episode_payload["episode"])
+    manifest = _read_manifest(bundle / "evaluator" / "targets.json")
+    catalogue = _catalogue(args.catalogue)
+    if args.solver == "bounded":
+        result = compute_bounded_oracle(scenario, episode, manifest, catalogue)
+    else:
+        result = compute_exact_single_agent_oracle(scenario, episode, manifest, catalogue)
+    output = Path(args.output)
+    if output.exists():
+        raise ValueError(f"output file already exists: {output}")
+    _write_json(output, result.as_dict())
+    print(
+        json.dumps(
+            {
+                "evidence_kind": result.evidence_kind,
+                "formal": result.formal,
+                "reachable_count": len(result.reachable_ids),
+                "unresolved_count": len(result.unresolved_ids),
+                "makespan_s": result.makespan_s,
+                "lower_bound_s": result.lower_bound_s,
+                "upper_bound_s": result.upper_bound_s,
+                "optimality_gap": result.optimality_gap,
+                "output": str(output),
+            }
+        )
+    )
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rivermark-task")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -429,6 +471,14 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--communication-latency-ms", type=float)
     build.add_argument("--communication-packet-loss-rate", type=float)
     build.add_argument("--communication-range-m", type=float)
+    build.add_argument(
+        "--energy-budget-j",
+        type=float,
+        help=(
+            "optional total fleet energy budget; omitted value is a versioned "
+            "per-agent power default"
+        ),
+    )
     build.add_argument("--confirmation-frames", type=int, choices=(1, 3, 5), default=3)
     build.add_argument(
         "--min-n1-ratio",
@@ -453,6 +503,14 @@ def _parser() -> argparse.ArgumentParser:
     validate.add_argument("--bundle", required=True)
     validate.add_argument("--catalogue")
     validate.set_defaults(handler=validate_bundle)
+    oracle = subparsers.add_parser(
+        "bounded-oracle", help="run evaluator-private bounded N2 evidence on a frozen bundle"
+    )
+    oracle.add_argument("--bundle", required=True)
+    oracle.add_argument("--catalogue")
+    oracle.add_argument("--solver", choices=("bounded", "exact-single"), default="bounded")
+    oracle.add_argument("--output", required=True)
+    oracle.set_defaults(handler=run_bounded_oracle)
     return parser
 
 

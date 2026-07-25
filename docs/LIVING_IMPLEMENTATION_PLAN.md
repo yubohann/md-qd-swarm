@@ -63,7 +63,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   核对 manifest hash 和完整 public ViewPose，旧单 TaskSpec bundle 明确拒绝。
 - CPU contract bundle 的顶层 envelope 现在显式写入 `benchmark_admission=not-admitted`
   和 `geometry_evidence_kind`，validator 会拒绝任何篡改；这只是防误报，不是 native admission。
-- 2026-07-25 最新复核：103 个 pytest case、34 文件 repository checker 和 Ruff 全部通过；
+- 2026-07-25 最新复核：111 个 pytest case、34 文件 repository checker 和
+  Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
   目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
@@ -111,7 +112,9 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   authority resolver 核验；SAR 目标支撑域、mesh occupancy、no-fly/slow zone
   和运行时 admission 尚未冻结，CPU 圆柱 catalogue 不能替代它。
 - `active`（CPU 与原生诊断）：bundle 已输出 evaluator-private N0→N1 audit；原生 v1/v2 sweep 已完成 bounded raycast/rendered-depth checks，但仍未完成位置/yaw/pitch 分辨率收敛。
-- `not-started`（依赖 E）：N2 目前只是贪心脚手架，没有最优性界、动力学、通信、避碰和返航。
+- `active`（CPU bounded；依赖 E 才能 formal）：已加入带上下界、路线、动力学、
+  通信、避碰、返航和能量约束的 `bounded-oracle-v1`；原生 N1 收敛与正式 N2
+  admission 仍未通过。
 - `active`（依赖 A/C/F）：N3 到 N4 的原生多机动作执行及 token lineage 仍需接入 Isaac executor；CPU perception core 已完成。
 - `active`（依赖 G）：N5 的 semantic/depth、多帧确认核心已完成，但尚未在 taskgen-3 私有 manifest 上完成原生归档闭环。
 - `not-started`：1/2/4/8 机和经过 N2 校准的正式任务矩阵。
@@ -143,7 +146,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 | --- | --- | --- | --- |
 | N0 | 冻结 `scenario_hash` + generation seed 私有 manifest 中的全部合法目标；不随 fleet/sensor/communication/method 改变 | ScenarioSpec、manifest hash、生成器版本、generation seed、稳定目标 ID | CPU 合同已验证；原生资产域待 Gate B/D |
 | N1 | 在指定 EpisodeSpec 传感器下，由版本化、多分辨率收敛验证的合法 ViewPose 近似集合判定为可见的 N0 子集 | 采样版本/分辨率、误差区间、ray/depth、FOV、姿态、可见面积、遮挡指标 | CPU bundle audit 已实现且标记 `formal=false`；Isaac 收敛证据待 B/E |
-| N2 | 目标知情的理想多机在同一 EpisodeSpec 的起点、时间、动力学、安全和返航预算下可达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | `not-started`，依赖 E |
+| N2 | 目标知情的多机在同一 EpisodeSpec 的起点、时间、动力学、安全、通信、能量和返航预算下可达的 N1 子集 | 每机轨迹、到达时刻、约束、上下界或最优性 gap | CPU `bounded-oracle-v1` active；formal 依赖 E |
 | N3 | evaluator 将方法选出的一个纯几何多机动作链私下投影到 N2/ViewPose 后得到的机会子集 | 一个 token、每机完整 waypoint-heading 链、候选预算、archive/version；路线中无 target ID | CPU 几何投影已验证；原生执行待 Gate G |
 | N4 | 物理执行后按实测相机 pose 和 frame timestamp 真正进入渲染视锥的 N3 子集 | 绑定 episode/token 的 applied action、相机 pose、RGB/depth/semantic frame、guard 变更 | `active`：`runtime/perception.py` 已实现投影核心，Isaac executor 接线未完成 |
 | N5 | evaluator 私下匹配并满足语义、深度、多帧和去重规则后确认的 N4 子集 | 类别置信度、深度一致性、连续帧、私有目标匹配、误报记录 | `active`：semantic/depth + consecutive-frame 核心已实现，原生归档接线未完成 |
@@ -232,7 +235,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
   完整 waypoint-heading、proposal/runtime authorization、episode/token receipt、public outcome、
   target-ID-free 且 heading-aware 的 N3、N3-admitted count-only outcome、context-cell/replay 防护、
   manifest/ViewPose/catalogue/envelope 防篡改、N2 子集一致性、防御性不可变和静态包边界
-  均已实现并进入 103 个 pytest case。静态边界不是进程隔离。
+  均已实现并进入 CPU 回归测试。静态边界不是进程隔离。
 - 待做：在原生多进程 runner 中验证同一边界，并为 split 发布包增加最终盲测泄漏审计。
 - Gate A：方法包无法导入私有 manifest；同一 ScenarioSpec 生成同一 N0/目标 ID；只改
   fleet/sensor/communication/method 不改变 scenario；method arm 不改变 episode；错误 layout/overlay/catalogue、伪造 context、
@@ -291,7 +294,7 @@ CPU fixture 使用有限圆柱 proxy；原生 mesh 仍必须重新测量。若�
 
 ### F. N2 oracle 与任务负载校准
 
-- 状态：`not-started`，依赖 E。
+- 状态：`active`（CPU bounded）；formal Gate F 仍依赖 E 和原生证据。
 - 科学问题：在同一物理和时间预算下，理想目标知情机群究竟能到达多少目标？
 - 实施：建立含加速度、速度、避碰、相机姿态、通信/返航约束的多机 oracle；小实例求精确解，
   大实例给可核验上下界和 optimality gap。
@@ -579,7 +582,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | 项目 | 结果 | 证据 |
 | --- | --- | --- |
 | Isaac Python | `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；`isaaclab`/`isaacsim` 导入通过 | 本轮环境命令输出 |
-| CPU pytest | 103 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence 与 N1 sweep 回归 |
+| CPU pytest | 111 个用例通过 | `env_isaaclab\python.exe -m pytest -q`；包含 native evidence、N1 sweep 与 bounded/exact oracle 回归 |
 | repository checker | 通过，34 个 Python 文件 | `python tools/check_repository.py` |
 | Ruff | 通过 | `python -m ruff check src tests tools` |
 | build | wheel/sdist 通过 | `python -m build` |
@@ -786,6 +789,60 @@ Every candidate was rendered (`21/44/405` coarse/medium/fine), with
 `104.0000016 x 87.6591124` degrees. This replaces v11 only as a calibrated
 diagnostic comparison; it remains `formal=false` because ViewPose convergence,
 surface/occlusion statistics, and N2-N5 are still open.
+
+## 12.3 2026-07-25 bounded N2 oracle implementation
+
+- Updated commit: pending until the complete verification below is recorded.
+- Work package: F moved from `not-started` to `active` at the CPU-contract
+  level only. `EpisodeSpec` now freezes `energy_budget_j` into both private and
+  public episode identities, with a deterministic default of fleet size times
+  time budget times 25 W and an explicit CLI override.
+- New implementation: `compute_bounded_oracle` emits
+  `bounded-oracle-v1`. It constructs one coherent route per agent using public
+  ViewPose geometry and private target witnesses, finite speed/yaw/dwell costs,
+  static segment clearance, return-to-base, per-agent energy, sampled
+  collision clearance, communication connectivity, bandwidth, latency, and
+  expected packet retries. It reports per-agent pose/target/arrival chains,
+  makespan, an optimistic lower bound, the realized executable upper bound,
+  relative gap, communication totals, minimum clearance, and unresolved IDs.
+- Admission boundary: this is a bounded diagnostic, not an optimum and not a
+  native N2 certificate. `formal=false`; the old `capacity-proxy-v1` remains
+  unchanged. The funnel now rejects bounded artifacts whose route evidence does
+  not match reachable IDs or whose joint route is not executable.
+- Reproducible command: `rivermark-task bounded-oracle --bundle <frozen-bundle>
+  --output <private-evidence.json>`.
+- Tests added: explicit energy-hash regression, bounded-route/bound checks,
+  energy-constrained unresolved-target check, invalid bounded-evidence
+  rejection, CLI evidence generation, and exact single-agent cross-checks.
+- Added `compute_exact_single_agent_oracle` and CLI selector
+  `--solver exact-single`. It exhaustively maintains a time/energy Pareto
+  frontier over target subsets and legal witness ViewPoses for one agent, up to
+  12 targets. Its `formal=true` and zero gap are scoped strictly to this CPU
+  model; it is not multi-agent or native Isaac evidence. A fixed state budget
+  fails closed if the Pareto frontier would exceed the exact search scope.
+- Current local pilot on the default CPU fixture: 2 agents / 8 targets / full
+  communication retained 8 targets, makespan about 26.17 s, lower bound about
+  13.14 s, relative gap about 0.99; delayed communication retained 8 with a
+  larger makespan; limited communication retained none because the sampled
+  joint route could not maintain the declared 20 m topology. These are
+  diagnostic values only and are not native benchmark results.
+- External CPU artifact (local-only; not committed), private bounded evidence
+  SHA-256 `ED96DA1A77A205387B8296DDD9BFAA13CDD32F4B5CC2493E6C1008BE9FB7E6ED`.
+  It retained 8/8 targets with makespan 18.901645 s and lower bound 11.807856 s;
+  `formal=false`.
+- CPU cross-check on the frozen 8-target fixture retained all 8 with the exact
+  single-agent solver in about 27.03 s versus about 38.06 s for the greedy
+  bounded planner. This confirms feasibility and non-optimality of the bounded
+  route, not native N2.
+- Failed or unresolved: formal N1 convergence, native City-Lite target
+  support-domain admission, exact 2-agent solver, native N3-to-N4 execution,
+  N5 semantic/depth receipts, and QD/RL paired episodes.
+- Reflection: the previous `not-started` label hid a usable but non-formal
+  CPU construction path. The correct update is `active` with an explicit
+  bounded claim boundary, not renaming a greedy route as an ideal optimum.
+- Next falsifiable experiment: extend exact checking to a bounded 2-agent
+  partition on the same frozen manifest, then report target-set agreement and
+  lower/upper-bound coverage before expanding to 4/8 agents.
 
 ## 15. 每次更新模板
 

@@ -113,6 +113,18 @@ def evaluate_funnel(
     n1 = _visible_targets(manifest, catalogue, episode.visibility)
     if not reachability.reachable_ids.issubset(n1):
         raise ValueError("reachability evidence claims targets outside N1")
+    if reachability.evidence_kind in {"bounded-oracle-v1", "exact-single-agent-v1"}:
+        route_target_ids = tuple(
+            target_id for route in reachability.agent_routes for target_id in route.target_ids
+        )
+        if len(route_target_ids) != len(set(route_target_ids)):
+            raise ValueError("bounded oracle assigns one target to multiple routes")
+        if set(route_target_ids) != set(reachability.reachable_ids):
+            raise ValueError("bounded oracle route evidence does not match reachable IDs")
+        if not reachability.constraint_status.get("executable", False):
+            raise ValueError("oracle route evidence is not executable")
+        if reachability.makespan_s is None or reachability.upper_bound_s is None:
+            raise ValueError("bounded oracle is missing an executable upper bound")
     n2 = reachability.reachable_ids
 
     receipt_list = tuple(receipts)

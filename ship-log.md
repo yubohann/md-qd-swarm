@@ -6,6 +6,44 @@ Date: 2026-07-25
 Branch: `main`
 Status: native geometry scan implemented; N1/N2/N3-N5 and formal admission remain blocked
 
+## 2026-07-25 bounded N2 oracle contract
+
+The CPU evaluator now freezes an episode-level total energy budget (with a
+versioned default and CLI override) into the public/private episode hashes. A
+new `bounded-oracle-v1` planner greedily constructs a single route chain for
+the complete fleet, uses static geometry checks, finite speed/yaw/dwell costs,
+return-to-base, per-agent energy, sampled collision clearance, communication
+range, latency, bandwidth, and expected packet retries, then removes only
+explicitly unresolved assignments when the joint route is not executable.
+Each artifact stores per-agent route evidence, target assignments, arrival
+times, makespan, optimistic lower bound, executable upper bound, relative gap,
+resource/communication accounting, and loss IDs. The funnel rejects bounded
+evidence that lacks matching executable route evidence.
+
+This closes a CPU-level N2 evidence gap but does not close Gate F: the planner
+is not an optimum, uses the CPU catalogue, has no native Isaac dynamics or
+rendered N1 convergence, and always reports `formal=false`. No training,
+ranking, or paper claim is authorized.
+
+The next falsifiable check is now executable: `exact-single-agent-v1` uses a
+Pareto dynamic program over all target subsets and witness ViewPoses for one
+agent (maximum 12 targets), with zero optimality gap under the same CPU model.
+On the frozen 8-target fixture, it retained all 8 in about 27.03 s while the
+greedy bounded planner retained all 8 in about 38.06 s. This validates that the
+bounded route is feasible but not optimal; it does not validate native N2.
+
+## Verification: bounded/exact CPU contracts
+
+- PASS: 111 CPU pytest cases (`pytest -q`)
+- PASS: repository checker over 34 Python files
+- PASS: Ruff over `src tests tools`
+- PASS: wheel/sdist build and editable install with `build<1.4`
+- PASS: `git diff --check`
+- PASS: frozen bundle CLI validation, `bounded-oracle`, and
+  `--solver exact-single`
+- NOT PASSED: native N1 convergence, native N2, N3-to-N4 execution, N5
+  semantic/depth confirmation, formal benchmark admission, and QD/RL ranking
+
 ## 2026-07-25 native N1 diagnostic sweep
 
 The first native sweep exposed a camera ABI error: a directly USD-authored

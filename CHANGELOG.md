@@ -4,6 +4,23 @@
 
 ### Changed
 
+- Added an explicit episode energy budget to private and public episode
+  identities, including a CLI override and a deterministic default. Added the
+  evaluator-only `bounded-oracle-v1` planner: it emits one coherent multi-agent
+  route with waypoint/target assignments, arrival times, return-to-base,
+  kinematics, time/energy, static geometry, collision, communication topology,
+  packet/latency accounting, makespan, optimistic lower bound, executable upper
+  bound, and explicit unresolved targets. The result remains `formal=false`;
+  the legacy distance-only `capacity-proxy-v1` is unchanged and remains a
+  diagnostic only.
+- Added `exact-single-agent-v1`, a bounded-size Pareto dynamic-programming
+  cross-check for one-agent instances (up to 12 targets). It exhausts target
+  subsets and legal witness ViewPoses under the same versioned CPU model and
+  reports `formal=true` only for that solver/model scope; it is still not a
+  native Isaac N2 admission or a multi-agent optimum. The CLI selects it with
+  `bounded-oracle --solver exact-single`; a fixed state budget makes oversized
+  instances fail closed instead of silently truncating the exact search.
+
 - Added `tools/native_n1_sweep.py`, a non-admitted native City-Lite diagnostic
   that independently regenerates N0, runs PhysX raycasts at coarse/medium/fine
   3-D ViewPose lattice resolutions, and checks bounded rendered depth plus

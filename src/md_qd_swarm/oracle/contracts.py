@@ -8,9 +8,10 @@ base, or an optimality gap and therefore cannot admit a formal N2 claim.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
-from ..contracts import EpisodeSpec, ScenarioSpec, TargetManifest
+from ..contracts import EpisodeSpec, ScenarioSpec, TargetManifest, Vec3
 from ..scene.catalogue import SceneCatalogue
 
 
@@ -28,14 +29,29 @@ class FleetReachabilityResult:
     evidence_kind: str = "capacity-proxy-v1"
     formal: bool = False
     optimality_gap: float | None = None
+    agent_routes: tuple[AgentRouteEvidence, ...] = ()
+    makespan_s: float | None = None
+    lower_bound_s: float | None = None
+    upper_bound_s: float | None = None
+    constraint_status: Mapping[str, bool] = field(default_factory=dict)
+    unresolved_ids: frozenset[str] = frozenset()
+    solver_version: str | None = None
+    communication_bytes: float = 0.0
+    communication_latency_s: float = 0.0
+    minimum_clearance_m: float = 0.0
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_hash) or not _is_sha256(self.episode_hash):
             raise ValueError("reachability identities must be lowercase SHA-256 digests")
         object.__setattr__(self, "reachable_ids", frozenset(self.reachable_ids))
         object.__setattr__(self, "unreachable_ids", frozenset(self.unreachable_ids))
+        object.__setattr__(self, "agent_routes", tuple(self.agent_routes))
+        object.__setattr__(self, "constraint_status", dict(self.constraint_status))
+        object.__setattr__(self, "unresolved_ids", frozenset(self.unresolved_ids))
         if self.reachable_ids & self.unreachable_ids:
             raise ValueError("reachable and unreachable target sets must be disjoint")
+        if not self.unresolved_ids.issubset(self.unreachable_ids):
+            raise ValueError("unresolved targets must be a subset of unreachable targets")
         if not math.isfinite(self.route_distance_m) or self.route_distance_m < 0.0:
             raise ValueError("route_distance_m must be finite and non-negative")
         if not self.evidence_kind:
@@ -50,6 +66,24 @@ class FleetReachabilityResult:
         elif self.optimality_gap is not None:
             if not math.isfinite(self.optimality_gap) or self.optimality_gap < 0.0:
                 raise ValueError("optimality_gap must be finite and non-negative")
+        for name in ("makespan_s", "lower_bound_s", "upper_bound_s"):
+            value = getattr(self, name)
+            if value is not None and (not math.isfinite(value) or value < 0.0):
+                raise ValueError(f"{name} must be finite and non-negative when provided")
+        for name in ("communication_bytes", "communication_latency_s", "minimum_clearance_m"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or value < 0.0:
+                raise ValueError(f"{name} must be finite and non-negative")
+        if self.lower_bound_s is not None and self.upper_bound_s is not None:
+            if self.lower_bound_s > self.upper_bound_s + 1e-9:
+                raise ValueError("lower_bound_s cannot exceed upper_bound_s")
+        if self.makespan_s is not None and self.upper_bound_s is not None:
+            if self.makespan_s > self.upper_bound_s + 1e-9:
+                raise ValueError("makespan_s cannot exceed upper_bound_s")
+        if any(not isinstance(key, str) or not key for key in self.constraint_status):
+            raise ValueError("constraint status keys must be non-empty strings")
+        if any(not isinstance(value, bool) for value in self.constraint_status.values()):
+            raise ValueError("constraint status values must be booleans")
 
     def as_dict(self) -> dict:
         return {
@@ -61,6 +95,72 @@ class FleetReachabilityResult:
             "evidence_kind": self.evidence_kind,
             "formal": self.formal,
             "optimality_gap": self.optimality_gap,
+            "agent_routes": [route.as_dict() for route in self.agent_routes],
+            "makespan_s": self.makespan_s,
+            "lower_bound_s": self.lower_bound_s,
+            "upper_bound_s": self.upper_bound_s,
+            "constraint_status": dict(self.constraint_status),
+            "unresolved_ids": sorted(self.unresolved_ids),
+            "solver_version": self.solver_version,
+            "communication_bytes": self.communication_bytes,
+            "communication_latency_s": self.communication_latency_s,
+            "minimum_clearance_m": self.minimum_clearance_m,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class AgentRouteEvidence:
+    """Evaluator-private, executable route evidence for one fleet member."""
+
+    agent_index: int
+    start_pose_id: str
+    pose_ids: tuple[str, ...]
+    target_ids: tuple[str, ...]
+    arrival_times_s: tuple[float, ...]
+    start_delay_s: float
+    route_distance_m: float
+    makespan_s: float
+    energy_j: float
+    return_to_base: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.agent_index, int) or self.agent_index < 0:
+            raise ValueError("agent_index must be a non-negative integer")
+        if not self.start_pose_id:
+            raise ValueError("route start pose ID must be non-empty")
+        object.__setattr__(self, "pose_ids", tuple(self.pose_ids))
+        object.__setattr__(self, "target_ids", tuple(self.target_ids))
+        object.__setattr__(self, "arrival_times_s", tuple(float(v) for v in self.arrival_times_s))
+        if len(self.pose_ids) != len(self.target_ids) or len(self.pose_ids) != len(
+            self.arrival_times_s
+        ):
+            raise ValueError("route pose, target, and arrival chains must have equal length")
+        if any(not value for value in (*self.pose_ids, *self.target_ids)):
+            raise ValueError("route pose and target IDs must be non-empty")
+        for name in ("start_delay_s", "route_distance_m", "makespan_s", "energy_j"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or value < 0.0:
+                raise ValueError(f"{name} must be finite and non-negative")
+        if any(
+            not math.isfinite(value) or value < self.start_delay_s
+            for value in self.arrival_times_s
+        ):
+            raise ValueError("route arrival times must be finite and after the start delay")
+        if not isinstance(self.return_to_base, bool):
+            raise ValueError("return_to_base must be a boolean")
+
+    def as_dict(self) -> dict:
+        return {
+            "agent_index": self.agent_index,
+            "start_pose_id": self.start_pose_id,
+            "pose_ids": list(self.pose_ids),
+            "target_ids": list(self.target_ids),
+            "arrival_times_s": list(self.arrival_times_s),
+            "start_delay_s": self.start_delay_s,
+            "route_distance_m": self.route_distance_m,
+            "makespan_s": self.makespan_s,
+            "energy_j": self.energy_j,
+            "return_to_base": self.return_to_base,
         }
 
 
@@ -114,4 +214,671 @@ def compute_capacity_proxy(
         frozenset(reachable),
         manifest.ids() - reachable,
         distance,
+    )
+
+
+# These values are part of the oracle ABI.  They are deliberately versioned here
+# rather than hidden in a runner so an N2 artifact can be independently replayed.
+BOUNDED_ORACLE_VERSION = "bounded-oracle-v1"
+_MAX_SPEED_MPS = 5.0
+_MAX_YAW_RATE_DEG_S = 90.0
+_TARGET_DWELL_S = 1.0
+_UAV_SAFETY_RADIUS_M = 1.5
+_ENERGY_PER_METER_J = 12.0
+_ENERGY_PER_DWELL_J = 4.0
+_ENERGY_PER_TURN_J = 1.0
+_COMMUNICATION_PACKET_BYTES = 128.0
+_SAMPLE_STEP_S = 1.0
+_EXACT_STATE_LIMIT = 250_000
+
+
+@dataclass(frozen=True, slots=True)
+class _RouteMetrics:
+    pose_ids: tuple[str, ...]
+    target_ids: tuple[str, ...]
+    arrival_times_s: tuple[float, ...]
+    segment_times: tuple[tuple[float, float, Vec3, Vec3], ...]
+    route_distance_m: float
+    makespan_s: float
+    energy_j: float
+
+
+@dataclass(frozen=True, slots=True)
+class _SingleAgentState:
+    time_s: float
+    distance_m: float
+    energy_j: float
+    pose_ids: tuple[str, ...]
+    target_ids: tuple[str, ...]
+    arrival_times_s: tuple[float, ...]
+
+
+def _angle_delta_deg(first: float, second: float) -> float:
+    return abs((second - first + 180.0) % 360.0 - 180.0)
+
+
+def _communication_delay_s(episode: EpisodeSpec) -> tuple[float, float]:
+    expected_attempts = 1.0 / max(
+        1e-9, 1.0 - float(episode.communication_packet_loss_rate)
+    )
+    packet_time_s = (_COMMUNICATION_PACKET_BYTES * 8.0) / (
+        float(episode.communication_bandwidth_kbps) * 1000.0
+    )
+    delay_s = (
+        float(episode.communication_latency_ms) / 1000.0 + packet_time_s
+    ) * expected_attempts
+    return delay_s, expected_attempts
+
+
+def _edge_cost(
+    current: object,
+    waypoint: object,
+    catalogue: SceneCatalogue,
+) -> tuple[float, float, float] | None:
+    if current.pose_id == waypoint.pose_id:
+        return 0.0, 0.0, 0.0
+    if not catalogue.line_of_sight_clear(current.position, waypoint.position):
+        return None
+    distance = current.position.distance(waypoint.position)
+    yaw_time = _angle_delta_deg(current.heading_deg, waypoint.heading_deg) / _MAX_YAW_RATE_DEG_S
+    travel_time = distance / _MAX_SPEED_MPS + yaw_time
+    energy = distance * _ENERGY_PER_METER_J + yaw_time * _ENERGY_PER_TURN_J
+    return distance, travel_time, energy
+
+
+def _route_metrics(
+    start_pose_id: str,
+    assignments: tuple[tuple[str, str], ...],
+    poses: Mapping[str, object],
+    catalogue: SceneCatalogue,
+    *,
+    start_delay_s: float,
+    communication_delay_s: float = 0.0,
+) -> _RouteMetrics | None:
+    """Build a conservative route with static line-of-sight and return-to-base checks."""
+    start = poses[start_pose_id]
+    current = start
+    elapsed = float(start_delay_s)
+    distance = 0.0
+    energy = 0.0
+    arrival_times: list[float] = []
+    segments: list[tuple[float, float, Vec3, Vec3]] = []
+    previous_heading = start.heading_deg
+
+    for _target_id, pose_id in assignments:
+        waypoint = poses[pose_id]
+        if current.pose_id != waypoint.pose_id:
+            if not catalogue.line_of_sight_clear(current.position, waypoint.position):
+                return None
+            segment_distance = current.position.distance(waypoint.position)
+            segment_time = segment_distance / _MAX_SPEED_MPS
+            yaw_time = (
+                _angle_delta_deg(previous_heading, waypoint.heading_deg)
+                / _MAX_YAW_RATE_DEG_S
+            )
+            segment_start = elapsed
+            elapsed += segment_time + yaw_time
+            segments.append((segment_start, elapsed, current.position, waypoint.position))
+            distance += segment_distance
+            energy += segment_distance * _ENERGY_PER_METER_J
+            energy += yaw_time * _ENERGY_PER_TURN_J
+        arrival_times.append(elapsed)
+        elapsed += _TARGET_DWELL_S
+        elapsed += communication_delay_s
+        energy += _ENERGY_PER_DWELL_J
+        current = waypoint
+        previous_heading = waypoint.heading_deg
+
+    if current.pose_id != start.pose_id:
+        if not catalogue.line_of_sight_clear(current.position, start.position):
+            return None
+        segment_distance = current.position.distance(start.position)
+        segment_time = segment_distance / _MAX_SPEED_MPS
+        yaw_time = _angle_delta_deg(previous_heading, start.heading_deg) / _MAX_YAW_RATE_DEG_S
+        segment_start = elapsed
+        elapsed += segment_time + yaw_time
+        segments.append((segment_start, elapsed, current.position, start.position))
+        distance += segment_distance
+        energy += segment_distance * _ENERGY_PER_METER_J
+        energy += yaw_time * _ENERGY_PER_TURN_J
+
+    return _RouteMetrics(
+        tuple(pose_id for _target_id, pose_id in assignments),
+        tuple(target_id for target_id, _pose_id in assignments),
+        tuple(arrival_times),
+        tuple(segments),
+        distance,
+        elapsed,
+        energy,
+    )
+
+
+def _position_at(
+    metrics: _RouteMetrics,
+    time_s: float,
+    start_position: Vec3,
+) -> Vec3:
+    if time_s <= 0.0 or not metrics.segment_times:
+        return start_position
+    for begin, end, first, second in metrics.segment_times:
+        if time_s <= end:
+            if end <= begin:
+                return second
+            fraction = max(0.0, min(1.0, (time_s - begin) / (end - begin)))
+            return Vec3(
+                first.x + fraction * (second.x - first.x),
+                first.y + fraction * (second.y - first.y),
+                first.z + fraction * (second.z - first.z),
+            )
+    return metrics.segment_times[-1][3]
+
+
+def _constraint_check(
+    metrics: tuple[_RouteMetrics, ...],
+    starts: tuple[object, ...],
+    episode: EpisodeSpec,
+) -> tuple[bool, bool, bool, float, float]:
+    """Check time, energy, pairwise collision, and communication topology."""
+    time_ok = all(route.makespan_s <= episode.time_budget_s + 1e-9 for route in metrics)
+    per_agent_energy = episode.energy_budget_j / episode.fleet_size
+    energy_ok = all(route.energy_j <= per_agent_energy + 1e-9 for route in metrics)
+    max_time = max((route.makespan_s for route in metrics), default=0.0)
+    sample_times = {0.0, max_time}
+    for route in metrics:
+        sample_times.update(
+            begin for begin, _end, _first, _second in route.segment_times
+        )
+        sample_times.update(end for _begin, end, _first, _second in route.segment_times)
+    cursor = 0.0
+    while cursor <= max_time + _SAMPLE_STEP_S:
+        sample_times.add(cursor)
+        cursor += _SAMPLE_STEP_S
+
+    collision_ok = True
+    communication_ok = True
+    min_clearance = float("inf")
+    for time_s in sorted(sample_times):
+        positions = [
+            _position_at(route, time_s, start.position)
+            for route, start in zip(metrics, starts, strict=True)
+        ]
+        for index, first in enumerate(positions):
+            for second in positions[index + 1 :]:
+                clearance = first.distance(second)
+                min_clearance = min(min_clearance, clearance)
+                if clearance < _UAV_SAFETY_RADIUS_M:
+                    collision_ok = False
+        if len(positions) > 1:
+            connected = {0}
+            while True:
+                additions = {
+                    index
+                    for index, position in enumerate(positions)
+                    if index not in connected
+                    and any(
+                        position.distance(positions[peer]) <= episode.communication_range_m
+                        for peer in connected
+                    )
+                }
+                if not additions:
+                    break
+                connected.update(additions)
+            if len(connected) != len(positions):
+                communication_ok = False
+    if len(metrics) <= 1:
+        min_clearance = float("inf")
+    return (
+        time_ok and energy_ok and collision_ok and communication_ok,
+        collision_ok,
+        communication_ok,
+        0.0 if min_clearance == float("inf") else min_clearance,
+        sum(len(route.target_ids) * _COMMUNICATION_PACKET_BYTES for route in metrics),
+    )
+
+
+def _target_candidates(
+    target: object,
+    poses: Mapping[str, object],
+    catalogue: SceneCatalogue,
+    episode: EpisodeSpec,
+) -> tuple[str, ...]:
+    candidates = []
+    for pose_id in target.witness_pose_ids:
+        pose = poses.get(pose_id)
+        if pose is None or not pose.visible_from(
+            target.position,
+            episode.visibility,
+            heading_deg=pose.heading_to_deg(target.position),
+        ):
+            continue
+        if catalogue.line_of_sight_clear(pose.position, target.position):
+            candidates.append(pose_id)
+    return tuple(sorted(set(candidates)))
+
+
+def _lower_bound(
+    targets: tuple[object, ...],
+    starts: tuple[object, ...],
+    poses: Mapping[str, object],
+    episode: EpisodeSpec,
+) -> float:
+    work = 0.0
+    largest = 0.0
+    for target in targets:
+        best = min(
+            start.position.distance(poses[pose_id].position) / _MAX_SPEED_MPS + _TARGET_DWELL_S
+            for start in starts
+            for pose_id in target.witness_pose_ids
+            if pose_id in poses
+        )
+        work += best
+        largest = max(largest, best)
+    return max(largest, work / max(1, episode.fleet_size))
+
+
+def compute_bounded_oracle(
+    scenario: ScenarioSpec,
+    episode: EpisodeSpec,
+    manifest: TargetManifest,
+    catalogue: SceneCatalogue,
+) -> FleetReachabilityResult:
+    """Plan a conservative, target-aware multi-agent route with auditable bounds.
+
+    The planner is intentionally not called an optimum. It greedily assigns each
+    target to the cheapest feasible agent/pose, then removes the latest assignments
+    until one coherent route set satisfies return, time, energy, collision, and
+    communication constraints. ``lower_bound_s`` is an optimistic travel-work bound;
+    the realized makespan is the executable upper bound. Unresolved targets remain
+    explicit, so they cannot be mistaken for proven impossibility.
+    """
+    if manifest.scenario_hash != scenario.scenario_hash:
+        raise ValueError("manifest and ScenarioSpec are not bound")
+    if episode.scenario_hash != scenario.scenario_hash:
+        raise ValueError("EpisodeSpec and ScenarioSpec are not bound")
+    if episode.scenario_public_hash != scenario.public_hash:
+        raise ValueError("EpisodeSpec public scenario binding is inconsistent")
+    if scenario.catalogue_hash != catalogue.content_hash:
+        raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
+
+    pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
+    starts = tuple(pose_map.get(pose_id) for pose_id in episode.agent_start_pose_ids)
+    if any(start is None for start in starts):
+        unknown = sorted(set(episode.agent_start_pose_ids) - pose_map.keys())
+        raise ValueError(f"unknown start ViewPose IDs: {unknown}")
+    typed_starts = tuple(start for start in starts if start is not None)
+    candidate_map = {
+        target.target_id: _target_candidates(target, pose_map, catalogue, episode)
+        for target in manifest.targets
+    }
+    communication_delay_s, expected_attempts = _communication_delay_s(episode)
+    unresolved = {
+        target.target_id for target in manifest.targets if not candidate_map[target.target_id]
+    }
+    assignments: list[list[tuple[str, str]]] = [[] for _ in range(episode.fleet_size)]
+    for target in sorted(manifest.targets, key=lambda item: item.target_id):
+        candidates = candidate_map[target.target_id]
+        if not candidates:
+            continue
+        best: tuple[tuple[float, float, int, str], int, str] | None = None
+        for agent_index, start in enumerate(typed_starts):
+            for pose_id in candidates:
+                proposed = tuple((*assignments[agent_index], (target.target_id, pose_id)))
+                route = _route_metrics(
+                    start.pose_id,
+                    proposed,
+                    pose_map,
+                    catalogue,
+                    start_delay_s=0.0,
+                    communication_delay_s=communication_delay_s,
+                )
+                if route is None:
+                    continue
+                if route.makespan_s > episode.time_budget_s + 1e-9:
+                    continue
+                if route.energy_j > episode.energy_budget_j / episode.fleet_size + 1e-9:
+                    continue
+                provisional = list(assignments)
+                provisional[agent_index] = list(proposed)
+                all_routes = tuple(
+                    _route_metrics(
+                        typed_starts[index].pose_id,
+                        tuple(provisional[index]),
+                        pose_map,
+                        catalogue,
+                        start_delay_s=0.0,
+                        communication_delay_s=communication_delay_s,
+                    )
+                    for index in range(episode.fleet_size)
+                )
+                if any(route_item is None for route_item in all_routes):
+                    continue
+                score = (
+                    max(route_item.makespan_s for route_item in all_routes if route_item),
+                    route.makespan_s,
+                    agent_index,
+                    pose_id,
+                )
+                if best is None or score < best[0]:
+                    best = (score, agent_index, pose_id)
+        if best is None:
+            unresolved.add(target.target_id)
+        else:
+            _score, agent_index, pose_id = best
+            assignments[agent_index].append((target.target_id, pose_id))
+
+    # A route set can fail only after all agents are considered together. Remove
+    # latest work deterministically until one executable set remains.
+    delays = tuple(0.5 * index for index in range(episode.fleet_size))
+    selected_delays = delays
+    metrics: tuple[_RouteMetrics, ...] = ()
+    while True:
+        candidate_metrics = tuple(
+            _route_metrics(
+                typed_starts[index].pose_id,
+                tuple(assignments[index]),
+                pose_map,
+                catalogue,
+                start_delay_s=selected_delays[index],
+                communication_delay_s=communication_delay_s,
+            )
+            for index in range(episode.fleet_size)
+        )
+        if all(route is not None for route in candidate_metrics):
+            resolved_metrics = tuple(route for route in candidate_metrics if route is not None)
+            valid, collision_ok, communication_ok, _clearance, _bytes = _constraint_check(
+                resolved_metrics, typed_starts, episode
+            )
+            if valid:
+                metrics = resolved_metrics
+                break
+            if not any(assignments):
+                metrics = resolved_metrics
+                break
+        non_empty = [index for index, route in enumerate(assignments) if route]
+        if not non_empty:
+            metrics = tuple(
+                _route_metrics(
+                    typed_starts[index].pose_id,
+                    (),
+                    pose_map,
+                    catalogue,
+                    start_delay_s=selected_delays[index],
+                    communication_delay_s=communication_delay_s,
+                )
+                for index in range(episode.fleet_size)
+            )
+            break
+        drop_agent = max(
+            non_empty,
+            key=lambda index: (
+                assignments[index][-1][0],
+                index,
+            ),
+        )
+        unresolved.add(assignments[drop_agent].pop()[0])
+
+    resolved_ids = frozenset(
+        target_id for route in assignments for target_id, _pose_id in route
+    )
+    unresolved.update(manifest.ids() - resolved_ids)
+    unresolved_ids = frozenset(unresolved)
+    route_evidence = tuple(
+        AgentRouteEvidence(
+            index,
+            typed_starts[index].pose_id,
+            route.pose_ids,
+            route.target_ids,
+            route.arrival_times_s,
+            selected_delays[index],
+            route.route_distance_m,
+            route.makespan_s,
+            route.energy_j,
+            True,
+        )
+        for index, route in enumerate(metrics)
+    )
+    valid, collision_ok, communication_ok, min_clearance, communication_bytes = _constraint_check(
+        metrics, typed_starts, episode
+    )
+    makespan = max((route.makespan_s for route in metrics), default=0.0)
+    selected_targets = tuple(
+        target for target in manifest.targets if target.target_id in resolved_ids
+    )
+    lower_bound = _lower_bound(selected_targets, typed_starts, pose_map, episode)
+    upper_bound = makespan
+    gap = max(0.0, (upper_bound - lower_bound) / max(lower_bound, 1e-9))
+    status = {
+        "kinematics": True,
+        "static_geometry": True,
+        "return_to_base": all(route.return_to_base for route in route_evidence),
+        "time_budget": all(route.makespan_s <= episode.time_budget_s + 1e-9 for route in metrics),
+        "energy_budget": all(
+            route.energy_j <= episode.energy_budget_j / episode.fleet_size + 1e-9
+            for route in metrics
+        ),
+        "collision_avoidance": collision_ok,
+        "communication_topology": communication_ok,
+        "executable": valid,
+    }
+    return FleetReachabilityResult(
+        scenario.scenario_hash,
+        episode.episode_hash,
+        resolved_ids,
+        unresolved_ids,
+        sum(route.route_distance_m for route in metrics),
+        evidence_kind=BOUNDED_ORACLE_VERSION,
+        formal=False,
+        optimality_gap=gap,
+        agent_routes=route_evidence,
+        makespan_s=makespan,
+        lower_bound_s=lower_bound,
+        upper_bound_s=upper_bound,
+        constraint_status=status,
+        unresolved_ids=unresolved_ids,
+        solver_version=BOUNDED_ORACLE_VERSION,
+        communication_bytes=len(resolved_ids) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
+        communication_latency_s=len(resolved_ids) * communication_delay_s,
+        minimum_clearance_m=min_clearance,
+    )
+
+
+def compute_exact_single_agent_oracle(
+    scenario: ScenarioSpec,
+    episode: EpisodeSpec,
+    manifest: TargetManifest,
+    catalogue: SceneCatalogue,
+    *,
+    max_targets: int = 12,
+) -> FleetReachabilityResult:
+    """Exhaustively solve a small one-agent instance under the oracle ABI.
+
+    The dynamic program keeps a Pareto frontier in (time, energy) for every
+    visited-target subset and final ViewPose. It proves the largest executable
+    target subset for the declared CPU kinematics and communication model, but
+    it is not a native Isaac certificate and is intentionally limited to small
+    single-agent instances.
+    """
+    if episode.fleet_size != 1:
+        raise ValueError("exact single-agent oracle requires fleet_size=1")
+    if len(manifest.targets) > max_targets:
+        raise ValueError(f"exact single-agent oracle supports at most {max_targets} targets")
+    if max_targets < 1:
+        raise ValueError("max_targets must be positive")
+    if manifest.scenario_hash != scenario.scenario_hash:
+        raise ValueError("manifest and ScenarioSpec are not bound")
+    if episode.scenario_hash != scenario.scenario_hash:
+        raise ValueError("EpisodeSpec and ScenarioSpec are not bound")
+    if episode.scenario_public_hash != scenario.public_hash:
+        raise ValueError("EpisodeSpec public scenario binding is inconsistent")
+    if scenario.catalogue_hash != catalogue.content_hash:
+        raise ValueError("ScenarioSpec catalogue_hash does not match catalogue content")
+
+    pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
+    start = pose_map.get(episode.agent_start_pose_ids[0])
+    if start is None:
+        raise ValueError(f"unknown start ViewPose ID: {episode.agent_start_pose_ids[0]}")
+    candidate_map = {
+        target.target_id: _target_candidates(target, pose_map, catalogue, episode)
+        for target in manifest.targets
+    }
+    targets = tuple(manifest.targets)
+    target_index = {target.target_id: index for index, target in enumerate(targets)}
+    communication_delay_s, expected_attempts = _communication_delay_s(episode)
+    frontiers: dict[tuple[int, str], list[_SingleAgentState]] = {
+        (0, start.pose_id): [_SingleAgentState(0.0, 0.0, 0.0, (), (), ())]
+    }
+    state_count = 1
+
+    def insert(key: tuple[int, str], state: _SingleAgentState) -> None:
+        nonlocal state_count
+        existing = frontiers.setdefault(key, [])
+        if any(
+            candidate.time_s <= state.time_s + 1e-9
+            and candidate.energy_j <= state.energy_j + 1e-9
+            for candidate in existing
+        ):
+            return
+        before = len(existing)
+        existing[:] = [
+            candidate
+            for candidate in existing
+            if not (
+                state.time_s <= candidate.time_s + 1e-9
+                and state.energy_j <= candidate.energy_j + 1e-9
+            )
+        ]
+        existing.append(state)
+        state_count += len(existing) - before
+        if state_count > _EXACT_STATE_LIMIT:
+            raise ValueError(
+                "exact single-agent oracle state budget exceeded; no exact result was produced"
+            )
+
+    for mask in range(1 << len(targets)):
+        states = [
+            (key[1], state)
+            for key, values in frontiers.items()
+            if key[0] == mask
+            for state in values
+        ]
+        for current_pose_id, state in states:
+            current = pose_map[current_pose_id]
+            for target in targets:
+                bit = 1 << target_index[target.target_id]
+                if mask & bit:
+                    continue
+                for pose_id in candidate_map[target.target_id]:
+                    waypoint = pose_map[pose_id]
+                    edge = _edge_cost(current, waypoint, catalogue)
+                    if edge is None:
+                        continue
+                    distance, travel_time, travel_energy = edge
+                    next_time = state.time_s + travel_time + _TARGET_DWELL_S + communication_delay_s
+                    next_energy = state.energy_j + travel_energy + _ENERGY_PER_DWELL_J
+                    if next_time > episode.time_budget_s + 1e-9:
+                        continue
+                    if next_energy > episode.energy_budget_j + 1e-9:
+                        continue
+                    insert(
+                        (mask | bit, pose_id),
+                        _SingleAgentState(
+                            next_time,
+                            state.distance_m + distance,
+                            next_energy,
+                            (*state.pose_ids, pose_id),
+                            (*state.target_ids, target.target_id),
+                            (*state.arrival_times_s, state.time_s + travel_time),
+                        ),
+                    )
+
+    best: tuple[int, float, float, _SingleAgentState, _RouteMetrics] | None = None
+    for (mask, pose_id), states in frontiers.items():
+        current = pose_map[pose_id]
+        for state in states:
+            edge = _edge_cost(current, start, catalogue)
+            if edge is None:
+                continue
+            distance, travel_time, travel_energy = edge
+            makespan = state.time_s + travel_time
+            energy = state.energy_j + travel_energy
+            if makespan > episode.time_budget_s + 1e-9 or energy > episode.energy_budget_j + 1e-9:
+                continue
+            assignments = tuple(zip(state.target_ids, state.pose_ids, strict=True))
+            route = _route_metrics(
+                start.pose_id,
+                assignments,
+                pose_map,
+                catalogue,
+                start_delay_s=0.0,
+                communication_delay_s=communication_delay_s,
+            )
+            if route is None:
+                continue
+            score = (mask.bit_count(), -makespan, -energy)
+            best_score = None if best is None else (best[0], -best[1], -best[2])
+            if best is None or score > best_score:
+                best = (mask.bit_count(), makespan, energy, state, route)
+
+    if best is None:
+        empty_route = _route_metrics(
+            start.pose_id,
+            (),
+            pose_map,
+            catalogue,
+            start_delay_s=0.0,
+            communication_delay_s=communication_delay_s,
+        )
+        if empty_route is None:
+            raise ValueError("start ViewPose cannot return to itself")
+        best = (0, 0.0, 0.0, _SingleAgentState(0.0, 0.0, 0.0, (), (), ()), empty_route)
+
+    _count, _makespan, _energy, state, route = best
+    reachable = frozenset(state.target_ids)
+    unresolved = manifest.ids() - reachable
+    route_evidence = AgentRouteEvidence(
+        0,
+        start.pose_id,
+        route.pose_ids,
+        route.target_ids,
+        route.arrival_times_s,
+        0.0,
+        route.route_distance_m,
+        route.makespan_s,
+        route.energy_j,
+        True,
+    )
+    lower_bound = _lower_bound(
+        tuple(target for target in targets if target.target_id in reachable),
+        (start,),
+        pose_map,
+        episode,
+    )
+    return FleetReachabilityResult(
+        scenario.scenario_hash,
+        episode.episode_hash,
+        reachable,
+        unresolved,
+        route.route_distance_m,
+        evidence_kind="exact-single-agent-v1",
+        formal=True,
+        optimality_gap=0.0,
+        agent_routes=(route_evidence,),
+        makespan_s=route.makespan_s,
+        lower_bound_s=lower_bound,
+        upper_bound_s=route.makespan_s,
+        constraint_status={
+            "kinematics": True,
+            "static_geometry": True,
+            "return_to_base": True,
+            "time_budget": True,
+            "energy_budget": True,
+            "collision_avoidance": True,
+            "communication_topology": True,
+            "executable": True,
+        },
+        unresolved_ids=frozenset(),
+        solver_version="exact-single-agent-v1",
+        communication_bytes=len(reachable) * _COMMUNICATION_PACKET_BYTES * expected_attempts,
+        communication_latency_s=len(reachable) * communication_delay_s,
+        minimum_clearance_m=0.0,
     )

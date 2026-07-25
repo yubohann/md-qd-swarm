@@ -20,14 +20,37 @@ The confirmed design fault was circular benchmark construction: an evaluated rou
 This closes the CPU-testable identity and evidence-chain defects. It does not
 make the current cylinder fixture a formal SAR benchmark: spatial-pattern and
 the CPU fixture now uses continuous 3-D point processes and geometry-derived
-occlusion evidence, but it is still not a formal City-Lite benchmark: N2 is
-explicitly a non-formal capacity proxy, and native Isaac N4/N5 remain open.
+occlusion evidence, but it is still not a formal City-Lite benchmark. N2 now
+has an evaluator-private `bounded-oracle-v1` diagnostic with explicit route,
+kinematics, return, energy, collision, communication, makespan, and bound
+evidence; the older distance-only capacity proxy remains non-formal. Native
+Isaac N1 convergence and N3-N5 remain open, so no method result is admitted.
 
 The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), the architecture sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md), and current work, gates, failures, and review triggers are tracked in the [living implementation plan](docs/LIVING_IMPLEMENTATION_PLAN.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
 The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
 
 The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 54-case generation matrix, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
+
+For a frozen CPU contract bundle, the evaluator-only bounded planner can be
+run without exposing target truth to the method:
+
+```powershell
+rivermark-task bounded-oracle `
+  --bundle .\artifacts\contract-bundle `
+  --output .\artifacts\bounded-n2.json
+```
+
+The JSON is private evidence, not a public method observation. It contains one
+coherent route per fleet member, target assignments, arrival times, return and
+resource checks, communication accounting, an optimistic lower bound, and the
+realized executable upper bound. Its `formal` field is always `false` until a
+native N1/N2 admission gate exists.
+
+For a one-agent bundle with at most 12 targets, add
+`--solver exact-single` to run the exhaustive CPU cross-check. Its zero gap is
+scoped to that explicit model and does not certify native Isaac dynamics or
+multi-agent optimality.
 
 The native scene provenance and its explicit non-admission boundary are recorded
 in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).

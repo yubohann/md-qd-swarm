@@ -4,7 +4,12 @@ import pytest
 
 from md_qd_swarm.contracts import EpisodeSpec, MethodSpec, ScenarioSpec, TargetManifest
 from md_qd_swarm.evaluator.funnel import evaluate_funnel
-from md_qd_swarm.oracle.contracts import FleetReachabilityResult, compute_capacity_proxy
+from md_qd_swarm.oracle.contracts import (
+    FleetReachabilityResult,
+    compute_bounded_oracle,
+    compute_capacity_proxy,
+    compute_exact_single_agent_oracle,
+)
 from md_qd_swarm.runtime.receipts import LIFECYCLE, ActionToken, ReceiptBuilder
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
 from md_qd_swarm.taskgen.generator import generate_targets
@@ -204,6 +209,78 @@ def test_capacity_proxy_cannot_claim_formal_n2() -> None:
     report = evaluate_funnel(scenario, episode, manifest, proxy, catalogue)
     assert report.n2_evidence_kind == "capacity-proxy-v1"
     assert not report.formal_benchmark_admission
+
+
+def test_bounded_oracle_emits_coherent_routes_and_auditable_bounds() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    result = compute_bounded_oracle(scenario, episode, manifest, catalogue)
+    assert result.evidence_kind == "bounded-oracle-v1"
+    assert not result.formal
+    assert result.reachable_ids | result.unreachable_ids == manifest.ids()
+    assert result.reachable_ids.isdisjoint(result.unresolved_ids)
+    assert result.lower_bound_s is not None
+    assert result.upper_bound_s is not None
+    assert result.lower_bound_s <= result.upper_bound_s
+    assert result.makespan_s == result.upper_bound_s
+    assert result.constraint_status["executable"]
+    route_target_ids = {
+        target_id for route in result.agent_routes for target_id in route.target_ids
+    }
+    assert route_target_ids == result.reachable_ids
+    assert all(route.return_to_base for route in result.agent_routes)
+
+
+def test_bounded_oracle_does_not_hide_energy_in_unbound_episode() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    constrained = replace(episode, energy_budget_j=1.0)
+    result = compute_bounded_oracle(scenario, constrained, manifest, catalogue)
+    assert result.episode_hash == constrained.episode_hash
+    assert result.reachable_ids == frozenset()
+    assert result.unresolved_ids == manifest.ids()
+    assert result.agent_routes
+    assert all(not route.target_ids for route in result.agent_routes)
+
+
+def test_funnel_rejects_bounded_oracle_without_executable_route_evidence() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    result = compute_bounded_oracle(scenario, episode, manifest, catalogue)
+    invalid = replace(result, constraint_status={**result.constraint_status, "executable": False})
+    with pytest.raises(ValueError, match="not executable"):
+        evaluate_funnel(scenario, episode, manifest, invalid, catalogue)
+
+
+def test_exact_single_agent_oracle_cross_checks_bounded_route() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    single = replace(episode, fleet_size=1, agent_start_pose_ids=(episode.agent_start_pose_ids[0],))
+    exact = compute_exact_single_agent_oracle(scenario, single, manifest, catalogue)
+    bounded = compute_bounded_oracle(scenario, single, manifest, catalogue)
+    assert exact.evidence_kind == "exact-single-agent-v1"
+    assert exact.formal
+    assert exact.optimality_gap == 0.0
+    assert exact.reachable_ids == manifest.ids()
+    assert exact.makespan_s is not None
+    assert bounded.makespan_s is not None
+    assert exact.makespan_s <= bounded.makespan_s + 1e-9
+    assert exact.agent_routes[0].target_ids
+
+
+def test_exact_single_agent_oracle_rejects_multi_agent_episode() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    with pytest.raises(ValueError, match="fleet_size=1"):
+        compute_exact_single_agent_oracle(scenario, episode, manifest, catalogue)
+
+
+def test_funnel_rejects_tampered_exact_oracle_route_evidence() -> None:
+    catalogue, scenario, episode, _method, manifest, _ideal = setup_case()
+    single = replace(episode, fleet_size=1, agent_start_pose_ids=(episode.agent_start_pose_ids[0],))
+    result = compute_exact_single_agent_oracle(scenario, single, manifest, catalogue)
+    tampered = replace(
+        result,
+        reachable_ids=frozenset(),
+        unreachable_ids=manifest.ids(),
+    )
+    with pytest.raises(ValueError, match="route evidence does not match"):
+        evaluate_funnel(scenario, single, manifest, tampered, catalogue)
 
 
 def test_funnel_rejects_receipt_over_the_authorized_action_budget() -> None:

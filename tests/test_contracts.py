@@ -71,6 +71,17 @@ def test_episode_identity_changes_without_changing_scenario_identity() -> None:
     assert small.public_hash != large.public_hash
 
 
+def test_episode_energy_budget_is_explicit_and_hashed() -> None:
+    scenario = make_scenario()
+    implicit = make_episode(scenario)
+    explicit = make_episode(scenario, energy_budget_j=1234.0)
+    assert implicit.energy_budget_j == 2 * 120.0 * 25.0
+    assert explicit.energy_budget_j == 1234.0
+    assert implicit.episode_hash != explicit.episode_hash
+    assert implicit.public_hash != explicit.public_hash
+    assert implicit.public_spec.energy_budget_j == implicit.energy_budget_j
+
+
 def test_episode_rejects_unbound_or_malformed_scenario_hashes() -> None:
     scenario = make_scenario()
     with pytest.raises(ValueError, match="scenario_hash"):

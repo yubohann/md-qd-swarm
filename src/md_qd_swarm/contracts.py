@@ -340,6 +340,7 @@ class PublicEpisodeSpec:
     communication_range_m: float
     controller_version: str
     guard_version: str
+    energy_budget_j: float = 1.0
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_public_hash):
@@ -364,6 +365,7 @@ class PublicEpisodeSpec:
             "communication_latency_ms",
             "communication_packet_loss_rate",
             "communication_range_m",
+            "energy_budget_j",
         ):
             object.__setattr__(self, name, _finite(getattr(self, name), name))
         if self.recognition_range_m not in (6.0, 10.0, 14.0):
@@ -400,8 +402,9 @@ class PublicEpisodeSpec:
             or self.communication_latency_ms < 0.0
             or not 0.0 <= self.communication_packet_loss_rate < 1.0
             or self.communication_range_m <= 0.0
+            or self.energy_budget_j <= 0.0
         ):
-            raise ValueError("communication parameters are outside their physical ranges")
+            raise ValueError("communication or energy parameters are outside their physical ranges")
 
     def canonical_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -463,6 +466,7 @@ class EpisodeSpec:
     communication_range_m: float | None = None
     controller_version: str = "controller-1"
     guard_version: str = "guard-1"
+    energy_budget_j: float | None = None
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_hash):
@@ -546,6 +550,15 @@ class EpisodeSpec:
         object.__setattr__(self, "communication_latency_ms", resolved[1])
         object.__setattr__(self, "communication_packet_loss_rate", resolved[2])
         object.__setattr__(self, "communication_range_m", resolved[3])
+        resolved_energy = _finite(
+            self.fleet_size * self.time_budget_s * 25.0
+            if self.energy_budget_j is None
+            else self.energy_budget_j,
+            "energy_budget_j",
+        )
+        if resolved_energy <= 0.0:
+            raise ValueError("energy_budget_j must be positive")
+        object.__setattr__(self, "energy_budget_j", resolved_energy)
 
     @classmethod
     def from_scenario(
@@ -618,6 +631,7 @@ class EpisodeSpec:
             float(self.communication_range_m),
             self.controller_version,
             self.guard_version,
+            float(self.energy_budget_j),
         )
 
     @property
