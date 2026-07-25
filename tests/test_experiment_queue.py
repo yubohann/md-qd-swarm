@@ -91,6 +91,7 @@ def test_validation_has_blind_test_independent_baseline_and_ablation_screening()
         if job.split == "validation" and "validation-screening" in job.analysis_blocks
     ]
     assert {job.factor_arm for job in screening if job.factor_arm} == {
+        "Q1R1",
         "Q1R0",
         "Q0R1",
         "Q0R0",

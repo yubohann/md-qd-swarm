@@ -24,6 +24,75 @@ REQUIRED_SUCCESS_EVIDENCE = frozenset(
     }
 )
 
+_FUNNEL_LEVELS = ("N0", "N1", "N2", "N3", "N4", "N5")
+_FUNNEL_LOSS_KEYS = tuple(
+    f"{left}->{right}" for left, right in zip(_FUNNEL_LEVELS[:-1], _FUNNEL_LEVELS[1:], strict=True)
+)
+
+
+def _non_empty_id_set(value: Any, field: str, *, allow_empty: bool = True) -> set[str]:
+    """Validate JSON-safe target IDs without treating a marker as evidence."""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(f"{field} must be an array of target IDs")
+    ids = list(value)
+    if any(not isinstance(item, str) or not item.strip() for item in ids):
+        raise ValueError(f"{field} contains an empty or non-string target ID")
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{field} contains duplicate target IDs")
+    if not allow_empty and not ids:
+        raise ValueError(f"{field} must not be empty")
+    return set(ids)
+
+
+def _validate_n0_n5_evidence(value: Any) -> None:
+    """Check the complete nested funnel and every adjacent loss set.
+
+    Counts alone are deliberately insufficient: a result claiming ``4/32``
+    must identify those four IDs and account for the 28 losses.  This validator
+    accepts a low-recall *execution result* as valid evidence, but never turns
+    it into a scientific pass.
+    """
+    if not isinstance(value, Mapping):
+        raise ValueError("n0_n5_retained_and_loss_ids must be an object")
+    counts = value.get("counts")
+    retained = value.get("retained")
+    loss_sets = value.get("loss_sets")
+    if not isinstance(counts, Mapping) or not isinstance(retained, Mapping) or not isinstance(
+        loss_sets, Mapping
+    ):
+        raise ValueError("N0-N5 evidence requires counts, retained, and loss_sets")
+    if set(counts) != set(_FUNNEL_LEVELS):
+        raise ValueError("N0-N5 counts must contain exactly N0 through N5")
+    if set(retained) != set(_FUNNEL_LEVELS):
+        raise ValueError("N0-N5 retained must contain exactly N0 through N5")
+    if set(loss_sets) != set(_FUNNEL_LOSS_KEYS):
+        raise ValueError("N0-N5 loss_sets must contain every adjacent transition")
+
+    retained_sets: dict[str, set[str]] = {}
+    for level in _FUNNEL_LEVELS:
+        count = counts[level]
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise ValueError(f"N0-N5 count {level} must be a non-negative integer")
+        retained_sets[level] = _non_empty_id_set(
+            retained[level], f"retained.{level}", allow_empty=level != "N0"
+        )
+        if count != len(retained_sets[level]):
+            raise ValueError(f"N0-N5 count {level} disagrees with retained IDs")
+
+    for left, right in zip(_FUNNEL_LEVELS[:-1], _FUNNEL_LEVELS[1:], strict=True):
+        if not retained_sets[right].issubset(retained_sets[left]):
+            raise ValueError(f"retained.{right} is not nested in retained.{left}")
+        expected_loss = retained_sets[left] - retained_sets[right]
+        actual_loss = _non_empty_id_set(
+            loss_sets[f"{left}->{right}"], f"loss_sets.{left}->{right}"
+        )
+        if actual_loss != expected_loss:
+            raise ValueError(f"loss_sets.{left}->{right} disagrees with retained IDs")
+
+    formal = value.get("formal_benchmark_admission")
+    if not isinstance(formal, bool):
+        raise ValueError("N0-N5 evidence must declare formal_benchmark_admission")
+
 
 def _write_bytes_atomic(path: Path, payload: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,6 +143,7 @@ def validate_native_result(
         )
         if empty:
             raise ValueError("successful native result has empty evidence: " + ",".join(empty))
+        _validate_n0_n5_evidence(evidence["n0_n5_retained_and_loss_ids"])
     elif "failure_record" not in evidence:
         raise ValueError("failed native result lacks failure_record")
     return str(status)

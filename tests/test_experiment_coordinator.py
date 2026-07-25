@@ -30,12 +30,34 @@ def _queue() -> dict:
 
 
 def _successful_result(queue: dict) -> dict:
+    retained = {
+        "N0": ["target-0", "target-1"],
+        "N1": ["target-0", "target-1"],
+        "N2": ["target-0", "target-1"],
+        "N3": ["target-0", "target-1"],
+        "N4": ["target-0", "target-1"],
+        "N5": ["target-0"],
+    }
+    loss_sets = {
+        "N0->N1": [],
+        "N1->N2": [],
+        "N2->N3": [],
+        "N3->N4": [],
+        "N4->N5": ["target-1"],
+    }
+    evidence = {key: {"present": True} for key in REQUIRED_SUCCESS_EVIDENCE}
+    evidence["n0_n5_retained_and_loss_ids"] = {
+        "counts": {level: len(ids) for level, ids in retained.items()},
+        "retained": retained,
+        "loss_sets": loss_sets,
+        "formal_benchmark_admission": False,
+    }
     return {
         "schema": "md-qd-swarm.native-job-result",
         "queue_sha256": queue["queue_sha256"],
         "job_id": "job-a",
         "status": "succeeded",
-        "evidence": {key: {"present": True} for key in REQUIRED_SUCCESS_EVIDENCE},
+        "evidence": evidence,
     }
 
 

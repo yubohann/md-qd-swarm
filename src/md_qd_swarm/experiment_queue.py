@@ -78,11 +78,19 @@ def _admission_requirements(
         }
         return f"{kind}:{_job_id(identity)}"
 
-    return (
+    requirements = [
         key("n0", scenario),
         key("n1", episode),
         key("n2", episode),
-    )
+    ]
+    # Blind-test work is not executable merely because its own geometry is
+    # admitted.  The validation set must first establish that the benchmark is
+    # useful and that Q1R1 beats every preregistered comparator.
+    if split == "test":
+        requirements.extend(
+            ("gate:validation-benchmark-usefulness", "gate:validation-method-usefulness")
+        )
+    return tuple(requirements)
 
 
 def _normalize_condition(
@@ -341,7 +349,7 @@ def build_experiment_queue(
                     factor_arm=None,
                     checkpoint_source="none",
                 )
-            for arm in ("Q1R0", "Q0R1", "Q0R0"):
+            for arm in ("Q1R1", "Q1R0", "Q0R1", "Q0R0"):
                 _add_job(
                     jobs,
                     block="validation-screening",
