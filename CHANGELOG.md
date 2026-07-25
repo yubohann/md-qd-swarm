@@ -4,6 +4,14 @@
 
 ### Changed
 
+- Verified the adapter v4 material-closure subgate natively from clean source
+  `1805e34`. The v3 scanner reports 8 policy-neutralized CityTask Gprims, 2/2
+  repaired approved static-local Looks, zero unexpected/residual bindings, and
+  zero composition diagnostics. The hashed log contains no material-scope or
+  material-binding warnings. This does not close the indirect-asset inventory,
+  SAR-overlay diversity, N1 convergence, or benchmark admission gates; older N1
+  artifacts have a different scene hash and cannot be reused.
+
 - Prepared a minimal, auditable repair for the City-Lite selective-composition
   material-scope failure (F-038). The v2 adapter leaves valid source materials
   alone and replaces only unresolved `/World/Materials/...` direct bindings

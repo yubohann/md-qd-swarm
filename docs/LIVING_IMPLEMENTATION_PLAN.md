@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（F-038/F-039/F-040 材质闭包修复待原生复核）
+- 最后更新：2026-07-25（F-038/F-039/F-040 材质子门已原生复核）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -106,7 +106,8 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
   该工具绕开 Isaac Sim 5.1 中会导致 Kit 进程退出的 `Prim.GetDescendants`、
   `BBoxCache.GetLocalToWorldTransform` 和薄片网格 solid-fill 路径；这只是 native
   geometry scan，仍不是 N1/N2/N3-N5 或 formal admission。旧外部 scan 的 13 域、
-  目标容量和 witness 计数全部撤销；新 adapter 尚未产出可准入 artifact。
+  目标容量和 witness 计数全部撤销；adapter v4 已产出新的非正式 geometry artifact，
+  但尚无与其 scene hash 匹配的 N1 artifact。
 - 本文档已建立为唯一活执行状态页，并从 README、重构蓝图和文献审查互相链接。
 - 历史对照（修复前）：11 个 pytest、21 文件 repository checker、Ruff、sdist/wheel 构建均通过，
   81 组 CLI 生成器扫掠也曾通过；随后增加的对抗性最小反例证明现有测试没有覆盖安全边界。
@@ -121,9 +122,9 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 
 ### 尚未完成或被阻塞
 
-- `active`：项目自有 adapter 已核验 direct asset 与选择性静态 composition 合同；
-  尚未完成干净提交后的原生 composition、结构域容量、mesh occupancy、no-fly/slow
-  zone 和运行时 admission，CPU 圆柱 catalogue 不能替代它。
+- `active`：项目自有 adapter 已核验 direct asset、选择性静态 composition、结构域
+  mesh occupancy 和 material subclosure；尚未冻结完整间接 asset inventory、SAR
+  结构容量、no-fly/slow zone 和运行时 admission，CPU 圆柱 catalogue 不能替代它。
 - `active`（CPU only）：bundle 已输出 evaluator-private N0→N1 audit；旧外部 v1-v14
   sweep 已退休，本项目尚无原生 N1，位置/yaw/pitch 分辨率收敛仍未完成。
 - `active`（CPU bounded；依赖 E 才能 formal）：已加入带上下界、路线、动力学、
@@ -1202,3 +1203,23 @@ scan；必须同时满足 policy count 与实际静态 Gprim 一致、unknown/re
 为正、missing Gprim 与 rebound Gprim 相等、unknown/residual 均为 0，缺字段或布尔值
 冒充整数也拒绝。新增对抗测试将 residual 从 0 改为 1，必须失败。当前 147 项 CPU
 pytest 通过；需要在新的 clean commit 重新生成 artifact，旧 v4 文件不能补字段沿用。
+
+## 25. 2026-07-25 adapter v4 material subclosure 原生通过
+
+在 clean source `1805e3461cac9ac0b32d062478cbf07a643fdbba` 上运行
+`project-native-geometry-scan-v3`，命令退出 0，并同时保存 JSON 和完整 log：
+
+- scene content SHA-256：`639a2ac61eb867b83e016a82d91666ed60d59dcf81b25e6ccee969b1e4309243`；
+- internal scan SHA-256：`5803ea9251e44f8ab1f168074f32c01ea8b68acf1a5e64756d928b2775503c05`；
+- artifact file SHA-256：`cce2d07a918975d9be1cae6de6cf591547df5d16abe0f73bce40000404a9ea24`；
+- log file SHA-256：`8d3cd1e4c2505c557366b6d1636e0ad44cbb10e2064291c60ae5d966b7b9997a`；
+- 13 个 domain、4,811 个 native collision prim、occupancy `0.02..0.5833`；
+- material policy Gprim 8、静态局部缺失/修补 2/2、unknown 0、residual 0；
+- composition diagnostics 0，log 中 material-scope/material-binding warning 均为 0；
+- parser、adapter binding 和 forbidden Mission/route/target domain path 检查通过。
+
+因此 F-038/F-039/F-040 的**材质子门**关闭。Gate B 仍为 `active`：当前结构仍只有
+`facade=9`、`rubble_edge=4`，完整间接 NVIDIA layer inventory、roof/entrance/alley
+支撑域、no-fly/slow zone 和 SAR capacity 尚未冻结。旧 N1 artifact 绑定旧 scene hash，
+不得继承；下一步最小可证伪实验是先扩展并测量项目自有 SAR overlay，再从本 v5 scan
+重跑完整分块 N1，不能启动 N2 或训练。

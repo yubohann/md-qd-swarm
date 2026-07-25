@@ -10,7 +10,7 @@ is reference material only. Their v1-v14 files, smoke receipt, domain counts,
 witness counts, and hashes are retired from this project's Gate and paper
 evidence. Historical sections below remain a failure log, not current status.
 
-### Pending native verification: F-038 material closure repair
+### Verified native subgate: F-038/F-039/F-040 material closure
 
 The initial project-native scan exposed unresolved absolute material bindings on
 the four static collapse obstacles and four warning lights. Text audit confirms
@@ -43,10 +43,13 @@ counts, unexpected targets, or residual bindings. This changes the artifact
 generator version to v3 and requires one more clean native scan; the previous
 artifact cannot be edited or inherited.
 
-CPU verification is complete; another native scan from the adapter v3 clean
-commit is required. Until that command reports zero unknown/residual bindings
-and no scope warning, F-038/F-039, formal layer closure, N1 convergence, and
-benchmark admission remain unpassed.
+The final clean scan at source `1805e34` passed: policy Gprims 8, repaired local
+Looks 2/2, unknown/residual 0/0, composition diagnostics 0, and no material-scope
+or material-binding warning in the hashed log. Its internal scan hash is
+`5803ea92...1548`; artifact/log file hashes are `cce2d07a...ea24` and
+`8d3cd1e4...9997a`. F-038/F-039/F-040 are closed only for this material
+subgate. Full indirect asset inventory, SAR-overlay diversity, N1 convergence,
+and benchmark admission remain unpassed.
 
 The project reuses the valid N0 contracts, inclusive three-dimensional lattice,
 public ViewPose hashes, raycast/render partitions, and route-cooperation Gate.
@@ -54,14 +57,15 @@ It replaces the external scene/capture imports with a project-owned adapter,
 restricts native output to `debug/native_runs`, binds geometry/N1 to the same
 scene content hash, and fixes missing target IDs in native semantic authoring.
 
-Current native status: a project-owned, non-admitted geometry scan and one
-project-owned, non-admitted N1 diagnostic now exist. N1 convergence, N2, N3-N4
+Current native status: a project-owned, non-admitted adapter-v4 geometry scan
+exists. The older N1 diagnostic has a different scene hash and cannot be reused.
+N1 convergence, N2, N3-N4
 execution, N5, benchmark admission, and QD/RL results remain unpassed. The next
 action is to close the native layer/overlay and N1 coverage blockers, not to train.
 
 Pre-push verification for this boundary correction:
 
-- PASS: 143 full CPU tests; 42 adapter/native-tool/repository tests repeated
+- PASS: 147 full CPU tests; adapter/native-tool/repository tests repeated
 - PASS: Ruff, 38-file repository checker, `git diff --check`, wheel/sdist build,
   editable install, README/install/quickstart, license, and project asset resolver
 - PASS: no production `TODO`/`FIXME`/`PLACEHOLDER`/`TBD` and no credential-like
@@ -85,10 +89,10 @@ First project-owned geometry-scan attempt (not passed):
   this is recorded as F-034/F-035 and is fixed in committed revision `d14b582`.
 - No native geometry scan, N0, N1, or benchmark evidence was admitted from this run.
 
-Latest project-owned geometry and N1 diagnostics (still non-admitted):
+Latest project-owned geometry diagnostic (still non-admitted):
 
-- Geometry scan source `d14b582`, scene `RIVERMARK_CITY_LITE_MDQD_v1`, internal
-  scan hash `f64352755bd7c2cbb0379f89fa71af3de2c9e6dc647401009352f686c496f02e`;
+- Geometry scan source `1805e34`, scene `RIVERMARK_CITY_LITE_MDQD_v1`, internal
+  scan hash `5803ea9251e44f8ab1f168074f32c01ea8b68acf1a5e64756d928b2775503c05`;
   13 Mesh/Cube domains (`facade=9`, `rubble_edge=4`), 4,811 native collision
   prims, and positive voxel occupancy for every domain (`0.02..0.5833`).
 - Capacity smoke regenerated 8/16/24/32/48/64 method-independent candidates

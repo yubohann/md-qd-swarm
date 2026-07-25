@@ -134,6 +134,14 @@ N0 support domains only;
 raycast/depth ViewPose convergence, N2, and physical N3-N5 are still required
 before training, ranking, or formal benchmark admission.
 
+The current adapter v4 contract explicitly neutralizes only the approved
+`CityTaskObstacles` material root and repairs missing static-local Looks without
+importing old Mission, route, or target prims. The latest non-formal scan records
+8 policy-neutralized Gprims, 2 repaired local Looks, and 0 unexpected or
+unresolved bindings; its saved log has no material-scope warning. This closes a
+composition-material subgate, not the complete indirect-asset, SAR-overlay, N1,
+or benchmark-admission gates.
+
 For the next diagnostic layer, `tools/native_n1_sweep.py` regenerates the same
 private N0 from the scan, samples a bounded public 3-D flight-volume lattice at
 coarse/medium/fine spacing, and records PhysX raycasts plus bounded rendered
