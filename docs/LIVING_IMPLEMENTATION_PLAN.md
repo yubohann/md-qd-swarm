@@ -1475,3 +1475,42 @@ four strong baselines are not executable, validation admission is not yet
 bound to a statistics artifact, and the native two-episode online causal test
 has not run. These are gates, not reasons to rewrite a valid low-recall result
 or change the version string.
+
+## 29. 2026-07-26 QD scene-richness audit
+
+The question was whether City-Lite is too simple for QD. A blind adversarial
+review is recorded in `reason/rounds.md` and `reason/verdict.md`. The result is
+conditional, not a permission to redesign the scene:
+
+- The declared benchmark factors are potentially sufficient: spatial pattern,
+  vertical profile, geometric occlusion, fleet size, communication, time,
+  safety and remaining budget can create different public contexts.
+- The verified native scene is not yet sufficient evidence. The latest scan
+  still reports a narrow confirmed support-domain inventory, while roof,
+  entrance and alley capacity and the full SAR overlay remain open. A list of
+  allowed structure labels is not proof that those structures exist in the
+  frozen composition.
+- The current candidate generator and descriptor are an independent risk. The
+  CPU representation has three planned dimensions (spatial, vertical,
+  communication), but QD is useful only if native receipts show multiple route
+  families, non-collapsed descriptor cells and different realised safety,
+  communication and confirmation outcomes. A non-empty archive or different
+  candidate IDs is not sufficient.
+
+The minimum falsifiable QD-suitability pilot, after N1/N2 admission, is a
+frozen 32-target task with the same starts and budgets across 1/2/4/8 UAVs.
+It must record: candidate route-family count; translation/rotation/mirror
+rejection results; per-agent exclusive work; descriptor-cell occupancy;
+realised descriptor spread after N4/N5 receipts; non-dominated archive count;
+communication/safety trade-offs; and the strongest-baseline headroom. The pilot
+passes the scene/method richness check only if several route families and
+descriptor cells survive execution and produce non-identical realised outcomes.
+
+If this pilot collapses, the repair is evidence-directed: add or repair public
+SAR support domains only when native geometry is the bottleneck; repair
+ViewPose/occlusion when N1 is the bottleneck; repair candidate mutation or
+descriptor definitions when routes vary but descriptor cells collapse; repair
+communication/safety execution when routes differ but receipts do not. Do not
+add decorative obstacles, random context fields, or a full Cartesian matrix to
+manufacture QD diversity. The frozen 32-target task remains the primary
+comparison candidate, and 8-target results cannot support a QD claim.
