@@ -792,7 +792,7 @@ surface/occlusion statistics, and N2-N5 are still open.
 
 ## 12.3 2026-07-25 bounded N2 oracle implementation
 
-- Updated commit: pending until the complete verification below is recorded.
+- Implementation commit: `6a12f69` (`Add auditable bounded N2 oracle`).
 - Work package: F moved from `not-started` to `active` at the CPU-contract
   level only. `EpisodeSpec` now freezes `energy_budget_j` into both private and
   public episode identities, with a deterministic default of fleet size times

@@ -34,6 +34,8 @@ bounded route is feasible but not optimal; it does not validate native N2.
 
 ## Verification: bounded/exact CPU contracts
 
+Implementation commit: `6a12f69` (`Add auditable bounded N2 oracle`)
+
 - PASS: 111 CPU pytest cases (`pytest -q`)
 - PASS: repository checker over 34 Python files
 - PASS: Ruff over `src tests tools`
