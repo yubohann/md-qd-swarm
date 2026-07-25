@@ -1,5 +1,20 @@
 # Ship Log
 
+## 2026-07-26 native 32-target N1 diagnostic
+
+Published source `25cb66c` regenerated the frozen 32-target
+mixed/balanced-3d/medium manifest and ran a real Isaac rendered sweep at
+`8/4/2 m` position steps, `45 deg` yaw, `15 deg` down pitch, `10 m` range,
+`90 x 60 deg` FOV, and `104 x 60` pixels. Raycast N1 was 32/32 at every
+resolution. Rendered N1 was 24/32 coarse and 32/32 medium/fine; target
+membership was unchanged from medium to fine. Manifest, sweep, and report
+SHA-256 values are respectively `2A2F70189FD093F8D839CF903A844F6E65441EC69B5E010A19A3189A93BA6324`,
+`7DE02D813A3155BFCF92388AC4006CB394D4A8F28AB021DFC8CE52411BC43D8B`,
+and `66A240D92E6164663C7C7F609FE1DE7E92780A55EE8F21B9D2CD764C1F1CC522`.
+This is non-formal N1 diagnostic evidence only. Fine rendering left six
+raycast candidates unchecked, and yaw/pitch/full-ViewPose/surface-area gates
+remain open. Package version remains `0.1.0`.
+
 ## 2026-07-26 native QD richness and baseline admission boundary
 
 The CPU/native catalogue mismatch was confirmed and repaired for planning.

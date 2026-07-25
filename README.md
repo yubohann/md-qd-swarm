@@ -96,6 +96,15 @@ planned route families, descriptor occupancy, and target-distribution
 richness. It is not realised QD, N4/N5, or strong-baseline evidence and does
 not admit the benchmark.
 
+A clean-source native rendered diagnostic at commit `25cb66c` used the frozen
+32-target mixed/balanced-3d/medium condition with a 10 m, 15-degree-down,
+90-by-60-degree camera. Rendered N1 was 24/32 at the coarse grid and 32/32 at
+both medium and fine grids, with zero medium-to-fine target-membership change.
+This rules out N1 target scarcity for the centre condition, but the sweep is
+still non-formal because the full ViewPose/yaw/pitch convergence and rendered
+surface-area/occlusion gates remain open. It says nothing yet about N2 budget
+reachability, N3 opportunity, N4 execution, N5 confirmation, or QD gain.
+
 The 100-item historical failure review is tracked in
 [docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).
 It separates confirmed reproductions, current guards, and open risks; open risks

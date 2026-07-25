@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Ran the clean-source native 32-target mixed/balanced-3d/medium N1
+  falsification at commit `25cb66c`. With the frozen 10 m, 15-degree-down,
+  90-by-60-degree camera, rendered N1 was 24/32 at coarse resolution and 32/32
+  at medium/fine resolution with zero medium-to-fine target-membership change.
+  The diagnostic rules out centre-task N1 scarcity but remains non-formal and
+  does not establish N2, N4/N5, baseline headroom, or QD benefit.
 - Connected the QD richness pilot to a target-free planning catalogue derived
   from the frozen native City-Lite mesh/voxel scan. The native 32-target probe
   now separates true 3-D/structural richness from CPU fixture statistics and

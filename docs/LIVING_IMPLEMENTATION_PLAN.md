@@ -1648,3 +1648,47 @@ baseline, not merely independent coverage. Arbitrary obstacle, texture, or
 target noise remains forbidden. Training robustness may use frozen measured
 camera/depth, actuation, latency, packet-loss, and hidden-obstacle
 perturbations, paired identically across methods.
+
+## 32. 2026-07-26 native 32-target N1 falsification
+
+Source commit `25cb66cfaf447b60ff6cde0e2b20b1c81e5d94ea` was clean and
+published before collection. The frozen centre condition was regenerated from
+the project-owned scan with 32 targets, seed 2001, mixed spatial pattern,
+balanced-3d vertical profile, medium occlusion, four 4 m clusters, and a 0.5
+cluster fraction. The manifest SHA-256 is
+`2A2F70189FD093F8D839CF903A844F6E65441EC69B5E010A19A3189A93BA6324`.
+
+The native Isaac sweep used position steps `8/4/2 m`, yaw step `45 deg`, camera
+pitch `15 deg` down, range `10 m`, `90 x 60 deg` FOV, and an aspect-consistent
+`104 x 60` renderer. Its artifact SHA-256 is
+`7DE02D813A3155BFCF92388AC4006CB394D4A8F28AB021DFC8CE52411BC43D8B`;
+the evaluator report SHA-256 is
+`66A240D92E6164663C7C7F609FE1DE7E92780A55EE8F21B9D2CD764C1F1CC522`.
+
+| Resolution | Raycast N1 | Rendered N1 | Raycast witnesses | Rendered witnesses | Unchecked | Complete |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| coarse | 32/32 | 24/32 | 262 | 124 | 0 | yes |
+| medium | 32/32 | 32/32 | 1,854 | 843 | 0 | yes |
+| fine | 32/32 | 32/32 | 13,058 | 5,505 | 6 | no |
+
+Medium-to-fine target membership has zero symmetric difference, below the
+pre-registered 0.02 tolerance. This falsifies the claim that the frozen centre
+task lacks enough theoretically visible targets under the candidate camera.
+It also means arbitrary scene noise is not needed to repair N1 scarcity.
+
+This is still diagnostic, not formal N1. Five blockers remain: six fine
+raycast candidates were not rendered; the full public ViewPose universe is not
+established; yaw resolution was not swept; each fixed pitch has not been
+validated; and rendered surface-area/occlusion statistics are absent. More
+importantly, 32/32 theoretical visibility does not establish N2 budget
+reachability, primary-baseline headroom, realised archive spread, or N4/N5.
+
+The next minimal falsification is therefore not another target-generation
+change. Freeze this N0 and run equal-budget N2/N3 headroom plus one native
+realised-descriptor pilot for the diagnostic lower bound and the three primary
+baseline candidates. A primary baseline remains non-claim-eligible until its
+online belief/frontier update, FOV allocation, packet exchange, rendezvous,
+guard, and collision receipts prove the behaviour named by that baseline.
+Only measured camera/depth, actuation, latency, packet-loss, and hidden-obstacle
+perturbations may be introduced later as paired robustness factors; they may
+not alter N0 or manufacture QD archive occupancy.
