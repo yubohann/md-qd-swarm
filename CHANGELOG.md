@@ -85,6 +85,10 @@
 - Made the native A-B-A probe fail closed when a ray-clear candidate has no
   rendered instance pixels. It now screens one deterministic candidate per
   frozen target and emits profile evidence only after rendered A-B-A closure.
+- Added an eight-frame same-pose native stability sample with contrast ranges
+  and three-frame confirmation rates at 0.02/0.05/0.10; the first valid native
+  probe showed that smoke straddles 0.05, so the threshold is not post-hoc
+  frozen from two frames.
 
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,

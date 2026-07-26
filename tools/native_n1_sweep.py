@@ -108,6 +108,13 @@ def _parser() -> argparse.ArgumentParser:
         default=0.05,
         help="visual-profile pilot threshold; used only by the A-B-A camera probe",
     )
+    parser.add_argument(
+        "--visibility-stability-frames",
+        type=int,
+        choices=(4, 8, 16),
+        default=8,
+        help="same-pose frames recorded after a valid A-B-A visual probe",
+    )
     parser.add_argument("--width", type=int, default=96)
     parser.add_argument("--height", type=int, default=69)
     parser.add_argument(
@@ -758,6 +765,56 @@ def _evaluate_pose_differential_rows(rows: Sequence[Mapping[str, Any]]) -> dict[
     }
 
 
+def _visibility_stability_summary(
+    rows: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    if not rows:
+        raise RuntimeError("visibility stability summary requires at least one frame")
+    profiles: dict[str, Any] = {}
+    thresholds = (0.02, 0.05, 0.10)
+    for profile_id in ("clear", "haze", "smoke"):
+        contrasts = [
+            float(row["visibility_profiles"][profile_id]["target_local_rgb_contrast"])
+            for row in rows
+        ]
+        threshold_results: dict[str, Any] = {}
+        for threshold in thresholds:
+            passes = [contrast >= threshold for contrast in contrasts]
+            windows = [
+                all(passes[index : index + 3])
+                for index in range(max(0, len(passes) - 2))
+            ]
+            threshold_results[f"{threshold:.2f}"] = {
+                "passing_frame_count": sum(passes),
+                "passing_frame_fraction": sum(passes) / len(passes),
+                "three_frame_window_count": len(windows),
+                "passing_three_frame_window_count": sum(windows),
+                "passing_three_frame_window_fraction": (
+                    sum(windows) / len(windows) if windows else None
+                ),
+            }
+        profiles[profile_id] = {
+            "contrast_minimum": min(contrasts),
+            "contrast_mean": sum(contrasts) / len(contrasts),
+            "contrast_maximum": max(contrasts),
+            "threshold_results": threshold_results,
+        }
+    monotonic_count = sum(
+        float(row["visibility_profiles"]["smoke"]["target_local_rgb_contrast"])
+        < float(row["visibility_profiles"]["haze"]["target_local_rgb_contrast"])
+        < float(row["visibility_profiles"]["clear"]["target_local_rgb_contrast"])
+        for row in rows
+    )
+    return {
+        "frame_count": len(rows),
+        "positive_instance_frame_count": sum(
+            int(row["target_instance_pixel_count"]) > 0 for row in rows
+        ),
+        "monotonic_profile_frame_count": monotonic_count,
+        "profiles": profiles,
+    }
+
+
 def _pose_frame(
     *,
     stage: Any,
@@ -878,6 +935,7 @@ def _run_pose_differential_probe(
     usd_pose_closure: Any,
     camera_semantic_metadata: Any,
     minimum_rgb_contrast: float,
+    visibility_stability_frames: int,
     np: Any,
 ) -> dict[str, Any]:
     positions = [
@@ -954,6 +1012,24 @@ def _run_pose_differential_probe(
             )
         evaluation = _evaluate_pose_differential_rows(rows)
         if evaluation["image_follows_current_usd_pose"]:
+            stability_rows = [
+                _pose_frame(
+                    stage=stage,
+                    camera=camera,
+                    sim=sim,
+                    camera_path=camera_path,
+                    eye=eye,
+                    look_at=look_toward,
+                    pose_label=f"stability-{index:02d}",
+                    target_id=target.target_id,
+                    author_look_at=author_look_at,
+                    usd_pose_closure=usd_pose_closure,
+                    camera_semantic_metadata=camera_semantic_metadata,
+                    minimum_rgb_contrast=minimum_rgb_contrast,
+                    np=np,
+                )
+                for index in range(visibility_stability_frames)
+            ]
             return {
                 "target_id": target.target_id,
                 "target_position_w_m": list(target.position),
@@ -962,6 +1038,10 @@ def _run_pose_differential_probe(
                 "rejected_candidates": rejected_candidates,
                 "observations": rows,
                 "evaluation": evaluation,
+                "visibility_stability_observations": stability_rows,
+                "visibility_stability_summary": _visibility_stability_summary(
+                    stability_rows
+                ),
             }
         rejected_candidates.append(
             {
@@ -1106,6 +1186,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 usd_pose_closure=camera_usd_pose_closure_for_view,
                 camera_semantic_metadata=camera_semantic_metadata,
                 minimum_rgb_contrast=args.minimum_rgb_contrast,
+                visibility_stability_frames=args.visibility_stability_frames,
                 np=np,
             )
             payload = {
@@ -1124,6 +1205,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                     "vertical_fov_deg": vertical_fov,
                     "recognition_range_m": max_range,
                     "minimum_rgb_contrast": args.minimum_rgb_contrast,
+                    "visibility_stability_frames": args.visibility_stability_frames,
                     "width": args.width,
                     "height": args.height,
                 },

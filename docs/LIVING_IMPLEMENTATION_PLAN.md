@@ -2368,3 +2368,15 @@ target, tries them in score/ID order, and writes a completed probe only after
 rendered A-B-A closure passes. Otherwise it fails instead of promoting an empty
 target image. The next clean run uses all targets in the same 32-target
 manifest; it does not change N0 or rerun the N1 sweep.
+
+The first full-manifest probe at clean `e0bbccd` passed rendered A-B-A closure
+on its first screened target with instance pixels `33/0/33`. Artifact SHA-256
+is `A01AADD0E04E93CF4CCBF63FEC18833981F9A7A322FA3D17116994BE0910A1DC`.
+At the same approximately 5 m pose, local target RGB contrast fell from
+`0.3944/0.3444` in clear to `0.2242/0.1900` in haze and `0.0558/0.0317` in
+smoke for A1/A2. The order was monotonic and all profile hashes differed, so
+the native visual degradation is real. However, smoke crossed the provisional
+0.05 threshold between two renders of the same pose. Therefore neither 0.05
+nor the main visual condition is frozen from this two-frame result. The probe
+now adds eight consecutive same-pose frames and reports per-profile contrast
+ranges plus frame and three-frame-window pass rates at 0.02/0.05/0.10.

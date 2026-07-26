@@ -101,6 +101,29 @@ def test_pose_differential_probe_rejects_usd_closure_failure() -> None:
     assert result["image_follows_current_usd_pose"] is False
 
 
+def test_visibility_stability_summary_measures_three_frame_confirmation() -> None:
+    sweep = _sweep_module()
+    rows = []
+    for smoke_contrast in (0.06, 0.04, 0.06, 0.07):
+        rows.append(
+            {
+                "target_instance_pixel_count": 10,
+                "visibility_profiles": {
+                    "clear": {"target_local_rgb_contrast": 0.30},
+                    "haze": {"target_local_rgb_contrast": 0.15},
+                    "smoke": {"target_local_rgb_contrast": smoke_contrast},
+                },
+            }
+        )
+    summary = sweep._visibility_stability_summary(rows)
+    assert summary["positive_instance_frame_count"] == 4
+    assert summary["monotonic_profile_frame_count"] == 4
+    smoke = summary["profiles"]["smoke"]
+    assert smoke["threshold_results"]["0.05"]["passing_frame_count"] == 3
+    assert smoke["threshold_results"]["0.05"]["passing_three_frame_window_count"] == 0
+    assert smoke["threshold_results"]["0.02"]["passing_three_frame_window_count"] == 2
+
+
 def test_pose_differential_main_does_not_require_resolution_rows(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -338,6 +361,7 @@ def test_native_cli_defaults_match_frozen_sensor_geometry() -> None:
     assert args.width == 96
     assert args.height == 69
     assert args.minimum_rgb_contrast == 0.05
+    assert args.visibility_stability_frames == 8
     assert tuple(args.position_steps_m) == (16.0, 8.0, 4.0)
     assert tuple(args.vertical_intervals) == (2, 4, 8)
 
