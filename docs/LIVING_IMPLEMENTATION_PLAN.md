@@ -2166,3 +2166,49 @@ The manifest currently contains 12 facade and 20 rubble-edge targets across
 four equal altitude bands. Roof, alley and entrance structure types are not
 represented in this provisional native manifest; that limitation remains a
 benchmark-richness blocker rather than something to hide with random noise.
+
+## 43. 2026-07-26 confirmed facade-collision root cause and repair
+
+The preregistered proxy-free audit completed on clean commit `0993f39`:
+
+- 13 domains, 100 local cross-section rays per domain, no AABB proxies;
+- 288 whole-flight-volume rays at 4 m spacing;
+- nine facade domains: zero collision-enabled source/ancestor paths, zero
+  local hits, zero whole-flight hits;
+- four rubble controls: one collision-enabled source path each, 100/100 local
+  hits each, and 8--14 whole-flight hits each;
+- the scene-query-enabled composition still contains 4,811 other collision
+  prims, so the result is not a disabled-PhysX failure.
+
+This eliminates centre-ray aliasing and confirms the imported facade support
+geometry itself lacked collision. Artifact file SHA-256 is
+`B60E8ED60B27E2FE40CA64F98A895887BA918B3505F30130A59F29D1ED56C813`;
+internal SHA-256 is
+`f764460bc435e5b0035fdead32a8fe4155cf6bde6028003b4cd7c2ff51d06f2c`.
+
+Deleting all facades would leave only four rubble domains and worsen the scene
+richness/QD risk. Instead, the public SAR overlay now freezes the exact nine
+existing visible Cube/Mesh paths. Composition applies static collision to
+those real prims; Mesh collision uses the existing triangle geometry and never
+spawns a surrogate AABB. Override paths must be unique and remain inside the
+public static support roots.
+
+This intentionally changes the adapter contract hash to
+`fe4b7dd1f7f4359740e964b6100489309b80ee2b5cac7ae7cc573d530d6d1a35`
+and scene-content hash to
+`ad16a181402dc3fc57488d5e51d5802b625a97b4415dd54bf52178c4ff5e84ed`.
+All pre-repair scans, manifests, N1 diagnostics and queues must fail their old
+content binding. No package, schema, adapter-version, tool-version or
+representation-version string changes.
+
+The locked next sequence is:
+
+1. Commit the collision override and run the same proxy-free audit on the clean
+   commit. Require all nine facade paths to show enabled ancestry and actual
+   within-domain PhysX hits; otherwise repair the specific failing prims.
+2. Regenerate one clean native geometry scan and rerun the 32-target capacity
+   gate. Freeze the replacement scenario once.
+3. Run `8/4/2 m`, `4/8/16` N1 position convergence on that scenario, then the
+   already planned yaw/pitch/range three-dimensionality checks.
+4. Only admitted N1 proceeds to bounded N2, one 32-target N3--N5 native slice,
+   realised QD/RL validation and the frozen experiment queue.

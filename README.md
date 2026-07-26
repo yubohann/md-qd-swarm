@@ -253,6 +253,13 @@ coarse PhysX filter. It reports that fact and must not be cited as native city
 collision evidence. `tools/native_collision_audit.py` is the proxy-free audit;
 formal N1 remains blocked until imported facade collision support is resolved.
 
+The proxy-free audit subsequently confirmed that the nine selected imported
+facade prims had no collision-enabled source or ancestor. The project SAR
+overlay now lists those exact existing Cube/Mesh paths and applies static
+collision to the real geometry during composition. Because the list is bound
+into the scene-content hash, every pre-repair geometry scan and target manifest
+is automatically stale; no prior N1 result is promoted across that boundary.
+
 To inspect a completed diagnostic without accidentally minting an N1 receipt,
 use the separate evaluator command with the same frozen native scan and private
 manifest. The manifest path below is a local placeholder; private manifests

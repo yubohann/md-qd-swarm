@@ -65,6 +65,27 @@ def _relative_path(value: Any, label: str) -> Path:
     return path
 
 
+def _static_collision_override_paths(
+    overlay: Mapping[str, Any],
+    support_roots: Sequence[str],
+) -> tuple[str, ...]:
+    raw_paths = overlay.get("static_geometry_collision_paths", [])
+    if not isinstance(raw_paths, list) or any(
+        not isinstance(path, str)
+        or not path.startswith("/World/StaticScene/")
+        or not _under_static_roots(path, support_roots)
+        for path in raw_paths
+    ):
+        raise ProjectCityLiteError(
+            "sar_overlay.static_geometry_collision_paths must contain static support paths"
+        )
+    if len(set(raw_paths)) != len(raw_paths):
+        raise ProjectCityLiteError(
+            "sar_overlay.static_geometry_collision_paths must be unique"
+        )
+    return tuple(raw_paths)
+
+
 def _inside(path: Path, root: Path, label: str) -> Path:
     resolved = path.resolve()
     try:
@@ -214,6 +235,7 @@ def resolve_project_citylite_authority(
     overlay = payload.get("sar_overlay")
     if not isinstance(overlay, Mapping) or not isinstance(overlay.get("version"), str):
         raise ProjectCityLiteError("sar_overlay must carry a version")
+    _static_collision_override_paths(overlay, raw_roots)
 
     content_payload = {
         "scene_id": scene_id,
@@ -581,7 +603,7 @@ def compose_project_citylite_stage(
     """Compose only project-approved static prims into a fresh Isaac stage."""
 
     import omni.usd
-    from pxr import Tf, UsdGeom
+    from pxr import Tf, UsdGeom, UsdPhysics
 
     stage = omni.usd.get_context().get_stage()
     if stage is None:
@@ -601,6 +623,21 @@ def compose_project_citylite_stage(
             raise RuntimeError(f"could not reference project City-Lite prim {source_prim}")
     material_evidence = _replace_missing_static_material_bindings(stage, authority)
     stage.Load()
+    collision_override_paths = _static_collision_override_paths(
+        authority.sar_overlay,
+        authority.support_roots,
+    )
+    triangle_mesh_override_count = 0
+    for path in collision_override_paths:
+        prim = stage.GetPrimAtPath(path)
+        if not prim.IsValid() or not prim.IsActive() or not _supported_structural_geometry(
+            prim, UsdGeom
+        ):
+            raise RuntimeError(f"SAR collision override is not active Mesh/Cube geometry: {path}")
+        UsdPhysics.CollisionAPI.Apply(prim).CreateCollisionEnabledAttr(True).Set(True)
+        if prim.IsA(UsdGeom.Mesh):
+            UsdPhysics.MeshCollisionAPI.Apply(prim).CreateApproximationAttr().Set("none")
+            triangle_mesh_override_count += 1
     diagnostics = [str(error) for error in mark.GetErrors()]
     unresolved = [
         message
@@ -639,6 +676,8 @@ def compose_project_citylite_stage(
         "scene_content_sha256": authority.scene_content_sha256,
         "active_static_prim_count": len(static_paths),
         "native_collision_count": len(collision_paths),
+        "sar_collision_override_count": len(collision_override_paths),
+        "sar_triangle_mesh_collision_override_count": triangle_mesh_override_count,
         "composition_diagnostic_count": len(diagnostics),
         **material_evidence,
         "formal_admission": False,

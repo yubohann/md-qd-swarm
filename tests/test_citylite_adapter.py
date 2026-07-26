@@ -11,6 +11,7 @@ from md_qd_swarm.citylite_adapter import (
     ProjectCityLiteError,
     _collision_enabled,
     _missing_material_target_category,
+    _static_collision_override_paths,
     _supported_structural_geometry,
     _under_static_roots,
     resolve_artifact_path,
@@ -181,6 +182,23 @@ def test_project_citylite_authority_rejects_neutral_material_root_escape(
 
     with pytest.raises(ProjectCityLiteError, match="neutral_material_roots"):
         resolve_project_citylite_authority(contract, workspace_root=tmp_path)
+
+
+def test_static_collision_overrides_stay_unique_inside_support_roots() -> None:
+    roots = ("/World/StaticScene/City/Rivermark",)
+    path = "/World/StaticScene/City/Rivermark/Building/Facade"
+
+    assert _static_collision_override_paths(
+        {"static_geometry_collision_paths": [path]}, roots
+    ) == (path,)
+    with pytest.raises(ProjectCityLiteError, match="static support paths"):
+        _static_collision_override_paths(
+            {"static_geometry_collision_paths": ["/World/Mission/Facade"]}, roots
+        )
+    with pytest.raises(ProjectCityLiteError, match="must be unique"):
+        _static_collision_override_paths(
+            {"static_geometry_collision_paths": [path, path]}, roots
+        )
 
 
 def test_native_artifact_path_is_project_local() -> None:

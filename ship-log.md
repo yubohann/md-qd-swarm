@@ -1,5 +1,26 @@
 # Ship Log
 
+## 2026-07-26 confirmed facade-collision root cause and repair
+
+The clean proxy-free audit at `0993f39` used 100 local cross-section rays per
+domain plus 288 whole-flight rays. All nine imported facade domains had zero
+collision-enabled source/ancestor paths and zero hits. All four project rubble
+controls had one enabled source path, 100/100 local hits, and 8--14 whole-flight
+hits. File SHA-256 is
+`B60E8ED60B27E2FE40CA64F98A895887BA918B3505F30130A59F29D1ED56C813`;
+internal artifact SHA-256 is
+`f764460bc435e5b0035fdead32a8fe4155cf6bde6028003b4cd7c2ff51d06f2c`.
+
+The SAR overlay now freezes those nine visible geometry paths and applies
+collision to the actual Cube/Mesh prims during composition; Mesh paths use
+their triangle geometry, not AABB proxies. The new adapter contract hash is
+`fe4b7dd1f7f4359740e964b6100489309b80ee2b5cac7ae7cc573d530d6d1a35`
+and scene-content hash is
+`ad16a181402dc3fc57488d5e51d5802b625a97b4415dd54bf52178c4ff5e84ed`.
+Old scans/manifests are intentionally invalid across this boundary. Native
+verification on a clean commit is the next action; package and existing schema
+versions remain unchanged.
+
 ## 2026-07-26 nested N1 failure and facade collision audit
 
 The clean `9567075` nested N1 run used the fixed 32-target manifest, `60x45`

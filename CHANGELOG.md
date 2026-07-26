@@ -30,6 +30,12 @@
   fails the 0.02 convergence Gate, and the best fine-lattice height covered
   `26/32`, failing the strict `<0.80` effective-2-D Gate. This is retained as
   a non-admitted diagnostic, not a method result.
+- Confirmed that all nine provisional imported facade support prims and their
+  ancestors lacked collision, while all four rubble controls passed 100/100
+  dense local PhysX rays. The public SAR overlay now freezes those nine
+  existing Cube/Mesh paths and authors collision on their real geometry during
+  composition. This changes the scene-content hash and invalidates older scan
+  and manifest bindings without changing package or schema versions.
 
 - Added a machine-readable 48-job validation-screening admission builder. It
   verifies the frozen centre condition, all six paired scenario/physics groups,

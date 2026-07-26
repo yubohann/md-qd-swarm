@@ -3,6 +3,18 @@
 Date: 2026-07-25
 Status: selective-composition material subgate passed; native admission not passed
 
+The 2026-07-26 proxy-free PhysX audit additionally confirmed that the nine
+selected imported facade prims had no collision-enabled source or ancestor.
+The public SAR overlay now applies static collision to those exact existing
+Cube/Mesh geometries during composition. This is a project overlay repair, not
+an edit to the ignored NVIDIA source assets and not an AABB proxy. Its new
+contract hash is
+`fe4b7dd1f7f4359740e964b6100489309b80ee2b5cac7ae7cc573d530d6d1a35`;
+the resulting scene-content hash is
+`ad16a181402dc3fc57488d5e51d5802b625a97b4415dd54bf52178c4ff5e84ed`.
+The original direct asset hashes below are unchanged. All artifacts bound to
+the earlier scene-content hash remain non-reusable.
+
 ## Authority boundary
 
 The only native scene adapter owned by this project is

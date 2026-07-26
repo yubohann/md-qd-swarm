@@ -36,6 +36,17 @@
     ],
     "method_conditioning": false,
     "source": "project_static_scene_only",
+    "static_geometry_collision_paths": [
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/Cube",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/Cube_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_storefront_wall_01/Mesh_015/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_storefront_wall_02/Mesh_009/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_storefront_wall_03/Mesh_013/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_storefront_wall_04/Mesh_014/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_tower_01/Mesh_010/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_68ea34fb_4d5b_457b_99f7_b1b1614f8e7a_rivermark_plaza_building_bNode/rivermark_plaza_building_b/rivermark_plaza_bldg_02/rm_tower_cylinder_01/Mesh_011/opaque__emissive__frosted_01",
+      "/World/StaticScene/City/Rivermark/props/a_97a8d4eb_0364_44c1_9205_4f72009ffc18_rivermark_plaza_building_aNode/rivermark_plaza_building_a/rivermark_plaza_bldg_01/rm_tower_02/Mesh_028/opaque__emissive__frosted_01"
+    ],
     "version": "sar-overlay-provisional-v1"
   },
   "scene_id": "RIVERMARK_CITY_LITE_MDQD_v1",
