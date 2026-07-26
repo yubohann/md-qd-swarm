@@ -221,7 +221,11 @@ def _audit(args: argparse.Namespace) -> dict[str, Any]:
         stage, static_evidence = compose_project_citylite_stage(authority)
         domains = extract_project_structural_aabbs(stage, authority)
         sim = sim_utils.SimulationContext(
-            sim_utils.SimulationCfg(dt=1.0 / 60.0, device="cuda:0")
+            sim_utils.SimulationCfg(
+                dt=1.0 / 60.0,
+                device="cuda:0",
+                enable_scene_query_support=True,
+            )
         )
         sim.reset()
         sim.step(render=False)

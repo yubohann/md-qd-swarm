@@ -891,7 +891,11 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         structural_aabbs = extract_project_structural_aabbs(stage, authority)
         proxy_paths = spawn_collision_proxies(stage, structural_aabbs)
         manifest = _target_manifest(targets)
-        sim_cfg = sim_utils.SimulationCfg(dt=1.0 / 60.0, device="cuda:0")
+        sim_cfg = sim_utils.SimulationCfg(
+            dt=1.0 / 60.0,
+            device="cuda:0",
+            enable_scene_query_support=True,
+        )
         sim = sim_utils.SimulationContext(sim_cfg)
         print("native-n1-sweep: simulation-created", flush=True)
         target_paths = spawn_search_targets(sim_utils, manifest["targets"])

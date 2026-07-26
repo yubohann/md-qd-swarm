@@ -657,6 +657,7 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | F-051 | N1 加密混入换格点误差且垂直漏层 | `12/6/4 m` 非嵌套；8.9--15.0 m 用 6 m 步长只有 8.9/14.9/15.0 m | `6 m -> 4 m` 新增目标不能直接解释为收敛 | 水平固定 `16/8/4 m`，垂直独立为 `2/4/8` 个嵌套区间 | 固定 N0 原生 sweep 的 membership 在容差内收敛 |
 | F-052 | 明确禁用碰撞的 prim 被当成 collider | 仅检查应用了 `PhysicsCollisionAPI`，忽略 `collisionEnabled=false` | 有 schema 不等于 PhysX 启用 | 显式 false 优先；原生 PhysX 六轴 ray 审计结构域 | 原生 artifact 报告 collision prim 与覆盖率；动态接触仍单列 |
 | F-053 | 普通修复漂移内部版本字符串 | 未提交代码曾把 route representation 和 N1 schema 各升一级 | 版本号不能代替落盘时间和内容 hash | 提交前恢复全部既有版本字符串，并加搜索/回归 | `0.1.0`、既有 schema/representation/tool 字符串不变 |
+| F-054 | 原生 raycast 全部 miss | IsaacLab `SimulationCfg.enable_scene_query_support` 默认 false，两个工具未显式开启 | `raycast_closest` 的全 miss 会伪造 N1/碰撞稀疏 | 两个原生工具显式启用 scene query，并做源代码回归 | 控制射线和 City-Lite 结构域 raycast 都产生可解释结果 |
 
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。

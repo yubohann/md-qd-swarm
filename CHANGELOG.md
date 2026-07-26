@@ -16,6 +16,10 @@
 - Fixed native collision discovery so authored `collisionEnabled=false` takes
   precedence over an applied collision schema. Added a native PhysX six-axis
   structure-domain audit that does not spawn N1 AABB collision proxies.
+- Fixed a native evidence configuration bug: IsaacLab scene-query support is
+  now explicitly enabled in both collision and N1 tools. The first zero-hit
+  collision artifact is retained as an invalid diagnostic and is not used as
+  evidence.
 
 - Added a machine-readable 48-job validation-screening admission builder. It
   verifies the frozen centre condition, all six paired scenario/physics groups,

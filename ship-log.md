@@ -21,6 +21,12 @@ isolated sdist/wheel builds, and `git diff --check` pass. Package version stays
 unchanged. Native collision, N1, N2, N3-N5, strong-baseline, QD and RL claims
 remain open.
 
+The first clean collision audit returned zero PhysX hits despite 4,811 USD
+collision prims. Root-cause inspection found IsaacLab scene-query support was
+left at its default false value in both native tools. That artifact is invalid,
+the tools now enable scene queries explicitly, and the collision/N1 reruns are
+bound to the next clean commit. Package version remains `0.1.0`.
+
 ## 2026-07-26 validation admission and native camera differential probe
 
 The frozen validation-screening block now has an executable admission path:
