@@ -1151,7 +1151,8 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "resolutions": rows,
             "claim_boundary": {
                 "native_geometry_scan": True,
-                "native_collider_raycast": True,
+                "native_collider_raycast": False,
+                "diagnostic_aabb_proxy_raycast": True,
                 "rendered_depth_semantic_checked": True,
                 "full_public_viewpose_universe": False,
                 "target_independent_orientation": True,

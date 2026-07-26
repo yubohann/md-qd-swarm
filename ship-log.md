@@ -1,5 +1,28 @@
 # Ship Log
 
+## 2026-07-26 nested N1 failure and facade collision audit
+
+The clean `9567075` nested N1 run used the fixed 32-target manifest, `60x45`
+camera, 10 m range, 15-degree pitch, 45-degree yaw, `16/8/4 m` horizontal
+spacing and `2/4/8` vertical intervals. All raycast candidates were rendered.
+Rendered membership was `23/32`, `28/32`, and `32/32`; the medium-to-fine
+symmetric difference is four targets (`0.125`), so the frozen `0.02`
+convergence Gate remains false. A single fine-lattice height covers `26/32`
+targets (`0.8125`), so the strict `<0.80` effective-2-D Gate also remains
+false. Observation SHA-256 is
+`1DE8489A11623DAE70BEE89AAD2EEEBC92B485235508580784B5D0C5A9A3A165`;
+diagnostic-report SHA-256 is
+`94A2319D442B96E54299FF1DE91A648AF5EAB0262EBC4D7FA863DB5344D2A984`.
+
+This result is complete and useful even though it failed; it will not be rerun
+with the same resolution. The next position experiment is `8/4/2 m` with
+`4/8/16` vertical intervals, but only after the proxy-free facade collision
+boundary is decided. The N1 sweep uses 13 conservative AABB proxies and now
+labels them explicitly as diagnostic, not native collision evidence. The
+proxy-free collision audit is expanded to dense local cross-sections and a
+whole-flight scan. Package and all existing schema/tool versions remain
+unchanged.
+
 ## 2026-07-26 descriptor, N1 lattice, and collision pre-run audit
 
 The planned and realised QD descriptors now use the same communication-load

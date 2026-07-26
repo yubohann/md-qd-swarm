@@ -231,6 +231,14 @@ def test_native_target_manifest_preserves_private_ids() -> None:
         )
 
 
+def test_n1_source_does_not_label_proxy_raycast_as_native_collider_evidence() -> None:
+    source = (
+        Path(__file__).parents[1] / "tools" / "native_n1_sweep.py"
+    ).read_text(encoding="utf-8")
+    assert '"native_collider_raycast": False' in source
+    assert '"diagnostic_aabb_proxy_raycast": True' in source
+
+
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:
     sweep = _sweep_module()
     assert sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (5.0, 0.0, 8.0), 15.0, 74.0)

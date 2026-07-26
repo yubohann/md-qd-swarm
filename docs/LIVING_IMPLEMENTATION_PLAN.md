@@ -2112,3 +2112,57 @@ The old proposed `6 m -> 4 m` comparison is retired because those horizontal
 grids are not nested and 6 m spacing omitted decision-relevant interior heights.
 No target, threshold, baseline or method parameter will be altered in response
 to the corrected result.
+
+## 42. 2026-07-26 nested N1 result and collision-boundary decision
+
+The preregistered clean run completed at source revision
+`956707592f4c40b0b3c547dc65f603855722ca45` using:
+
+- geometry scan `0b028541b61f552845f99f2743a3206fdef0df88d0e2fff70b3f5f9582a1c01d`;
+- scenario `01d390faefcc09d1c98018bf805186c35ed16d0113d864a4cce4d311953e0cec`;
+- 32 frozen targets, `60x45` FOV, 10 m range, 15-degree down pitch and
+  target-independent 45-degree yaw samples;
+- nested horizontal spacing `16/8/4 m` and vertical intervals `2/4/8`.
+
+All raycast candidates were rendered. The measured rows are:
+
+| Resolution | Positions | Public ViewPoses | Rendered N1 | Visible witnesses |
+|---|---:|---:|---:|---:|
+| coarse | 142 | 1,136 | 23/32 | 39 |
+| medium | 825 | 6,600 | 28/32 | 299 |
+| fine | 5,026 | 40,208 | 32/32 | 1,977 |
+
+Four targets enter N1 only at fine resolution, so the medium-to-fine symmetric
+difference is `4/32 = 0.125`; the fixed `0.02` convergence Gate fails. Fine
+N1 has no target-scarcity failure, but its best single observer height covers
+`26/32 = 0.8125`, which fails the strict `<0.80` effective-2-D Gate. Neither
+failure is a missing-artifact issue. The observation file SHA-256 is
+`1DE8489A11623DAE70BEE89AAD2EEEBC92B485235508580784B5D0C5A9A3A165` and
+the evaluator report SHA-256 is
+`94A2319D442B96E54299FF1DE91A648AF5EAB0262EBC4D7FA863DB5344D2A984`.
+Formal validation correctly rejects the artifact for membership
+non-convergence, incomplete public ViewPose coverage, absent yaw convergence,
+unvalidated pitch arms, and missing rendered surface/occlusion statistics.
+
+The run also makes the collision boundary unavoidable. Its coarse ray filter
+uses 13 conservative AABB proxies, so it cannot establish native City-Lite
+collision. The proxy-free commit `9567075` audit hit all four `rubble_edge`
+domains but none of nine imported `facade` domains using only centre-axis rays.
+Before changing N0 or starting N2, the audit is expanded once to 5x5 local
+horizontal cross-sections in both directions plus a 4 m whole-flight-volume
+scan. It records source collision ancestry and real hit prims.
+
+The decision is fail-closed and limited to the pre-run freeze:
+
+1. If facade cross-sections produce within-domain native hits, keep the exact
+   N0 and run the next nested `8/4/2 m`, `4/8/16` position diagnostic.
+2. If facade source/ancestor collision is absent and dense probes remain empty,
+   repair the actual mesh collision or exclude those domains, regenerate and
+   freeze the scenario once, then rerun N1. AABB proxies cannot be promoted.
+3. Do not rerun the completed `16/8/4 m` experiment, change the 0.02/0.80
+   thresholds, add fog/noise, train QD/RL, or expand the experiment matrix.
+
+The manifest currently contains 12 facade and 20 rubble-edge targets across
+four equal altitude bands. Roof, alley and entrance structure types are not
+represented in this provisional native manifest; that limitation remains a
+benchmark-richness blocker rather than something to hide with random noise.

@@ -14,6 +14,7 @@ import json
 import math
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,18 @@ def _parser() -> argparse.ArgumentParser:
         default=Path("debug/native_runs/collision/collision_coverage.json"),
     )
     parser.add_argument("--headless", action="store_true", default=True)
+    parser.add_argument(
+        "--cross-section-divisions",
+        type=int,
+        default=5,
+        help="odd per-axis sample count for each local AABB cross-section",
+    )
+    parser.add_argument(
+        "--flight-grid-spacing-m",
+        type=float,
+        default=4.0,
+        help="spacing of the whole-flight-volume horizontal collision scan",
+    )
     parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
     return parser
 
@@ -82,6 +95,116 @@ def _axis_rays(
     return tuple(rows)
 
 
+def _cross_section_rays(
+    minimum: Sequence[float],
+    maximum: Sequence[float],
+    divisions: int,
+) -> tuple[tuple[str, tuple[float, float, float], tuple[float, float, float], float], ...]:
+    """Sample horizontal AABB cross-sections without relying on the centre line."""
+
+    lower = tuple(float(value) for value in minimum)
+    upper = tuple(float(value) for value in maximum)
+    if len(lower) != 3 or len(upper) != 3 or any(
+        not math.isfinite(value) for value in (*lower, *upper)
+    ):
+        raise ValueError("collision audit bounds must contain six finite coordinates")
+    spans = tuple(upper[index] - lower[index] for index in range(3))
+    if any(span <= 0.0 for span in spans):
+        raise ValueError("collision audit bounds must have positive spans")
+    if isinstance(divisions, bool) or divisions < 3 or divisions % 2 == 0:
+        raise ValueError("cross-section-divisions must be an odd integer of at least three")
+
+    fractions = tuple((index + 0.5) / divisions for index in range(divisions))
+    rows = []
+    for axis, label in ((0, "x"), (1, "y")):
+        orthogonal = tuple(index for index in range(3) if index != axis)
+        padding = max(0.05, min(0.25, spans[axis] * 0.02))
+        length = spans[axis] + 2.0 * padding
+        for first_index, first_fraction in enumerate(fractions):
+            for second_index, second_fraction in enumerate(fractions):
+                coordinates = [0.0, 0.0, 0.0]
+                coordinates[orthogonal[0]] = (
+                    lower[orthogonal[0]] + spans[orthogonal[0]] * first_fraction
+                )
+                coordinates[orthogonal[1]] = (
+                    lower[orthogonal[1]] + spans[orthogonal[1]] * second_fraction
+                )
+                for sign, suffix in ((1.0, "positive"), (-1.0, "negative")):
+                    origin = list(coordinates)
+                    direction = [0.0, 0.0, 0.0]
+                    if sign > 0.0:
+                        origin[axis] = lower[axis] - padding
+                        direction[axis] = 1.0
+                    else:
+                        origin[axis] = upper[axis] + padding
+                        direction[axis] = -1.0
+                    rows.append(
+                        (
+                            f"{label}-{suffix}-c{first_index:02d}-{second_index:02d}",
+                            tuple(origin),
+                            tuple(direction),
+                            length,
+                        )
+                    )
+    return tuple(rows)
+
+
+def _axis_values(minimum: float, maximum: float, spacing: float) -> tuple[float, ...]:
+    if not all(math.isfinite(value) for value in (minimum, maximum, spacing)):
+        raise ValueError("flight-grid bounds and spacing must be finite")
+    if maximum <= minimum or spacing <= 0.0:
+        raise ValueError("flight-grid bounds and spacing must be positive")
+    count = int(math.floor((maximum - minimum) / spacing))
+    values = [minimum + index * spacing for index in range(count + 1)]
+    if maximum - values[-1] > 1.0e-9:
+        values.append(maximum)
+    else:
+        values[-1] = maximum
+    return tuple(float(value) for value in values)
+
+
+def _flight_volume_rays(
+    minimum: Sequence[float],
+    maximum: Sequence[float],
+    spacing: float,
+) -> tuple[tuple[str, tuple[float, float, float], tuple[float, float, float], float], ...]:
+    """Scan the complete flight slab horizontally from both boundary faces."""
+
+    lower = tuple(float(value) for value in minimum)
+    upper = tuple(float(value) for value in maximum)
+    if len(lower) != 3 or len(upper) != 3:
+        raise ValueError("flight-volume bounds must each contain three coordinates")
+    values = tuple(_axis_values(lower[index], upper[index], spacing) for index in range(3))
+    rows = []
+    for axis, label in ((0, "x"), (1, "y")):
+        orthogonal = tuple(index for index in range(3) if index != axis)
+        padding = 0.25
+        length = upper[axis] - lower[axis] + 2.0 * padding
+        for first_index, first_value in enumerate(values[orthogonal[0]]):
+            for second_index, second_value in enumerate(values[orthogonal[1]]):
+                coordinates = [0.0, 0.0, 0.0]
+                coordinates[orthogonal[0]] = first_value
+                coordinates[orthogonal[1]] = second_value
+                for sign, suffix in ((1.0, "positive"), (-1.0, "negative")):
+                    origin = list(coordinates)
+                    direction = [0.0, 0.0, 0.0]
+                    if sign > 0.0:
+                        origin[axis] = lower[axis] - padding
+                        direction[axis] = 1.0
+                    else:
+                        origin[axis] = upper[axis] + padding
+                        direction[axis] = -1.0
+                    rows.append(
+                        (
+                            f"{label}-{suffix}-f{first_index:03d}-{second_index:03d}",
+                            tuple(origin),
+                            tuple(direction),
+                            length,
+                        )
+                    )
+    return tuple(rows)
+
+
 def _vec3(value: Any) -> tuple[float, float, float] | None:
     if value is None:
         return None
@@ -102,6 +225,23 @@ def _inside(
         <= float(maximum[index]) + tolerance
         for index in range(3)
     )
+
+
+def _collision_enabled_ancestry(
+    stage: Any,
+    source_prim: str,
+    collision_enabled: Any,
+) -> tuple[str, ...]:
+    paths = []
+    current = source_prim
+    while current.startswith("/World/StaticScene"):
+        prim = stage.GetPrimAtPath(current)
+        if prim.IsValid() and collision_enabled(prim):
+            paths.append(current)
+        if "/" not in current[1:]:
+            break
+        current = current.rsplit("/", 1)[0]
+    return tuple(paths)
 
 
 def _ray_result(
@@ -198,6 +338,7 @@ def _run_supervised(raw_argv: Sequence[str], output: Path) -> int:
 
 def _audit(args: argparse.Namespace) -> dict[str, Any]:
     from md_qd_swarm.citylite_adapter import (
+        _collision_enabled,
         activate_local_isaaclab_source,
         committed_source_state,
         compose_project_citylite_stage,
@@ -232,7 +373,7 @@ def _audit(args: argparse.Namespace) -> dict[str, Any]:
         query = get_physx_scene_query_interface()
         rows = []
         for index, domain in enumerate(domains):
-            ray_rows = tuple(
+            axis_ray_rows = tuple(
                 _ray_result(
                     query,
                     label,
@@ -246,24 +387,84 @@ def _audit(args: argparse.Namespace) -> dict[str, Any]:
                     domain.minimum, domain.maximum
                 )
             )
+            cross_section_rows = tuple(
+                _ray_result(
+                    query,
+                    label,
+                    origin,
+                    direction,
+                    distance,
+                    domain.minimum,
+                    domain.maximum,
+                )
+                for label, origin, direction, distance in _cross_section_rays(
+                    domain.minimum,
+                    domain.maximum,
+                    args.cross_section_divisions,
+                )
+            )
             horizontal_hits = sum(
                 bool(row["hit_within_domain_aabb"])
-                for row in ray_rows
+                for row in axis_ray_rows
                 if str(row["ray_id"]).startswith(("x-", "y-"))
+            )
+            cross_section_hits = sum(
+                bool(row["hit_within_domain_aabb"]) for row in cross_section_rows
             )
             rows.append(
                 {
                     "domain_id": f"native-domain-{index:04d}",
                     "source_prim": domain.source_prim,
+                    "collision_enabled_ancestry": list(
+                        _collision_enabled_ancestry(
+                            stage,
+                            domain.source_prim,
+                            _collision_enabled,
+                        )
+                    ),
                     "structure_type": domain.category,
                     "aabb": {
                         "min": list(domain.minimum),
                         "max": list(domain.maximum),
                     },
-                    "axis_rays": list(ray_rows),
+                    "axis_rays": list(axis_ray_rows),
+                    "cross_section_rays": list(cross_section_rows),
                     "horizontal_axis_hit_count": horizontal_hits,
-                    "native_horizontal_collision_covered": horizontal_hits > 0,
+                    "cross_section_horizontal_hit_count": cross_section_hits,
+                    "native_horizontal_collision_covered": cross_section_hits > 0,
                 }
+            )
+        flight_rays = tuple(
+            _ray_result(
+                query,
+                label,
+                origin,
+                direction,
+                distance,
+                authority.flight_minimum,
+                authority.flight_maximum,
+            )
+            for label, origin, direction, distance in _flight_volume_rays(
+                authority.flight_minimum,
+                authority.flight_maximum,
+                args.flight_grid_spacing_m,
+            )
+        )
+        flight_hit_prims = Counter(
+            str(row["collision_prim"])
+            for row in flight_rays
+            if row["hit"] and row["collision_prim"]
+        )
+        for row, domain in zip(rows, domains, strict=True):
+            domain_flight_hits = [
+                ray
+                for ray in flight_rays
+                if ray["hit_position_w_m"] is not None
+                and _inside(ray["hit_position_w_m"], domain.minimum, domain.maximum)
+            ]
+            row["flight_volume_hit_count"] = len(domain_flight_hits)
+            row["flight_volume_hit_prims"] = sorted(
+                {str(ray["collision_prim"]) for ray in domain_flight_hits}
             )
         covered = sum(bool(row["native_horizontal_collision_covered"]) for row in rows)
         payload: dict[str, Any] = {
@@ -275,6 +476,21 @@ def _audit(args: argparse.Namespace) -> dict[str, Any]:
             "adapter_contract_sha256": authority.contract_sha256,
             "aabb_collision_proxies_spawned": False,
             "native_collision_prim_count": static_evidence["native_collision_count"],
+            "audit_sampling": {
+                "cross_section_divisions": args.cross_section_divisions,
+                "cross_section_rays_per_domain": 4 * args.cross_section_divisions**2,
+                "flight_grid_spacing_m": args.flight_grid_spacing_m,
+                "flight_volume_ray_count": len(flight_rays),
+            },
+            "flight_volume_scan": {
+                "bounds": {
+                    "min": list(authority.flight_minimum),
+                    "max": list(authority.flight_maximum),
+                },
+                "hit_count": sum(bool(row["hit"]) for row in flight_rays),
+                "hit_prim_counts": dict(sorted(flight_hit_prims.items())),
+                "rays": list(flight_rays),
+            },
             "domain_count": len(rows),
             "horizontal_collision_covered_domain_count": covered,
             "horizontal_coverage_ratio": covered / len(rows),
@@ -311,6 +527,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from md_qd_swarm.citylite_adapter import resolve_artifact_path
 
+        _cross_section_rays((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), args.cross_section_divisions)
+        _flight_volume_rays(
+            (0.0, 0.0, 0.0),
+            (1.0, 1.0, 1.0),
+            args.flight_grid_spacing_m,
+        )
         args.output = resolve_artifact_path(args.output)
         if not args._worker:
             return _run_supervised(raw_argv, args.output)

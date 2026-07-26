@@ -202,8 +202,8 @@ unresolved bindings; its saved log has no material-scope warning. This closes a
 composition-material subgate, not the complete indirect-asset, SAR-overlay, N1,
 or benchmark-admission gates.
 
-For the next diagnostic layer, `tools/native_n1_sweep.py` regenerates the same
-private N0 from the scan, samples a bounded public 3-D flight-volume lattice at
+For the next diagnostic layer, `tools/native_n1_sweep.py` consumes one already
+frozen private N0 manifest, samples a bounded public 3-D flight-volume lattice at
 coarse/medium/fine spacing, and records PhysX raycasts plus bounded rendered
 depth/semantic checks. The command remains explicitly non-admitted:
 
@@ -211,8 +211,7 @@ depth/semantic checks. The command remains explicitly non-admitted:
 & $isaacPython tools/native_n1_sweep.py `
   --geometry debug\native_runs\geometry\geometry_scan.json `
   --scene-contract examples\citylite_native_adapter_v1.json `
-  --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
-  --target-count 8 --seed 20260725 `
+  --manifest debug\native_runs\manifest\private_manifest.json `
   --output debug\native_runs\n1\n1_sweep.json `
   --position-steps-m 16 8 4 --vertical-intervals 2 4 8 `
   --max-render-checks 4096 `
@@ -248,6 +247,11 @@ The corrected project-owned adapter has produced a non-admitted geometry scan
 and a bounded, non-admitted N1 diagnostic. They do not establish converged N1,
 N2, native execution, N5 confirmation, or any QD/RL result. The live status is recorded in
 [`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
+
+The N1 diagnostic currently spawns conservative AABB collision proxies for its
+coarse PhysX filter. It reports that fact and must not be cited as native city
+collision evidence. `tools/native_collision_audit.py` is the proxy-free audit;
+formal N1 remains blocked until imported facade collision support is resolved.
 
 To inspect a completed diagnostic without accidentally minting an N1 receipt,
 use the separate evaluator command with the same frozen native scan and private

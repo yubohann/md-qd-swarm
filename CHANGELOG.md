@@ -20,6 +20,16 @@
   now explicitly enabled in both collision and N1 tools. The first zero-hit
   collision artifact is retained as an invalid diagnostic and is not used as
   evidence.
+- Expanded the proxy-free native collision audit from six AABB centre rays to
+  preregistered 5x5 horizontal cross-sections plus a 4 m whole-flight-volume
+  scan, with source collision ancestry and actual hit prims. Corrected the N1
+  claim boundary so its AABB-proxy raycasts are never labelled native collider
+  evidence.
+- Ran the clean nested 32-target N1 diagnostic at commit `9567075`. Rendered
+  membership was `23/32 -> 28/32 -> 32/32`; the 0.125 medium-to-fine delta
+  fails the 0.02 convergence Gate, and the best fine-lattice height covered
+  `26/32`, failing the strict `<0.80` effective-2-D Gate. This is retained as
+  a non-admitted diagnostic, not a method result.
 
 - Added a machine-readable 48-job validation-screening admission builder. It
   verifies the frozen centre condition, all six paired scenario/physics groups,
