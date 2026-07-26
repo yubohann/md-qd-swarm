@@ -26,6 +26,13 @@ probe resolves Fabric image timing and the instance-fixed sweep is rerun.
 Preflight also repaired a probe-only control-flow error that would have skipped
 artifact writing and then indexed full-sweep resolution rows.
 
+The clean native A-B-A probe then passed at commit `8c0c7764175d5aa4f9b833a4749849a42d5df6d0`.
+Artifact `debug/native_runs/n1/camera_pose_aba_8c0c776.json` has SHA-256
+`71d19af84c3e8f687a66cecf3191603f11be55e42651db21d16a2cf4a71030ce` and
+records target-instance pixels `31,0,31`, valid USD closure and a maximum
+Fabric position residual below `4e-7 m`. This is the required evidence to
+rerun N1 with instance-level semantics; it is not formal N1 or N5 evidence.
+
 Focused and full pytest runs, Ruff, the 66-file repository checker, editable
 installation, and isolated sdist/wheel builds passed. The package version
 remains exactly `0.1.0`; no five-day method experiment, QD gain, RL gain,

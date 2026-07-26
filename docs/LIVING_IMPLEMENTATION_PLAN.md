@@ -2045,3 +2045,20 @@ the full-sweep `resolutions` field, overwriting a successful probe as a
 `KeyError` failure. The probe now writes before returning and emits a dedicated
 completion summary; a unit regression supplies a probe payload with no
 resolution rows and requires exit code zero.
+
+### Native A-B-A result
+
+At clean pushed commit `8c0c7764175d5aa4f9b833a4749849a42d5df6d0`, the
+project IsaacLab interpreter ran the bounded probe against geometry scan
+`0b0288541b61f552845f99f2743a3206fdef0df88d0e2fff70b3f5f9582a1c01d` and
+the frozen 32-target manifest `01d390faefcc09d1c98018bf805186c35ed16d0113d864a4cce4d311953e0cec`.
+Artifact `debug/native_runs/n1/camera_pose_aba_8c0c776.json` has SHA-256
+`71d19af84c3e8f687a66cecf3191603f11be55e42651db21d16a2cf4a71030ce`.
+
+The single evaluator-private target produced target-instance pixels `31, 0,
+31` for `A1 -> B -> A2`; USD closure passed, Fabric position residual was at
+most `3.9e-7 m`, and semantic hashes changed at both pose transitions. This
+falsifies the stale-render hypothesis for this N1 diagnostic configuration.
+It does not validate the old class-wide 32-target N1 membership, N2, N3--N5,
+or any method score. The next minimal test is therefore a clean,
+instance-specific rerun of the same frozen 32-target N1 sweep.
