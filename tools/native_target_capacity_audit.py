@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
 from md_qd_swarm.experiment_runtime import write_json_atomic
 from md_qd_swarm.native_evidence import (
     NativeEvidenceError,
+    NativeGenerationSpec,
     NativeGeometryScan,
     generate_native_targets,
     load_json,
 )
+from md_qd_swarm.runtime.richness import audit_native_target_richness
+
+_CENTER_32 = (32, "mixed", "balanced-3d", "medium", 8, 6.0, 0.5)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -21,6 +24,18 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--geometry", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=2026072601)
+    parser.add_argument(
+        "--scope",
+        choices=("matrix", "center32"),
+        default="matrix",
+        help="audit the 63-condition matrix or the frozen 32-target center task",
+    )
+    parser.add_argument(
+        "--seeds",
+        type=int,
+        nargs="+",
+        help="exact scenario seeds for --scope center32",
+    )
     return parser
 
 
@@ -53,16 +68,50 @@ def _conditions() -> tuple[tuple[int, str, str, str, int, float, float], ...]:
     return tuple(rows)
 
 
+def _selected_conditions(
+    scope: str, base_seed: int, exact_seeds: list[int] | None
+) -> tuple[tuple[int, tuple[int, str, str, str, int, float, float]], ...]:
+    if scope == "matrix":
+        if exact_seeds is not None:
+            raise NativeEvidenceError("--seeds is only valid with --scope center32")
+        return tuple((base_seed + index, row) for index, row in enumerate(_conditions()))
+    if not exact_seeds:
+        raise NativeEvidenceError("--scope center32 requires --seeds")
+    if any(seed < 0 for seed in exact_seeds):
+        raise NativeEvidenceError("capacity-audit seeds must be non-negative")
+    if len(set(exact_seeds)) != len(exact_seeds):
+        raise NativeEvidenceError("capacity-audit seeds must be unique")
+    return tuple((seed, _CENTER_32) for seed in exact_seeds)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
     scan = NativeGeometryScan.from_payload(load_json(args.geometry))
+    try:
+        conditions = _selected_conditions(args.scope, args.seed, args.seeds)
+    except NativeEvidenceError as exc:
+        parser.error(str(exc))
     rows: list[dict[str, object]] = []
-    for index, (count, pattern, profile, occlusion, cluster_count, radius, fraction) in enumerate(
-        _conditions()
-    ):
-        scenario_hash = hashlib.sha256(
-            f"native-capacity:{scan.scan_sha256}:{count}:{pattern}:{profile}:{occlusion}".encode()
-        ).hexdigest()
+    for task_seed, condition in conditions:
+        count, pattern, profile, occlusion, cluster_count, radius, fraction = condition
+        generation = NativeGenerationSpec(
+            scene_id=scan.scene_id,
+            scene_content_sha256=scan.scene_content_sha256,
+            scan_sha256=scan.scan_sha256,
+            seed=task_seed,
+            target_count=count,
+            spatial_pattern=pattern,
+            vertical_profile=profile,
+            cluster_count=cluster_count,
+            cluster_radius_m=radius,
+            cluster_fraction=fraction,
+            min_target_separation_m=1.75,
+            obstacle_clearance_m=1.0,
+            max_structure_clearance_m=6.0,
+            minimum_occupancy_fraction=0.02,
+            occlusion=occlusion,
+        )
         row: dict[str, object] = {
             "count": count,
             "pattern": pattern,
@@ -71,14 +120,15 @@ def main(argv: list[str] | None = None) -> int:
             "cluster_count": cluster_count,
             "cluster_radius_m": radius,
             "cluster_fraction": fraction,
-            "seed": args.seed + index,
+            "seed": task_seed,
+            "scenario_hash": generation.scenario_hash,
         }
         try:
             targets = generate_native_targets(
                 scan,
-                scenario_hash=scenario_hash,
+                scenario_hash=generation.scenario_hash,
                 target_count=count,
-                seed=args.seed + index,
+                seed=task_seed,
                 spatial_pattern=pattern,
                 vertical_profile=profile,
                 occlusion=occlusion,
@@ -96,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
                     "structure_types": sorted({target.structure_type for target in targets}),
                     "support_domains": sorted({target.domain_id for target in targets}),
                     "altitude_bands": sorted({target.altitude_band for target in targets}),
+                    "richness": audit_native_target_richness(scan, targets).as_dict(),
                 }
             )
         rows.append(row)
@@ -103,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         "schema": "md-qd-swarm.native-target-capacity-audit.v1",
         "formal": False,
         "formal_blocker": "native N1 convergence and N2-N5 receipts are not included",
+        "scope": args.scope,
         "scan_sha256": scan.scan_sha256,
         "scene_content_sha256": scan.scene_content_sha256,
         "row_count": len(rows),
