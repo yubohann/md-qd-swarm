@@ -9,6 +9,7 @@
     "branch": "main",
     "python": "C:/Users/Administrator/anaconda3/envs/env_isaaclab/python.exe",
     "project_adapter": "examples/citylite_native_adapter_v1.json",
+    "catalogue_hash": "245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50",
     "external_run_products_are_evidence": false
   },
   "splits": {
@@ -63,6 +64,8 @@
       "communication": "delayed",
       "recognition_range_m": 10,
       "camera_pitch_deg": 15,
+      "camera_horizontal_fov_deg": 60,
+      "camera_vertical_fov_deg": 45,
       "time_budget_s": 300,
       "confirmation_frames": 3
     },

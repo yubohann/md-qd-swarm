@@ -54,6 +54,8 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert public_method["method"]["archive_parent_fraction"] == 0.5
     assert public_method["method"]["rl_discount"] == 0.95
     assert public_method["method"]["rl_learning_rate"] == 0.2
+    assert public_episode["episode"]["camera_horizontal_fov_deg"] == 60.0
+    assert public_episode["episode"]["camera_vertical_fov_deg"] == 45.0
     assert public_method["method"]["episode_public_hash"] == public_episode[
         "episode_public_hash"
     ]
@@ -237,12 +239,19 @@ def test_cli_refuses_existing_output_without_leaving_staging_files(tmp_path: Pat
 def test_cli_records_hard_sensor_arm_unless_calibration_is_explicitly_required(
     tmp_path: Path,
 ) -> None:
+    # The old fixture used a 10 m/15 degree arm and happened to admit every
+    # regenerated clustered target after the structure-conditioned repair.  A
+    # hard arm must be hard because of its public sensor geometry, not because
+    # the generator silently drops N0 targets.  High-access targets at 6 m and
+    # a 30 degree pitch leave a reproducible N1 ratio below the 0.90 gate.
     bundle = tmp_path / "hard"
     args = _build_args(bundle)
     args[args.index("8", args.index("--target-count"))] = "64"
     args[args.index("mixed")] = "clustered"
     args[args.index("medium")] = "low"
-    args[args.index("10", args.index("--recognition-range-m"))] = "10"
+    args[args.index("balanced-3d")] = "high-access"
+    args[args.index("10", args.index("--recognition-range-m"))] = "6"
+    args[args.index("15", args.index("--camera-pitch-deg"))] = "30"
     assert main(args) == 0
     diagnostics = json.loads(
         (bundle / "evaluator" / "diagnostics.json").read_text(encoding="utf-8")
@@ -255,6 +264,9 @@ def test_cli_records_hard_sensor_arm_unless_calibration_is_explicitly_required(
     strict_args[strict_args.index("8", strict_args.index("--target-count"))] = "64"
     strict_args[strict_args.index("mixed")] = "clustered"
     strict_args[strict_args.index("medium")] = "low"
+    strict_args[strict_args.index("balanced-3d")] = "high-access"
+    strict_args[strict_args.index("10", strict_args.index("--recognition-range-m"))] = "6"
+    strict_args[strict_args.index("15", strict_args.index("--camera-pitch-deg"))] = "30"
     strict_args.extend(["--require-n1-calibration"])
     with pytest.raises(ValueError, match="N1 visibility admission"):
         main(strict_args)

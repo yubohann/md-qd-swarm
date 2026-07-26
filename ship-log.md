@@ -1,5 +1,23 @@
 # Ship Log
 
+## 2026-07-26 structure-conditioned target geometry
+
+The target generator no longer samples heights from the whole scene before
+choosing a support. It samples inside the selected support's vertical envelope,
+and the CPU City-Lite fixture now has grounded facade/roof/alley/rubble-edge
+heights of 11/18/6/3 m. This closes the historical low-structure/high-target
+bug without changing package version `0.1.0` or using routes to generate N0.
+
+The 63-row audit (54 balanced-profile count/pattern/occlusion combinations plus
+nine 32-target vertical-profile rows) passed with no failures. Artifact:
+`debug/structure_conditioned_generation_audit_20260726.json`, file SHA-256
+`1e3bc55c1052c908eae970ba908ec3c37a8211ae4239ca47585c261823302e8`.
+The current catalogue hash is
+`245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50`.
+CPU center N1 was `31/32`; a deliberately short-range horizontal diagnostic
+was `56/64`. These remain non-formal until native N1 convergence and N2-N5
+receipts exist. Old manifests bound to the former catalogue hash are invalid.
+
 ## 2026-07-26 realised-QD pressure and RL safety gate
 
 The applied-pose CPU pressure artifact
@@ -13,6 +31,20 @@ The selector now persists an explicit RL admission decision and can fail closed
 after paired validation without changing Q1R1/Q0R1 factor identity. Public
 candidate generation is regression-tested against different hypothetical
 private target seeds. Package version remains exactly `0.1.0`.
+
+## 2026-07-26 effective-3D sensor freeze
+
+The clean-source native comparison held the 32-target N0, geometry, range,
+pitch, position lattice and yaw lattice fixed. Wide 104x72.9 and contract-old
+90x60 cameras let one height see 29/32 and 28/32 targets respectively. The
+frozen 60x45 camera retained 32/32 fine N1 and reduced best-single-height
+coverage to 24/32. Artifact hashes and non-admission boundaries are recorded
+in `docs/LIVING_IMPLEMENTATION_PLAN.md`; no native method claim is made.
+
+EpisodeSpec, CLI, native N1 defaults and queue admission identity now carry the
+60x45 sensor explicitly. Package version remains exactly `0.1.0`. The visual
+limited framing uses FOV/range/occlusion/confirmation factors; atmospheric
+fog/smoke is not added without native raw-frame evidence.
 
 ## 2026-07-26 descriptor provenance and 16-seed QD stress
 
@@ -83,11 +115,12 @@ comparators, and prevents the evaluator-private oracle from being launched as
 a method. These are CPU planned-geometry results only; native realised
 descriptors, N4/N5, baseline headroom, and QD/RL gains remain open.
 
-## 2026-07-25 five-day freeze and batch queue audit
+## 2026-07-25 historical five-day freeze and batch queue audit
 
-The final freeze remains package version `0.1.0`. The generated queue now has
+At that time, before the structure-conditioned catalogue repair, the freeze
+remained package version `0.1.0`. The generated queue had
 522 deduplicated physical jobs: train 60, validation 282, and test 180. Its
-current queue hash is
+queue hash was
 `44f6630d7d05ec921350a5591a0a0f58bf492af9f9a77a8faf4e92fdbddae8c9`, bound to
 freeze hash
 `279d542cc30d923b215aa0b3b7718365eb126c5453061cf9bd8d5140fc928267`.
@@ -593,3 +626,14 @@ receipts. It is a benchmark reconstruction, not a paper-result release.
 - Remote: `origin/main`
 - Retired remote branch: `cleanup/stage-e-forward-20260723`
 - Remote branch count after cleanup: one (`main`)
+## 2026-07-26 current freeze and queue rebinding
+
+The structure-conditioned City-Lite repair changed the catalogue content hash,
+so the previous queue could not be reused. The current authority is catalogue
+`245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50`, freeze
+SHA-256 `5cd62606d195b670e0aec59d73978fcbccd0f6ae113c0b26aa48a9d36101d45c`, and
+queue SHA-256
+`628a89ccc9f5f7d8150da2331a02d659d32103f2dd4826b580c828455b58f896`.
+The queue still contains 522 deduplicated jobs (train 60, validation 282,
+test 180). The older `279d542...` / `44f663...` pair remains below as a
+historical pre-repair audit and is not executable.

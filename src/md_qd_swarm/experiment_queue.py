@@ -49,7 +49,7 @@ def _job_id(payload: Mapping[str, Any]) -> str:
 
 
 def _admission_requirements(
-    split: str, scenario_seed: int, condition: Mapping[str, Any]
+    split: str, scenario_seed: int, condition: Mapping[str, Any], catalogue_hash: str
 ) -> tuple[str, ...]:
     scenario_fields = (
         "target_count",
@@ -62,6 +62,8 @@ def _admission_requirements(
         "fleet_size",
         "recognition_range_m",
         "camera_pitch_deg",
+        "camera_horizontal_fov_deg",
+        "camera_vertical_fov_deg",
         "time_budget_s",
         "communication",
         "confirmation_frames",
@@ -79,7 +81,7 @@ def _admission_requirements(
         return f"{kind}:{_job_id(identity)}"
 
     requirements = [
-        key("n0", scenario),
+        key("n0", {"catalogue_hash": catalogue_hash, **scenario}),
         key("n1", episode),
         key("n2", episode),
     ]
@@ -183,6 +185,7 @@ def _add_job(
     scenario_seed: int,
     repeat: int,
     condition: Mapping[str, Any],
+    catalogue_hash: str,
     method_id: str,
     factor_arm: str | None,
     episode_index: int = 1,
@@ -240,7 +243,7 @@ def _add_job(
         checkpoint_source,
         online_update_after_receipt,
         (),
-        _admission_requirements(split, scenario_seed, condition),
+        _admission_requirements(split, scenario_seed, condition, catalogue_hash),
     )
 
 
@@ -286,6 +289,7 @@ def build_experiment_queue(
 ) -> tuple[ExperimentJob, ...]:
     """Return physical episode jobs; exact duplicates serve multiple analyses."""
     validate_experiment_freeze(freeze)
+    catalogue_hash = str(freeze["authority"]["catalogue_hash"])
     split = freeze["splits"]
     center = _center(freeze)
     jobs: dict[tuple[Any, ...], ExperimentJob] = {}
@@ -297,6 +301,7 @@ def build_experiment_queue(
                 for episode_index in (1, 2):
                     _add_job(
                         jobs,
+                        catalogue_hash=catalogue_hash,
                         block="training",
                         split="train",
                         scenario_seed=scenario_seed,
@@ -314,6 +319,7 @@ def build_experiment_queue(
             for condition in _single_factor_conditions(freeze, center):
                 _add_job(
                     jobs,
+                    catalogue_hash=catalogue_hash,
                     block="single-factor",
                     split="validation",
                     scenario_seed=scenario_seed,
@@ -326,6 +332,7 @@ def build_experiment_queue(
             for condition in _interaction_conditions(freeze, center):
                 _add_job(
                     jobs,
+                    catalogue_hash=catalogue_hash,
                     block="critical-interactions",
                     split="validation",
                     scenario_seed=scenario_seed,
@@ -340,6 +347,7 @@ def build_experiment_queue(
                     continue
                 _add_job(
                     jobs,
+                    catalogue_hash=catalogue_hash,
                     block="validation-screening",
                     split="validation",
                     scenario_seed=scenario_seed,
@@ -352,6 +360,7 @@ def build_experiment_queue(
             for arm in ("Q1R1", "Q1R0", "Q0R1", "Q0R0"):
                 _add_job(
                     jobs,
+                    catalogue_hash=catalogue_hash,
                     block="validation-screening",
                     split="validation",
                     scenario_seed=scenario_seed,
@@ -384,6 +393,7 @@ def build_experiment_queue(
                 for condition in fleet_scaling:
                     _add_job(
                         jobs,
+                        catalogue_hash=catalogue_hash,
                         block="fleet-scaling",
                         split="test",
                         scenario_seed=scenario_seed,
@@ -396,6 +406,7 @@ def build_experiment_queue(
                 for condition in workload_scaling:
                     _add_job(
                         jobs,
+                        catalogue_hash=catalogue_hash,
                         block="fixed-workload-scaling",
                         split="test",
                         scenario_seed=scenario_seed,
@@ -408,6 +419,7 @@ def build_experiment_queue(
                 for baseline in baselines:
                     _add_job(
                         jobs,
+                        catalogue_hash=catalogue_hash,
                         block="baselines",
                         split="test",
                         scenario_seed=scenario_seed,
@@ -421,6 +433,7 @@ def build_experiment_queue(
                     for episode_index in (1, 2):
                         _add_job(
                             jobs,
+                            catalogue_hash=catalogue_hash,
                             block="four-arm-causal",
                             split="test",
                             scenario_seed=scenario_seed,
@@ -442,6 +455,7 @@ def build_experiment_queue(
                         )
                         _add_job(
                             jobs,
+                            catalogue_hash=catalogue_hash,
                             block="online-two-episode",
                             split="test",
                             scenario_seed=scenario_seed,

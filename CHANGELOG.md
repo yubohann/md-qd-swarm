@@ -4,6 +4,23 @@
 
 ### Changed
 
+- Repaired target height generation so each target is sampled inside the
+  selected support site's vertical envelope. The CPU City-Lite fixture now
+  exposes 11/18/6/3 m facade/roof/alley/rubble-edge supports; a 63-row
+  structure-conditioned audit passed (`debug/structure_conditioned_generation_audit_20260726.json`,
+  SHA-256 `1e3bc55c1052c908eae970ba908ec3c37a8211ae4239ca47585c261823302e8`).
+  This is a benchmark-geometry repair, not native search or QD evidence, and
+  package version remains `0.1.0`.
+
+- Native/CLI Episode defaults and the frozen centre queue now bind the tested
+  `60x45` degree camera. The same N0 at the prior 90x60 arm had 28/32 targets
+  visible from one height; 60x45 retained 32/32 fine N1 and reduced that
+  single-height fraction to 24/32. This fixes an effective-2-D sensor risk
+  without changing target generation or package version.
+- Recorded the visual-limited SAR framing and the literature/GitHub boundary:
+  FOV, range, geometric occlusion and confirmation frames are evidence-backed
+  factors; fog/smoke remains blocked until native RGB/depth receipts exist.
+
 - Added a native descriptor provenance guard: applied-pose descriptors require
   positive samples and a SHA-256 evidence digest, while missing descriptors
   must remain empty. Added a public route-prefix spread audit and an effective

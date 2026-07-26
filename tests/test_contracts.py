@@ -139,8 +139,8 @@ def test_semantically_equal_numeric_contracts_have_identical_hashes() -> None:
         recognition_range_m=6,
         camera_pitch_deg=-0.0,
         time_budget_s=120,
-        camera_horizontal_fov_deg=90,
-        camera_vertical_fov_deg=60,
+        camera_horizontal_fov_deg=60,
+        camera_vertical_fov_deg=45,
     )
     assert equivalent.episode_hash == episode.episode_hash
     assert equivalent.public_hash == episode.public_hash

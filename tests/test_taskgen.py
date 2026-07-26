@@ -51,12 +51,48 @@ def test_targets_are_3d_and_have_generation_witnesses() -> None:
     assert vertical.normalized_z_standard_deviation >= 0.05
     assert sum(vertical.actual_altitude_band_counts.values()) == 32
     for target in manifest.targets:
+        support = next(
+            site
+            for site in catalogue.support_sites
+            if site.region == target.region and site.structure_type == target.structure_type
+        )
+        assert (
+            support.center.z - support.height_m / 2.0 + 0.75
+            <= target.position.z
+            <= support.center.z + support.height_m / 2.0 - 0.75
+        )
         witnesses = {
             pose.pose_id
             for pose in catalogue.legal_viewposes()
             if catalogue.line_of_sight_clear(pose.position, target.position)
         }
         assert set(target.witness_pose_ids) == witnesses
+
+
+def test_height_is_bound_to_structure_and_not_scene_global() -> None:
+    catalogue = default_citylite_catalogue()
+    manifest = generate_targets(make_scenario(), catalogue)
+    mismatches = []
+    for target in manifest.targets:
+        support = next(
+            site
+            for site in catalogue.support_sites
+            if site.region == target.region and site.structure_type == target.structure_type
+        )
+        mismatches.append(
+            target.position.z
+            < support.center.z - support.height_m / 2.0 + 0.75
+            or target.position.z
+            > support.center.z + support.height_m / 2.0 - 0.75
+        )
+    assert not any(mismatches)
+    # The low rubble/alley structures must not carry high-band targets.
+    low_structures = {"alley", "rubble-edge"}
+    assert all(
+        target.altitude_band < 2
+        for target in manifest.targets
+        if target.structure_type in low_structures
+    )
 
 
 def test_generation_is_deterministic_and_episode_independent() -> None:
@@ -205,8 +241,8 @@ def test_episode_visibility_admission_prevents_hidden_2d_collapse() -> None:
         episode_seed=7,
         fleet_size=4,
         agent_start_pose_ids=tuple(pose.pose_id for pose in catalogue.legal_viewposes()[:4]),
-        recognition_range_m=10.0,
-        camera_pitch_deg=15.0,
+        recognition_range_m=6.0,
+        camera_pitch_deg=0.0,
         time_budget_s=300.0,
         communication="delayed",
     )

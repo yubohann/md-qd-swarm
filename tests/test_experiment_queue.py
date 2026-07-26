@@ -23,6 +23,10 @@ def test_public_queue_is_deterministic_deduplicated_and_contains_train_validatio
     assert sum(job.split == "train" for job in first) == 60
     assert sum(job.split == "validation" for job in first) == 282
     assert any(len(job.analysis_blocks) > 1 for job in first)
+    stale = _freeze()
+    stale["authority"]["catalogue_hash"] = "0" * 64
+    stale_queue = build_experiment_queue(stale)
+    assert first[0].admission_requirements[0] != stale_queue[0].admission_requirements[0]
     position = {job.job_id: index for index, job in enumerate(first)}
     for job in first:
         assert len(job.admission_requirements) == 3

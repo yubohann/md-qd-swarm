@@ -22,11 +22,23 @@ records what was actually fixed for the historical symptoms: too few targets,
   1.75 m minimum separation do not have enough legal capacity. Explicitly
   requesting the infeasible combination still fails closed.
 
-The frozen matrix with target counts `8/16/24/32/48/64`, spatial patterns
-`dispersed/mixed/clustered`, and occlusion `low/medium/high` is now `54/54`.
-Every case produced the requested number of unique z coordinates and at least
+The balanced-profile matrix with target counts `8/16/24/32/48/64`, spatial
+patterns `dispersed/mixed/clustered`, and occlusion `low/medium/high` was
+rerun after the structure-conditioned repair: `54/54` cases passed. Nine
+additional 32-target profile/occlusion cases (`low-heavy`, `balanced-3d`, and
+`high-access`) also passed, for `63/63` total rows. The artifact is
+`debug/structure_conditioned_generation_audit_20260726.json` with file
+SHA-256
+`1e3bc55c1052c908eae970ba908ec3c37a8211ae4239ca47585c261823302e8`.
+Every row produced the requested number of unique z coordinates and at least
 three occupied altitude bands. This proves generation legality and distribution
 diagnostics; it does not prove a native search result.
+
+The important repair is structural rather than cosmetic: target z is sampled
+inside the selected support site's vertical envelope. The CPU fixture uses
+facade/roof/alley/rubble-edge heights of 11/18/6/3 m, so low structures cannot
+receive high-band targets. The catalogue hash for this audit is
+`245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50`.
 
 ## Why targets appeared too few
 
@@ -36,8 +48,9 @@ The failure has two separate causes and they must not be merged:
    made N0 depend on the method and could remove targets before the experiment.
    The new generator cuts this dependency and reports N0 independently.
 2. Even an independent N0 can be too hard for a particular episode sensor
-   contract. A reproduced 64-target task has `N1=48/64` at 10 m range, 15 deg
-   pitch, and the episode FOV. The CLI now rejects such a bundle by default
+   contract. The deliberately short-range horizontal 64-target diagnostic has
+   `N1=56/64` at 6 m range and 0 deg pitch, while the center mixed 32-target
+   probe has CPU `N1=31/32` at 10 m and 15 deg pitch. The CLI now rejects such a bundle by default
    unless `N1/N0 >= 0.90` and N1 covers at least three altitude bands. A
    diagnostic/overload study must explicitly pass `--min-n1-ratio 0
    --min-n1-altitude-bands 1`; the chosen threshold is stored and recomputed.

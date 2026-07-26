@@ -38,11 +38,29 @@ class _Selection:
 
 
 def _sample_height(
-    rng: random.Random, scenario: ScenarioSpec, catalogue: SceneCatalogue
+    rng: random.Random,
+    scenario: ScenarioSpec,
+    catalogue: SceneCatalogue,
+    support: SupportSite,
 ) -> tuple[float, int]:
-    low = catalogue.bounds_min.z + _MIN_CLEARANCE_M
-    high = catalogue.bounds_max.z - _MIN_CLEARANCE_M
+    """Sample a target height inside the selected structure's vertical envelope.
+
+    The old generator sampled z from the whole scene before validating the
+    selected support.  That allowed a target to float several metres above a
+    low structure and made the nominally 3-D distribution physically
+    meaningless.  A target is now constrained to the support's measured
+    vertical interval, with the same clearance margin used at scene bounds.
+    """
+    support_low = support.center.z - support.height_m / 2.0
+    support_high = support.center.z + support.height_m / 2.0
+    low = max(catalogue.bounds_min.z + _MIN_CLEARANCE_M, support_low + _MIN_CLEARANCE_M)
+    high = min(catalogue.bounds_max.z - _MIN_CLEARANCE_M, support_high - _MIN_CLEARANCE_M)
     if high <= low:
+        raise ValueError(f"support site {support.site_id} has no usable vertical target interval")
+    scene_low = catalogue.bounds_min.z + _MIN_CLEARANCE_M
+    scene_high = catalogue.bounds_max.z - _MIN_CLEARANCE_M
+    scene_span = scene_high - scene_low
+    if scene_span <= 0.0:
         raise ValueError("scene has no vertically usable target volume")
     if scenario.vertical_profile == "low-heavy":
         normalized = rng.betavariate(0.8, 5.0)
@@ -52,10 +70,17 @@ def _sample_height(
         normalized = rng.betavariate(5.0, 0.8)
     else:
         band = rng.randrange(4)
-        normalized = (band + rng.random()) / 4.0
+        target_normalized = (band + rng.random()) / 4.0
+        # Stratified-4 remains a diagnostic profile, but it must still obey
+        # the selected structure's vertical envelope.  Project the requested
+        # global band into the legal local interval instead of floating the
+        # target outside its support.
+        desired_z = scene_low + target_normalized * scene_span
+        normalized = min(1.0, max(0.0, (desired_z - low) / max(high - low, 1e-9)))
     z = low + normalized * (high - low)
-    band = min(3, int(normalized * 4.0))
-    return z, band
+    global_normalized = (z - scene_low) / scene_span
+    altitude_band = min(3, int(min(0.999999, max(0.0, global_normalized)) * 4.0))
+    return z, altitude_band
 
 
 def _actual_altitude_band(point: Vec3, catalogue: SceneCatalogue) -> int:
@@ -87,7 +112,7 @@ def _candidate_pool(scenario: ScenarioSpec, catalogue: SceneCatalogue) -> list[_
             scenario.max_structure_clearance_m - _MIN_CLEARANCE_M
         )
         radius = anchor.radius_m + radial_clearance
-        z, altitude_band = _sample_height(rng, scenario, catalogue)
+        z, altitude_band = _sample_height(rng, scenario, catalogue, anchor)
         point = Vec3(
             anchor.center.x + radius * math.cos(angle),
             anchor.center.y + radius * math.sin(angle),

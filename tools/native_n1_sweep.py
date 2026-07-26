@@ -64,16 +64,16 @@ def _parser() -> argparse.ArgumentParser:
             "coarse/medium/fine 3-D lattice steps; values must be positive and strictly decrease"
         ),
     )
-    parser.add_argument("--horizontal-fov-deg", type=float, default=104.0)
+    parser.add_argument("--horizontal-fov-deg", type=float, default=60.0)
     parser.add_argument(
         "--vertical-fov-deg",
         type=float,
-        default=None,
+        default=45.0,
         help="vertical FOV; defaults to the aspect-consistent value for width/height",
     )
     parser.add_argument("--recognition-range-m", type=float, default=10.0)
     parser.add_argument("--width", type=int, default=96)
-    parser.add_argument("--height", type=int, default=72)
+    parser.add_argument("--height", type=int, default=69)
     parser.add_argument(
         "--max-render-checks",
         type=int,

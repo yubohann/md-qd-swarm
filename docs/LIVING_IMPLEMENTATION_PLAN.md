@@ -106,7 +106,7 @@ Rivermark City-Lite SAR benchmark，并验证一个有因果证据的
 - 2026-07-25 最新复核：143 个 pytest case、38 文件 repository checker 和
   Ruff 全部通过；
   新生成器已用连续三维采样、硬核分散选择、显式聚簇中心和几何遮挡证据替代旧的半径/编号逻辑；
-  目前 54/54 个冻结矩阵组合可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
+  目前 63/63 个结构条件校准行可直接生成；64 目标聚簇的默认半径为 6 m。只有显式
   请求 `cluster_radius=4 m` 且真实容量不足时才会 fail closed，必须改用 6 m 或降低目标数，不能复制目标补数。
 - 完整代码与反例记录见
   [2026-07-25 合同重构与复查](CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md)。
@@ -1340,9 +1340,14 @@ N2、N5 或方法结论。
 
 冻结配置和队列重新计算为：
 
-- freeze SHA-256：`279d542cc30d923b215aa0b3b7718365eb126c5453061cf9bd8d5140fc928267`；
+- freeze SHA-256：`5cd62606d195b670e0aec59d73978fcbccd0f6ae113c0b26aa48a9d36101d45c`；
 - 物理去重队列：522 jobs（train 60、validation 282、test 180）；
-- queue SHA-256：`44f6630d7d05ec921350a5591a0a0f58bf492af9f9a77a8faf4e92fdbddae8c9`。
+- queue SHA-256：`628a89ccc9f5f7d8150da2331a02d659d32103f2dd4826b580c828455b58f896`。
+
+本轮结构条件生成修复改变了 catalogue content hash，因此旧 freeze/queue
+（`279d542...` / `44f663...`）只能作为历史审计记录，不能用于执行；当前
+freeze authority 绑定 catalogue hash
+`245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50`。
 
 正式运行协议已固定为 batch backend：一次加载 Isaac 场景、连续 reset，多 job 写入独立
 result；`--backend-protocol job` 只用于单 job smoke/debug。成功且证据完整的现有 artifact
@@ -1766,3 +1771,161 @@ the existing frozen sensor, followed by a 45-degree vertical-FOV diagnostic
 only if the effective-2-D gate fails. N0 is not changed by an FOV diagnostic;
 the center task remains non-admitted until N1/N2 calibration and headroom are
 complete.
+
+## 35. 2026-07-26 native FOV root cause and visual-limited framing
+
+The clean source `3eff91b` was held fixed while the current capacity-calibrated
+32-target mixed/balanced-3d/medium manifest was rendered at range 10 m, pitch
+15 degrees, position steps `12/8/4 m`, yaw step `45 degrees`, and three camera
+geometries. The ignored native artifacts and hashes are:
+
+| Sensor arm | Fine rendered N1 | Best single-height N1 | Result |
+|---|---:|---:|---|
+| 104 x 72.9 deg | 31/32 | 29/32 = 0.90625 | effective 2-D failure |
+| 90 x 60 deg | 32/32 | 28/32 = 0.875 | effective 2-D failure |
+| 60 x 45 deg | 32/32 | 24/32 = 0.75 | passes the 0.80 diagnostic floor |
+
+Artifact hashes are `D26962AF7D98D54C4157EEAA7B630EAA8F5547B07B239392FD8C4283439FD3FA`,
+`A6D4FEFF68BDF11E3F949BE2FC8E40D639811713C9A47764C1FE72CA03718DBD`, and
+`9B02FF2BAEFE84D0FC5F87ADC5028A233C6ED791487EF5052EF37FC6B9B20558`, in the
+same table order. Medium-to-fine membership changes remain an open convergence
+gate; these sweeps are diagnostics, not benchmark admission.
+
+This confirms the effective-2-D root cause as camera geometry: the old wide
+vertical FOV allowed one height plane to cover most targets. It does not justify
+regenerating targets, adding arbitrary obstacles, or claiming N5. The formal
+EpisodeSpec/CLI/native sweep defaults and the frozen centre queue identity are
+now explicit `60 x 45` degrees, so an episode cannot silently use a different
+sensor arm. N0 remains unchanged because FOV is an EpisodeSpec factor.
+
+The paper framing can be stated as **visual-limited 3-D multi-UAV search**:
+FOV, range, geometric occlusion and multi-frame confirmation are public sensor
+conditions, while N4/N5 remain measured physical-camera and semantic/depth
+evidence. This is defensible without changing the benchmark into a fog demo.
+Atmospheric profiles (clear/haze/smoke) are a separate, blocked factor until
+native rendering can record a profile ID, attenuation/depth behavior, seed and
+the resulting RGB/depth receipts. Post-hoc image noise is explicitly rejected
+because it would make visibility changes unauditable.
+
+External evidence was refreshed on this iteration. `herolab-uga/SPACE-MAP` was
+read at commit `a96cd9e42eae23f6956e05edb3d2e4614edffeea`; its RTAB-Map/Kimera
+RGB-D synchronization, spatial map merger, and 3-D/2-D frontier reporting
+support our public-belief and communication trace design, but it is a ROS
+ground-robot mapping package, not an aerial N5 benchmark. GitHub API searches
+also identified `luigifreda/3dmr` and `LTU-RAI/FRAME` as relevant 3-D mapping
+references; shallow clones were unavailable due to transient network resets,
+so no code was copied or treated as read. OpenAlex returned the 2024 paper
+“Cooperative 3D Exploration and Mapping using Distributed Multi-Robot Teams”
+(DOI `10.1109/icarsc61747.2024.10535925`) and a high-noise broad result set;
+Semantic Scholar returned HTTP 429 and arXiv returned no exact result for the
+quoted query. These limitations are recorded rather than silently upgraded to
+full-text evidence.
+
+The next minimal falsifiable test is a CPU/native N1 condition sweep over the
+frozen `60x45` arm at recognition ranges `6/10/14 m` and pitches `0/15/30`,
+reporting fine N1, best-single-height fraction, altitude-band coverage, and
+structure/occlusion strata before N2 or method ranking. QD pressure remains
+open until native applied-pose receipts; no five-day method run is admitted by
+this diagnostic alone.
+
+## 36. 2026-07-26 structure-conditioned vertical target repair
+
+### Trigger and root cause
+
+The previous generator sampled `z` from the entire scene bounds before
+validating the selected support. A target could therefore be generated above a
+low rubble/alley structure or below the useful envelope of a tall roof. The
+distribution was numerically 3-D but structurally implausible, and this could
+make obstruction and vertical search difficulty meaningless.
+
+### Change made
+
+`taskgen/generator.py` now samples height after selecting a support site and
+constrains it to the site's measured vertical envelope with the same 0.75 m
+margin used at scene bounds. The actual altitude band is recomputed from scene
+coordinates, not copied from the sampling prior. The CPU City-Lite fixture now
+has four explicit support heights: facade 11 m, roof 18 m, alley 6 m and
+rubble-edge 3 m, all grounded at z=0. This preserves a genuine high structure
+while preventing high-band targets from appearing on low structures.
+
+### Evidence
+
+- `tests/test_taskgen.py` checks every target against its support envelope and
+  rejects high-band targets on alley/rubble supports.
+- The center candidate regenerated with the new catalogue had 32 unique z
+  values, four occupied altitude bands, and CPU N1 `31/32` at 10 m/15 degrees.
+  The 64-target mixed probe had CPU N1 `62/64` under the same sensor.
+- A deliberately short-range horizontal 64-target diagnostic at 6 m/0 degrees
+  produced `56/64`, retaining three visible altitude bands and failing the
+  0.90 calibration threshold as intended.
+- A full 6/10/14 m and 0/15/30 degree native sweep is still required; these CPU
+  values are not formal native N1 admission.
+
+### Reproducibility and boundary
+
+The catalogue content hash changed to
+`245c9a297236af5b7b194a6b80afbd85ede6f711643813974c917dc2cfa38c50`.
+Package version remains `0.1.0`; old manifests bound to the former catalogue
+hash are intentionally incompatible and must not be reused. No target count,
+FOV or route was altered to make QD look richer. The modification is a
+benchmark-geometry repair, not a method result.
+
+### Literature decision
+
+The 2026-07-26 targeted OpenAlex/GitHub search and its evidence boundary are
+recorded in `docs/LITERATURE_REVIEW_2024_2026.md`. The inspected references
+support synchronized RGB-D/map receipts, explicit 3-D allocation and
+fleet/communication ablations; they do not support adding unmeasured fog or
+smoke noise before native attenuation evidence exists.
+
+## 37. 2026-07-26 QD occupancy recheck after catalogue rebinding
+
+The target-free CPU richness pilot was rerun against the repaired catalogue.
+Artifact `debug/qd_richness_current_20260726.json` has SHA-256
+`acd40797680b9ff97aae6fbb27d624f5bf8a2e02454e384b8c7d96bf786f0391`.
+All 1/2/4/8 fleets produced 32 unique public route candidates; the 8-agent
+pool occupied eight planned descriptor cells, with 18 route families and no
+translated/rigid-copy pairs. This is a supply and geometry diagnostic only;
+the artifact is `formal=false` and does not establish realised QD occupancy.
+
+The applied-prefix pressure replay was also rerun for 16 candidate seeds per
+fleet. Artifact `debug/qd_execution_pressure_current_20260726.json` has
+SHA-256 `9e414c4f5315ed0926514d3858eca1befc1ea77daa8edef84ed719f0fed0e44e`.
+At full completion, 8-agent realised cells were 6--8; at 25% completion the
+realised/planned ratio reached `0.625` in the worst seed. Therefore the former
+"8 agents occupy six cells" statement remains unproven: planned occupancy is
+adequate, but partial execution can still collapse or change cells. Native
+applied-camera, packet, N4 and N5 receipts remain a hard admission gate.
+
+## 38. 2026-07-26 regression and execution boundary
+
+The full test suite initially exposed a stale hard-sensor assertion after the
+structure-conditioned target repair. The old 64-target clustered arm was
+actually `N1=64/64`; the regression now uses high-access/6 m/30 degree and
+correctly fails the 0.90 calibration gate. The reproduction and fix are logged
+in `debug/benchmark_revision_20260725/{hypotheses,eliminated,findings}.md`.
+
+The current software gates are therefore: focused freeze/queue tests pass,
+the QD diagnostics are recorded as non-formal, and the native method queue is
+still paused. No five-day ranking, QD gain, RL gain, or final recall claim is
+valid until a clean native N0--N5 slice and paired baseline headroom pass.
+
+## 39. 2026-07-26 native target-capacity audit
+
+The voxel-backed scan `debug/native_runs/geometry/geometry_scan_4da3c93.json`
+was run through the new reproducible command:
+
+```powershell
+python tools/native_target_capacity_audit.py `
+  --geometry debug/native_runs/geometry/geometry_scan_4da3c93.json `
+  --output debug/native_target_capacity_20260726.json
+```
+
+The 63-row artifact has SHA-256
+`e32859af4a256a22161f7f5715a82410422836543b2a49bbc11cfb1a666ce940` and
+contains 27 passes plus 36 explicit capacity failures. The frozen 32-target
+mixed radius-4 centre is among the failures on this scan. This is a blocker,
+not a result to hide: no clearance, separation, occupancy floor, or target
+count was relaxed, and no targets were copied. A clean Isaac geometry scan must
+be regenerated after the selector fix; only then can the freeze be revised or
+admitted. The queue is therefore still paused before native method training.

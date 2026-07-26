@@ -152,6 +152,15 @@ def test_fov_pair_defaults_to_render_aspect() -> None:
     assert vertical == pytest.approx(87.659, abs=0.001)
 
 
+def test_native_cli_defaults_match_frozen_sensor_geometry() -> None:
+    sweep = _sweep_module()
+    args = sweep._parser().parse_args(["--geometry", "geometry.json"])
+    assert args.horizontal_fov_deg == 60.0
+    assert args.vertical_fov_deg == 45.0
+    assert args.width == 96
+    assert args.height == 69
+
+
 def test_fov_pair_rejects_inconsistent_explicit_vertical_fov() -> None:
     sweep = _sweep_module()
     with pytest.raises(RuntimeError, match="inconsistent with image aspect"):

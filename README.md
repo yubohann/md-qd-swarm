@@ -30,7 +30,7 @@ The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RE
 
 The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
 
-The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 54-case generation matrix, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
+The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 63-case structure-conditioned generation audit, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
 
 The five-day execution is frozen in [docs/FINAL_FIVE_DAY_PROMPT.md](docs/FINAL_FIVE_DAY_PROMPT.md)
 and [docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md](docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md). The current
@@ -96,14 +96,15 @@ planned route families, descriptor occupancy, and target-distribution
 richness. It is not realised QD, N4/N5, or strong-baseline evidence and does
 not admit the benchmark.
 
-A clean-source native rendered diagnostic at commit `25cb66c` used the frozen
-32-target mixed/balanced-3d/medium condition with a 10 m, 15-degree-down,
-90-by-60-degree camera. Rendered N1 was 24/32 at the coarse grid and 32/32 at
-both medium and fine grids, with zero medium-to-fine target-membership change.
-This rules out N1 target scarcity for the centre condition, but the sweep is
-still non-formal because the full ViewPose/yaw/pitch convergence and rendered
-surface-area/occlusion gates remain open. It says nothing yet about N2 budget
-reachability, N3 opportunity, N4 execution, N5 confirmation, or QD gain.
+A clean-source native diagnostic at commit `3eff91b` compared the same frozen
+32-target mixed/balanced-3d/medium N0 under three camera geometries. The old
+104-by-72.9-degree diagnostic admitted 31/32 targets at fine resolution but one
+height saw 29/32 (0.90625), and the contract-default 90-by-60-degree camera
+still saw 28/32 (0.875) at one height. The frozen 60-by-45-degree camera saw
+32/32 at fine resolution while its best single-height coverage was 24/32
+(0.75). This is a sensor-geometry fix for effective 2-D collapse, not a target
+or N0 change. All three sweeps remain non-formal until full ViewPose/yaw/pitch
+convergence, rendered surface/occlusion, N2 and N3-N5 gates pass.
 
 The 100-item historical failure review is tracked in
 [docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).
@@ -197,11 +198,11 @@ depth/semantic checks. The command remains explicitly non-admitted:
   --yaw-step-deg 45 --headless
 ```
 
-The default `104` degree horizontal FOV derives the vertical FOV from the
-`96x72` render aspect (`87.659` degrees). An explicitly supplied vertical FOV
-must match that pinhole-camera aspect relation within `0.5` degrees; for
-example, `104x74` is rejected before Isaac Kit starts. This prevents the public
-FOV filter from disagreeing with the rendered camera calibration.
+The native diagnostic defaults to the frozen `60x45` degree camera and a
+`96x69` render aspect. An explicitly supplied vertical FOV must match that
+pinhole-camera aspect relation within `0.5` degrees; inconsistent pairs are
+rejected before Isaac Kit starts. This prevents the public FOV filter from
+disagreeing with the rendered camera calibration.
 
 The diagnostic uses USD camera pose closure as the render-facing source of
 truth, retains any stale Fabric pose as a separate field, and accepts a

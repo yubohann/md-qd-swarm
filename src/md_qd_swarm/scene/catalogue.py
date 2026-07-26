@@ -186,12 +186,15 @@ class SceneCatalogue:
 def default_citylite_catalogue() -> SceneCatalogue:
     """Return a deterministic, genuinely 3-D SAR support catalogue."""
     sites: list[SupportSite] = []
-    for index, (region, x, y) in enumerate(
+    # The fixture deliberately contains different structural heights.  Target
+    # generation uses each site's vertical envelope, so low rubble/alley
+    # supports cannot receive high-rise targets by accident.
+    for index, (region, x, y, centre_z, height_m) in enumerate(
         (
-            ("north", -12.0, 10.0),
-            ("east", 12.0, 10.0),
-            ("south", 12.0, -10.0),
-            ("west", -12.0, -10.0),
+            ("north", -12.0, 10.0, 5.5, 11.0),
+            ("east", 12.0, 10.0, 9.0, 18.0),
+            ("south", 12.0, -10.0, 3.0, 6.0),
+            ("west", -12.0, -10.0, 1.5, 3.0),
         )
     ):
         structure_type = ("facade", "roof", "alley", "rubble-edge")[index]
@@ -200,9 +203,9 @@ def default_citylite_catalogue() -> SceneCatalogue:
                 f"site-{index}",
                 region,
                 structure_type,
-                Vec3(x, y, 7.0),
+                Vec3(x, y, centre_z),
                 2.2,
-                14.0,
+                height_m,
                 0.22,
             )
         )

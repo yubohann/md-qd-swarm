@@ -30,6 +30,11 @@ def test_freeze_rejects_missing_arm_and_blind_rerun() -> None:
     with pytest.raises(ValueError, match="blind test reruns"):
         validate_experiment_freeze(payload)
 
+    payload = json.loads(FREEZE.read_text(encoding="utf-8"))
+    payload["authority"]["catalogue_hash"] = "stale"
+    with pytest.raises(ValueError, match="catalogue_hash"):
+        validate_experiment_freeze(payload)
+
 
 def test_freeze_rejects_incomplete_generator_identity_and_quality_gates() -> None:
     payload = json.loads(FREEZE.read_text(encoding="utf-8"))

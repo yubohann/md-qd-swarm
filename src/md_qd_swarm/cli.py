@@ -514,10 +514,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     build.add_argument("--camera-pitch-deg", type=float, choices=(0.0, 15.0, 30.0), required=True)
     build.add_argument(
-        "--camera-horizontal-fov-deg", type=float, choices=(60.0, 90.0, 120.0), default=90.0
+        "--camera-horizontal-fov-deg", type=float, choices=(60.0, 90.0, 120.0), default=60.0
     )
     build.add_argument(
-        "--camera-vertical-fov-deg", type=float, choices=(45.0, 60.0, 90.0), default=60.0
+        "--camera-vertical-fov-deg", type=float, choices=(45.0, 60.0, 90.0), default=45.0
     )
     build.add_argument("--time-budget-s", type=float, choices=(120.0, 300.0, 600.0), required=True)
     build.add_argument("--communication", choices=("full", "delayed", "limited"), required=True)

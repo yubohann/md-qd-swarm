@@ -777,7 +777,11 @@ def _select_clustered(
     pool = list(candidates)
     rng.shuffle(pool)
     centres: list[_NativeCandidate] = []
-    while len(centres) < cluster_count:
+    # A mixed 8-target task with four clusters legitimately has one target per
+    # cluster.  The previous unconditional two-per-cluster rule contradicted
+    # ScenarioSpec/CPU generation and rejected otherwise valid low-count arms.
+    effective_cluster_count = min(cluster_count, count)
+    while len(centres) < effective_cluster_count:
         viable = [
             item
             for item in pool
@@ -791,13 +795,10 @@ def _select_clustered(
         pool.remove(chosen)
     selected = list(existing)
     used = {id(item) for item, _ in selected}
-    # The contract admits a cluster only when it contains at least two targets.
-    # Random choices after a one-per-cluster prefix allowed valid requests such
-    # as four targets in two clusters to become 3+1.  Reserve two members for
-    # every centre first, then distribute only the remainder stochastically.
-    if count < 2 * len(centres):
-        raise NativeEvidenceError("native cluster process requires two targets per cluster")
-    schedule = [index for index in range(len(centres)) for _ in range(2)]
+    # Seed one target in each selected cluster, then distribute the remainder.
+    # This matches the public generator and keeps cluster_count a placement
+    # parameter rather than an implicit minimum target-count constraint.
+    schedule = list(range(len(centres)))
     schedule.extend(rng.choices(range(len(centres)), k=count - len(schedule)))
     rng.shuffle(schedule)
     for cluster_index in schedule:

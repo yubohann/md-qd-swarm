@@ -153,7 +153,7 @@ def test_native_scan_rejects_missing_surface_voxel_provenance() -> None:
         NativeGeometryScan.from_payload(payload)
 
 
-def test_mixed_generation_reserves_two_targets_per_cluster() -> None:
+def test_mixed_generation_seeds_each_cluster_before_remainder() -> None:
     scan = NativeGeometryScan.from_payload(_scan_payload())
     targets = generate_native_targets(
         scan,
@@ -170,8 +170,31 @@ def test_mixed_generation_reserves_two_targets_per_cluster() -> None:
         cluster_id: sum(target.cluster_id == cluster_id for target in targets)
         for cluster_id in {target.cluster_id for target in targets if target.cluster_id}
     }
-    assert cluster_sizes == {"cluster-0": 2, "cluster-1": 2}
+    assert set(cluster_sizes) == {"cluster-0", "cluster-1"}
+    assert sum(cluster_sizes.values()) == 4
+    assert all(size >= 1 for size in cluster_sizes.values())
     assert sum(target.spatial_component == "dispersed" for target in targets) == 4
+
+
+def test_mixed_low_count_allows_one_target_per_cluster() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(
+        scan,
+        scenario_hash="7" * 64,
+        target_count=8,
+        seed=20260726,
+        spatial_pattern="mixed",
+        vertical_profile="balanced-3d",
+        cluster_count=4,
+        cluster_radius_m=6.0,
+        cluster_fraction=0.5,
+    )
+    cluster_sizes = {
+        cluster_id: sum(target.cluster_id == cluster_id for target in targets)
+        for cluster_id in {target.cluster_id for target in targets if target.cluster_id}
+    }
+    assert sum(cluster_sizes.values()) == 4
+    assert set(cluster_sizes) == {"cluster-0", "cluster-1", "cluster-2", "cluster-3"}
 
 
 def test_native_occlusion_levels_change_measured_geometric_exposure() -> None:

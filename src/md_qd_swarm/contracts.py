@@ -434,8 +434,11 @@ class EpisodeSpec:
     time_budget_s: float
     communication: Communication
     confirmation_frames: int = 3
-    camera_horizontal_fov_deg: float = 90.0
-    camera_vertical_fov_deg: float = 60.0
+    # The wide 90x60 default made one fixed flight height see 28/32 native
+    # targets in the centre task. The frozen 60x45 sensor keeps the same N0
+    # while preserving a measurable vertical-search requirement.
+    camera_horizontal_fov_deg: float = 60.0
+    camera_vertical_fov_deg: float = 45.0
     fleet_profile: FleetProfile = "homogeneous-cf2x"
     communication_bandwidth_kbps: float | None = None
     communication_latency_ms: float | None = None

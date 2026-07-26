@@ -146,6 +146,13 @@ def validate_experiment_freeze(payload: Mapping[str, Any]) -> dict[str, int]:
         raise ValueError("experiment authority must be this repository")
     if authority.get("external_run_products_are_evidence") is not False:
         raise ValueError("external run products cannot be experiment evidence")
+    catalogue_hash = authority.get("catalogue_hash")
+    if (
+        not isinstance(catalogue_hash, str)
+        or len(catalogue_hash) != 64
+        or any(character not in "0123456789abcdef" for character in catalogue_hash)
+    ):
+        raise ValueError("experiment authority catalogue_hash must be a lowercase SHA-256 digest")
 
     splits = _mapping(freeze.get("splits"), "splits")
     train = _unique_integer_seeds(splits.get("train_scenario_seeds"), "train seeds")

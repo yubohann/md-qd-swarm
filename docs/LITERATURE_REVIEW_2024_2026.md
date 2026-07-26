@@ -134,6 +134,34 @@ Exact online verification endpoints used on 2026-07-25 were Crossref
 `/works/10.1109%2FLRA.2026.3703222`, Crossref
 `/works/10.1109%2FIROS58592.2024.10802343`, and arXiv
 `/api/query?id_list=2604.03042,2604.10433,2607.09959&max_results=3`.
+
+## Incremental search on 2026-07-26: visual limitation and 3-D mapping
+
+The OpenAlex query `multi-robot 3D exploration` (publication dates
+2024-01-01 through 2026-12-31) returned a high-noise set; the manually
+relevant record was “Cooperative 3D Exploration and Mapping using Distributed
+Multi-Robot Teams,” ICARSC 2024, DOI `10.1109/icarsc61747.2024.10535925`.
+It supports distributed map fusion and cooperative 3-D exploration as a
+comparison family, but its metadata did not expose a verified open full text
+or a native semantic-search protocol. Semantic Scholar returned HTTP 429 for
+the corresponding query, and arXiv returned zero results for the exact quoted
+`multi-robot` plus `3D exploration` query; neither response is treated as a
+negative literature result.
+
+The public GitHub API search identified three useful implementation references:
+
+| Repository | Evidence read | Boundary for this project |
+|---|---|---|
+| `herolab-uga/SPACE-MAP` at `a96cd9e42eae23f6956e05edb3d2e4614edffeea` | ROS RTAB-Map/Kimera RGB-D synchronization, spatial map merging, dynamic-robot filtering, and separate 3-D/2-D frontier topics | Mapping and frontier-belief design only; ground robots and no N4/N5 semantic SAR contract |
+| `luigifreda/3dmr` | GitHub metadata/README description: 3-D multi-robot exploration, patrolling and navigation | Relevant benchmark vocabulary; shallow clone failed with a network reset, so no source claim or code reuse |
+| `LTU-RAI/FRAME` | GitHub metadata/README description: robust autonomous 3-D point-cloud map merging for egocentric multi-robot exploration | Map-merging reference only; shallow clone failed due transient GitHub connection failure |
+
+The resulting design choice is conservative: use measured RGB/depth/semantic
+receipts and public map/communication context as the visual-limited benchmark
+core. FOV, range, occlusion and confirmation frames are already contract
+factors. Clear/haze/smoke should become an additional factor only after a
+native renderer extension records its profile, attenuation, seed and raw
+frames; unstructured post-hoc noise would not be acceptable evidence.
 An OpenAlex full-text search for `multi robot exploration`, filtered to
 2024-01-01 through 2026-07-25 and sorted by citation count, returned 85,361
 records whose top results were mostly unrelated LLM/health papers. That raw
@@ -164,12 +192,12 @@ clearance and valid 3-D witnesses, changed density, and inspected
 These are CPU contract tests, not native Isaac episodes. No N3-N5 paper result
 is claimed by them. The legacy 81-case density/sensor sweep is retained only as
 historical evidence; it was superseded by the taskgen-3 matrix over target
-count, spatial pattern, and geometric occlusion. The current frozen matrix is
-54/54 and the representative 32-target task hash was
+count, spatial pattern, and geometric occlusion. The historical taskgen-3
+matrix is 54/54 and its representative 32-target task hash was
 `41d93f66e53e4d000c32891b612bb50219461153b67acd91257931508461b778`.
 Those green checks did not cover identity or evidence-boundary falsifiers and
 the legacy hash is retired. The 2026-07-25 contract audit now has 81 adversarial/unit
-pytest cases and a 54-case generation-capacity matrix under separate ScenarioSpec,
+pytest cases and a historical 54-case generation-capacity matrix under separate ScenarioSpec,
 EpisodeSpec and MethodSpec identities; these remain CPU checks, not paper results.
 
 ## Search and evidence audit
@@ -327,3 +355,72 @@ metadata was inferred. OpenAlex broad title search for RefQD was noisy and was
 discarded in favour of exact DOI `10.48550/arxiv.2406.03731`. The five GitHub
 HEADs above remained unchanged. This reinforces exact identifier and pinned
 source verification rather than search-ranking evidence.
+
+The earlier `54/54` wording in the historical taskgen-3 discussion refers to
+the pre-repair CPU matrix. The current structure-conditioned audit is the
+`63/63` artifact recorded below; old representative hashes remain historical
+and must not be mixed with the current catalogue hash.
+
+## 2026-07-26 targeted search and implementation consequence
+
+I ran exact-date OpenAlex searches for `multi-robot 3D exploration mapping`,
+`UAV search and rescue multi-agent 3D`, and `quality-diversity reinforcement
+learning robotics`, plus the GitHub repository search for `3D multi robot
+exploration mapping`. The relevant records were checked by title/DOI and are
+not treated as full-text evidence unless the paper or repository was actually
+read:
+
+- **Cooperative 3D Exploration and Mapping using Distributed Multi-Robot Teams**,
+  ICARSC 2024, DOI `10.1109/ICARSC61747.2024.10535925`, OpenAlex
+  `W4398544580`. The record supports distributed map fusion and 3-D exploration,
+  but the closed proceedings record does not justify importing its metrics into
+  this benchmark. It is consistent with our requirement to report per-agent
+  trajectories and fused public belief, not hidden target truth.
+- **A Review of Multi-UAV Task Allocation Algorithms for a Search and Rescue
+  Scenario**, JSAN 2024, DOI `10.3390/jsan13050047`, OpenAlex `W4401806049`.
+  Its design guidance is to compare allocation under time, energy, fleet and
+  communication constraints and state allocation assumptions explicitly. It
+  does not validate our N4/N5 perception chain.
+- **A Survey on UAV Control with Multi-Agent Reinforcement Learning**, Drones
+  2025, DOI `10.3390/drones9070484`, OpenAlex `W4412196054`. This supports
+  keeping RL as a constrained policy-selection component with explicit safety,
+  communication and scalability ablations; it is not evidence that RL will
+  improve this benchmark before paired native episodes.
+- **SPACE-MAP**, `herolab-uga/SPACE-MAP`, GitHub default branch `main`, inspected
+  commit `a96cd9e42eae23f6956e05edb3d2e4614edffeea`. Its README/source use
+  RGB-D synchronization, map merging and 3-D/2-D frontier variants. We reuse
+  only the experimental boundary: synchronized sensor timestamps, map-fusion
+  receipts and explicit dimensional limits. No code or result is copied into
+  this repository.
+
+The search also returned high-citation foundation-model and generic review
+papers whose abstracts were not specific to 3-D multi-UAV SAR; they were
+discarded. The practical decision is to keep the visual-limited framing based
+on measured FOV, range, occlusion and confirmation frames. Fog or smoke is not
+added until the native renderer can emit a profile ID, seed, attenuation/depth
+receipt and raw-frame evidence. Adding arbitrary image noise now would make
+QD/RL and geometry effects unidentifiable.
+
+## 2026-07-26 targeted follow-up search
+
+To avoid relying on an old literature snapshot, the project interpreter queried
+OpenAlex (`works?search=multi-UAV 3D exploration camera field of view` and
+`multi-robot aerial search rescue 3D visual`, filtered to 2024--2026), the
+GitHub repository API (`3D multi robot exploration drone`, `FlightBench
+quadrotor`, `CARIC aerial robot inspection`, and `multi robot exploration
+frontier ROS 3D`), and the arXiv API with `id_list=2406.05687,2501.06566`.
+OpenAlex returned mostly broad/noisy 2026 records rather than a directly
+comparable benchmark; the GitHub keyword queries returned no additional
+verified repositories. The arXiv response did verify the exact records:
+
+- FlightBench, arXiv `2406.05687v3`, published 2024-06-09: 3-D quadrotor
+  navigation with obstruction/view-occlusion difficulty and repeated metrics.
+- Cooperative Aerial Robot Inspection Challenge, arXiv `2501.06566v2`,
+  published 2025-01-11: heterogeneous multi-UAV inspection with 3-D voxel/
+  ViewPose allocation, LoS-gated communication and fixed budgets.
+
+These checks reinforce the already recorded design choices: calibrate difficulty
+before method ranking, pair fleet/communication conditions, and keep FOV/LoS,
+physical execution and perception confirmation as separate evidence. No new
+code was copied because the additional keyword search did not produce a
+license-verifiable implementation that matches this benchmark's N0--N5 ABI.
