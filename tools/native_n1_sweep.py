@@ -40,6 +40,18 @@ def _parser() -> argparse.ArgumentParser:
         default=Path("examples/citylite_native_adapter_v1.json"),
     )
     parser.add_argument("--manifest", type=Path, required=False)
+    parser.add_argument(
+        "--target-batch-start",
+        type=int,
+        default=0,
+        help="private manifest target index at which this native render batch starts",
+    )
+    parser.add_argument(
+        "--target-batch-size",
+        type=int,
+        default=None,
+        help="number of manifest targets in this render batch; default is all targets",
+    )
     # Kept only so old preflight invocations fail with their actionable camera
     # error before the frozen-manifest requirement is checked. They are never
     # used to run a sweep.
@@ -143,6 +155,21 @@ def _bounded_witness_sample(
     last = len(candidates) - 1
     indices = [round(index * last / (limit - 1)) for index in range(limit)]
     return [candidates[index] for index in indices]
+
+
+def _target_batch(
+    targets: Sequence[Any], start: int, size: int | None
+) -> tuple[list[Any], dict[str, int]]:
+    """Select a reproducible manifest slice without changing scenario identity."""
+    if start < 0:
+        raise RuntimeError("target-batch-start must be non-negative")
+    if size is not None and size <= 0:
+        raise RuntimeError("target-batch-size must be positive")
+    total = len(targets)
+    if start >= total:
+        raise RuntimeError("target-batch-start must be smaller than target count")
+    end = total if size is None else min(total, start + size)
+    return list(targets[start:end]), {"start": start, "end": end, "total": total}
 
 
 def _vec3(value: Sequence[float], label: str) -> tuple[float, float, float]:
@@ -909,7 +936,10 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "native N1 requires one frozen private manifest; it never regenerates N0"
             )
         manifest_payload = load_json(args.manifest)
-        targets = parse_native_manifest(scan, manifest_payload)
+        all_targets = parse_native_manifest(scan, manifest_payload)
+        targets, target_batch = _target_batch(
+            all_targets, args.target_batch_start, args.target_batch_size
+        )
         scenario_hash = manifest_payload["scenario_hash"]
         generation = manifest_payload.get("generation", {})
         seed = generation.get("seed", manifest_payload.get("seed"))
@@ -978,7 +1008,8 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "scene_id": scan.scene_id,
                 "scan_sha256": scan.scan_sha256,
                 "scenario_hash": scenario_hash,
-                "target_count": len(targets),
+                "target_count": len(all_targets),
+                "target_batch": target_batch,
                 "seed": seed,
                 "camera": {
                     "horizontal_fov_deg": horizontal_fov,
@@ -1139,7 +1170,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "scene_id": scan.scene_id,
             "scan_sha256": scan.scan_sha256,
             "scenario_hash": scenario_hash,
-            "target_count": len(targets),
+            "target_count": len(all_targets),
             "seed": seed,
             "camera": {
                 "pitch_down_deg": pitch_down,
@@ -1171,6 +1202,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "resolution_viewpose_counts": resolution_viewpose_counts,
                 "resolution_viewpose_sha256": resolution_viewpose_sha256,
                 "render_budget_per_target_resolution": args.max_render_checks,
+                "target_batch": target_batch,
             },
             "stage_evidence": {
                 "active_static_prim_count": static_evidence["active_static_prim_count"],

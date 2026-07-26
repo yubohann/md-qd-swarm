@@ -241,6 +241,23 @@ def test_bounded_witness_sample_is_endpoint_inclusive_and_deterministic() -> Non
         sweep._bounded_witness_sample(candidates, 0)
 
 
+def test_target_batch_preserves_total_identity_and_rejects_invalid_ranges() -> None:
+    sweep = _sweep_module()
+    targets = list(range(32))
+    selected, batch = sweep._target_batch(targets, 8, 8)
+    assert selected == list(range(8, 16))
+    assert batch == {"start": 8, "end": 16, "total": 32}
+    selected, batch = sweep._target_batch(targets, 24, 32)
+    assert selected == list(range(24, 32))
+    assert batch == {"start": 24, "end": 32, "total": 32}
+    with pytest.raises(RuntimeError, match="non-negative"):
+        sweep._target_batch(targets, -1, 8)
+    with pytest.raises(RuntimeError, match="positive"):
+        sweep._target_batch(targets, 0, 0)
+    with pytest.raises(RuntimeError, match="smaller"):
+        sweep._target_batch(targets, 32, 8)
+
+
 def test_n1_default_uses_native_collider_and_proxy_is_explicit() -> None:
     sweep = _sweep_module()
     parser = sweep._parser()

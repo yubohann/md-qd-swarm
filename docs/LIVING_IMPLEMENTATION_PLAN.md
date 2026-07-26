@@ -2258,3 +2258,34 @@ clean-revision native N1 run with `--max-render-checks 2048` and without
 complete fine rendering, nested retained/loss sets, convergence, and no
 effective-2-D collapse. Until those gates pass, N1 remains diagnostic and no
 N2, training, ranking, or paper claim is admitted.
+
+## 45. 2026-07-26 native N1 render-budget failure and batch execution
+
+The first clean-revision native run used the unchanged frozen scene, manifest,
+`8/4/2 m` nested position grid, `4/8/16` vertical intervals, and
+`--max-render-checks 2048`. Isaac completed coarse and medium but terminated in
+the fine render loop with exit code 1 and no Python exception or failure
+artifact. The Kit log contains no geometry or binding error; the failure is
+therefore recorded as an unstable single-process native rendering budget, not
+as a benchmark or target-recall result. The incomplete path is never promoted.
+
+The controlled native run at the same commit and geometry with
+`--max-render-checks 256` completed all three resolutions. Artifact SHA-256 is
+`4DE6AF9233A68EFD299FDEF5267FD2BF6276EB9F384F9B4F0464855E5D4F569D`; the
+diagnostic report SHA-256 is
+`DFA2FB67677C2D3715A8E8B65521A158CCD65F46316E79FB4FF3FA6F8B5127B2`.
+It proves `native_collider_raycast=true`, `diagnostic_aabb_proxy_raycast=false`,
+32/32 fine target IDs with at least one rendered depth/semantic witness, and
+medium-to-fine target membership difference `0/32`. It remains non-formal:
+fine has 21,723 raycast candidates but 13,578 unrendered candidates, and the
+report correctly lists five admission blockers.
+
+To preserve complete evidence without changing the experiment, the tool now
+supports private manifest target batches. Each batch carries the same scenario,
+scan, source, camera, lattice and seed identity. `tools/merge_native_n1_batches.py`
+strictly requires disjoint contiguous batches covering every target and every
+resolution, then emits one merged diagnostic. It rejects missing or overlapping
+batches rather than silently treating a partial run as complete. The next
+execution is four 8-target native batches at render budget 2048, followed by
+the strict merge and the existing evaluator. The merged artifact is still
+non-formal until yaw/pitch/full-ViewPose/occlusion gates are independently met.
