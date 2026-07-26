@@ -1,5 +1,21 @@
 # Ship Log
 
+## 2026-07-27 terminal validity audit
+
+The formal 534-job queue was not started. A command-backed audit at revision
+`fc6df130176ea1ccf757a613b1286f05606dd9c3` confirmed that the project still
+lacks a tracked native batch backend, result identity/frame/token binding,
+non-zero-exit fail-closed handling, a non-resettable blind seal, formal native
+N2, native strong baselines, realised QD receipts, and a receipt-backed online
+double episode. It also reproduced a missing-backend path that strands a job in
+`running`, a queue accepted under a different `freeze_sha256`, and marker-only
+failed results.
+
+The detailed evidence is tracked in
+`docs/TERMINAL_VALIDITY_AUDIT_2026-07-27.md`; CPU tests, Ruff, repository check,
+and build pass but do not unlock the queue. Package/schema version strings,
+freeze, queue, and native artifacts were not changed.
+
 ## 2026-07-26 visual-limited matrix correction
 
 The formal centre task now uses haze rather than clear. Clear remains the

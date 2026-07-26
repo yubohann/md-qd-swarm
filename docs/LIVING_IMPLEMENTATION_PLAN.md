@@ -2430,3 +2430,23 @@ and queue SHA-256
 The package version remains exactly `0.1.0`. The next falsifiable experiment is
 the native multi-target, multi-distance paired visual pilot; no haze/smoke
 method job is admitted before it passes.
+
+### 2026-07-27 terminal validity re-audit
+
+The formal queue was not started. A tracked, command-backed audit is now in
+[`TERMINAL_VALIDITY_AUDIT_2026-07-27.md`](TERMINAL_VALIDITY_AUDIT_2026-07-27.md).
+It confirms that the main terminal blockers still exist: no project-owned
+native batch backend; result ingestion accepts mismatched identities and
+marker-only evidence; non-zero backend exits can be recorded as success; queue
+and admissions are not bound to the freeze; the blind seal is resettable; N2,
+native baselines, realised QD, and native double-episode RL evidence are absent.
+The audit also confirms a missing-backend path that leaves a job in `running`,
+and incomplete failure records are accepted. Native N1 remains `formal=false`
+with a one-height fraction of `26/32`, the visual pilot is still one near
+target, and the native manifest is inconsistent with the CPU freeze (occupancy
+floor, structure coverage, and catalogue/scene hashes).
+
+Reproduction commands used the frozen IsaacLab Python and are recorded in the
+tracked audit and ignored detailed debug ledger. CPU tests/build passing does
+not unlock the queue. No package/schema/version string, freeze, queue, or
+native artifact was changed in this audit.

@@ -2,6 +2,14 @@
 
 ## Unreleased - 2026-07-25
 
+### Audit
+
+- Added the tracked 2026-07-27 terminal-validity audit. It records confirmed
+  blockers in native backend ownership, result identity binding, non-zero exit
+  handling, freeze/blind-test sealing, native N1/N2, baselines, realised QD,
+  and receipt-backed online RL. No queue, freeze, package version, or native
+  result was changed; the formal queue remains blocked.
+
 ### Changed
 
 - Corrected the frozen matrix so adverse visibility is an executed factor, not
