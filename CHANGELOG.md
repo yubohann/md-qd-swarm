@@ -82,6 +82,9 @@
 - Fixed the first native visual-probe integration failure by copying CUDA RGB
   tensors to host memory before NumPy conversion and validating the singleton
   RGB/RGBA image ABI. The failed artifact remains non-evidence.
+- Made the native A-B-A probe fail closed when a ray-clear candidate has no
+  rendered instance pixels. It now screens one deterministic candidate per
+  frozen target and emits profile evidence only after rendered A-B-A closure.
 
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,

@@ -2357,3 +2357,14 @@ adds one tested RGB image adapter that performs `detach().cpu().numpy()`,
 unwraps the singleton camera dimension, removes alpha, and rejects non-integer
 or out-of-range channels. This failure contains no visibility result and does
 not justify changing the scenario, target, sensor, or atmospheric parameters.
+
+After the CUDA transfer repair, the two-target batch wrote an artifact but its
+A1/B/A2 instance-pixel counts were `0/0/0`; the machine evaluation was false.
+The target-specific semantic ID set was empty even though USD/Fabric pose
+closure passed, so its RGB hashes and transmission values cannot calibrate N5.
+The probe had selected a candidate using raycast alone and did not reject the
+absent rendered target. It now keeps one deterministic ray-clear candidate per
+target, tries them in score/ID order, and writes a completed probe only after
+rendered A-B-A closure passes. Otherwise it fails instead of promoting an empty
+target image. The next clean run uses all targets in the same 32-target
+manifest; it does not change N0 or rerun the N1 sweep.

@@ -885,7 +885,9 @@ def _run_pose_differential_probe(
         for position in _lattice(scan.bounds, 2.0)
         if not any(_box_distance(position, box) < 0.75 for box in scan.protected_boxes)
     ]
-    candidates: list[tuple[float, Any, tuple[float, float, float]]] = []
+    best_candidate_by_target: dict[
+        str, tuple[float, Any, tuple[float, float, float]]
+    ] = {}
     preferred_distance = min(5.0, max_range * 0.6)
     for target in targets:
         for position in positions:
@@ -894,57 +896,87 @@ def _run_pose_differential_probe(
                 continue
             clear, _ray = _ray_clear(query, position, target.position, max_range)
             if clear:
-                candidates.append((abs(distance - preferred_distance), target, position))
+                candidate = (abs(distance - preferred_distance), target, position)
+                incumbent = best_candidate_by_target.get(target.target_id)
+                if incumbent is None or candidate[0] < incumbent[0]:
+                    best_candidate_by_target[target.target_id] = candidate
+    candidates = sorted(
+        best_candidate_by_target.values(),
+        key=lambda item: (item[0], item[1].target_id),
+    )
     if not candidates:
         raise RuntimeError("pose differential probe found no clear target/pose pair")
-    _score, target, eye = min(candidates, key=lambda item: item[0])
-    direction, distance = _normalised_direction(eye, target.position)
-    look_toward = tuple(float(value) for value in target.position)
-    look_away = tuple(eye[axis] - direction[axis] for axis in range(3))
+    rejected_candidates: list[dict[str, Any]] = []
+    for _score, target, eye in candidates:
+        direction, distance = _normalised_direction(eye, target.position)
+        look_toward = tuple(float(value) for value in target.position)
+        look_away = tuple(eye[axis] - direction[axis] for axis in range(3))
 
-    # Warm up the A pose once so the recorded A-B-A sequence tests pose changes,
-    # not first-frame camera initialization.
-    _pose_frame(
-        stage=stage,
-        camera=camera,
-        sim=sim,
-        camera_path=camera_path,
-        eye=eye,
-        look_at=look_toward,
-        pose_label="warmup-A",
-        target_id=target.target_id,
-        author_look_at=author_look_at,
-        usd_pose_closure=usd_pose_closure,
-        camera_semantic_metadata=camera_semantic_metadata,
-        minimum_rgb_contrast=minimum_rgb_contrast,
-        np=np,
-    )
-    rows = []
-    for label, look_at in (("A1", look_toward), ("B", look_away), ("A2", look_toward)):
-        rows.append(
-            _pose_frame(
-                stage=stage,
-                camera=camera,
-                sim=sim,
-                camera_path=camera_path,
-                eye=eye,
-                look_at=look_at,
-                pose_label=label,
-                target_id=target.target_id,
-                author_look_at=author_look_at,
-                usd_pose_closure=usd_pose_closure,
-                camera_semantic_metadata=camera_semantic_metadata,
-                minimum_rgb_contrast=minimum_rgb_contrast,
-                np=np,
-            )
+        # Warm up A once so the recorded A-B-A sequence tests pose changes,
+        # not first-frame camera initialization.
+        _pose_frame(
+            stage=stage,
+            camera=camera,
+            sim=sim,
+            camera_path=camera_path,
+            eye=eye,
+            look_at=look_toward,
+            pose_label="warmup-A",
+            target_id=target.target_id,
+            author_look_at=author_look_at,
+            usd_pose_closure=usd_pose_closure,
+            camera_semantic_metadata=camera_semantic_metadata,
+            minimum_rgb_contrast=minimum_rgb_contrast,
+            np=np,
         )
-    return {
-        "target_id": target.target_id,
-        "target_position_w_m": list(target.position),
-        "distance_m": distance,
-        "observations": rows,
-        "evaluation": _evaluate_pose_differential_rows(rows),
-    }
+        rows = []
+        for label, look_at in (
+            ("A1", look_toward),
+            ("B", look_away),
+            ("A2", look_toward),
+        ):
+            rows.append(
+                _pose_frame(
+                    stage=stage,
+                    camera=camera,
+                    sim=sim,
+                    camera_path=camera_path,
+                    eye=eye,
+                    look_at=look_at,
+                    pose_label=label,
+                    target_id=target.target_id,
+                    author_look_at=author_look_at,
+                    usd_pose_closure=usd_pose_closure,
+                    camera_semantic_metadata=camera_semantic_metadata,
+                    minimum_rgb_contrast=minimum_rgb_contrast,
+                    np=np,
+                )
+            )
+        evaluation = _evaluate_pose_differential_rows(rows)
+        if evaluation["image_follows_current_usd_pose"]:
+            return {
+                "target_id": target.target_id,
+                "target_position_w_m": list(target.position),
+                "distance_m": distance,
+                "candidate_attempt_count": len(rejected_candidates) + 1,
+                "rejected_candidates": rejected_candidates,
+                "observations": rows,
+                "evaluation": evaluation,
+            }
+        rejected_candidates.append(
+            {
+                "target_id": target.target_id,
+                "eye_w_m": list(eye),
+                "target_instance_pixel_counts": [
+                    row["target_instance_pixel_count"] for row in rows
+                ],
+                "evaluation": evaluation,
+            }
+        )
+    raise RuntimeError(
+        "pose differential probe found ray-clear candidates but none passed "
+        f"rendered A-B-A closure across {len(rejected_candidates)} targets"
+    )
 
 
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
