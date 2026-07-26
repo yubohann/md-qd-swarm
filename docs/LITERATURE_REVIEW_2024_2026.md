@@ -424,3 +424,35 @@ before method ranking, pair fleet/communication conditions, and keep FOV/LoS,
 physical execution and perception confirmation as separate evidence. No new
 code was copied because the additional keyword search did not produce a
 license-verifiable implementation that matches this benchmark's N0--N5 ABI.
+
+## 2026-07-26 finite-FOV and adverse-visibility evidence boundary
+
+Two additional sources were read beyond title and abstract before changing the
+paper framing:
+
+- **FALCON: Fast Autonomous Aerial Exploration Using Coverage Path Guidance**
+  was checked against its complete 20-page paper and the official
+  `HKUST-Aerial-Robotics/FALCON` repository at commit
+  `312eb4d32c6c7af1a482f94a0a204aa2bb150cca`. Its experiment configuration uses
+  a pinhole camera, about 90-degree horizontal FOV, 5 m sensing range, voxel
+  mapping, a global coverage guide and local frontier replanning. This supports
+  a finite-FOV online public-belief baseline. Its approximately 2 m office
+  height range does not establish strict 3-D SAR, and its source was not copied
+  because the API inspection did not establish a reusable license.
+- **FIReStereo** was checked against its complete eight-page RA-L 2025 paper
+  and official repository at commit
+  `54cb48b606e4f5b84219931ca6322a70264367ce`. Its 16 trajectories across four
+  sites include day, night, rain, cloud and real smoke-pot conditions with
+  synchronized thermal, LiDAR, IMU and depth ground truth. The transferable
+  lesson is that smoke is a measured, modality-specific sensor condition. It
+  does not justify replacing native RGB/depth/semantic evidence with an
+  evaluator-side random visibility probability.
+
+Therefore the main benchmark keeps a finite pinhole FOV. A full-angle sensor
+would remove heading and FOV-aware allocation, and would make the existing
+effective-2-D failure worse. The defensible current framing is
+**visual-limited strict-3-D multi-UAV SAR**, where range, FOV, pitch, geometric
+occlusion and multi-frame confirmation are measured factors. `clear/haze/smoke`
+may be added only after a same-pose native pilot records the rendering profile,
+seed, raw RGB/depth/semantic changes and resulting N4/N5 differences. It is not
+part of the frozen five-day matrix yet.

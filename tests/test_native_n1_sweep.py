@@ -26,12 +26,79 @@ def test_semantic_target_ids_require_search_target_label() -> None:
                 "idToLabels": {
                     "0": {"class": "BACKGROUND"},
                     "6": {"class": "prop_structure"},
-                    "8": {"class": "search_target"},
+                    "8": {"class": "search_target", "target_id": "target-a"},
+                    "9": {"class": "search_target", "target_id": "target-b"},
                 }
             }
         ]
     }
-    assert sweep._semantic_target_ids(metadata) == (8,)
+    assert sweep._semantic_target_ids(metadata) == (8, 9)
+    assert sweep._semantic_target_ids(metadata, "target-a") == (8,)
+    assert sweep._semantic_target_ids(metadata, "target-b") == (9,)
+    assert sweep._semantic_target_ids(metadata, "missing") == ()
+
+
+def test_semantic_target_ids_never_accept_substring_or_wrong_instance() -> None:
+    sweep = _sweep_module()
+    metadata = {
+        "idToLabels": {
+            "8": {"class": "search_target", "target_id": "target-a"},
+            "9": {"class": "search_target_decoy", "target_id": "target-b"},
+            "10": {"class": "search_target", "target_id": "target-a-copy"},
+        }
+    }
+    assert sweep._semantic_target_ids(metadata, "target-a") == (8,)
+    with pytest.raises(RuntimeError, match="non-empty string"):
+        sweep._semantic_target_ids(metadata, "")
+
+
+def test_pose_differential_probe_requires_current_a_b_a_semantic_switch() -> None:
+    sweep = _sweep_module()
+    rows = [
+        {
+            "pose_label": "A1",
+            "target_instance_pixel_count": 7,
+            "usd_pose_error_m": 0.0,
+            "usd_forward_alignment_cosine": 1.0,
+            "semantic_sha256": "a" * 64,
+        },
+        {
+            "pose_label": "B",
+            "target_instance_pixel_count": 0,
+            "usd_pose_error_m": 0.0,
+            "usd_forward_alignment_cosine": 1.0,
+            "semantic_sha256": "b" * 64,
+        },
+        {
+            "pose_label": "A2",
+            "target_instance_pixel_count": 9,
+            "usd_pose_error_m": 0.0,
+            "usd_forward_alignment_cosine": 1.0,
+            "semantic_sha256": "c" * 64,
+        },
+    ]
+    result = sweep._evaluate_pose_differential_rows(rows)
+    assert result["image_follows_current_usd_pose"] is True
+    rows[1]["target_instance_pixel_count"] = 7
+    assert sweep._evaluate_pose_differential_rows(rows)["image_follows_current_usd_pose"] is False
+
+
+def test_pose_differential_probe_rejects_usd_closure_failure() -> None:
+    sweep = _sweep_module()
+    rows = [
+        {
+            "pose_label": label,
+            "target_instance_pixel_count": pixels,
+            "usd_pose_error_m": 0.0 if label != "B" else 1.0,
+            "usd_forward_alignment_cosine": 1.0,
+            "semantic_sha256": label,
+        }
+        for label, pixels in (("A1", 4), ("B", 0), ("A2", 5))
+    ]
+    result = sweep._evaluate_pose_differential_rows(rows)
+    assert result["semantic_switch_matches_current_usd_pose"] is True
+    assert result["usd_pose_sequence_closed"] is False
+    assert result["image_follows_current_usd_pose"] is False
 
 
 def test_semantic_target_ids_reject_non_integer_renderer_id() -> None:

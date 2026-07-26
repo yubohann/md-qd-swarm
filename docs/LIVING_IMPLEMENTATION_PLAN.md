@@ -1965,3 +1965,76 @@ scaling must use the native-admitted dispersed arm unless a later frozen scan
 proves another arm. This is a benchmark boundary, not a lowered success
 threshold. The queue remains blocked on rendered N1 convergence, bounded N2,
 and native N3--N5 receipts. No QD/RL ranking or five-day claim is admitted.
+
+## 41. 2026-07-26 instance-visible N1 and validation admission audit
+
+### Confirmed evidence defects
+
+The completed native N1 artifact at commit `63c4542` cannot be promoted to
+formal evidence. Its rendered-pixel predicate accepted every renderer instance
+whose class was `search_target`; while evaluating target A, pixels belonging to
+target B could therefore credit A. The repaired predicate requires both the
+public class label and the unique evaluator-private `target_id`. Unit tests
+cover the correct instance, a different target, substring class labels,
+missing instances and invalid target IDs. N0 generation and the method ABI are
+unchanged: the private ID is used only by the evaluator.
+
+The same artifact reports 6,376 stale Fabric camera positions although its USD
+pose closure is current. A bounded native `A1 -> B -> A2` differential probe is
+now the next execution step. It holds camera position fixed, looks toward one
+target, looks away, then looks back, and records USD/Fabric closure, unique
+target pixels and RGB/depth/semantic hashes. The preregistered pass pattern is
+`pixels > 0, 0, > 0` with all three USD closures valid. Until this probe passes,
+no full N1 rerun is useful and no old rendered N1 is admitted.
+
+### Validation-to-blind-test interlock
+
+The former plan named benchmark and method validation gates but did not have a
+single fail-closed program that consumed all paired native screening results.
+`validation_admission.py` and `tools/build_validation_admission.py` now aggregate
+the frozen 48-job validation screen:
+
+```text
+3 validation scenarios x 2 physics repeats x
+(Q1R1, Q1R0, Q0R1, Q0R0 + 4 public baselines) = 48 episodes
+```
+
+Missing, malformed, failed and non-formal episodes are retained. Failed
+episodes contribute zero N5; missing or malformed artifacts keep the screen
+incomplete. The aggregate checks the frozen centre condition, paired N0--N2
+identity, complete retained/loss sets, native-applied QD descriptors, strong
+baseline headroom, QD/RL ablations and RL non-degradation. The method gate also
+depends explicitly on benchmark usefulness. An empty-results probe over the
+frozen queue hash
+`d3de013df1783583f31ec9edcf233b303b13f6e6652e8c5e99389ca2657f9f5f`
+correctly leaves both gates false.
+
+This closes a software interlock, not an experimental result. At present
+`strong_baseline_ids()` is empty, so validation admission must remain false
+until at least one primary baseline is truly online, native-executed and
+receipt-backed. Planned candidate generators are not silently promoted.
+
+### Five-day run remains paused and the shortest valid path is frozen
+
+1. Pass the native A-B-A camera differential probe on a clean committed tree.
+2. Rerun instance-specific 32-target N1 and the `6/10/14 m x 0/15/30 deg`
+   strict-3-D sensor diagnostic without changing N0.
+3. Produce bounded N2 and one 32-target native N3--N5 slice.
+4. Promote at least one implemented online/native primary baseline, then
+   measure realised QD occupancy and paired RL non-degradation/headroom.
+5. Run the frozen 48-job validation screen. Only both admitted gates may
+   release the blind-test queue.
+
+No package version, hidden seed, target count, success threshold or baseline
+budget changes in this section. Package version remains exactly `0.1.0`.
+
+### Post-audit freeze binding repair
+
+A mutation test changed only a validation quality threshold after queue
+creation. The previous aggregator had no top-level queue-to-freeze binding and
+would evaluate the same jobs under the changed threshold. Generated queues now
+store the canonical `freeze_sha256`; validation revalidates the freeze and
+requires an exact digest match. A globally registered strong baseline also
+counts only when it is present in the frozen paired comparator set. These are
+fail-closed identity checks and do not alter the frozen job list or queue job
+SHA-256.

@@ -134,6 +134,15 @@ def test_rl_admission_reasons_disable_only_when_paired_arm_degrades() -> None:
     ) == ("rl_hurts_qd_arm", "rl_hurts_non_qd_arm")
 
 
+def test_benchmark_ratio_gate_matches_count_gate_without_quantization() -> None:
+    gate = ResultQualityGate()
+    assert gate.benchmark_ratio_reasons(
+        n1_over_n0=0.8,
+        n2_over_n1=0.7,
+        best_baseline_n5_over_n2=0.5,
+    ) == gate.benchmark_reasons(n0=100, n1=80, n2=56, best_baseline_n5=28)
+
+
 def test_quality_gate_is_loaded_from_machine_readable_freeze() -> None:
     root = Path(__file__).resolve().parents[1]
     freeze = json.loads(

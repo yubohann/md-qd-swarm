@@ -104,12 +104,35 @@ class ResultQualityGate:
                 raise ValueError(f"{name} must be a non-negative integer")
         if not best_baseline_n5 <= n2 <= n1 <= n0 or n0 == 0:
             raise ValueError("benchmark counts must satisfy 0 <= baseline N5 <= N2 <= N1 <= N0")
+        return self.benchmark_ratio_reasons(
+            n1_over_n0=n1 / n0,
+            n2_over_n1=n2 / n1 if n1 else 0.0,
+            best_baseline_n5_over_n2=best_baseline_n5 / n2 if n2 else 0.0,
+        )
+
+    def benchmark_ratio_reasons(
+        self,
+        *,
+        n1_over_n0: float,
+        n2_over_n1: float,
+        best_baseline_n5_over_n2: float,
+    ) -> tuple[str, ...]:
+        values = {
+            "n1_over_n0": float(n1_over_n0),
+            "n2_over_n1": float(n2_over_n1),
+            "best_baseline_n5_over_n2": float(best_baseline_n5_over_n2),
+        }
+        if any(not 0.0 <= value <= 1.0 for value in values.values()):
+            raise ValueError("benchmark ratios must be in [0, 1]")
         reasons: list[str] = []
-        if n1 / n0 < self.minimum_n1_over_n0:
+        if values["n1_over_n0"] < self.minimum_n1_over_n0:
             reasons.append("n1_over_n0_below_floor")
-        if n1 == 0 or n2 / n1 < self.minimum_n2_over_n1:
+        if values["n2_over_n1"] < self.minimum_n2_over_n1:
             reasons.append("n2_over_n1_below_floor")
-        if n2 == 0 or best_baseline_n5 / n2 < self.minimum_strong_baseline_n5_over_n2:
+        if (
+            values["best_baseline_n5_over_n2"]
+            < self.minimum_strong_baseline_n5_over_n2
+        ):
             reasons.append("strong_baseline_recall_below_floor")
         return tuple(reasons)
 

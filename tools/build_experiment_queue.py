@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from md_qd_swarm.experiment_freeze import load_and_validate_freeze
+from md_qd_swarm.experiment_freeze import canonical_freeze_sha256, load_and_validate_freeze
 from md_qd_swarm.experiment_queue import build_experiment_queue
 
 
@@ -47,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     ).hexdigest()
     payload: dict[str, object] = {
         "schema": "md-qd-swarm.experiment-queue",
+        "freeze_sha256": canonical_freeze_sha256(freeze),
         "queue_sha256": digest,
         "job_count": len(rows),
         "split_counts": counts,
@@ -54,7 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     _write_atomic(args.output, payload)
     summary = {
-        key: payload[key] for key in ("queue_sha256", "job_count", "split_counts")
+        key: payload[key]
+        for key in ("freeze_sha256", "queue_sha256", "job_count", "split_counts")
     }
     print(json.dumps(summary, sort_keys=True))
     return 0

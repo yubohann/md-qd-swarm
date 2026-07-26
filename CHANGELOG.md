@@ -4,6 +4,27 @@
 
 ### Changed
 
+- Added a machine-readable 48-job validation-screening admission builder. It
+  verifies the frozen centre condition, all six paired scenario/physics groups,
+  complete N0-N5 retained/loss IDs, native applied-pose QD provenance, strong
+  baseline eligibility, method headroom, and paired RL non-degradation before
+  either blind-test Gate can become true. Missing/invalid results fail closed;
+  failed episodes remain in the aggregate with zero N5.
+- Bound generated queues to the exact canonical experiment-freeze SHA-256.
+  Validation admission now rejects a changed freeze, including post-hoc quality
+  thresholds, and ignores any globally registered strong baseline that was not
+  actually included in the frozen paired screen.
+- Fixed native N1 semantic matching to require both `class=search_target` and
+  the evaluator-private unique `target_id`; another target's semantic pixel can
+  no longer establish the current target's witness. Added a clean-run A-B-A
+  camera-pose differential mode that records USD/Fabric closure, per-instance
+  semantic pixels and RGB/depth/semantic hashes before the full sweep is rerun.
+- Rechecked the visual-limited framing against FALCON (T-RO, pinned commit
+  `312eb4d32c6c7af1a482f94a0a204aa2bb150cca`) and FIReStereo (RA-L 2025,
+  pinned commit `54cb48b606e4f5b84219931ca6322a70264367ce`). Finite FoV/range and
+  modality-specific degraded perception are supported; an all-angle camera or
+  post-hoc visibility probability is not. Package version remains `0.1.0`.
+
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,
   without changing clearance, separation, or target-count rules. Clean-scan

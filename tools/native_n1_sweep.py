@@ -80,6 +80,14 @@ def _parser() -> argparse.ArgumentParser:
         default=256,
         help="bounded camera renders per resolution; diagnostic only",
     )
+    parser.add_argument(
+        "--pose-differential-probe-only",
+        action="store_true",
+        help=(
+            "render one target with an A-B-A look direction sequence and stop; "
+            "used to distinguish current USD imagery from a stale Fabric pose"
+        ),
+    )
     parser.add_argument("--headless", action="store_true", default=True)
     return parser
 
@@ -277,8 +285,17 @@ def _image_2d(value: Any, np: Any) -> Any:
     return array
 
 
-def _semantic_target_ids(metadata: Any) -> tuple[int, ...]:
-    """Extract renderer IDs whose public semantic label is ``search_target``."""
+def _semantic_target_ids(metadata: Any, target_id: str | None = None) -> tuple[int, ...]:
+    """Extract renderer IDs for one evaluator-private target or the whole class.
+
+    Every spawned target has both ``class=search_target`` and a unique
+    ``target_id`` semantic tag.  A per-target N1 check must match both tags;
+    accepting any search-target pixel can credit a neighbouring object.
+    ``target_id=None`` is retained only for class-wide stage diagnostics.
+    """
+
+    if target_id is not None and (not isinstance(target_id, str) or not target_id):
+        raise RuntimeError("semantic target_id must be a non-empty string")
 
     found: set[int] = set()
 
@@ -287,8 +304,12 @@ def _semantic_target_ids(metadata: Any) -> tuple[int, ...]:
             id_to_labels = value.get("idToLabels")
             if isinstance(id_to_labels, Mapping):
                 for raw_id, labels in id_to_labels.items():
-                    label_text = json.dumps(labels, sort_keys=True).casefold()
-                    if "search_target" not in label_text:
+                    if not isinstance(labels, Mapping):
+                        continue
+                    class_label = str(labels.get("class", "")).casefold()
+                    if class_label != "search_target":
+                        continue
+                    if target_id is not None and labels.get("target_id") != target_id:
                         continue
                     try:
                         found.add(int(raw_id))
@@ -483,7 +504,10 @@ def _render_check(
     depth = _image_2d(camera.data.output["distance_to_image_plane"], np)
     semantic = _image_2d(camera.data.output["semantic_segmentation"], np)
     semantic_metadata = camera_semantic_metadata(camera)
-    target_semantic_ids = _semantic_target_ids(semantic_metadata)
+    target_id = getattr(target, "target_id", None)
+    if not isinstance(target_id, str) or not target_id:
+        raise RuntimeError("render check target lacks a unique target_id")
+    target_semantic_ids = _semantic_target_ids(semantic_metadata, target_id)
     if not (0 <= u < depth.shape[1] and 0 <= v < depth.shape[0]):
         return {
             "visible": False,
@@ -493,6 +517,7 @@ def _render_check(
             "fabric_pose_error_m": fabric_pose_error,
             "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
             "semantic_target_ids": list(target_semantic_ids),
+            "semantic_target_id": target_id,
             "semantic_mapping_available": bool(target_semantic_ids),
             "measured_horizontal_fov_deg": measured_horizontal_fov,
             "measured_vertical_fov_deg": measured_vertical_fov,
@@ -511,6 +536,7 @@ def _render_check(
         "target_forward_depth_m": forward_depth,
         "semantic_value": semantic_value,
         "semantic_target_ids": list(target_semantic_ids),
+        "semantic_target_id": target_id,
         "semantic_mapping_available": bool(target_semantic_ids),
         "pixel_uv": [u, v],
         "usd_pose_error_m": usd_pose_error,
@@ -542,6 +568,181 @@ def _target_manifest(targets: Sequence[Any]) -> dict[str, list[dict[str, Any]]]:
     if len({row["target_id"] for row in rows}) != len(rows):
         raise RuntimeError("native N1 targets must have unique target IDs")
     return {"targets": rows}
+
+
+def _array_digest(value: Any, np: Any) -> str:
+    array = value.detach().cpu().numpy() if hasattr(value, "detach") else np.asarray(value)
+    array = np.ascontiguousarray(np.asarray(array))
+    digest = hashlib.sha256()
+    digest.update(str(array.dtype).encode())
+    digest.update(json.dumps(list(array.shape), separators=(",", ":")).encode())
+    digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def _evaluate_pose_differential_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    labels = tuple(str(row.get("pose_label", "")) for row in rows)
+    pixels = tuple(int(row.get("target_instance_pixel_count", 0)) for row in rows)
+    usd_ok = all(
+        float(row.get("usd_pose_error_m", float("inf"))) <= _POSE_TOLERANCE_M
+        and float(row.get("usd_forward_alignment_cosine", -1.0)) >= _FORWARD_ALIGNMENT_MIN
+        for row in rows
+    )
+    semantic_switch = labels == ("A1", "B", "A2") and (
+        pixels[0] > 0 and pixels[1] == 0 and pixels[2] > 0
+    )
+    semantic_hash_switch = (
+        len(rows) == 3
+        and rows[0].get("semantic_sha256") != rows[1].get("semantic_sha256")
+        and rows[1].get("semantic_sha256") != rows[2].get("semantic_sha256")
+    )
+    return {
+        "usd_pose_sequence_closed": usd_ok,
+        "target_instance_pixel_sequence": list(pixels),
+        "semantic_switch_matches_current_usd_pose": semantic_switch,
+        "semantic_frame_hash_changes_at_both_transitions": semantic_hash_switch,
+        "image_follows_current_usd_pose": bool(usd_ok and semantic_switch),
+    }
+
+
+def _pose_frame(
+    *,
+    stage: Any,
+    camera: Any,
+    sim: Any,
+    camera_path: str,
+    eye: tuple[float, float, float],
+    look_at: tuple[float, float, float],
+    pose_label: str,
+    target_id: str,
+    author_look_at: Any,
+    usd_pose_closure: Any,
+    camera_semantic_metadata: Any,
+    np: Any,
+) -> dict[str, Any]:
+    author_look_at(stage, camera_path, eye=eye, target=look_at)
+    sim.render()
+    camera.update(0.0)
+    closure = usd_pose_closure(
+        stage,
+        camera_path,
+        expected_eye=eye,
+        expected_target=look_at,
+    )
+    usd_pose_error = _finite(closure.get("position_error_m"), "USD camera pose error")
+    usd_alignment = _finite(
+        closure.get("forward_alignment_cosine"), "USD camera forward alignment"
+    )
+    fabric_position = camera.data.pos_w
+    observed = (
+        fabric_position.detach().cpu().numpy()
+        if hasattr(fabric_position, "detach")
+        else np.asarray(fabric_position)
+    )
+    observed = np.asarray(observed).reshape(-1, 3)
+    if observed.shape[0] != 1:
+        raise RuntimeError("pose probe camera ABI is not singleton")
+    fabric_pose_error = float(np.linalg.norm(observed[0] - np.asarray(eye, dtype=np.float64)))
+    metadata = camera_semantic_metadata(camera)
+    target_semantic_ids = _semantic_target_ids(metadata, target_id)
+    semantic = _image_2d(camera.data.output["semantic_segmentation"], np)
+    target_pixels = int(np.isin(semantic, target_semantic_ids).sum())
+    return {
+        "pose_label": pose_label,
+        "eye_w_m": list(eye),
+        "look_at_w_m": list(look_at),
+        "usd_pose_error_m": usd_pose_error,
+        "usd_forward_alignment_cosine": usd_alignment,
+        "fabric_pose_error_m": fabric_pose_error,
+        "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
+        "target_semantic_ids": list(target_semantic_ids),
+        "target_instance_pixel_count": target_pixels,
+        "rgb_sha256": _array_digest(camera.data.output["rgb"], np),
+        "depth_sha256": _array_digest(camera.data.output["distance_to_image_plane"], np),
+        "semantic_sha256": _array_digest(
+            camera.data.output["semantic_segmentation"], np
+        ),
+    }
+
+
+def _run_pose_differential_probe(
+    *,
+    scan: Any,
+    targets: Sequence[Any],
+    query: Any,
+    max_range: float,
+    stage: Any,
+    camera: Any,
+    sim: Any,
+    camera_path: str,
+    author_look_at: Any,
+    usd_pose_closure: Any,
+    camera_semantic_metadata: Any,
+    np: Any,
+) -> dict[str, Any]:
+    positions = [
+        position
+        for position in _lattice(scan.bounds, 2.0)
+        if not any(_box_distance(position, box) < 0.75 for box in scan.protected_boxes)
+    ]
+    candidates: list[tuple[float, Any, tuple[float, float, float]]] = []
+    preferred_distance = min(5.0, max_range * 0.6)
+    for target in targets:
+        for position in positions:
+            _direction, distance = _normalised_direction(position, target.position)
+            if not 1.5 <= distance <= max_range:
+                continue
+            clear, _ray = _ray_clear(query, position, target.position, max_range)
+            if clear:
+                candidates.append((abs(distance - preferred_distance), target, position))
+    if not candidates:
+        raise RuntimeError("pose differential probe found no clear target/pose pair")
+    _score, target, eye = min(candidates, key=lambda item: item[0])
+    direction, distance = _normalised_direction(eye, target.position)
+    look_toward = tuple(float(value) for value in target.position)
+    look_away = tuple(eye[axis] - direction[axis] for axis in range(3))
+
+    # Warm up the A pose once so the recorded A-B-A sequence tests pose changes,
+    # not first-frame camera initialization.
+    _pose_frame(
+        stage=stage,
+        camera=camera,
+        sim=sim,
+        camera_path=camera_path,
+        eye=eye,
+        look_at=look_toward,
+        pose_label="warmup-A",
+        target_id=target.target_id,
+        author_look_at=author_look_at,
+        usd_pose_closure=usd_pose_closure,
+        camera_semantic_metadata=camera_semantic_metadata,
+        np=np,
+    )
+    rows = []
+    for label, look_at in (("A1", look_toward), ("B", look_away), ("A2", look_toward)):
+        rows.append(
+            _pose_frame(
+                stage=stage,
+                camera=camera,
+                sim=sim,
+                camera_path=camera_path,
+                eye=eye,
+                look_at=look_at,
+                pose_label=label,
+                target_id=target.target_id,
+                author_look_at=author_look_at,
+                usd_pose_closure=usd_pose_closure,
+                camera_semantic_metadata=camera_semantic_metadata,
+                np=np,
+            )
+        )
+    return {
+        "target_id": target.target_id,
+        "target_position_w_m": list(target.position),
+        "distance_m": distance,
+        "observations": rows,
+        "evaluation": _evaluate_pose_differential_rows(rows),
+    }
 
 
 def _scan(args: argparse.Namespace) -> dict[str, Any]:
@@ -643,6 +844,43 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         sim.reset()
         print("native-n1-sweep: simulation-reset", flush=True)
         query = get_physx_scene_query_interface()
+        if args.pose_differential_probe_only:
+            probe = _run_pose_differential_probe(
+                scan=scan,
+                targets=targets,
+                query=query,
+                max_range=max_range,
+                stage=stage,
+                camera=camera,
+                sim=sim,
+                camera_path=camera_path,
+                author_look_at=author_camera_usd_look_at,
+                usd_pose_closure=camera_usd_pose_closure_for_view,
+                camera_semantic_metadata=camera_semantic_metadata,
+                np=np,
+            )
+            return {
+                "schema": "md-qd-swarm.native-camera-pose-differential-probe.v1",
+                **source_state,
+                "formal": False,
+                "benchmark_admission": "not-admitted",
+                "scene_id": scan.scene_id,
+                "scan_sha256": scan.scan_sha256,
+                "scenario_hash": scenario_hash,
+                "target_count": len(targets),
+                "seed": seed,
+                "camera": {
+                    "horizontal_fov_deg": horizontal_fov,
+                    "vertical_fov_deg": vertical_fov,
+                    "recognition_range_m": max_range,
+                    "width": args.width,
+                    "height": args.height,
+                },
+                "probe": probe,
+                "static_scene_evidence": static_evidence,
+                "collision_proxy_paths": list(proxy_paths),
+                "target_prim_paths": list(target_paths),
+            }
         rows: list[dict[str, Any]] = []
         observed_semantic_target_ids: set[int] = set()
         measured_fov: tuple[float, float] | None = None

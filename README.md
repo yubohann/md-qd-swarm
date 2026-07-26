@@ -39,6 +39,26 @@ uses the batch protocol in `tools/run_experiment_queue.py`. A valid existing res
 after hash/evidence validation, so a missing optional log does not trigger a rerun. This queue,
 the version string `0.1.0`, and the claim boundaries are frozen for the run window.
 
+Blind test jobs additionally require two machine-readable validation admissions.
+After all 48 frozen validation-screening results exist, build them with:
+
+```powershell
+$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
+& $python tools/build_validation_admission.py `
+  --queue artifacts/five-day/queue.json `
+  --freeze examples/five_day_experiment_freeze.json `
+  --results-dir artifacts/five-day/results `
+  --base-admissions artifacts/five-day/admissions-pre-validation.json `
+  --output artifacts/five-day/admissions.json
+```
+
+The command fails closed on a missing or malformed result, a non-formal N0-N5
+funnel, changed paired N0-N2 IDs, non-native QD descriptors, absent strong
+native baselines, or paired RL degradation. Failed episodes remain in the
+screening and contribute zero N5; they are never deleted or silently rerun.
+The queue also carries the canonical experiment-freeze SHA-256, so changing a
+quality threshold after queue creation invalidates validation admission.
+
 For a frozen CPU contract bundle, the evaluator-only bounded planner can be
 run without exposing target truth to the method:
 

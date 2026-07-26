@@ -1,5 +1,34 @@
 # Ship Log
 
+## 2026-07-26 validation admission and native camera differential probe
+
+The frozen validation-screening block now has an executable admission path:
+`tools/build_validation_admission.py` consumes all 48 centre-task results
+(three validation scenarios, two physics repeats, four factor arms and four
+baselines) and writes the two booleans required by blind-test jobs. It verifies
+paired N0-N2 identity, full retained/loss sets, formal native evidence,
+`native-applied-pose-v1` QD descriptors, strong-baseline status, Q1R1 headroom,
+and paired RL degradation. An empty-results end-to-end probe produced both
+admissions as `false`, with 48 missing job IDs; it did not unlock test.
+The public 342-job train/validation queue is now bound to freeze SHA-256
+`2fcb21338b6502e69fe0bfe63440a276ab34cc7141ab0fd039791a5f6002d9ff`;
+the bound empty-results admission artifact has SHA-256
+`ec87ee5b3c058ef1175304b224b0c4d51cc75486621a6ee08c89a0eab1289b77`.
+Post-hoc threshold changes and unfrozen strong-baseline registrations fail
+closed.
+
+Native N1 now matches the current evaluator-private `target_id`, not any object
+with the `search_target` class. A new `--pose-differential-probe-only` mode
+renders a warmed A-B-A look sequence and records USD/Fabric pose closure,
+target-instance pixels and frame hashes. Its native execution is pending a
+clean commit; the old 6,376-render artifact remains non-admitted until this
+probe resolves Fabric image timing and the instance-fixed sweep is rerun.
+
+Focused and full pytest runs, Ruff, the 66-file repository checker, editable
+installation, and isolated sdist/wheel builds passed. The package version
+remains exactly `0.1.0`; no five-day method experiment, QD gain, RL gain,
+smoke result, or strong-baseline result is claimed here.
+
 ## 2026-07-26 structure-conditioned target geometry
 
 The target generator no longer samples heights from the whole scene before
