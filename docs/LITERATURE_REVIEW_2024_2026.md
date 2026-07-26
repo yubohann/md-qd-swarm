@@ -453,6 +453,8 @@ would remove heading and FOV-aware allocation, and would make the existing
 effective-2-D failure worse. The defensible current framing is
 **visual-limited strict-3-D multi-UAV SAR**, where range, FOV, pitch, geometric
 occlusion and multi-frame confirmation are measured factors. `clear/haze/smoke`
-may be added only after a same-pose native pilot records the rendering profile,
-seed, raw RGB/depth/semantic changes and resulting N4/N5 differences. It is not
-part of the frozen five-day matrix yet.
+is now implemented as a deterministic, depth-dependent Episode sensor factor,
+not evaluator-side random deletion. A same-pose native pilot must still record
+the profile, raw/attenuated RGB, depth/semantic, local contrast and hashes before
+the main non-clear arm and contrast threshold are frozen. Clear strict-3-D
+admission remains independent and cannot be replaced by adverse visibility.

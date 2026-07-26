@@ -101,6 +101,13 @@ def _parser() -> argparse.ArgumentParser:
         help="vertical FOV; defaults to the aspect-consistent value for width/height",
     )
     parser.add_argument("--recognition-range-m", type=float, default=10.0)
+    parser.add_argument(
+        "--minimum-rgb-contrast",
+        type=float,
+        choices=(0.02, 0.05, 0.10),
+        default=0.05,
+        help="visual-profile pilot threshold; used only by the A-B-A camera probe",
+    )
     parser.add_argument("--width", type=int, default=96)
     parser.add_argument("--height", type=int, default=69)
     parser.add_argument(
@@ -749,6 +756,7 @@ def _pose_frame(
     author_look_at: Any,
     usd_pose_closure: Any,
     camera_semantic_metadata: Any,
+    minimum_rgb_contrast: float,
     np: Any,
 ) -> dict[str, Any]:
     author_look_at(stage, camera_path, eye=eye, target=look_at)
@@ -778,6 +786,52 @@ def _pose_frame(
     target_semantic_ids = _semantic_target_ids(metadata, target_id)
     semantic = _image_2d(camera.data.output["semantic_segmentation"], np)
     target_pixels = int(np.isin(semantic, target_semantic_ids).sum())
+    rgb = np.asarray(camera.data.output["rgb"])
+    if rgb.ndim != 3 or rgb.shape[2] < 3:
+        raise RuntimeError("pose probe RGB output must have at least three channels")
+    rgb = rgb[:, :, :3]
+    depth = _image_2d(camera.data.output["distance_to_image_plane"], np)
+    all_target_semantic_ids = frozenset(_semantic_target_ids(metadata))
+    target_coordinates = np.argwhere(np.isin(semantic, target_semantic_ids))
+    if target_coordinates.size:
+        centre_row = int(round(float(target_coordinates[:, 0].mean())))
+        centre_col = int(round(float(target_coordinates[:, 1].mean())))
+        matched_pixels = [
+            (int(row), int(col))
+            for row, col in target_coordinates
+            if abs(int(row) - centre_row) <= 2 and abs(int(col) - centre_col) <= 2
+        ]
+    else:
+        centre_row = semantic.shape[0] // 2
+        centre_col = semantic.shape[1] // 2
+        matched_pixels = []
+    from md_qd_swarm.runtime.atmosphere import apply_visibility_profile
+    from md_qd_swarm.runtime.perception import local_target_rgb_contrast
+
+    profile_evidence: dict[str, Any] = {}
+    for profile_id in ("clear", "haze", "smoke"):
+        atmospheric = apply_visibility_profile(
+            rgb.tolist(),
+            depth.tolist(),
+            profile_id,
+        )
+        contrast = local_target_rgb_contrast(
+            atmospheric.rgb_image,
+            semantic.tolist(),
+            matched_pixels,
+            all_target_semantic_ids,
+            centre_row=centre_row,
+            centre_col=centre_col,
+            pixel_radius=2,
+        )
+        profile_evidence[profile_id] = {
+            **atmospheric.metadata(),
+            "target_local_rgb_contrast": contrast,
+            "passes_minimum_rgb_contrast": (
+                bool(matched_pixels) and contrast >= minimum_rgb_contrast
+            ),
+            "rgb8": atmospheric.rgb_image if pose_label == "A1" else None,
+        }
     return {
         "pose_label": pose_label,
         "eye_w_m": list(eye),
@@ -788,6 +842,8 @@ def _pose_frame(
         "fabric_pose_stale": fabric_pose_error > _POSE_TOLERANCE_M,
         "target_semantic_ids": list(target_semantic_ids),
         "target_instance_pixel_count": target_pixels,
+        "minimum_rgb_contrast": minimum_rgb_contrast,
+        "visibility_profiles": profile_evidence,
         "rgb_sha256": _array_digest(camera.data.output["rgb"], np),
         "depth_sha256": _array_digest(camera.data.output["distance_to_image_plane"], np),
         "semantic_sha256": _array_digest(
@@ -809,6 +865,7 @@ def _run_pose_differential_probe(
     author_look_at: Any,
     usd_pose_closure: Any,
     camera_semantic_metadata: Any,
+    minimum_rgb_contrast: float,
     np: Any,
 ) -> dict[str, Any]:
     positions = [
@@ -847,6 +904,7 @@ def _run_pose_differential_probe(
         author_look_at=author_look_at,
         usd_pose_closure=usd_pose_closure,
         camera_semantic_metadata=camera_semantic_metadata,
+        minimum_rgb_contrast=minimum_rgb_contrast,
         np=np,
     )
     rows = []
@@ -864,6 +922,7 @@ def _run_pose_differential_probe(
                 author_look_at=author_look_at,
                 usd_pose_closure=usd_pose_closure,
                 camera_semantic_metadata=camera_semantic_metadata,
+                minimum_rgb_contrast=minimum_rgb_contrast,
                 np=np,
             )
         )
@@ -1002,6 +1061,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 author_look_at=author_camera_usd_look_at,
                 usd_pose_closure=camera_usd_pose_closure_for_view,
                 camera_semantic_metadata=camera_semantic_metadata,
+                minimum_rgb_contrast=args.minimum_rgb_contrast,
                 np=np,
             )
             payload = {
@@ -1019,6 +1079,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                     "horizontal_fov_deg": horizontal_fov,
                     "vertical_fov_deg": vertical_fov,
                     "recognition_range_m": max_range,
+                    "minimum_rgb_contrast": args.minimum_rgb_contrast,
                     "width": args.width,
                     "height": args.height,
                 },

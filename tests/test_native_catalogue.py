@@ -127,3 +127,30 @@ def test_native_richness_rejects_effective_single_height_coverage() -> None:
     )
     assert not audit.three_dimensional_admitted
     assert not audit.planned_richness_admitted
+
+
+def test_native_richness_uses_strict_two_thirds_effective_2d_gate() -> None:
+    scan = _scan()
+    targets = tuple(
+        NativeTarget(
+            f"t-{index}",
+            (-8.0 + 16.0 * (index % 2), -2.0 + index * 0.5, 3.0 + index * 1.5),
+            f"domain-{index % 2}",
+            "facade",
+            index % 4,
+            1.0,
+            0.25,
+            f"native:/target/{index}",
+            geometric_exposure_fraction=0.2 + index * 0.05,
+        )
+        for index in range(8)
+    )
+    audit = audit_native_target_richness(
+        scan,
+        targets,
+        minimum_structure_types=1,
+        minimum_support_domains=2,
+        effective_2d_single_height_fraction=2.0 / 3.0,
+    )
+    assert not audit.three_dimensional_admitted
+    assert not audit.planned_richness_admitted

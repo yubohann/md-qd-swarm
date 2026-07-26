@@ -1,5 +1,11 @@
 """Executable action tokens and immutable physical receipts."""
 
+from .atmosphere import (
+    AtmosphericFrame,
+    AtmosphericProfile,
+    apply_visibility_profile,
+    atmospheric_profile,
+)
 from .perception import (
     CameraIntrinsics,
     ConfirmationSnapshot,
@@ -7,6 +13,7 @@ from .perception import (
     FrameDetections,
     TargetProjection,
     evaluate_camera_frame,
+    local_target_rgb_contrast,
     merge_synchronized_frames,
     project_target,
 )
@@ -28,12 +35,17 @@ __all__ = [
     "ReceiptBuilder",
     "authorize_action",
     "project_outcome",
+    "AtmosphericFrame",
+    "AtmosphericProfile",
+    "apply_visibility_profile",
+    "atmospheric_profile",
     "CameraIntrinsics",
     "ConfirmationSnapshot",
     "ConfirmationTracker",
     "FrameDetections",
     "TargetProjection",
     "evaluate_camera_frame",
+    "local_target_rgb_contrast",
     "merge_synchronized_frames",
     "project_target",
 ]

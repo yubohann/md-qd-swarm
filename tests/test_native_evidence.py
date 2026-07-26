@@ -334,6 +334,11 @@ def _upgrade_n1_v3(observations: dict) -> dict:
         if row["witnesses"]:
             assert len(original_ids) == 1
             row["witnesses"][0]["witness_id"] = witness_id
+            row["witnesses"][0]["position_w_m"] = [
+                0.0,
+                0.0,
+                float(row_index % 8),
+            ]
     return observations
 
 
@@ -400,6 +405,77 @@ def test_n1_v3_rejects_non_nested_vertical_refinement() -> None:
 
     with pytest.raises(NativeEvidenceError, match="vertical grids must be nested"):
         normalize_n1_diagnostic_sweep(targets, observations)
+
+
+def test_n1_v3_rejects_positive_witness_without_camera_position() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(scan, scenario_hash="d" * 64, target_count=8, seed=8)
+    target_ids = {target.target_id for target in targets}
+    observations = _upgrade_n1_v3(
+        _n1_diagnostic(
+            targets,
+            visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+        )
+    )
+    observations["resolutions"][0]["witnesses"][0].pop("position_w_m")
+
+    with pytest.raises(NativeEvidenceError, match="lacks a camera position"):
+        normalize_n1_diagnostic_sweep(targets, observations)
+
+
+def test_n1_diagnostic_reports_effective_2d_visibility_from_camera_heights() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(scan, scenario_hash="c" * 64, target_count=8, seed=10)
+    target_ids = {target.target_id for target in targets}
+    observations = _upgrade_n1_v3(
+        _n1_diagnostic(
+            targets,
+            visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+        )
+    )
+    fine_rows = [
+        row for row in observations["resolutions"] if row["resolution_id"] == "fine"
+    ]
+    for index, row in enumerate(fine_rows):
+        row["witnesses"][0]["position_w_m"][2] = 10.0 if index < 7 else 14.0
+
+    report = evaluate_n1_diagnostic_sweep(targets, observations)
+    effective_2d = report["effective_2d_visibility"]
+    assert effective_2d["status"] == "measured"
+    assert effective_2d["best_single_height_m"] == 10.0
+    assert effective_2d["best_single_height_visible_target_count"] == 7
+    assert effective_2d["all_height_visible_target_count"] == 8
+    assert effective_2d["fraction"] == 0.875
+    assert effective_2d["admitted"] is False
+    assert any("explained by one camera height" in item for item in report["formal_blockers"])
+
+
+def test_n1_effective_2d_threshold_is_strictly_less_than_two_thirds() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(scan, scenario_hash="b" * 64, target_count=8, seed=11)
+    target_ids = {target.target_id for target in targets}
+    observations = _upgrade_n1_v3(
+        _n1_diagnostic(
+            targets,
+            visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+        )
+    )
+    fine_rows = [
+        row for row in observations["resolutions"] if row["resolution_id"] == "fine"
+    ]
+    for index, row in enumerate(fine_rows):
+        row["witnesses"][0]["position_w_m"][2] = 10.0 if index < 4 else 14.0 + index
+    for row in fine_rows[6:]:
+        row["rendered_depth_witness_ids"] = []
+        row["render_rejected_witness_ids"] = [row["witnesses"][0]["witness_id"]]
+        row["witnesses"][0]["rendered_depth"]["visible"] = False
+
+    report = evaluate_n1_diagnostic_sweep(targets, observations)
+    effective_2d = report["effective_2d_visibility"]
+    assert effective_2d["best_single_height_visible_target_count"] == 4
+    assert effective_2d["all_height_visible_target_count"] == 6
+    assert effective_2d["fraction"] == pytest.approx(2.0 / 3.0)
+    assert effective_2d["admitted"] is False
 
 
 def test_n1_diagnostic_rejects_partial_render_as_a_formal_receipt() -> None:

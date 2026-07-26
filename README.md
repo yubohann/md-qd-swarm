@@ -122,9 +122,10 @@ A clean-source native diagnostic at commit `3eff91b` compared the same frozen
 height saw 29/32 (0.90625), and the contract-default 90-by-60-degree camera
 still saw 28/32 (0.875) at one height. The frozen 60-by-45-degree camera saw
 32/32 at fine resolution while its best single-height coverage was 24/32
-(0.75). This is a sensor-geometry fix for effective 2-D collapse, not a target
-or N0 change. All three sweeps remain non-formal until full ViewPose/yaw/pitch
-convergence, rendered surface/occlusion, N2 and N3-N5 gates pass.
+(0.75). That improves the old camera but still fails the current strict `<2/3`
+Gate, so it is not an effective-2-D fix. All three sweeps remain non-formal
+until full ViewPose/yaw/pitch convergence, rendered surface/occlusion, N2 and
+N3-N5 gates pass.
 
 The 100-item historical failure review is tracked in
 [docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md](docs/HISTORICAL_FAILURE_REVIEW_2026-07-25.md).

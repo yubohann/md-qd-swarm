@@ -21,6 +21,7 @@ SplitRole = Literal["train", "validation", "test"]
 FleetProfile = Literal["homogeneous-cf2x"]
 FactorArm = Literal["Q1R1", "Q1R0", "Q0R1", "Q0R0"]
 CooperationRequirement = Literal["required", "diagnostic-only"]
+VisibilityProfile = Literal["clear", "haze", "smoke"]
 
 _COMMUNICATION_DEFAULTS: dict[str, tuple[float, float, float, float]] = {
     # bandwidth (kb/s), one-way latency (ms), packet loss, radio range (m)
@@ -297,6 +298,8 @@ class PublicEpisodeSpec:
     controller_version: str
     guard_version: str
     energy_budget_j: float = 1.0
+    visibility_profile: VisibilityProfile = "clear"
+    minimum_rgb_contrast: float = 0.05
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_public_hash):
@@ -322,10 +325,15 @@ class PublicEpisodeSpec:
             "communication_packet_loss_rate",
             "communication_range_m",
             "energy_budget_j",
+            "minimum_rgb_contrast",
         ):
             object.__setattr__(self, name, _finite(getattr(self, name), name))
         if self.recognition_range_m not in (6.0, 10.0, 14.0):
             raise ValueError("recognition_range_m must be one of 6, 10, 14")
+        if self.visibility_profile not in ("clear", "haze", "smoke"):
+            raise ValueError("visibility_profile must be clear, haze, or smoke")
+        if not 0.0 < self.minimum_rgb_contrast <= 1.0:
+            raise ValueError("minimum_rgb_contrast must be in (0, 1]")
         if self.camera_pitch_deg not in (0.0, 15.0, 30.0):
             raise ValueError("camera_pitch_deg must be one of 0, 15, 30 degrees")
         VisibilitySpec(
@@ -447,6 +455,8 @@ class EpisodeSpec:
     controller_version: str = "controller-1"
     guard_version: str = "guard-1"
     energy_budget_j: float | None = None
+    visibility_profile: VisibilityProfile = "clear"
+    minimum_rgb_contrast: float = 0.05
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.scenario_hash):
@@ -475,10 +485,15 @@ class EpisodeSpec:
             "time_budget_s",
             "camera_horizontal_fov_deg",
             "camera_vertical_fov_deg",
+            "minimum_rgb_contrast",
         ):
             object.__setattr__(self, name, _finite(getattr(self, name), name))
         if self.recognition_range_m not in (6.0, 10.0, 14.0):
             raise ValueError("recognition_range_m must be one of 6, 10, 14")
+        if self.visibility_profile not in ("clear", "haze", "smoke"):
+            raise ValueError("visibility_profile must be clear, haze, or smoke")
+        if not 0.0 < self.minimum_rgb_contrast <= 1.0:
+            raise ValueError("minimum_rgb_contrast must be in (0, 1]")
         if self.camera_pitch_deg not in (0.0, 15.0, 30.0):
             raise ValueError("camera_pitch_deg must be one of 0, 15, 30 degrees")
         if self.time_budget_s not in (120.0, 300.0, 600.0):
@@ -612,6 +627,8 @@ class EpisodeSpec:
             self.controller_version,
             self.guard_version,
             float(self.energy_budget_j),
+            self.visibility_profile,
+            self.minimum_rgb_contrast,
         )
 
     @property

@@ -32,6 +32,7 @@ NATIVE_GEOMETRY_KIND = "native-mesh-voxel-v1"
 NATIVE_RAYCAST_GEOMETRY_KIND = "native-mesh-voxel-raycast-v1"
 _HEX = frozenset("0123456789abcdef")
 _V3_WITNESS_ID = re.compile(r"^(coarse|medium|fine)-p[0-9]{5,}-y[0-9]{3,}$")
+MAX_MAIN_EFFECTIVE_2D_SINGLE_HEIGHT_FRACTION = 2.0 / 3.0
 _FORBIDDEN_DEPENDENCIES = frozenset(
     {"method", "route", "policy", "evaluator", "discovery", "episode_sensor", "target_ids"}
 )
@@ -1205,11 +1206,22 @@ def normalize_n1_diagnostic_sweep(
             raise NativeEvidenceError("render_complete is inconsistent with unchecked witnesses")
 
         witness_by_id = {str(witness["witness_id"]): witness for witness in row["witnesses"]}
+        rendered_camera_heights_m: list[float] = []
         for witness_id in rendered_ids:
-            rendered = witness_by_id[witness_id].get("rendered_depth")
+            witness = witness_by_id[witness_id]
+            rendered = witness.get("rendered_depth")
             if not isinstance(rendered, Mapping) or rendered.get("visible") is not True:
                 raise NativeEvidenceError(
                     "rendered-depth witness lacks a positive rendered observation"
+                )
+            position = witness.get("position_w_m")
+            if source_schema == NATIVE_N1_DIAGNOSTIC_SCHEMA_V3 and (
+                not isinstance(position, list) or len(position) != 3
+            ):
+                raise NativeEvidenceError("N1 v3 rendered witness lacks a camera position")
+            if isinstance(position, list) and len(position) == 3:
+                rendered_camera_heights_m.append(
+                    round(_finite(position[2], "witness.position_w_m[2]"), 6)
                 )
         by_target[target_id] = {
             "target_id": target_id,
@@ -1218,6 +1230,7 @@ def normalize_n1_diagnostic_sweep(
             "render_unchecked_witness_ids": sorted(unchecked_ids),
             "render_rejected_witness_ids": sorted(rejected_ids),
             "render_complete": row["render_complete"],
+            "rendered_camera_heights_m": sorted(set(rendered_camera_heights_m)),
         }
 
     required_resolutions = {"coarse", "medium", "fine"}
@@ -1303,12 +1316,67 @@ def evaluate_n1_diagnostic_sweep(
         isinstance(boundary, Mapping) and boundary.get("full_public_viewpose_universe") is True
     )
     blockers: list[str] = []
+
+    fine_height_targets: dict[float, set[str]] = {}
+    for row in by_resolution["fine"]:
+        for height_m in row["rendered_camera_heights_m"]:
+            fine_height_targets.setdefault(float(height_m), set()).add(row["target_id"])
+    effective_2d: dict[str, Any]
+    if fine and fine_height_targets:
+        best_count = max(len(ids) for ids in fine_height_targets.values())
+        best_heights = sorted(
+            height_m
+            for height_m, ids in fine_height_targets.items()
+            if len(ids) == best_count
+        )
+        best_ids = sorted(fine_height_targets[best_heights[0]])
+        fraction = best_count / len(fine)
+        maximum_fraction = MAX_MAIN_EFFECTIVE_2D_SINGLE_HEIGHT_FRACTION
+        effective_2d = {
+            "status": "measured",
+            "resolution": "fine",
+            "camera_height_target_ids": {
+                f"{height_m:.6f}": sorted(ids)
+                for height_m, ids in sorted(fine_height_targets.items())
+            },
+            "best_single_height_m": best_heights[0],
+            "tied_best_single_heights_m": best_heights,
+            "best_single_height_visible_target_ids": best_ids,
+            "tied_best_single_height_target_ids": {
+                f"{height_m:.6f}": sorted(fine_height_targets[height_m])
+                for height_m in best_heights
+            },
+            "best_single_height_visible_target_count": best_count,
+            "all_height_visible_target_count": len(fine),
+            "fraction": fraction,
+            "maximum_fraction_exclusive": maximum_fraction,
+            "admitted": fraction < maximum_fraction,
+        }
+    else:
+        effective_2d = {
+            "status": "unavailable",
+            "resolution": "fine",
+            "reason": (
+                "no fine rendered targets"
+                if not fine
+                else "rendered witnesses do not carry camera heights"
+            ),
+            "fraction": None,
+            "maximum_fraction_exclusive": MAX_MAIN_EFFECTIVE_2D_SINGLE_HEIGHT_FRACTION,
+            "admitted": False,
+        }
     if not all(report["render_complete"] for report in per_resolution.values()):
         blockers.append("one or more resolution rows have unrendered raycast candidates")
     if membership_delta_fraction > tolerance:
         blockers.append("rendered target membership has not converged from medium to fine")
     if not full_universe:
         blockers.append("the artifact does not establish a full public ViewPose universe")
+    if effective_2d["status"] != "measured":
+        blockers.append("effective 2-D visibility could not be measured from camera heights")
+    elif not effective_2d["admitted"]:
+        blockers.append(
+            "fine rendered visibility is explained by one camera height at or above two-thirds"
+        )
     blockers.extend(
         [
             "yaw resolution has not been swept",
@@ -1335,6 +1403,7 @@ def evaluate_n1_diagnostic_sweep(
             "tolerance": tolerance,
             "converged": membership_delta_fraction <= tolerance,
         },
+        "effective_2d_visibility": effective_2d,
         "raycast_render_relation": (
             "rendered-depth-semantic witnesses are a checked subset of raycast candidates"
         ),

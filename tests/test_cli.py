@@ -56,6 +56,8 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert public_method["method"]["rl_learning_rate"] == 0.2
     assert public_episode["episode"]["camera_horizontal_fov_deg"] == 60.0
     assert public_episode["episode"]["camera_vertical_fov_deg"] == 45.0
+    assert public_episode["episode"]["visibility_profile"] == "clear"
+    assert public_episode["episode"]["minimum_rgb_contrast"] == 0.05
     assert public_method["method"]["episode_public_hash"] == public_episode[
         "episode_public_hash"
     ]
@@ -97,6 +99,29 @@ def test_cli_hashes_explicit_noncooperative_baseline_identity(tmp_path: Path) ->
     diagnostic_method = json.loads((diagnostic / "public" / "method.json").read_text())
     assert diagnostic_method["method"]["cooperation_requirement"] == "diagnostic-only"
     assert diagnostic_method["method_hash"] != required_method["method_hash"]
+
+
+def test_cli_hashes_visual_limited_episode_without_changing_scenario(tmp_path: Path) -> None:
+    clear = tmp_path / "clear"
+    smoke = tmp_path / "smoke"
+    assert main(_build_args(clear)) == 0
+    assert main(
+        [
+            *_build_args(smoke),
+            "--visibility-profile",
+            "smoke",
+            "--minimum-rgb-contrast",
+            "0.10",
+        ]
+    ) == 0
+    clear_scenario = json.loads((clear / "public" / "scenario.json").read_text())
+    smoke_scenario = json.loads((smoke / "public" / "scenario.json").read_text())
+    clear_episode = json.loads((clear / "public" / "episode.json").read_text())
+    smoke_episode = json.loads((smoke / "public" / "episode.json").read_text())
+    assert clear_scenario == smoke_scenario
+    assert clear_episode["episode_public_hash"] != smoke_episode["episode_public_hash"]
+    assert smoke_episode["episode"]["visibility_profile"] == "smoke"
+    assert smoke_episode["episode"]["minimum_rgb_contrast"] == 0.10
 
 
 def test_cli_rejects_forged_envelopes_and_unknown_manifest_fields(tmp_path: Path) -> None:

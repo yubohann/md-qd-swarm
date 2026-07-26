@@ -9,7 +9,11 @@ from dataclasses import asdict, dataclass
 
 from ..contracts import PublicEpisodeSpec
 from ..method.qdr import RouteCandidate
-from ..native_evidence import NativeGeometryScan, NativeTarget
+from ..native_evidence import (
+    MAX_MAIN_EFFECTIVE_2D_SINGLE_HEIGHT_FRACTION,
+    NativeGeometryScan,
+    NativeTarget,
+)
 from ..route_cooperation import audit_route_cooperation
 from ..scene.catalogue import SceneCatalogue
 from .receipts import realized_descriptor_evidence_hash
@@ -125,7 +129,9 @@ def audit_native_target_richness(
     minimum_structure_types: int = 2,
     minimum_support_domains: int = 4,
     effective_2d_single_height_fraction: float | None = None,
-    maximum_effective_2d_single_height_fraction: float = 0.80,
+    maximum_effective_2d_single_height_fraction: float = (
+        MAX_MAIN_EFFECTIVE_2D_SINGLE_HEIGHT_FRACTION
+    ),
 ) -> NativeTargetRichnessAudit:
     """Measure native 3-D and structural variety without exposing target IDs."""
 

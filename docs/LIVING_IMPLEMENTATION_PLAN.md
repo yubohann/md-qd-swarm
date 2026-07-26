@@ -1806,7 +1806,7 @@ geometries. The ignored native artifacts and hashes are:
 |---|---:|---:|---|
 | 104 x 72.9 deg | 31/32 | 29/32 = 0.90625 | effective 2-D failure |
 | 90 x 60 deg | 32/32 | 28/32 = 0.875 | effective 2-D failure |
-| 60 x 45 deg | 32/32 | 24/32 = 0.75 | passes the 0.80 diagnostic floor |
+| 60 x 45 deg | 32/32 | 24/32 = 0.75 | improved, but fails the current strict `<2/3` Gate |
 
 Artifact hashes are `D26962AF7D98D54C4157EEAA7B630EAA8F5547B07B239392FD8C4283439FD3FA`,
 `A6D4FEFF68BDF11E3F949BE2FC8E40D639811713C9A47764C1FE72CA03718DBD`, and
@@ -2135,7 +2135,7 @@ All raycast candidates were rendered. The measured rows are:
 Four targets enter N1 only at fine resolution, so the medium-to-fine symmetric
 difference is `4/32 = 0.125`; the fixed `0.02` convergence Gate fails. Fine
 N1 has no target-scarcity failure, but its best single observer height covers
-`26/32 = 0.8125`, which fails the strict `<0.80` effective-2-D Gate. Neither
+`26/32 = 0.8125`, which fails the current strict `<2/3` effective-2-D Gate. Neither
 failure is a missing-artifact issue. The observation file SHA-256 is
 `1DE8489A11623DAE70BEE89AAD2EEEBC92B485235508580784B5D0C5A9A3A165` and
 the evaluator report SHA-256 is
@@ -2159,8 +2159,10 @@ The decision is fail-closed and limited to the pre-run freeze:
 2. If facade source/ancestor collision is absent and dense probes remain empty,
    repair the actual mesh collision or exclude those domains, regenerate and
    freeze the scenario once, then rerun N1. AABB proxies cannot be promoted.
-3. Do not rerun the completed `16/8/4 m` experiment, change the 0.02/0.80
-   thresholds, add fog/noise, train QD/RL, or expand the experiment matrix.
+3. Do not rerun the completed `16/8/4 m` experiment or change its recorded
+   result. The former 0.80 diagnostic was superseded before formal admission by
+   the shared strict `<2/3` Gate. Do not change that Gate during execution,
+   train QD/RL, or expand the experiment matrix.
 
 The manifest currently contains 12 facade and 20 rubble-edge targets across
 four equal altitude bands. Roof, alley and entrance structure types are not
@@ -2301,3 +2303,48 @@ contract now requests only `distance_to_image_plane` and
 does not change FOV, raycasts, camera pose, target geometry, or confirmation
 rules, and keeps the package/schema versions unchanged. The next run repeats
 the exact frozen N1 configuration after this resource-only correction.
+
+## 47. 2026-07-26 strict-3-D Gate and adverse-visibility integration
+
+The provisional `0.80` effective-2-D threshold was too permissive: it allowed
+one camera height to explain up to four fifths of rendered N1. Before any
+formal scenario admission, the sole shared code constant was frozen as strict
+`best_single_height_N1 / all_height_N1 < 2/3`. Equality fails. This guarantees
+that at least one third of theoretically visible targets require another
+camera height, but it is still only a geometry diagnostic. Formal evidence must
+also include a fixed-height versus free-3-D N5 counterfactual; smoke cannot be
+used to make a geometrically 2-D scenario appear difficult.
+
+Adverse visibility is now a separate Episode factor, not a Scenario or target
+factor. `clear`, `haze`, and `smoke` preserve the same `scenario_hash`, N0 IDs,
+target positions and route, while changing the `episode_hash` and RGB evidence.
+The deterministic forward model uses the rendered depth of every pixel and
+`I = J t + A(1-t)`, `t = exp(-beta * depth)`. Haze and smoke declare 60 m and
+30 m distances respectively at two-percent transmission. These are explicit
+simulation profiles, not claims about a universal real atmosphere and not
+random target deletion.
+
+N4 remains measured frustum entry. In haze/smoke, N5 now fails closed without
+attenuated RGB, and semantic/depth truth cannot confirm a target whose local
+RGB contrast is below the Episode threshold. Instance semantic mappings must
+cover exactly the evaluated targets, use disjoint IDs, and remain subsets of
+the global search-target label set. This prevents target A from receiving
+credit for target B's pixels. RGB hashes commit to image dimensions as well as
+pixel bytes.
+
+The normal full N1 sweep remains depth/instance-semantic only to avoid restoring
+the render-memory failure. Its explicit A-B-A camera probe now additionally
+records same-pose `clear/haze/smoke` source and attenuated RGB, depth-dependent
+transmission, local target contrast, threshold decision and hashes. The native
+pilot must pass before one non-clear profile and contrast threshold are frozen
+into the paired validation matrix. Until that artifact exists, the atmospheric
+implementation is CPU-verified but not native evidence.
+
+Focused verification passed 125 tests covering atmosphere, perception,
+receipts, the funnel, native N1, strict-3-D richness, contract hashes and CLI.
+All 269 tests, whole-tree Ruff, the 73-file repository checker, isolated build,
+editable dev install and `git diff --check` then passed. The package and all
+existing schema strings remain `0.1.0`/unchanged. The next
+minimal experiment is the clean-revision A-B-A native pilot on the existing
+32-target manifest; only after inspecting its monotonic contrast and image
+hashes may the visibility arm be frozen.

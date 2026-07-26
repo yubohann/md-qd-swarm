@@ -28,8 +28,9 @@
 - Ran the clean nested 32-target N1 diagnostic at commit `9567075`. Rendered
   membership was `23/32 -> 28/32 -> 32/32`; the 0.125 medium-to-fine delta
   fails the 0.02 convergence Gate, and the best fine-lattice height covered
-  `26/32`, failing the strict `<0.80` effective-2-D Gate. This is retained as
-  a non-admitted diagnostic, not a method result.
+  `26/32`, failing the then-current `<0.80` and the stricter current `<2/3`
+  effective-2-D Gate. This is retained as a non-admitted diagnostic, not a
+  method result.
 - Confirmed that all nine provisional imported facade support prims and their
   ancestors lacked collision, while all four rubble controls passed 100/100
   dense local PhysX rays. The public SAR overlay now freezes those nine
@@ -72,6 +73,12 @@
   pinned commit `54cb48b606e4f5b84219931ca6322a70264367ce`). Finite FoV/range and
   modality-specific degraded perception are supported; an all-angle camera or
   post-hoc visibility probability is not. Package version remains `0.1.0`.
+- Replaced the permissive `0.80` effective-2-D diagnostic with one shared strict
+  `<2/3` Gate before formal admission. Added hash-bound `clear/haze/smoke`
+  Episode profiles, deterministic depth-dependent RGB attenuation, local RGB
+  contrast evidence, and fail-closed instance semantic matching. The normal N1
+  sweep remains RGB-free for resource stability; the explicit A-B-A native
+  probe records paired atmospheric evidence. Native pilot evidence remains open.
 
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,

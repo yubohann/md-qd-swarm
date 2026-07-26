@@ -324,6 +324,7 @@ def test_native_cli_defaults_match_frozen_sensor_geometry() -> None:
     assert args.vertical_fov_deg == 45.0
     assert args.width == 96
     assert args.height == 69
+    assert args.minimum_rgb_contrast == 0.05
     assert tuple(args.position_steps_m) == (16.0, 8.0, 4.0)
     assert tuple(args.vertical_intervals) == (2, 4, 8)
 

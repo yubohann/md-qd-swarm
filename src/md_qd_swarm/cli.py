@@ -115,6 +115,8 @@ def _episode(
         communication_packet_loss_rate=args.communication_packet_loss_rate,
         communication_range_m=args.communication_range_m,
         energy_budget_j=args.energy_budget_j,
+        visibility_profile=args.visibility_profile,
+        minimum_rgb_contrast=args.minimum_rgb_contrast,
     )
 
 
@@ -518,6 +520,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     build.add_argument(
         "--camera-vertical-fov-deg", type=float, choices=(45.0, 60.0, 90.0), default=45.0
+    )
+    build.add_argument(
+        "--visibility-profile", choices=("clear", "haze", "smoke"), default="clear"
+    )
+    build.add_argument(
+        "--minimum-rgb-contrast", type=float, choices=(0.02, 0.05, 0.10), default=0.05
     )
     build.add_argument("--time-budget-s", type=float, choices=(120.0, 300.0, 600.0), required=True)
     build.add_argument("--communication", choices=("full", "delayed", "limited"), required=True)

@@ -8,7 +8,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 
-from ..contracts import EpisodeSpec, MethodSpec
+from ..contracts import EpisodeSpec, MethodSpec, VisibilityProfile
 
 LIFECYCLE = (
     "selected",
@@ -415,6 +415,10 @@ class ActionReceipt:
     realized_descriptor_sample_count: int = 0
     realized_descriptor_source: str = "missing"
     realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    visibility_profile: VisibilityProfile = "clear"
+    perception_frame_count: int = 0
+    rgb_frame_count: int = 0
+    perception_evidence_sha256: str = ""
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_hash):
@@ -488,6 +492,24 @@ class ActionReceipt:
             descriptor=tuple(float(value) for value in self.realized_descriptor),
             label="action receipt descriptor",
         )
+        if self.visibility_profile not in ("clear", "haze", "smoke"):
+            raise ValueError("receipt visibility profile must be clear, haze, or smoke")
+        for name in ("perception_frame_count", "rgb_frame_count"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.rgb_frame_count > self.perception_frame_count:
+            raise ValueError("RGB frame count cannot exceed perception frame count")
+        if self.perception_frame_count == 0:
+            if self.rgb_frame_count != 0 or self.perception_evidence_sha256:
+                raise ValueError("empty perception evidence cannot carry frames or a hash")
+        elif not _is_sha256(self.perception_evidence_sha256):
+            raise ValueError("perception evidence must carry a SHA-256 digest")
+        if self.visibility_profile != "clear" and (
+            self.perception_frame_count == 0
+            or self.rgb_frame_count != self.perception_frame_count
+        ):
+            raise ValueError("haze/smoke receipts require RGB evidence for every frame")
         for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -702,6 +724,10 @@ class ReceiptBuilder:
         self._realized_descriptor_sample_count = 0
         self._realized_descriptor_source = "missing"
         self._realized_descriptor = (0.0, 0.0, 0.0)
+        self._visibility_profile: VisibilityProfile = "clear"
+        self._perception_frame_count = 0
+        self._rgb_frame_count = 0
+        self._perception_evidence_sha256 = ""
         self._has_observation = False
 
     def advance(self, stage: str) -> ReceiptBuilder:
@@ -785,6 +811,10 @@ class ReceiptBuilder:
         realized_descriptor_sample_count: int = 0,
         realized_descriptor_source: str = "missing",
         realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        visibility_profile: VisibilityProfile = "clear",
+        perception_frame_count: int = 0,
+        rgb_frame_count: int = 0,
+        perception_evidence_sha256: str = "",
     ) -> ReceiptBuilder:
         if tuple(self._stages) != LIFECYCLE:
             raise ValueError("observations require the complete physical lifecycle")
@@ -813,6 +843,10 @@ class ReceiptBuilder:
         self._realized_descriptor_sample_count = realized_descriptor_sample_count
         self._realized_descriptor_source = realized_descriptor_source
         self._realized_descriptor = tuple(float(value) for value in realized_descriptor)
+        self._visibility_profile = visibility_profile
+        self._perception_frame_count = perception_frame_count
+        self._rgb_frame_count = rgb_frame_count
+        self._perception_evidence_sha256 = perception_evidence_sha256
         self._has_observation = True
         return self
 
@@ -867,6 +901,10 @@ class ReceiptBuilder:
             realized_descriptor_sample_count=realized_descriptor_sample_count,
             realized_descriptor_source=realized_descriptor_source,
             realized_descriptor=realized_descriptor,
+            visibility_profile=snapshot.visibility_profile,
+            perception_frame_count=snapshot.perception_frame_count,
+            rgb_frame_count=snapshot.rgb_frame_count,
+            perception_evidence_sha256=snapshot.perception_evidence_sha256,
         )
 
     def build(self) -> ActionReceipt:
@@ -899,4 +937,8 @@ class ReceiptBuilder:
             self._realized_descriptor_sample_count,
             self._realized_descriptor_source,
             self._realized_descriptor,
+            self._visibility_profile,
+            self._perception_frame_count,
+            self._rgb_frame_count,
+            self._perception_evidence_sha256,
         )

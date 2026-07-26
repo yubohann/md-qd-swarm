@@ -97,6 +97,17 @@ def test_communication_profile_is_resolved_and_hashed() -> None:
     assert delayed.episode_hash != full.episode_hash
 
 
+def test_visual_profile_changes_episode_but_not_frozen_scenario_identity() -> None:
+    scenario = make_scenario()
+    clear = make_episode(scenario, visibility_profile="clear", minimum_rgb_contrast=0.05)
+    haze = make_episode(scenario, visibility_profile="haze", minimum_rgb_contrast=0.05)
+    smoke = make_episode(scenario, visibility_profile="smoke", minimum_rgb_contrast=0.10)
+    assert clear.scenario_hash == haze.scenario_hash == smoke.scenario_hash
+    assert len({clear.episode_hash, haze.episode_hash, smoke.episode_hash}) == 3
+    assert haze.public_spec.visibility_profile == "haze"
+    assert smoke.public_spec.minimum_rgb_contrast == 0.10
+
+
 def test_method_arms_share_one_physical_episode_identity() -> None:
     scenario = make_scenario()
     episode = make_episode(scenario)

@@ -40,6 +40,8 @@ class PublicContext:
     communication_range_m: float
     controller_version: str
     guard_version: str
+    visibility_profile: str
+    minimum_rgb_contrast: float
     remaining_budget_s: float
     belief_entropy: float
     safety_margin: float
@@ -86,6 +88,8 @@ class PublicContext:
             communication_range_m=float(episode.communication_range_m),
             controller_version=episode.controller_version,
             guard_version=episode.guard_version,
+            visibility_profile=episode.visibility_profile,
+            minimum_rgb_contrast=episode.minimum_rgb_contrast,
             remaining_budget_s=remaining_budget_s,
             belief_entropy=belief_entropy,
             safety_margin=safety_margin,

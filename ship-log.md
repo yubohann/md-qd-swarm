@@ -1,5 +1,21 @@
 # Ship Log
 
+## 2026-07-26 strict-3-D and adverse-visibility pre-native gate
+
+The effective-2-D Gate is now one shared strict `<2/3` constant; the historical
+`0.80` threshold is no longer admissible. `clear/haze/smoke` are hash-bound
+Episode sensor profiles that leave Scenario/N0 unchanged. Depth-dependent RGB
+attenuation, instance-specific semantic matching, local target contrast, and
+continuous-frame evidence hashes are retained through the final action receipt.
+Haze/smoke fail closed when any perception frame lacks RGB evidence.
+
+The normal N1 sweep remains RGB-free to preserve render stability. Its explicit
+A-B-A native probe now records same-pose profile images, transmission,
+contrast and hashes. CPU verification passed 125 focused tests and all 269
+tests, Ruff, the 73-file repository checker, isolated build, editable install
+and `git diff --check`. Package and schema version strings remain unchanged.
+The atmospheric arm is not native evidence until the clean probe is run.
+
 ## 2026-07-26 confirmed facade-collision root cause and repair
 
 The clean proxy-free audit at `0993f39` used 100 local cross-section rays per
@@ -36,8 +52,8 @@ spacing and `2/4/8` vertical intervals. All raycast candidates were rendered.
 Rendered membership was `23/32`, `28/32`, and `32/32`; the medium-to-fine
 symmetric difference is four targets (`0.125`), so the frozen `0.02`
 convergence Gate remains false. A single fine-lattice height covers `26/32`
-targets (`0.8125`), so the strict `<0.80` effective-2-D Gate also remains
-false. Observation SHA-256 is
+targets (`0.8125`), so it fails both the historical `<0.80` diagnostic and
+the current shared strict `<2/3` effective-2-D Gate. Observation SHA-256 is
 `1DE8489A11623DAE70BEE89AAD2EEEBC92B485235508580784B5D0C5A9A3A165`;
 diagnostic-report SHA-256 is
 `94A2319D442B96E54299FF1DE91A648AF5EAB0262EBC4D7FA863DB5344D2A984`.
