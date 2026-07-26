@@ -164,7 +164,15 @@ def test_project_outcome_rejects_receipt_without_realized_descriptor_evidence() 
     with pytest.raises(ValueError, match="descriptor evidence"):
         from md_qd_swarm.runtime.receipts import project_outcome
 
-        project_outcome(proposal, token, receipt, admissible_inside_ids=frozenset())
+        project_outcome(
+            proposal,
+            token,
+            receipt,
+            admissible_inside_ids=frozenset(),
+            detector_track_count=0,
+            detector_confirmed_track_count=0,
+            detector_evidence_sha256=HASH_A,
+        )
 
 
 def test_native_descriptor_source_requires_applied_samples_and_digest() -> None:

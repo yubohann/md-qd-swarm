@@ -11,6 +11,8 @@ from md_qd_swarm.runtime.receipts import (
     project_outcome,
 )
 
+DETECTOR_EVIDENCE = "d" * 64
+
 
 def make_specs(
     *, target_count: int = 16, factor_arm: str = "Q1R1"
@@ -67,7 +69,35 @@ def complete_receipt(
         builder.advance(stage)
     receipt = builder.observe({"t0", "t1"}, {"t0"}, 4.0).build()
     return proposal, project_outcome(
-        proposal, token, receipt, admissible_inside_ids=frozenset({"t0", "t1"})
+        proposal,
+        token,
+        receipt,
+        admissible_inside_ids=frozenset({"t0", "t1"}),
+        detector_track_count=2,
+        detector_confirmed_track_count=1,
+        detector_evidence_sha256=DETECTOR_EVIDENCE,
+    )
+
+
+def project_fixture_outcome(
+    proposal,
+    token,
+    receipt,
+    *,
+    admissible_inside_ids: frozenset[str],
+    detector_track_count: int = 1,
+    detector_confirmed_track_count: int = 1,
+):
+    """Supply an independent anonymous detector result for evaluator fixtures."""
+
+    return project_outcome(
+        proposal,
+        token,
+        receipt,
+        admissible_inside_ids=admissible_inside_ids,
+        detector_track_count=detector_track_count,
+        detector_confirmed_track_count=detector_confirmed_track_count,
+        detector_evidence_sha256=DETECTOR_EVIDENCE,
     )
 
 
@@ -78,8 +108,8 @@ def test_qdr_updates_realized_archive_from_bound_physical_receipt() -> None:
     proposal, outcome = complete_receipt(method, episode, method_spec, context)
     assert proposal.action_budget_s == candidate().expected_cost_s
     assert not any(field.name.endswith("_ids") for field in fields(outcome))
-    assert outcome.inside_frustum_count == 2
-    assert outcome.semantic_depth_confirmed_count == 1
+    assert outcome.detector_track_count == 2
+    assert outcome.detector_confirmed_track_count == 1
     realized = method.update_from_outcome(proposal, outcome)
     assert realized.spatial_coverage_fraction == 0.0
     assert realized.vertical_coverage_fraction == 0.0
@@ -110,6 +140,52 @@ def test_rl_values_are_conditioned_on_context() -> None:
     assert len(method.value_estimates) == 2
 
 
+def test_private_target_manifest_cannot_change_public_learning_update() -> None:
+    small_scenario, small_episode, method_spec = make_specs(
+        target_count=16, factor_arm="Q0R1"
+    )
+    large_scenario = replace(small_scenario, target_count=32, seed=99)
+    large_episode = EpisodeSpec.from_scenario(
+        large_scenario,
+        fleet_size=2,
+        agent_start_pose_ids=("start-0", "start-1"),
+        recognition_range_m=6.0,
+        camera_pitch_deg=0.0,
+        time_budget_s=120.0,
+        communication="full",
+    )
+    assert small_scenario.public_hash == large_scenario.public_hash
+    assert small_episode.public_hash == large_episode.public_hash
+
+    states = []
+    for scenario, episode, private_ids in (
+        (small_scenario, small_episode, {"private-small"}),
+        (large_scenario, large_episode, {f"private-large-{index}" for index in range(12)}),
+    ):
+        selector = ContextualOnlineQDRL(
+            scenario.public_spec, episode.public_spec, method_spec
+        )
+        context = PublicContext.from_episode(episode.public_spec, 100.0, 0.4, 0.8)
+        proposal = selector.select(context, (candidate(),))
+        token = authorize_action(episode, method_spec, proposal)
+        builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        receipt = builder.observe(private_ids, private_ids, 4.0).build()
+        outcome = project_fixture_outcome(
+            proposal,
+            token,
+            receipt,
+            admissible_inside_ids=frozenset(private_ids),
+            detector_track_count=2,
+            detector_confirmed_track_count=1,
+        )
+        selector.update_from_outcome(proposal, outcome)
+        states.append(selector.state_dict())
+
+    assert states[0] == states[1]
+
+
 def test_candidate_learning_identity_binds_geometry_not_reusable_id() -> None:
     first = candidate("reused-label")
     renamed = replace(first, candidate_id="another-label")
@@ -131,7 +207,7 @@ def test_candidate_learning_identity_binds_geometry_not_reusable_id() -> None:
         for stage in LIFECYCLE:
             builder.advance(stage)
         receipt = builder.observe({"t0"}, {"t0"}, 4.0).build()
-        outcome = project_outcome(
+        outcome = project_fixture_outcome(
             proposal,
             token,
             receipt,
@@ -153,7 +229,7 @@ def test_archive_separates_representation_versions_until_reevaluated() -> None:
         for stage in LIFECYCLE:
             builder.advance(stage)
         receipt = builder.observe({"t0"}, {"t0"}, 4.0).build()
-        outcome = project_outcome(
+        outcome = project_fixture_outcome(
             proposal,
             token,
             receipt,
@@ -191,6 +267,9 @@ def test_rl_validation_can_fail_closed_without_changing_factor_arm() -> None:
     scenario, episode, method_spec = make_specs(factor_arm="Q1R1")
     method = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
     assert method.rl_enabled is True
+    assert method.rl_admitted is False
+    assert method.rl_admission_reason == "not-yet-validated"
+    method.set_rl_admission(True, reason="validation:rl_improves_qd_arm")
     assert method.rl_admitted is True
     method.set_rl_admission(False, reason="validation:rl_hurts_qd_arm")
     assert method.rl_enabled is True
@@ -237,7 +316,7 @@ def test_outcome_projection_rejects_receipt_outside_admitted_n3() -> None:
         builder.advance(stage)
     receipt = builder.observe({"outside-n3"}, set(), 4.0).build()
     with pytest.raises(ValueError, match="admitted N3"):
-        project_outcome(
+        project_fixture_outcome(
             proposal,
             token,
             receipt,
@@ -270,7 +349,7 @@ def test_outcome_projection_rejects_execution_over_action_budget() -> None:
         builder.advance(stage)
     receipt = builder.observe(set(), set(), 2.0).build()
     with pytest.raises(ValueError, match="authorized action budget"):
-        project_outcome(
+        project_fixture_outcome(
             proposal,
             token,
             receipt,
@@ -299,12 +378,17 @@ def test_constrained_outcome_penalties_are_recorded_and_reduce_learning_value() 
         timed_out=True,
         return_failed=True,
     ).build()
-    outcome = project_outcome(
-        proposal, token, receipt, admissible_inside_ids=frozenset({"t0"})
+    outcome = project_fixture_outcome(
+        proposal,
+        token,
+        receipt,
+        admissible_inside_ids=frozenset({"t0"}),
+        detector_track_count=4,
+        detector_confirmed_track_count=0,
     )
     selector.update_from_outcome(proposal, outcome)
     assert outcome.collision_count == 1
-    assert outcome.false_positive_count == 3
+    assert not hasattr(outcome, "false_positive_count")
     assert outcome.timed_out is True
     assert next(iter(selector.value_estimates.values())) < 0.0
 
@@ -324,10 +408,16 @@ def test_checkpoint_reload_changes_selection_for_unseen_route_geometry(tmp_path)
         builder.advance(stage)
     target_ids = {f"t{index}" for index in range(scenario.target_count)}
     receipt = builder.observe(target_ids, target_ids, 4.0).build()
-    outcome = project_outcome(
-        proposal, token, receipt, admissible_inside_ids=frozenset(target_ids)
+    outcome = project_fixture_outcome(
+        proposal,
+        token,
+        receipt,
+        admissible_inside_ids=frozenset(target_ids),
+        detector_track_count=4,
+        detector_confirmed_track_count=4,
     )
     selector.update_from_outcome(proposal, outcome)
+    selector.set_rl_admission(True, reason="held-out-validation-pass")
 
     checkpoint = tmp_path / "selector.json"
     state_hash = selector.save_state(checkpoint)
@@ -386,7 +476,7 @@ def test_nonterminal_td_bootstraps_from_the_admitted_next_state() -> None:
         for stage in LIFECYCLE:
             builder.advance(stage)
         target_ids = {f"t{index}" for index in range(scenario.target_count)}
-        outcome = project_outcome(
+        outcome = project_fixture_outcome(
             proposal,
             token,
             builder.observe(target_ids, target_ids, 4.0).build(),
@@ -408,7 +498,7 @@ def test_nonterminal_td_bootstraps_from_the_admitted_next_state() -> None:
         builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
         for stage in LIFECYCLE:
             builder.advance(stage)
-        outcome = project_outcome(
+        outcome = project_fixture_outcome(
             proposal,
             token,
             builder.observe(set(), set(), 4.0).build(),

@@ -21,7 +21,7 @@ def test_public_queue_is_deterministic_deduplicated_and_contains_train_validatio
     assert len({job.job_id for job in first}) == len(first)
     assert {job.split for job in first} == {"train", "validation"}
     assert sum(job.split == "train" for job in first) == 60
-    assert sum(job.split == "validation" for job in first) == 282
+    assert sum(job.split == "validation" for job in first) == 294
     assert any(len(job.analysis_blocks) > 1 for job in first)
     stale = _freeze()
     stale["authority"]["catalogue_hash"] = "0" * 64
@@ -29,7 +29,8 @@ def test_public_queue_is_deterministic_deduplicated_and_contains_train_validatio
     assert first[0].admission_requirements[0] != stale_queue[0].admission_requirements[0]
     position = {job.job_id: index for index, job in enumerate(first)}
     for job in first:
-        assert len(job.admission_requirements) == 3
+        expected_count = 3 if dict(job.condition)["visibility_profile"] == "clear" else 4
+        assert len(job.admission_requirements) == expected_count
         assert "minimum_obstacle_clearance_m" in dict(job.condition)
         assert "minimum_local_occupancy" in dict(job.condition)
         assert all(position[parent] < position[job.job_id] for parent in job.depends_on_job_ids)
@@ -51,6 +52,22 @@ def test_public_queue_is_deterministic_deduplicated_and_contains_train_validatio
     assert dispersed
     assert all(dict(job.condition)["cluster_count"] == 0 for job in dispersed)
     assert all(dict(job.condition)["cluster_fraction"] == 0.0 for job in dispersed)
+    visibility_profiles = {
+        dict(job.condition)["visibility_profile"]
+        for job in first
+        if job.split == "validation" and "single-factor" in job.analysis_blocks
+    }
+    assert visibility_profiles == {"clear", "haze", "smoke"}
+    assert all(
+        "gate:native-visual-limited-calibration" in job.admission_requirements
+        for job in first
+        if dict(job.condition)["visibility_profile"] in {"haze", "smoke"}
+    )
+    assert all(
+        "gate:native-visual-limited-calibration" not in job.admission_requirements
+        for job in first
+        if dict(job.condition)["visibility_profile"] == "clear"
+    )
 
 
 def test_private_queue_adds_all_test_arms_baselines_and_two_episode_pairs() -> None:

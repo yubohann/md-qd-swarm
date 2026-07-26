@@ -4,6 +4,16 @@
 
 ### Changed
 
+- Corrected the frozen matrix so adverse visibility is an executed factor, not
+  only a sensor API: haze is the main condition, clear is the positive control,
+  and smoke is the severe stress arm under identical N0/route/camera/physics.
+  All non-clear jobs now require a native multi-target, multi-distance visual
+  admission. The strongest validation baseline must remain within 0.40--0.60
+  N5/N2, preventing both near-zero and saturated tasks. Replaced the primary
+  80%-of-N2 time endpoint with N5/N2 time-curve area and time to 50%; 80% is
+  clear-only. The deduplicated queue is now 534 jobs (60/294/180), freeze hash
+  `3a22f5bc41b0a6bd9092435ee080e20db28b69b3767c7cda9146294012d3f9f5`,
+  queue hash `67808f9ec49789a645f28bbac026944e4078f92ec8cb97976980caf47fe3b14e`.
 - Corrected the planned/realised QD descriptor coordinate mismatch: both now
   measure successful communication-event load per realised route sample, and
   complete execution has an exact descriptor-identity regression. A 16-seed,

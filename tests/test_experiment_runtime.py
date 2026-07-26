@@ -105,6 +105,8 @@ def test_quality_gate_rejects_four_of_thirty_two_and_requires_validation_gain() 
     reasons = gate.benchmark_reasons(n0=32, n1=30, n2=26, best_baseline_n5=4)
     assert "strong_baseline_recall_below_floor" in reasons
     assert not gate.benchmark_reasons(n0=32, n1=30, n2=26, best_baseline_n5=14)
+    saturated = gate.benchmark_reasons(n0=32, n1=30, n2=26, best_baseline_n5=17)
+    assert "strong_baseline_recall_above_ceiling" in saturated
     method_reasons = gate.method_reasons(
         q1r1_n5_over_n2=0.60,
         best_baseline_n5_over_n2=0.61,
@@ -116,6 +118,14 @@ def test_quality_gate_rejects_four_of_thirty_two_and_requires_validation_gain() 
         best_baseline_n5_over_n2=0.60,
         best_ablation_n5_over_n2=0.65,
     )
+
+
+def test_quality_gate_rejects_empty_strong_baseline_band() -> None:
+    with pytest.raises(ValueError, match="usefulness band"):
+        ResultQualityGate(
+            minimum_strong_baseline_n5_over_n2=0.60,
+            maximum_strong_baseline_n5_over_n2=0.60,
+        )
 
 
 def test_rl_admission_reasons_disable_only_when_paired_arm_degrades() -> None:
@@ -150,4 +160,5 @@ def test_quality_gate_is_loaded_from_machine_readable_freeze() -> None:
     )
     gate = ResultQualityGate.from_freeze(freeze)
     assert gate.minimum_n1_over_n0 == 0.75
+    assert gate.maximum_strong_baseline_n5_over_n2 == 0.60
     assert gate.minimum_validation_advantage == 0.02

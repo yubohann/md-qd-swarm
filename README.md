@@ -34,10 +34,18 @@ The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](do
 
 The five-day execution is frozen in [docs/FINAL_FIVE_DAY_PROMPT.md](docs/FINAL_FIVE_DAY_PROMPT.md)
 and [docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md](docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md). The current
-queue is 522 deduplicated physical jobs (train 60, validation 282, test 180); formal execution
+queue is 534 deduplicated physical jobs (train 60, validation 294, test 180); formal execution
 uses the batch protocol in `tools/run_experiment_queue.py`. A valid existing result is adopted
 after hash/evidence validation, so a missing optional log does not trigger a rerun. This queue,
 the version string `0.1.0`, and the claim boundaries are frozen for the run window.
+
+The formal centre task is visual-limited: `haze` is the main profile, `clear`
+is the positive control, and `smoke` is the severe stress arm. They reuse the
+same Scenario/N0, route, camera geometry and physics seed. Every non-clear job
+is blocked on `gate:native-visual-limited-calibration` until a native pilot
+covers at least four targets in each of the 3--6, 6--10 and 10--14 m bins.
+The primary time endpoints are the N5/N2 time-curve area and time to 50% N2;
+time to 80% N2 is clear-only because haze/smoke may be legitimately censored.
 
 Blind test jobs additionally require two machine-readable validation admissions.
 After all 48 frozen validation-screening results exist, build them with:

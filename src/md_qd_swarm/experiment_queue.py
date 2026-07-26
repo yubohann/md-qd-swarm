@@ -85,6 +85,8 @@ def _admission_requirements(
         key("n1", episode),
         key("n2", episode),
     ]
+    if condition.get("visibility_profile") != "clear":
+        requirements.append("gate:native-visual-limited-calibration")
     # Blind-test work is not executable merely because its own geometry is
     # admitted.  The validation set must first establish that the benchmark is
     # useful and that Q1R1 beats every preregistered comparator.
@@ -121,6 +123,7 @@ def _single_factor_conditions(
         "vertical_profile": ("low-heavy", "high-access"),
         "occlusion": ("low", "high"),
         "communication": ("full", "limited"),
+        "visibility_profile": ("clear", "smoke"),
         "recognition_range_m": (6, 14),
         "camera_pitch_deg": (0, 30),
         "time_budget_s": (120, 600),

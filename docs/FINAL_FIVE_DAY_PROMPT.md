@@ -31,7 +31,7 @@ repeat；blind test 只跑一次。依次完成：N0/N1 校准、N2 三档负载
 fleet×target、occlusion×sensor、fleet×communication、四个强基线、1/2/4/8 fixed-task、
 1/8-2/16-4/32-8/64 fixed-workload、Q1R1/Q1R0/Q0R1/Q0R0、真实双 episode、统计和发布。
 不要跑完整笛卡尔积；同一物理 episode 用 queue 去重后服务多个分析。当前冻结队列是
-522 jobs（train 60、validation 282、test 180），必须由生成器产出并校验 queue hash；正式
+534 jobs（train 60、validation 294、test 180），必须由生成器产出并校验 queue hash；正式
 运行使用 batch backend，一次加载场景、连续 reset，不能逐 job 启动 Isaac。
 
 运行开始后不再做预防性重构。非致命错误记录并隔离该 episode，保留统计分母，队列继续；
@@ -40,8 +40,10 @@ applied action 未绑定 token 或 guard 失效时暂停受影响 block。成功
 不重跑。连续三次同类失败只停止对应 block 做根因分析，不停止无关队列。所有 state、job 和
 artifact 原子落盘并按 hash 断点续跑；持久 Isaac 进程加载一次场景后连续 reset episode。
 
-不得强迫结果满足“机群越大越好”。把它作为假设，用 N5/N2、80% N2 时间、每机每分钟
-确认数、重复覆盖、通信和失败解释扩展性。不得预设 QD+RL 一定胜出；只有 realised receipt
+视觉受限设计固定为同一 N0/路线/相机/physics 下的 clear 正对照、haze 主条件和 smoke
+严重压力条件；非 clear job 必须先通过原生多目标、多距离校准 Gate。不得强迫结果满足
+“机群越大越好”。把它作为假设，用 N5/N2、N5/N2 时间曲线面积、50% N2 时间、每机每分钟
+确认数、重复覆盖、通信和失败解释扩展性；80% N2 时间只用于 clear 次要分析。不得预设 QD+RL 一定胜出；只有 realised receipt
 使 QD archive、RL value、episode-2 candidate/token 改变，且配对消融显著，才使用
 “contextual online QD+RL”结论。否则如实缩小 claim。
 

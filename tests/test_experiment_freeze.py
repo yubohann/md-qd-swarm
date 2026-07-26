@@ -48,6 +48,20 @@ def test_freeze_rejects_incomplete_generator_identity_and_quality_gates() -> Non
         validate_experiment_freeze(payload)
 
 
+def test_freeze_requires_haze_main_condition_and_paired_visual_calibration() -> None:
+    payload = json.loads(FREEZE.read_text(encoding="utf-8"))
+    payload["design"]["center_candidate"]["visibility_profile"] = "clear"
+    with pytest.raises(ValueError, match="main visibility"):
+        validate_experiment_freeze(payload)
+
+    payload = json.loads(FREEZE.read_text(encoding="utf-8"))
+    payload["design"]["visual_limited_calibration"][
+        "same_geometry_route_required"
+    ] = False
+    with pytest.raises(ValueError, match="geometry and route"):
+        validate_experiment_freeze(payload)
+
+
 def test_private_test_seed_tampering_and_split_overlap_fail_closed() -> None:
     payload, _ = load_and_validate_freeze(FREEZE)
     private = {

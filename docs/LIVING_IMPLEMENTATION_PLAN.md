@@ -2402,3 +2402,31 @@ stable positive control; the main non-clear arm must produce nonzero but
 material N5 loss; smoke may remain a severe stress arm if its three-frame
 confirmation is near zero at mid/far range. No threshold is selected to favor
 Q1R1 or weaken a baseline.
+
+### 2026-07-26 visual-limited formal-matrix correction
+
+The previous freeze exposed `clear/haze/smoke` in EpisodeSpec but left the
+formal queue centred on clear and retained time to 80% N2 as a primary metric.
+That did not execute the requested visual-limited research question. The centre
+is now haze, clear is a paired positive control, and smoke is a severe stress
+arm. All profiles reuse identical N0, target IDs, route, camera geometry and
+physics seed. A non-clear job remains pending until
+`gate:native-visual-limited-calibration` is true.
+
+The calibration is preregistered before the multi-target run: at least four
+targets in each of 3--6, 6--10 and 10--14 m; three-frame confirmation; clear
+N5/N4 >= 0.70, haze in 0.20--0.65, and smoke <= 0.35. Validation's strongest
+baseline must also remain in 0.40--0.60 N5/N2, so neither four-of-thirty-two nor
+two-thirds saturation is admitted. These gates select an informative benchmark,
+not a favourable method result; Q1R1 still has to beat all comparators without
+changing the task after validation.
+
+The primary timing endpoints are N5/N2 time-curve area and time to 50% N2.
+Time to 80% N2 is clear-only and adverse-profile non-attainment is right-censored.
+The regenerated queue has 534 jobs (train 60, validation 294, test 180), freeze
+SHA-256 `3a22f5bc41b0a6bd9092435ee080e20db28b69b3767c7cda9146294012d3f9f5`,
+and queue SHA-256
+`67808f9ec49789a645f28bbac026944e4078f92ec8cb97976980caf47fe3b14e`.
+The package version remains exactly `0.1.0`. The next falsifiable experiment is
+the native multi-target, multi-distance paired visual pilot; no haze/smoke
+method job is admitted before it passes.

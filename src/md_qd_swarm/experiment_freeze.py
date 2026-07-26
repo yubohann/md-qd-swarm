@@ -12,6 +12,7 @@ from typing import Any
 REQUIRED_ARMS = ("Q1R1", "Q1R0", "Q0R1", "Q0R0")
 REQUIRED_FLEETS = (1, 2, 4, 8)
 REQUIRED_TARGET_COUNTS = (8, 16, 24, 32, 48, 64)
+REQUIRED_VISIBILITY_PROFILES = ("clear", "haze", "smoke")
 FORBIDDEN_EVALUATION_SEEDS = {0, 17, 31, 20260725}
 TARGET_GENERATION_FIELDS = (
     "cluster_count",
@@ -26,6 +27,7 @@ QUALITY_GATE_FIELDS = (
     "minimum_n1_over_n0",
     "minimum_n2_over_n1",
     "minimum_strong_baseline_n5_over_n2",
+    "maximum_strong_baseline_n5_over_n2",
     "minimum_validation_q1r1_n5_over_n2",
     "minimum_validation_advantage",
 )
@@ -192,6 +194,40 @@ def validate_experiment_freeze(payload: Mapping[str, Any]) -> dict[str, int]:
         raise ValueError("the formal design cannot permit a 2-D fallback")
     if design.get("formal_minimum_altitude_bands") != 3:
         raise ValueError("formal tasks must require at least three altitude bands")
+    if tuple(design.get("visibility_profiles", ())) != REQUIRED_VISIBILITY_PROFILES:
+        raise ValueError("visibility profiles must be frozen to clear/haze/smoke")
+    if design.get("main_visibility_profile") != "haze":
+        raise ValueError("the visual-limited main condition must be haze")
+    if design.get("stress_visibility_profile") != "smoke":
+        raise ValueError("the adverse-visibility stress condition must be smoke")
+    center = _mapping(design.get("center_candidate"), "center candidate")
+    if center.get("visibility_profile") != design.get("main_visibility_profile"):
+        raise ValueError("center candidate must use the main visibility profile")
+    visual = _mapping(
+        design.get("visual_limited_calibration"), "visual limited calibration"
+    )
+    if visual.get("status") != "requires-native-multi-target-multi-distance-pilot":
+        raise ValueError("visual calibration status must remain fail closed")
+    if visual.get("minimum_rgb_contrast") != 0.10:
+        raise ValueError("visual calibration RGB contrast threshold must remain 0.10")
+    if center.get("minimum_rgb_contrast") != visual.get("minimum_rgb_contrast"):
+        raise ValueError("center candidate must use the calibrated RGB contrast threshold")
+    if visual.get("same_geometry_route_required") is not True:
+        raise ValueError("visual calibration must keep geometry and route fixed")
+    if visual.get("confirmation_frames") != 3:
+        raise ValueError("visual calibration must use three-frame confirmation")
+    if visual.get("minimum_targets_per_distance_bin") != 4:
+        raise ValueError("visual calibration requires four targets per distance bin")
+    distance_bins = tuple(tuple(row) for row in visual.get("distance_bins_m", ()))
+    if distance_bins != ((3, 6), (6, 10), (10, 14)):
+        raise ValueError("visual calibration distance bins must be 3-6/6-10/10-14 m")
+    haze_band = tuple(visual.get("main_profile_n5_over_n4_band", ()))
+    if haze_band != (0.20, 0.65):
+        raise ValueError("haze confirmation band must remain frozen to [0.20, 0.65]")
+    if visual.get("clear_minimum_n5_over_n4") != 0.70:
+        raise ValueError("clear visual positive-control floor must remain 0.70")
+    if visual.get("smoke_maximum_n5_over_n4") != 0.35:
+        raise ValueError("smoke stress ceiling must remain 0.35")
     for pattern in ("dispersed", "mixed", "clustered"):
         normalized = normalized_target_generation(design, pattern, 32)
         if pattern == "dispersed" and (
@@ -214,6 +250,11 @@ def validate_experiment_freeze(payload: Mapping[str, Any]) -> dict[str, int]:
         raise ValueError("quality_gates fields are incomplete or unknown")
     for field in QUALITY_GATE_FIELDS:
         _unit_interval(quality_gates[field], f"quality_gates.{field}")
+    if (
+        quality_gates["minimum_strong_baseline_n5_over_n2"]
+        >= quality_gates["maximum_strong_baseline_n5_over_n2"]
+    ):
+        raise ValueError("strong-baseline usefulness band must be non-empty")
 
     methods = _mapping(freeze.get("methods"), "methods")
     arms = _mapping(methods.get("arms"), "method arms")

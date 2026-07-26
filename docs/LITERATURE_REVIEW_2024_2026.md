@@ -454,7 +454,9 @@ effective-2-D failure worse. The defensible current framing is
 **visual-limited strict-3-D multi-UAV SAR**, where range, FOV, pitch, geometric
 occlusion and multi-frame confirmation are measured factors. `clear/haze/smoke`
 is now implemented as a deterministic, depth-dependent Episode sensor factor,
-not evaluator-side random deletion. A same-pose native pilot must still record
-the profile, raw/attenuated RGB, depth/semantic, local contrast and hashes before
-the main non-clear arm and contrast threshold are frozen. Clear strict-3-D
+not evaluator-side random deletion. The near-distance A-B-A probe established
+native monotonic attenuation; the frozen experiment uses haze as the main
+condition, clear as the positive control and smoke as the severe stress arm.
+Formal non-clear execution still requires a multi-target pilot across 3--6,
+6--10 and 10--14 m with identical geometry and routes. Clear strict-3-D
 admission remains independent and cannot be replaced by adverse visibility.

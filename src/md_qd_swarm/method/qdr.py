@@ -268,7 +268,6 @@ class ContextualOnlineQDRL:
         self.method_id = method.method_id
         self.method_version = method.method_version
         self._episode = episode
-        self._target_count = scenario.target_count
         self._communication_bandwidth_kbps = float(episode.communication_bandwidth_kbps)
         self.factor_arm = method.factor_arm
         self.descriptor_bins = method.descriptor_bins
@@ -286,7 +285,7 @@ class ContextualOnlineQDRL:
         # Validation decides whether the learned selector may influence future
         # actions.  Keep the causal arm identity unchanged, but fail closed
         # when held-out validation shows that RL is harmful.
-        self._rl_admitted = True
+        self._rl_admitted = False
         self._rl_admission_reason = "not-yet-validated"
 
     @property
@@ -473,15 +472,17 @@ class ContextualOnlineQDRL:
         pending = self._pending.get(proposal.digest())
         if pending is None:
             raise ValueError("proposal was not selected by this method or was already updated")
-        if outcome.inside_frustum_count > self._target_count:
-            raise ValueError("outcome count exceeds the public scenario target count")
         if terminal and (next_context is not None or next_candidates):
             raise ValueError("terminal transition cannot carry a next state")
         if not terminal:
             if next_context is None or not next_candidates:
                 raise ValueError("non-terminal transition requires next context and candidates")
             next_context.validate_against(self._episode)
-        confirmation_fraction = outcome.semantic_depth_confirmed_count / self._target_count
+        confirmation_yield = 1.0 - math.exp(-float(outcome.detector_confirmed_track_count))
+        unconfirmed_fraction = (
+            (outcome.detector_track_count - outcome.detector_confirmed_track_count)
+            / max(outcome.detector_track_count, 1)
+        )
         realized = RealizedDescriptor(
             *outcome.realized_descriptor,
         )
@@ -489,11 +490,11 @@ class ContextualOnlineQDRL:
         archive_key = (pending.representation_version, *pending.context_cell, *cell)
         energy_fraction = min(1.0, outcome.energy_j / max(self._episode.energy_budget_j, 1.0))
         score = (
-            confirmation_fraction
+            confirmation_yield
             - 0.05 * realized.communication_load_fraction
             - 0.05 * energy_fraction
             - 0.10 * outcome.duplicate_coverage_fraction
-            - 0.10 * min(1.0, outcome.false_positive_count / max(self._target_count, 1))
+            - 0.10 * unconfirmed_fraction
             - 0.20 * min(1.0, float(outcome.collision_count))
             - 0.02 * min(1.0, outcome.guard_intervention_count / 10.0)
             - 0.10 * float(outcome.timed_out)
@@ -508,7 +509,7 @@ class ContextualOnlineQDRL:
                 pending.candidate_digest,
                 pending.representation_version,
             )
-        if self.rl_admitted:
+        if self.rl_enabled:
             value_key = (pending.context_cell, pending.candidate_digest)
             self._value[value_key] = (
                 1.0 - self.rl_learning_rate
@@ -649,8 +650,8 @@ class ContextualOnlineQDRL:
         for name, value in expected.items():
             if raw.get(name) != value:
                 raise ValueError(f"QD/RL state {name} is incompatible")
-        admitted = raw.get("rl_admitted", True)
-        reason = raw.get("rl_admission_reason", "legacy-state-default")
+        admitted = raw.get("rl_admitted", False)
+        reason = raw.get("rl_admission_reason", "legacy-state-fail-closed")
         if not isinstance(admitted, bool) or not isinstance(reason, str) or not reason.strip():
             raise ValueError("QD/RL state contains invalid RL admission metadata")
         archive: dict[tuple[str | int, ...], ArchiveEntry] = {}

@@ -102,21 +102,17 @@ class Vec3:
 
 @dataclass(frozen=True, slots=True)
 class PublicScenarioSpec:
+    """Method-visible City-Lite geometry identity.
+
+    Target generation is evaluator-private.  Exposing its count, seed, spatial
+    process, occlusion stratum, or vertical profile would let a method tune its
+    search to the hidden test instance before receiving an observation.
+    """
+
     scene_id: str
     layout_hash: str
     overlay_hash: str
     catalogue_hash: str
-    target_count: int
-    spatial_pattern: SpatialPattern
-    occlusion: Occlusion
-    vertical_profile: VerticalProfile
-    cluster_count: int
-    cluster_radius_m: float
-    cluster_fraction: float
-    min_target_separation_m: float
-    max_structure_clearance_m: float
-    split_role: SplitRole
-    generator_version: str
     viewpose_version: str
 
     def __post_init__(self) -> None:
@@ -125,47 +121,8 @@ class PublicScenarioSpec:
                 raise ValueError(f"{name} must be non-empty")
         if not _is_sha256(self.catalogue_hash):
             raise ValueError("catalogue_hash must be a lowercase SHA-256 digest")
-        _integer(self.target_count, "target_count")
-        if self.target_count not in (8, 16, 24, 32, 48, 64):
-            raise ValueError("target_count must be one of 8, 16, 24, 32, 48, 64")
-        if self.spatial_pattern not in ("dispersed", "mixed", "clustered"):
-            raise ValueError("unsupported spatial_pattern")
-        if self.occlusion not in ("low", "medium", "high"):
-            raise ValueError("unsupported occlusion")
-        if self.vertical_profile not in (
-            "low-heavy",
-            "balanced-3d",
-            "high-access",
-            "stratified-4",
-        ):
-            raise ValueError("unsupported vertical_profile")
-        _integer(self.cluster_count, "cluster_count")
-        for name in (
-            "cluster_radius_m",
-            "cluster_fraction",
-            "min_target_separation_m",
-            "max_structure_clearance_m",
-        ):
-            object.__setattr__(self, name, _finite(getattr(self, name), name))
-        if self.spatial_pattern == "dispersed":
-            if (self.cluster_count, self.cluster_radius_m, self.cluster_fraction) != (0, 0.0, 0.0):
-                raise ValueError("dispersed scenarios must disable cluster parameters")
-        else:
-            if self.cluster_count not in (2, 4, 8):
-                raise ValueError("cluster_count must be one of 2, 4, 8")
-            if self.cluster_radius_m not in (2.0, 4.0, 6.0):
-                raise ValueError("cluster_radius_m must be one of 2, 4, 6")
-            expected_fractions = (0.25, 0.5, 0.75) if self.spatial_pattern == "mixed" else (1.0,)
-            if self.cluster_fraction not in expected_fractions:
-                raise ValueError("cluster_fraction contradicts spatial_pattern")
-        if self.min_target_separation_m not in (1.75, 2.5, 3.5):
-            raise ValueError("min_target_separation_m must be one of 1.75, 2.5, 3.5")
-        if self.max_structure_clearance_m not in (4.0, 6.0):
-            raise ValueError("max_structure_clearance_m must be one of 4, 6")
-        if self.split_role not in ("train", "validation", "test"):
-            raise ValueError("unsupported split_role")
-        if not self.generator_version or not self.viewpose_version:
-            raise ValueError("generator and ViewPose versions must be non-empty")
+        if not self.viewpose_version:
+            raise ValueError("ViewPose version must be non-empty")
     def canonical_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -255,17 +212,6 @@ class ScenarioSpec:
             self.layout_hash,
             self.overlay_hash,
             self.catalogue_hash,
-            self.target_count,
-            self.spatial_pattern,
-            self.occlusion,
-            self.vertical_profile,
-            self.cluster_count,
-            self.cluster_radius_m,
-            self.cluster_fraction,
-            self.min_target_separation_m,
-            self.max_structure_clearance_m,
-            self.split_role,
-            self.generator_version,
             self.viewpose_version,
         )
 

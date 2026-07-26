@@ -47,12 +47,30 @@ def make_episode(scenario: ScenarioSpec, **changes: object) -> EpisodeSpec:
     return EpisodeSpec.from_scenario(scenario, **values)
 
 
-def test_scenario_public_hash_omits_only_hidden_seed() -> None:
+def test_scenario_public_projection_hides_all_target_generation_parameters() -> None:
     scenario = make_scenario(seed=10)
-    other = make_scenario(seed=11)
+    other = replace(
+        make_scenario(seed=11, target_count=32),
+        spatial_pattern="dispersed",
+        occlusion="high",
+        vertical_profile="high-access",
+        cluster_count=0,
+        cluster_radius_m=0.0,
+        cluster_fraction=0.0,
+        min_target_separation_m=3.5,
+        max_structure_clearance_m=4.0,
+        split_role="test",
+        generator_version="private-generator-change",
+    )
     assert scenario.scenario_hash != other.scenario_hash
     assert scenario.public_hash == other.public_hash
-    assert "seed" not in scenario.canonical_dict(public=True)
+    assert set(scenario.canonical_dict(public=True)) == {
+        "scene_id",
+        "layout_hash",
+        "overlay_hash",
+        "catalogue_hash",
+        "viewpose_version",
+    }
 
 
 def test_episode_identity_changes_without_changing_scenario_identity() -> None:

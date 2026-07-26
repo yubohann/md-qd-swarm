@@ -532,13 +532,14 @@ class ActionReceipt:
 
 @dataclass(frozen=True, slots=True)
 class PublicActionOutcome:
-    """Method-safe receipt projection with counts, never evaluator target IDs."""
+    """Method-safe outcome from anonymous detector tracks and public telemetry."""
 
     episode_public_hash: str
     method_hash: str
     proposal_digest: str
-    inside_frustum_count: int
-    semantic_depth_confirmed_count: int
+    detector_track_count: int
+    detector_confirmed_track_count: int
+    detector_evidence_sha256: str
     elapsed_s: float
     communication_bytes: int
     communication_latency_ms: float
@@ -547,7 +548,6 @@ class PublicActionOutcome:
     energy_j: float = 0.0
     collision_count: int = 0
     guard_intervention_count: int = 0
-    false_positive_count: int = 0
     duplicate_coverage_fraction: float = 0.0
     timed_out: bool = False
     return_failed: bool = False
@@ -565,12 +565,14 @@ class PublicActionOutcome:
             raise ValueError("outcome method_hash must be a SHA-256 digest")
         if not _is_sha256(self.proposal_digest):
             raise ValueError("outcome proposal_digest must be a SHA-256 digest")
-        for name in ("inside_frustum_count", "semantic_depth_confirmed_count"):
+        for name in ("detector_track_count", "detector_confirmed_track_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
-        if self.semantic_depth_confirmed_count > self.inside_frustum_count:
-            raise ValueError("confirmed count cannot exceed inside-frustum count")
+        if self.detector_confirmed_track_count > self.detector_track_count:
+            raise ValueError("confirmed detector tracks cannot exceed observed tracks")
+        if not _is_sha256(self.detector_evidence_sha256):
+            raise ValueError("detector evidence must carry a SHA-256 digest")
         for name in (
             "elapsed_s",
             "communication_latency_ms",
@@ -622,7 +624,7 @@ class PublicActionOutcome:
             descriptor=tuple(float(value) for value in self.realized_descriptor),
             label="public outcome descriptor",
         )
-        for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
+        for name in ("collision_count", "guard_intervention_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
@@ -637,8 +639,11 @@ def project_outcome(
     receipt: ActionReceipt,
     *,
     admissible_inside_ids: frozenset[str],
+    detector_track_count: int,
+    detector_confirmed_track_count: int,
+    detector_evidence_sha256: str,
 ) -> PublicActionOutcome:
-    """Project only after evaluator-private N3 geometry admits the receipt."""
+    """Validate private evidence, then project an independent public detector result."""
     public_fields_match = (
         token.action_id == proposal.action_id
         and token.episode_public_hash == proposal.episode_public_hash
@@ -668,8 +673,9 @@ def project_outcome(
         proposal.episode_public_hash,
         proposal.method_hash,
         proposal.digest(),
-        len(receipt.inside_frustum_ids),
-        len(receipt.semantic_depth_confirmed_ids),
+        detector_track_count,
+        detector_confirmed_track_count,
+        detector_evidence_sha256,
         receipt.elapsed_s,
         receipt.communication_bytes,
         receipt.communication_latency_ms,
@@ -678,7 +684,6 @@ def project_outcome(
         receipt.energy_j,
         receipt.collision_count,
         receipt.guard_intervention_count,
-        receipt.false_positive_count,
         receipt.duplicate_coverage_fraction,
         receipt.timed_out,
         receipt.return_failed,

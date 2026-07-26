@@ -56,6 +56,7 @@ class ResultQualityGate:
     minimum_n1_over_n0: float = 0.75
     minimum_n2_over_n1: float = 0.65
     minimum_strong_baseline_n5_over_n2: float = 0.40
+    maximum_strong_baseline_n5_over_n2: float = 0.60
     minimum_validation_q1r1_n5_over_n2: float = 0.55
     minimum_validation_advantage: float = 0.02
 
@@ -70,6 +71,9 @@ class ResultQualityGate:
             minimum_strong_baseline_n5_over_n2=float(
                 values["minimum_strong_baseline_n5_over_n2"]
             ),
+            maximum_strong_baseline_n5_over_n2=float(
+                values["maximum_strong_baseline_n5_over_n2"]
+            ),
             minimum_validation_q1r1_n5_over_n2=float(
                 values["minimum_validation_q1r1_n5_over_n2"]
             ),
@@ -83,12 +87,18 @@ class ResultQualityGate:
             "minimum_n1_over_n0",
             "minimum_n2_over_n1",
             "minimum_strong_baseline_n5_over_n2",
+            "maximum_strong_baseline_n5_over_n2",
             "minimum_validation_q1r1_n5_over_n2",
             "minimum_validation_advantage",
         ):
             value = float(getattr(self, name))
             if not 0.0 <= value <= 1.0:
                 raise ValueError(f"{name} must be in [0, 1]")
+        if (
+            self.minimum_strong_baseline_n5_over_n2
+            >= self.maximum_strong_baseline_n5_over_n2
+        ):
+            raise ValueError("strong-baseline usefulness band must be non-empty")
 
     def benchmark_reasons(
         self, *, n0: int, n1: int, n2: int, best_baseline_n5: int
@@ -134,6 +144,11 @@ class ResultQualityGate:
             < self.minimum_strong_baseline_n5_over_n2
         ):
             reasons.append("strong_baseline_recall_below_floor")
+        if (
+            values["best_baseline_n5_over_n2"]
+            > self.maximum_strong_baseline_n5_over_n2
+        ):
+            reasons.append("strong_baseline_recall_above_ceiling")
         return tuple(reasons)
 
     def method_reasons(

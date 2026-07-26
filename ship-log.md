@@ -1,5 +1,24 @@
 # Ship Log
 
+## 2026-07-26 visual-limited matrix correction
+
+The formal centre task now uses haze rather than clear. Clear remains the
+positive control and smoke the severe stress arm; the three profiles keep the
+same Scenario/N0, target IDs, route, camera geometry and physics seed. Every
+non-clear job requires `gate:native-visual-limited-calibration`, based on at
+least four native targets in each of the 3--6, 6--10 and 10--14 m bins. The
+frozen confirmation bands are clear N5/N4 >= 0.70, haze 0.20--0.65 and smoke
+<= 0.35. These are benchmark-usefulness gates, not method-specific tuning.
+
+The strongest validation baseline must have N5/N2 in 0.40--0.60. The primary
+time endpoints are now N5/N2 time-curve area and time to 50% N2; time to 80%
+N2 is clear-only because adverse visibility can make it right-censored. The
+queue now has 534 jobs (train 60, validation 294, test 180), freeze SHA-256
+`3a22f5bc41b0a6bd9092435ee080e20db28b69b3767c7cda9146294012d3f9f5`, and
+queue SHA-256
+`67808f9ec49789a645f28bbac026944e4078f92ec8cb97976980caf47fe3b14e`.
+Package and schema version strings remain unchanged.
+
 ## 2026-07-26 strict-3-D and adverse-visibility pre-native gate
 
 The effective-2-D Gate is now one shared strict `<2/3` constant; the historical

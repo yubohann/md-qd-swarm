@@ -29,15 +29,20 @@ episode 2 使用该临时状态；pair 结束即丢弃，不能把一个测试�
 2. 冻结项目自有 City-Lite geometry scan、SAR overlay、可飞域、结构支撑域和 N0 manifest。
 3. 用相同 N0 运行 coarse/medium/fine ViewPose sweep，完成 raycast 与 rendered
    depth/semantic 收敛。N1 不收敛只调整公开采样分辨率，不重生成 N0。
-4. 将当前 token、候选、CF2X 低层控制、相机同步帧、perception tracker 和 receipt 接到
+4. 用完全相同的目标、相机 pose、路线和 physics seed 运行原生多目标、多距离视觉校准：
+   `clear` 为正对照，`haze` 为主条件，`smoke` 为严重压力条件；3--6、6--10、10--14 m
+   三档每档至少 4 个目标。haze 的 `N5/N4` 必须在 0.20--0.65，clear 至少 0.70，
+   smoke 不高于 0.35。未通过时非 clear job 保持 pending，不得靠改目标或删帧通过。
+5. 将当前 token、候选、CF2X 低层控制、相机同步帧、perception tracker 和 receipt 接到
    一个项目自有原生 runner。旧 runner 只复用 CF2X 控制和传感器接口，不复用旧目标、
    method、route-conditioned sampler 或旧结果。
-5. 运行一个 1 机和一个 8 机 smoke，必须各自产出完整 token lineage、N3-N5 retained/loss
+6. 运行一个 1 机和一个 8 机 smoke，必须各自产出完整 token lineage、N3-N5 retained/loss
    IDs、相机帧索引、失败记录和状态 hash。8 目标只用于验证最小原生链路，不得作为
    主方法结果或外推到 32/48 目标。通过后立即停止改代码。
 
 Day-1 Gate：项目自有场景和 manifest 可重放；N0 不随 fleet/sensor/method 改变；N1 至少
-覆盖三个高度带且收敛；1/8 机原生 receipt 能闭环。缺可选日志但主要证据已落盘不重跑。
+覆盖三个高度带且收敛；视觉校准 Gate 有多目标、多距离原生证据；1/8 机原生 receipt 能
+闭环。缺可选日志但主要证据已落盘不重跑。
 
 ### 第 2 天：N2 与难度校准、训练启动
 
@@ -85,10 +90,10 @@ Day-4 Gate：四臂确实行为不同；Q/R 禁用时相应 state 不变；onlin
 
 ### 第 5 天：完成队列、统计、复现和发布
 
-1. 完成剩余冻结 job。当前队列物理去重后为 522 个：train 60、validation 282、test 180。
+1. 完成剩余冻结 job。当前队列物理去重后为 534 个：train 60、validation 294、test 180。
    队列哈希由生成器在本次排序规则下计算并写入产物；当前冻结文件哈希为
-   `2fcb21338b6502e69fe0bfe63440a276ab34cc7141ab0fd039791a5f6002d9ff`，
-   当前队列哈希为 `c3309b52b2f76a929be40ba3b56ec2f526137a350aa1447cdfe8b617953ad071`。
+   `3a22f5bc41b0a6bd9092435ee080e20db28b69b3767c7cda9146294012d3f9f5`，
+   当前队列哈希为 `67808f9ec49789a645f28bbac026944e4078f92ec8cb97976980caf47fe3b14e`。
    300 秒上限对应约 40 小时纯仿真上限；使用单次场景加载、episode reset、提前终止、
    原子落盘和断点续跑控制墙钟时间。
 2. 汇总 N0-N5 retained/loss sets 和全部资源/失败指标。一个样本是一整个多机 episode，
@@ -101,10 +106,15 @@ Day-4 Gate：四臂确实行为不同；Q/R 禁用时相应 state 不变；onlin
 ## 实验问题与判定
 
 “机群越大效率越高”是待检验假设，不是通过条件。主要 scaling 指标是
-`time_to_80_percent_of_N2` 和 `confirmed_targets_per_agent_minute`；同时报告 `N5/N2`、
+`area_under_N5_over_N2_time_curve`、`time_to_50_percent_of_N2` 和
+`confirmed_targets_per_agent_minute`；同时报告 `N5/N2`、
 重复覆盖、通信、碰撞和负载不均衡。若 8 机更慢，先由漏斗判断是任务容量、候选准入、
 通信、冲突、执行还是感知瓶颈，不能修改数据把曲线做成单调。合理预期是在资源未饱和时
 随 fleet 改善，随后收益递减；这比强迫 1<2<4<8 更可信。
+
+视觉受限主结论只来自 haze。clear 的 `time_to_80_percent_of_N2` 可作为次要上界；haze/smoke
+若达不到 80% 应按右删失报告，而不是延长时间或降低确认阈值。验证集最强基线的 `N5/N2`
+必须位于 0.40--0.60：低于 0.40 说明任务/感知链几乎不可用，高于 0.60 说明缺少方法提升空间。
 
 QD 的检验不是“archive 非空”，而是相同预算下 Q1R0 相对 Q0R0、Q1R1 相对 Q0R1 是否
 提高 realised archive coverage/quality 和 N5/N2。RL 的检验不是“有 checkpoint”，而是
@@ -129,7 +139,7 @@ git diff --check
 
 任何正式 runner 必须消费已生成 queue，而不是在代码内另写一套条件。正式执行默认使用
 `tools/run_experiment_queue.py --backend-protocol batch`：一次加载 Isaac 场景，连续 reset
-并处理一批 job；禁止为 522 个 job 各自启动一次 Isaac。`--backend-protocol job` 只用于单 job
+并处理一批 job；禁止为 534 个 job 各自启动一次 Isaac。`--backend-protocol job` 只用于单 job
 smoke/debug。已有完整且 hash 校验通过的成功 artifact 直接采用，不因缺少可选日志重跑。
 runner 尚未存在时 Gate G 明确为 open；不能把 queue、CPU preflight 或历史 runner 说成原生
 N3-N5 结果。
