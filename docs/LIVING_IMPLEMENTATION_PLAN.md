@@ -2380,3 +2380,25 @@ the native visual degradation is real. However, smoke crossed the provisional
 nor the main visual condition is frozen from this two-frame result. The probe
 now adds eight consecutive same-pose frames and reports per-profile contrast
 ranges plus frame and three-frame-window pass rates at 0.02/0.05/0.10.
+
+The clean eight-frame rerun at `cd09906` used the unchanged scenario hash
+`26fef09b88d9e6071fcc9a26994ae7b7dc78e5115110375c594e4322114ae6fb`
+and all 32 frozen targets. Its A-B-A pixels were again `33/0/33`; all 8/8
+stability frames retained 33 instance pixels and all 8/8 preserved strict
+`clear > haze > smoke`. At approximately 5 m, clear contrast was
+`0.3506..0.4039`, haze was `0.1949..0.2303`, and smoke was
+`0.0354..0.0602`. Clear and haze passed all six rolling three-frame windows at
+0.10, while smoke passed 6/6 at 0.02, 2/6 at 0.05, and 0/6 at 0.10. Artifact
+SHA-256 is
+`1B04AEECA0112C5463DE3A6C9253B5BF1C170BBED8EFC8093BBE1CCBA2E7FEEB`.
+
+This closes the native implementation question: the adverse-visibility model
+changes real camera evidence without changing N0, target IDs, pose, or route.
+It does not yet freeze the paper condition. One target at one near distance
+cannot establish task headroom. The next and final calibration before the
+paired matrix is a validation-only sample across multiple target structures
+and near/mid/far distances. The preregistered decision is: clear must remain a
+stable positive control; the main non-clear arm must produce nonzero but
+material N5 loss; smoke may remain a severe stress arm if its three-frame
+confirmation is near zero at mid/far range. No threshold is selected to favor
+Q1R1 or weaken a baseline.

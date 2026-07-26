@@ -789,3 +789,17 @@ version `0.1.0`:
 
 The clean native scan and capacity artifacts remain diagnostic. 64-target
 mixed/clustered rows that fail capacity are not admitted or silently relaxed.
+
+## 2026-07-26 native adverse-visibility stability evidence
+
+Commit `cd09906` added and passed an eight-frame same-pose camera stability
+probe without changing package or schema versions. The clean native run used
+the unchanged 32-target scenario and produced 8/8 target-positive frames with
+strict `clear > haze > smoke` contrast ordering. Smoke crossed 0.05, passing
+4/8 frames and 2/6 three-frame windows, so neither 0.05 nor smoke is promoted
+post hoc to the main paper condition. Artifact SHA-256:
+`1B04AEECA0112C5463DE3A6C9253B5BF1C170BBED8EFC8093BBE1CCBA2E7FEEB`.
+
+Verification before the probe: 269 tests, Ruff, the 73-file repository
+checker, build, and `git diff --check` passed. The artifact is native visual
+evidence but remains `formal=false` and `benchmark_admission=not-admitted`.

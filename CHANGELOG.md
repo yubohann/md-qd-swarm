@@ -89,6 +89,13 @@
   and three-frame confirmation rates at 0.02/0.05/0.10; the first valid native
   probe showed that smoke straddles 0.05, so the threshold is not post-hoc
   frozen from two frames.
+- Ran that stability probe at clean `cd09906` on the unchanged 32-target
+  scenario. All eight frames retained the target and preserved
+  `clear > haze > smoke`. At approximately 5 m, smoke contrast ranged from
+  `0.0354` to `0.0602`: 4/8 frames and only 2/6 rolling three-frame windows
+  passed 0.05. This admits the attenuation implementation as native evidence,
+  but keeps the main non-clear profile and threshold open pending a
+  multi-target, multi-distance validation pilot.
 
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,
