@@ -47,6 +47,7 @@
         "clustered": {"cluster_count": 4, "cluster_radius_m": 4.0, "cluster_fraction": 1.0}
       },
       "condition_overrides": {
+        "mixed:32": {"cluster_count": 8, "cluster_radius_m": 6.0, "cluster_fraction": 0.5},
         "clustered:64": {"cluster_radius_m": 6.0}
       },
       "min_target_separation_m": 1.75,

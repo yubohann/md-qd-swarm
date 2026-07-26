@@ -4,6 +4,14 @@
 
 ### Changed
 
+- Repaired native clustered-target selection: bounded deterministic retries now
+  avoid false capacity failures caused by a random greedy assignment dead end,
+  without changing clearance, separation, or target-count rules. Clean-scan
+  train/validation seeds admit the frozen 32-target mixed centre through an
+  explicit `mixed:32` (`8` clusters, `6 m`, `0.5` fraction) override. Some
+  64-target mixed/clustered rows remain fail-closed capacity boundaries;
+  package version remains `0.1.0`.
+
 - Repaired target height generation so each target is sampled inside the
   selected support site's vertical envelope. The CPU City-Lite fixture now
   exposes 11/18/6/3 m facade/roof/alley/rubble-edge supports; a 63-row

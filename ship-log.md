@@ -637,3 +637,17 @@ queue SHA-256
 The queue still contains 522 deduplicated jobs (train 60, validation 282,
 test 180). The older `279d542...` / `44f663...` pair remains below as a
 historical pre-repair audit and is not executable.
+
+## 2026-07-26 post-capacity recalibration
+
+Commit `ab3a946` repaired the native clustered-target random dead-end and added
+the explicit `mixed:32` override (`8` clusters, `6 m`, `0.5` clustered
+fraction). The freeze and queue were regenerated without changing package
+version `0.1.0`:
+
+- freeze SHA-256: `2fcb21338b6502e69fe0bfe63440a276ab34cc7141ab0fd039791a5f6002d9ff`
+- queue SHA-256: `c3309b52b2f76a929be40ba3b56ec2f526137a350aa1447cdfe8b617953ad071`
+- queue size: 522 jobs (train 60, validation 282, test 180)
+
+The clean native scan and capacity artifacts remain diagnostic. 64-target
+mixed/clustered rows that fail capacity are not admitted or silently relaxed.

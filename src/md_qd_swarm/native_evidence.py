@@ -762,7 +762,7 @@ def _select_diverse(
     return selected[len(existing) :]
 
 
-def _select_clustered(
+def _select_clustered_once(
     candidates: list[_NativeCandidate],
     count: int,
     separation: float,
@@ -825,6 +825,48 @@ def _select_clustered(
         selected.append((chosen, f"cluster-{cluster_index}"))
         used.add(id(chosen))
     return selected[len(existing) :]
+
+
+def _select_clustered(
+    candidates: list[_NativeCandidate],
+    count: int,
+    separation: float,
+    radius: float,
+    cluster_count: int,
+    band_quota: Mapping[int, int],
+    rng: random.Random,
+    existing: Sequence[tuple[_NativeCandidate, str | None]] = (),
+) -> list[tuple[_NativeCandidate, str | None]]:
+    """Select clustered targets without accepting a random greedy dead end.
+
+    Cluster capacity is a real scene property, so retries may not relax
+    clearance, separation, or the requested cluster parameters.  The old
+    single random schedule could consume the only legal candidate in one
+    bucket and report a false capacity failure even when another ordering was
+    feasible.  Deterministic independent attempts preserve the frozen seed
+    while searching a bounded set of valid assignment orders.
+    """
+    if count == 0:
+        return []
+    last_error: NativeEvidenceError | None = None
+    for _ in range(32):
+        attempt_rng = random.Random(rng.randrange(0, 2**63))
+        try:
+            return _select_clustered_once(
+                candidates,
+                count,
+                separation,
+                radius,
+                cluster_count,
+                band_quota,
+                attempt_rng,
+                existing,
+            )
+        except NativeEvidenceError as exc:
+            last_error = exc
+    raise last_error or NativeEvidenceError(
+        "native cluster process cannot satisfy the requested radius"
+    )
 
 
 def generate_native_targets(

@@ -118,7 +118,9 @@ def main() -> int:
         native_rows: dict[str, object] = {}
         native_conditions = (
             ("dispersed", "balanced-3d", "low", 0, 0.0, 0.0),
-            ("mixed", "balanced-3d", "medium", 4, 4.0, 0.5),
+            # Match the frozen mixed:32 native override.  The former 4 m,
+            # four-cluster arm is under-capacity on the City-Lite scan.
+            ("mixed", "balanced-3d", "medium", 8, 6.0, 0.5),
             ("clustered", "high-access", "high", 4, 6.0, 1.0),
         )
         for index, condition in enumerate(native_conditions):

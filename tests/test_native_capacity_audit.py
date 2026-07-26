@@ -23,3 +23,12 @@ def test_capacity_matrix_is_63_rows_and_does_not_relax_64_cluster_geometry() -> 
     assert {row[5] for row in clustered_64} == {6.0}
     assert {row[4] for row in clustered_64} == {4}
     assert {row[6] for row in clustered_64} == {1.0}
+    mixed_32 = [
+        row
+        for row in rows[:54]
+        if row[0] == 32 and row[1] == "mixed" and row[2] == "balanced-3d"
+    ]
+    assert len(mixed_32) == 3
+    assert {row[4] for row in mixed_32} == {8}
+    assert {row[5] for row in mixed_32} == {6.0}
+    assert {row[6] for row in mixed_32} == {0.5}

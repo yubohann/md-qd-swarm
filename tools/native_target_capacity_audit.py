@@ -32,9 +32,21 @@ def _conditions() -> tuple[tuple[int, str, str, str, int, float, float], ...]:
                 if pattern == "dispersed":
                     rows.append((count, pattern, "balanced-3d", occlusion, 0, 0.0, 0.0))
                 else:
-                    radius = 6.0 if pattern == "clustered" and count == 64 else 4.0
-                    fraction = 1.0 if pattern == "clustered" else 0.5
-                    rows.append((count, pattern, "balanced-3d", occlusion, 4, radius, fraction))
+                    if pattern == "clustered":
+                        cluster_count = 4
+                        radius = 6.0 if count == 64 else 4.0
+                        fraction = 1.0
+                    elif count == 32:
+                        # This is the frozen centre override.  Four 4 m
+                        # clusters are under-capacity in the native scan;
+                        # eight 6 m clusters preserve a half-clustered task
+                        # while remaining legal for all train/validation seeds.
+                        cluster_count, radius, fraction = 8, 6.0, 0.5
+                    else:
+                        cluster_count, radius, fraction = 4, 4.0, 0.5
+                    rows.append(
+                        (count, pattern, "balanced-3d", occlusion, cluster_count, radius, fraction)
+                    )
     for profile in ("low-heavy", "balanced-3d", "high-access"):
         for occlusion in ("low", "medium", "high"):
             rows.append((32, "mixed", profile, occlusion, 4, 4.0, 0.5))

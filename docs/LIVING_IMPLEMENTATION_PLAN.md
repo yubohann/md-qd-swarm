@@ -1340,9 +1340,9 @@ N2、N5 或方法结论。
 
 冻结配置和队列重新计算为：
 
-- freeze SHA-256：`5cd62606d195b670e0aec59d73978fcbccd0f6ae113c0b26aa48a9d36101d45c`；
+- freeze SHA-256：`2fcb21338b6502e69fe0bfe63440a276ab34cc7141ab0fd039791a5f6002d9ff`；
 - 物理去重队列：522 jobs（train 60、validation 282、test 180）；
-- queue SHA-256：`628a89ccc9f5f7d8150da2331a02d659d32103f2dd4826b580c828455b58f896`。
+- queue SHA-256：`c3309b52b2f76a929be40ba3b56ec2f526137a350aa1447cdfe8b617953ad071`。
 
 本轮结构条件生成修复改变了 catalogue content hash，因此旧 freeze/queue
 （`279d542...` / `44f663...`）只能作为历史审计记录，不能用于执行；当前
@@ -1929,3 +1929,39 @@ not a result to hide: no clearance, separation, occupancy floor, or target
 count was relaxed, and no targets were copied. A clean Isaac geometry scan must
 be regenerated after the selector fix; only then can the freeze be revised or
 admitted. The queue is therefore still paused before native method training.
+
+## 40. 2026-07-26 native cluster dead-end repair and centre recalibration
+
+The clean geometry scan was regenerated after commit `ab3a946` with the project
+IsaacLab interpreter:
+
+```powershell
+$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
+& $python tools/native_geometry_scan.py `
+  --scene-contract examples/citylite_native_adapter_v1.json `
+  --output debug/native_runs/geometry/geometry_scan_clean_ab3a946.json `
+  --headless
+```
+
+It contains 13 native mesh/voxel support domains and has scan hash
+`0b0288541b61f552845f99f2743a3206fdef0df88d0e2fff70b3f5f9582a1c01d`.
+The clean 63-row capacity audit has hash
+`b1d4a73893eafb147276cb2f709b58890ab694b04bcb7b392470529fab5e323b`.
+The old `mixed(4,4 m,0.5)` centre failed for every representative train and
+validation seed. Inspection showed a random greedy assignment dead end rather
+than a missing legal point.
+
+`native_evidence._select_clustered()` now performs 32 deterministic independent
+assignment attempts with the same frozen RNG stream. It never changes
+clearance, separation, radius, or count. A fixed-seed regression over
+`2001--2005` and `4001--4003` passes for the repaired centre
+`mixed(8 clusters, 6 m, 0.5)` at 32 targets, with all four altitude bands.
+The freeze therefore adds the explicit `mixed:32` override. The native pilot
+hash is `8175de020c379312115b65258c556c796bd32fd5bd09b4b91980386c52ae6027`.
+
+The same audit still rejects some 64-target mixed and high-density clustered
+conditions. Those rows remain capacity failures; 64-target fixed-workload
+scaling must use the native-admitted dispersed arm unless a later frozen scan
+proves another arm. This is a benchmark boundary, not a lowered success
+threshold. The queue remains blocked on rendered N1 convergence, bounded N2,
+and native N3--N5 receipts. No QD/RL ranking or five-day claim is admitted.

@@ -87,8 +87,8 @@ Day-4 Gate：四臂确实行为不同；Q/R 禁用时相应 state 不变；onlin
 
 1. 完成剩余冻结 job。当前队列物理去重后为 522 个：train 60、validation 282、test 180。
    队列哈希由生成器在本次排序规则下计算并写入产物；当前冻结文件哈希为
-   `5cd62606d195b670e0aec59d73978fcbccd0f6ae113c0b26aa48a9d36101d45c`，
-   当前队列哈希为 `628a89ccc9f5f7d8150da2331a02d659d32103f2dd4826b580c828455b58f896`。
+   `2fcb21338b6502e69fe0bfe63440a276ab34cc7141ab0fd039791a5f6002d9ff`，
+   当前队列哈希为 `c3309b52b2f76a929be40ba3b56ec2f526137a350aa1447cdfe8b617953ad071`。
    300 秒上限对应约 40 小时纯仿真上限；使用单次场景加载、episode reset、提前终止、
    原子落盘和断点续跑控制墙钟时间。
 2. 汇总 N0-N5 retained/loss sets 和全部资源/失败指标。一个样本是一整个多机 episode，
