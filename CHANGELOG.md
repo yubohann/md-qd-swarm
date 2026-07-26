@@ -4,6 +4,19 @@
 
 ### Changed
 
+- Corrected the planned/realised QD descriptor coordinate mismatch: both now
+  measure successful communication-event load per realised route sample, and
+  complete execution has an exact descriptor-identity regression. A 16-seed,
+  1/2/4/8-UAV asymmetric pressure audit retained at least five realised cells
+  in all 576 CPU rows; native applied-pose evidence remains open.
+- Replaced the non-nested `12/6/4 m` N1 diagnostic with nested `16/8/4 m`
+  horizontal grids and independent `2/4/8` vertical interval counts. This
+  addresses the measured 8.9--15.0 m vertical under-sampling without changing
+  any existing schema, tool, representation, or package version string.
+- Fixed native collision discovery so authored `collisionEnabled=false` takes
+  precedence over an applied collision schema. Added a native PhysX six-axis
+  structure-domain audit that does not spawn N1 AABB collision proxies.
+
 - Added a machine-readable 48-job validation-screening admission builder. It
   verifies the frozen centre condition, all six paired scenario/physics groups,
   complete N0-N5 retained/loss IDs, native applied-pose QD provenance, strong

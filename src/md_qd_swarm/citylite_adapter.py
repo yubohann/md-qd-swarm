@@ -392,17 +392,17 @@ def activate_local_isaaclab_source(source_root: str | Path | None = None) -> Pat
 
 
 def _collision_enabled(prim: Any) -> bool:
-    try:
-        if "PhysicsCollisionAPI" in {str(schema) for schema in prim.GetAppliedSchemas()}:
-            return True
-    except Exception:
-        pass
     attribute = prim.GetAttribute("physics:collisionEnabled")
     if attribute and attribute.HasAuthoredValueOpinion():
         try:
             return bool(attribute.Get())
         except Exception:
+            return False
+    try:
+        if "PhysicsCollisionAPI" in {str(schema) for schema in prim.GetAppliedSchemas()}:
             return True
+    except Exception:
+        pass
     return False
 
 

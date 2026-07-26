@@ -100,6 +100,27 @@ def test_realized_descriptor_is_bound_to_applied_geometry() -> None:
     assert len(digest) == 64
 
 
+def test_realized_communication_coordinate_is_event_load_not_packet_reliability() -> None:
+    positions = [[(0.0, 0.0, 1.0), (2.0, 0.0, 3.0)]]
+    sparse, _ = realized_descriptor_evidence_hash(
+        positions,
+        bounds_min=(0.0, 0.0, 0.0),
+        bounds_max=(4.0, 4.0, 4.0),
+        successful_communication_events=1,
+        commanded_communication_events=4,
+    )
+    dense, _ = realized_descriptor_evidence_hash(
+        positions,
+        bounds_min=(0.0, 0.0, 0.0),
+        bounds_max=(4.0, 4.0, 4.0),
+        successful_communication_events=2,
+        commanded_communication_events=4,
+    )
+
+    assert sparse[2] == pytest.approx(0.5)
+    assert dense[2] == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     "bad_positions",
     [

@@ -214,7 +214,8 @@ depth/semantic checks. The command remains explicitly non-admitted:
   --scenario-hash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa `
   --target-count 8 --seed 20260725 `
   --output debug\native_runs\n1\n1_sweep.json `
-  --position-steps-m 8 4 2 --max-render-checks 4096 `
+  --position-steps-m 16 8 4 --vertical-intervals 2 4 8 `
+  --max-render-checks 4096 `
   --yaw-step-deg 45 --headless
 ```
 
@@ -226,15 +227,18 @@ disagreeing with the rendered camera calibration.
 
 The diagnostic uses USD camera pose closure as the render-facing source of
 truth, retains any stale Fabric pose as a separate field, and accepts a
-semantic pixel only when renderer metadata labels its id `search_target`.
+semantic pixel only when renderer metadata binds both the `search_target`
+class and the current evaluator-private target instance ID.
 Yaw is sampled from a target-independent public ViewPose grid and targets are
 admitted only when they fall inside that fixed yaw/pitch FOV; the tool does not
 turn the camera toward each target. Render rows explicitly separate complete,
 rejected, and not-yet-rendered candidates.
-The v3 sampler includes both ends of every flight-volume axis. This matters for
-City-Lite's `8.9..15.0 m` vertical interval: the old floor-only lattice produced
-only one altitude when its step exceeded `6.1 m`, so old v2 artifacts cannot
-prove three-dimensional position convergence. V3 also hashes every
+The v3 sampler includes both ends of every flight-volume axis and independently
+refines horizontal spacing (`16/8/4 m`) and vertical intervals (`2/4/8`). This
+matters for City-Lite's `8.9..15.0 m` vertical interval: a previous 6 m step
+sampled only `8.9/14.9/15.0 m` and omitted interior decision-relevant heights.
+The old non-nested `12/6/4 m` and `12/8/4 m` artifacts therefore remain root-
+cause diagnostics, not convergence evidence. V3 also hashes every
 target-independent position/yaw ViewPose set, uses target-free ViewPose IDs,
 and refuses native collection from an uncommitted or dirty source tree.
 The v1-v14 files produced through another repository and stored in

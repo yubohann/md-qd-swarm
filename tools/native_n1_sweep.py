@@ -19,7 +19,11 @@ from pathlib import Path
 from typing import Any
 
 _SCHEMA = "md-qd-swarm.native-n1-diagnostic-sweep.v3"
-_RESOLUTION_STEPS = {"coarse": 12.0, "medium": 8.0, "fine": 4.0}
+# Resolution grids must be nested.  Otherwise adjacent N1 membership changes
+# combine actual refinement with lattice-origin aliasing and cannot support a
+# convergence claim.
+_RESOLUTION_STEPS = {"coarse": 16.0, "medium": 8.0, "fine": 4.0}
+_VERTICAL_INTERVALS = {"coarse": 2, "medium": 4, "fine": 8}
 _RAY_TOLERANCE_M = 0.15
 _POSE_TOLERANCE_M = 0.05
 _FORWARD_ALIGNMENT_MIN = 0.999
@@ -61,7 +65,20 @@ def _parser() -> argparse.ArgumentParser:
         metavar=("COARSE", "MEDIUM", "FINE"),
         default=tuple(_RESOLUTION_STEPS.values()),
         help=(
-            "coarse/medium/fine 3-D lattice steps; values must be positive and strictly decrease"
+            "coarse/medium/fine 3-D lattice steps; values must be positive, "
+            "strictly decrease, and each coarser step must be an integer multiple "
+            "of the next"
+        ),
+    )
+    parser.add_argument(
+        "--vertical-intervals",
+        type=int,
+        nargs=3,
+        metavar=("COARSE", "MEDIUM", "FINE"),
+        default=tuple(_VERTICAL_INTERVALS.values()),
+        help=(
+            "coarse/medium/fine vertical interval counts; values must strictly "
+            "increase and each finer count must be an integer multiple of the previous"
         ),
     )
     parser.add_argument("--horizontal-fov-deg", type=float, default=60.0)
@@ -127,7 +144,31 @@ def _resolution_steps(values: Sequence[float]) -> dict[str, float]:
     )
     if not resolved[0] > resolved[1] > resolved[2] > 0.0:
         raise RuntimeError("position-steps-m must be positive and strictly decrease")
+    for coarser, finer in zip(resolved[:-1], resolved[1:], strict=True):
+        ratio = coarser / finer
+        if abs(ratio - round(ratio)) > 1.0e-9:
+            raise RuntimeError(
+                "position-steps-m must define nested grids: each coarser step "
+                "must be an integer multiple of the next"
+            )
     return dict(zip(_RESOLUTION_STEPS, resolved, strict=True))
+
+
+def _resolution_vertical_intervals(values: Sequence[int]) -> dict[str, int]:
+    if len(values) != len(_VERTICAL_INTERVALS):
+        raise RuntimeError("vertical-intervals must contain coarse, medium, and fine values")
+    resolved = tuple(values)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in resolved):
+        raise RuntimeError("vertical-intervals must be positive integers")
+    if not 0 < resolved[0] < resolved[1] < resolved[2]:
+        raise RuntimeError("vertical-intervals must be positive and strictly increase")
+    adjacent_counts = zip(resolved[:-1], resolved[1:], strict=True)
+    if any(finer % coarser != 0 for coarser, finer in adjacent_counts):
+        raise RuntimeError(
+            "vertical-intervals must define nested levels: each finer count must "
+            "be an integer multiple of the previous"
+        )
+    return dict(zip(_VERTICAL_INTERVALS, resolved, strict=True))
 
 
 def _axis_values(minimum: float, maximum: float, spacing: float) -> tuple[float, ...]:
@@ -147,13 +188,47 @@ def _axis_values(minimum: float, maximum: float, spacing: float) -> tuple[float,
     return tuple(values)
 
 
-def _lattice(bounds: Any, spacing: float) -> list[tuple[float, float, float]]:
+def _axis_values_by_intervals(
+    minimum: float, maximum: float, interval_count: int
+) -> tuple[float, ...]:
+    if maximum < minimum:
+        raise RuntimeError("ViewPose bounds are inverted")
+    if (
+        isinstance(interval_count, bool)
+        or not isinstance(interval_count, int)
+        or interval_count < 1
+    ):
+        raise RuntimeError("vertical interval count must be a positive integer")
+    extent = maximum - minimum
+    if extent <= 1.0e-12:
+        return (float(minimum),)
+    return tuple(
+        float(minimum + extent * index / interval_count)
+        for index in range(interval_count + 1)
+    )
+
+
+def _lattice(
+    bounds: Any, spacing: float, *, vertical_intervals: int | None = None
+) -> list[tuple[float, float, float]]:
     minimum = bounds.minimum
     maximum = bounds.maximum
-    axes = tuple(
-        _axis_values(float(minimum[axis]), float(maximum[axis]), spacing) for axis in range(3)
+    horizontal_axes = tuple(
+        _axis_values(float(minimum[axis]), float(maximum[axis]), spacing) for axis in range(2)
     )
-    return [(x, y, z) for x in axes[0] for y in axes[1] for z in axes[2]]
+    vertical_axis = (
+        _axis_values(float(minimum[2]), float(maximum[2]), spacing)
+        if vertical_intervals is None
+        else _axis_values_by_intervals(
+            float(minimum[2]), float(maximum[2]), vertical_intervals
+        )
+    )
+    return [
+        (x, y, z)
+        for x in horizontal_axes[0]
+        for y in horizontal_axes[1]
+        for z in vertical_axis
+    ]
 
 
 def _viewpose_universe_sha256(
@@ -769,6 +844,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         args.height,
     )
     resolution_steps = _resolution_steps(args.position_steps_m)
+    vertical_intervals = _resolution_vertical_intervals(args.vertical_intervals)
     source_state = committed_source_state(Path(__file__))
     authority = resolve_project_citylite_authority(args.scene_contract)
     activate_local_isaaclab_source()
@@ -894,7 +970,11 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             print(f"native-n1-sweep: resolution={resolution_id}", flush=True)
             positions = [
                 position
-                for position in _lattice(scan.bounds, spacing)
+                for position in _lattice(
+                    scan.bounds,
+                    spacing,
+                    vertical_intervals=vertical_intervals[resolution_id],
+                )
                 if not any(_box_distance(position, box) < 0.75 for box in scan.protected_boxes)
             ]
             resolution_position_counts[resolution_id] = len(positions)
@@ -1047,6 +1127,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "sampling": {
                 "kind": "native-flight-volume-lattice-v2",
                 "resolution_spacing_m": resolution_steps,
+                "vertical_interval_counts": vertical_intervals,
                 "yaw_values_deg": list(yaw_values),
                 "pitch_mode": "fixed-episode-camera-mount",
                 "protected_clearance_m": 0.75,
@@ -1125,6 +1206,7 @@ def main(argv: list[str] | None = None) -> int:
             args.height,
         )
         _resolution_steps(args.position_steps_m)
+        _resolution_vertical_intervals(args.vertical_intervals)
         payload = _scan(args)
         if args.pose_differential_probe_only:
             probe = payload.get("probe")

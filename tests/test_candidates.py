@@ -16,6 +16,7 @@ from md_qd_swarm.runtime.candidates import (
     CandidateGenerationBudget,
     generate_route_candidates,
 )
+from md_qd_swarm.runtime.receipts import realized_descriptor_evidence_hash
 from md_qd_swarm.runtime.richness import audit_candidate_prefix_spread, audit_candidate_richness
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
 
@@ -314,6 +315,32 @@ def test_prefix_descriptor_audit_does_not_promote_planned_cells_to_realized() ->
     assert set(audit.realized_cell_counts) == {"1", "0.75", "0.5", "0.25"}
     assert audit.realized_cell_counts["0.5"] >= 1
     assert audit.formal is False
+
+
+def test_full_execution_recomputes_the_same_descriptor_coordinates_as_planning() -> None:
+    catalogue, episode = _episode(4)
+    candidate = generate_route_candidates(
+        episode=episode.public_spec,
+        catalogue=catalogue,
+        seed=2026072602,
+        budget=CandidateGenerationBudget(candidate_count=1),
+        qd_enabled=False,
+    )[0]
+    pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
+    applied_positions = tuple(
+        tuple(pose_map[pose_id].position.as_tuple() for pose_id in route)
+        for route in candidate.agent_route_pose_ids
+    )
+    event_count = sum(len(events) for events in candidate.agent_communication_pose_ids)
+    realized, _ = realized_descriptor_evidence_hash(
+        applied_positions,
+        bounds_min=catalogue.bounds_min.as_tuple(),
+        bounds_max=catalogue.bounds_max.as_tuple(),
+        successful_communication_events=event_count,
+        commanded_communication_events=event_count,
+    )
+
+    assert realized == candidate.descriptor
 
 
 def test_qd_archive_parent_produces_real_geometry_mutations_for_next_episode() -> None:

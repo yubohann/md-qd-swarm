@@ -1038,7 +1038,10 @@ def normalize_n1_diagnostic_sweep(
     source_schema = observations.get("schema") if isinstance(observations, Mapping) else None
     if (
         not isinstance(observations, Mapping)
-        or source_schema not in (NATIVE_N1_DIAGNOSTIC_SCHEMA, NATIVE_N1_DIAGNOSTIC_SCHEMA_V3)
+        or source_schema not in (
+            NATIVE_N1_DIAGNOSTIC_SCHEMA,
+            NATIVE_N1_DIAGNOSTIC_SCHEMA_V3,
+        )
         or observations.get("geometry_evidence_kind") != NATIVE_RAYCAST_GEOMETRY_KIND
     ):
         raise NativeEvidenceError(
@@ -1072,29 +1075,51 @@ def normalize_n1_diagnostic_sweep(
         ):
             raise NativeEvidenceError("N1 v3 diagnostic lacks a Git source revision")
         if observations.get("source_tree_clean") is not True:
-            raise NativeEvidenceError("N1 v3 diagnostic was not captured from a clean source tree")
+            raise NativeEvidenceError("N1 diagnostic was not captured from a clean source tree")
         _sha256(observations.get("tool_sha256"), "tool_sha256")
         sampling = observations.get("sampling")
         if not isinstance(sampling, Mapping) or sampling.get("kind") != (
             "native-flight-volume-lattice-v2"
         ):
-            raise NativeEvidenceError("N1 v3 diagnostic lacks the corrected 3-D lattice contract")
+            raise NativeEvidenceError("N1 diagnostic lacks the corrected 3-D lattice contract")
         if sampling.get("bounds_endpoint_inclusive") is not True:
-            raise NativeEvidenceError("N1 v3 lattice must include both flight-volume endpoints")
+            raise NativeEvidenceError("N1 lattice must include both flight-volume endpoints")
         if sampling.get("pitch_mode") != "fixed-episode-camera-mount":
-            raise NativeEvidenceError("N1 v3 diagnostic has an unsupported pitch contract")
+            raise NativeEvidenceError("N1 diagnostic has an unsupported pitch contract")
         steps = sampling.get("resolution_spacing_m")
         required_resolutions = ("coarse", "medium", "fine")
         if not isinstance(steps, Mapping) or set(steps) != set(required_resolutions):
-            raise NativeEvidenceError("N1 v3 diagnostic has invalid position resolution steps")
+            raise NativeEvidenceError("N1 diagnostic has invalid position resolution steps")
         resolved_steps = tuple(
             _finite(steps[key], f"sampling.{key}") for key in required_resolutions
         )
         if not resolved_steps[0] > resolved_steps[1] > resolved_steps[2] > 0.0:
-            raise NativeEvidenceError("N1 v3 position steps must be positive and strictly decrease")
+            raise NativeEvidenceError("N1 position steps must be positive and strictly decrease")
+        if "vertical_interval_counts" in sampling:
+            if any(
+                abs(coarser / finer - round(coarser / finer)) > 1.0e-9
+                for coarser, finer in zip(resolved_steps[:-1], resolved_steps[1:], strict=True)
+            ):
+                raise NativeEvidenceError("N1 horizontal grids must be nested")
+            vertical = sampling.get("vertical_interval_counts")
+            if not isinstance(vertical, Mapping) or set(vertical) != set(required_resolutions):
+                raise NativeEvidenceError("N1 diagnostic lacks vertical interval counts")
+            resolved_vertical = tuple(vertical[key] for key in required_resolutions)
+            if any(
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+                for value in resolved_vertical
+            ) or not resolved_vertical[0] < resolved_vertical[1] < resolved_vertical[2]:
+                raise NativeEvidenceError("N1 vertical interval counts are invalid")
+            if any(
+                finer % coarser != 0
+                for coarser, finer in zip(
+                    resolved_vertical[:-1], resolved_vertical[1:], strict=True
+                )
+            ):
+                raise NativeEvidenceError("N1 vertical grids must be nested")
         yaw_values = sampling.get("yaw_values_deg")
         if not isinstance(yaw_values, list) or not yaw_values:
-            raise NativeEvidenceError("N1 v3 diagnostic must enumerate public yaw values")
+            raise NativeEvidenceError("N1 diagnostic must enumerate public yaw values")
         resolved_yaws = tuple(_finite(value, "sampling.yaw_values_deg") for value in yaw_values)
         if len(set(resolved_yaws)) != len(resolved_yaws):
             raise NativeEvidenceError("N1 v3 yaw values must be unique")

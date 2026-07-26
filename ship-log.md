@@ -1,5 +1,26 @@
 # Ship Log
 
+## 2026-07-26 descriptor, N1 lattice, and collision pre-run audit
+
+The planned and realised QD descriptors now use the same communication-load
+coordinate. Full execution is regression-tested for exact identity. The
+16-seed asymmetric CPU pressure artifact contains 576 rows over 1/2/4/8 UAVs;
+the minimum realised occupancy is five cells and its SHA-256 is
+`103F00683A03496EB0A52963309E6F41DBEB8464A76AA2923D2618491D0BB37D`.
+This is not native QD evidence.
+
+The N1 diagnostic now separates nested `16/8/4 m` horizontal refinement from
+`2/4/8` vertical intervals. The change targets a measured omission in the
+8.9--15.0 m slab; it does not change N0 or claim convergence before a clean
+native rerun. Collision discovery also rejects explicitly disabled collision
+schemas, and a proxy-free PhysX domain audit is ready for native execution.
+
+Focused/full pytest, Ruff, the 69-file repository checker, editable install,
+isolated sdist/wheel builds, and `git diff --check` pass. Package version stays
+`0.1.0`; all pre-existing schema, representation, and tool version strings are
+unchanged. Native collision, N1, N2, N3-N5, strong-baseline, QD and RL claims
+remain open.
+
 ## 2026-07-26 validation admission and native camera differential probe
 
 The frozen validation-screening block now has an executable admission path:

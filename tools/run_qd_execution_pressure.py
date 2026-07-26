@@ -40,10 +40,52 @@ def _parser() -> argparse.ArgumentParser:
 def _prefix(route: tuple[str, ...], fraction: float) -> tuple[str, ...]:
     if not route:
         raise ValueError("route must contain at least one waypoint")
+    if fraction == 0.0:
+        return ()
     return route[: max(1, math.ceil(len(route) * fraction))]
 
 
-def _audit_condition(episode, catalogue, candidates, fraction: float) -> dict[str, object]:
+def _agent_completion_fractions(
+    *,
+    profile: str,
+    nominal_fraction: float,
+    candidate_index: int,
+    routes: tuple[tuple[str, ...], ...],
+    pose_map,
+) -> tuple[float, ...]:
+    fleet_size = len(routes)
+    if profile in {"uniform", "communication-blackout"}:
+        return tuple(nominal_fraction for _ in routes)
+    if profile == "staggered":
+        ladder = (1.0, 0.75, 0.5, 0.25)
+        return tuple(
+            ladder[(candidate_index + agent_index) % len(ladder)]
+            for agent_index in range(fleet_size)
+        )
+    if profile == "single-agent-survivor":
+        survivor = candidate_index % fleet_size
+        return tuple(1.0 if index == survivor else 0.0 for index in range(fleet_size))
+    mean_heights = tuple(
+        sum(pose_map[pose_id].position.z for pose_id in route) / len(route)
+        for route in routes
+    )
+    if profile == "low-altitude-suppressed":
+        suppressed = min(range(fleet_size), key=lambda index: mean_heights[index])
+    elif profile == "high-altitude-suppressed":
+        suppressed = max(range(fleet_size), key=lambda index: mean_heights[index])
+    else:
+        raise ValueError(f"unsupported execution pressure profile {profile}")
+    return tuple(0.25 if index == suppressed else nominal_fraction for index in range(fleet_size))
+
+
+def _audit_condition(
+    episode,
+    catalogue,
+    candidates,
+    fraction: float,
+    *,
+    profile: str = "uniform",
+) -> dict[str, object]:
     pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
     planned = tuple(candidate.descriptor for candidate in candidates)
     realized: list[tuple[float, float, float]] = []
@@ -52,9 +94,21 @@ def _audit_condition(episode, catalogue, candidates, fraction: float) -> dict[st
     commanded_waypoints = 0
     successful_events = 0
     commanded_events = 0
-    for candidate in candidates:
+    applied_fraction_vectors: set[tuple[float, ...]] = set()
+    for candidate_index, candidate in enumerate(candidates):
+        agent_fractions = _agent_completion_fractions(
+            profile=profile,
+            nominal_fraction=fraction,
+            candidate_index=candidate_index,
+            routes=candidate.agent_route_pose_ids,
+            pose_map=pose_map,
+        )
+        applied_fraction_vectors.add(agent_fractions)
         applied_routes = tuple(
-            _prefix(route, fraction) for route in candidate.agent_route_pose_ids
+            _prefix(route, agent_fraction)
+            for route, agent_fraction in zip(
+                candidate.agent_route_pose_ids, agent_fractions, strict=True
+            )
         )
         applied_waypoints += sum(len(route) for route in applied_routes)
         commanded_waypoints += sum(len(route) for route in candidate.agent_route_pose_ids)
@@ -66,10 +120,11 @@ def _audit_condition(episode, catalogue, candidates, fraction: float) -> dict[st
         commanded_for_candidate = sum(
             len(events) for events in candidate.agent_communication_pose_ids
         )
-        for route, events in zip(
-            applied_routes, candidate.agent_communication_pose_ids, strict=True
-        ):
-            successful_for_candidate += sum(event in route for event in events)
+        if profile != "communication-blackout":
+            for route, events in zip(
+                applied_routes, candidate.agent_communication_pose_ids, strict=True
+            ):
+                successful_for_candidate += sum(event in route for event in events)
         descriptor, evidence_hash = realized_descriptor_evidence_hash(
             applied_positions,
             bounds_min=catalogue.bounds_min.as_tuple(),
@@ -83,11 +138,13 @@ def _audit_condition(episode, catalogue, candidates, fraction: float) -> dict[st
         commanded_events += commanded_for_candidate
     spread = audit_realized_descriptor_spread(planned, tuple(realized))
     return {
+        "execution_profile": profile,
         "completion_fraction": fraction,
         "candidate_count": len(candidates),
         "applied_waypoint_fraction": applied_waypoints / max(1, commanded_waypoints),
         "communication_success_fraction": successful_events / max(1, commanded_events),
         "unique_applied_descriptor_evidence_hashes": len(set(evidence_hashes)),
+        "unique_agent_completion_vectors": len(applied_fraction_vectors),
         "planned_cell_count": spread.planned_cell_count,
         "realized_cell_count": spread.realized_cell_count,
         "planned_entropy": spread.planned_entropy,
@@ -147,6 +204,22 @@ def run_pressure(
                 row = _audit_condition(episode.public_spec, catalogue, candidates, fraction)
                 row["candidate_seed"] = 2026072602 + fleet_size * 100 + seed_index
                 fleet_rows.append(row)
+            for profile, fraction in (
+                ("staggered", 0.75),
+                ("single-agent-survivor", 1.0),
+                ("low-altitude-suppressed", 0.75),
+                ("high-altitude-suppressed", 0.75),
+                ("communication-blackout", 1.0),
+            ):
+                row = _audit_condition(
+                    episode.public_spec,
+                    catalogue,
+                    candidates,
+                    fraction,
+                    profile=profile,
+                )
+                row["candidate_seed"] = 2026072602 + fleet_size * 100 + seed_index
+                fleet_rows.append(row)
         rows[str(fleet_size)] = fleet_rows
     return {
         "schema": "md-qd-swarm.qd-execution-pressure.v1",
@@ -157,6 +230,13 @@ def run_pressure(
         "candidate_count": candidate_count,
         "seed_count": seed_count,
         "completion_fractions": list(fractions),
+        "asymmetric_execution_profiles": [
+            "staggered",
+            "single-agent-survivor",
+            "low-altitude-suppressed",
+            "high-altitude-suppressed",
+            "communication-blackout",
+        ],
         "fleets": rows,
     }
 

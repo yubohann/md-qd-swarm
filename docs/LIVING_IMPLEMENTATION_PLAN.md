@@ -1,9 +1,27 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-25（本轮收口：N0 传感器独立、时序协作预检、N2 loss-set 修复、QD/RL 几何身份）
+- 最后更新：2026-07-26（本轮收口：QD descriptor 坐标、N1 嵌套三维采样、原生碰撞审计）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
+
+### 2026-07-26 四天半执行锁
+
+从 2026-07-26 起只推进四条会直接决定论文实验是否成立的链，不再新增烟雾矩阵、
+合同层或无关重构：
+
+1. 固定 32 目标 manifest，完成水平 `16/8/4 m`、垂直 `2/4/8` 区间的原生 N1；
+2. 在同一 N1 上完成 evaluator-private bounded N2 和任务负载校准；
+3. 完成至少一个强基线与 Q1R1 的 32 目标原生 N3->N4->N5 receipt 闭环；
+4. 完成 realised QD occupancy 和 RL 双 episode 动作变化，再启动冻结队列。
+
+当前预运行审计没有放宽任何 Gate。16 种子、1/2/4/8 机、五种非对称故障加四档
+统一截断的 CPU 压力 artifact 共 576 行，最低 realised QD cell 为 5，SHA-256 为
+`103F00683A03496EB0A52963309E6F41DBEB8464A76AA2923D2618491D0BB37D`。
+它只排除了修正坐标后的 CPU 路线表示必然坍缩，不能替代原生 applied-pose receipt。
+旧 `12/6/4 m` N1 因水平网格不嵌套且垂直层缺失，只保留为根因诊断。
+包版本、schema、representation 和 tool 版本字符串保持原值；新旧 artifact 只以落盘
+时间、source commit 和内容 hash 区分。
 
 本文档是项目唯一的实时执行状态页。它不替代
 [重构决策](RESTRUCTURE_DECISION_2026-07-24.md)，而是把决策拆成可执行工作、
@@ -635,6 +653,10 @@ arXiv 版本核验和作者 GitHub 代码核验。检索命中不等于阅读全
 | F-047 | 正式 receipt 可直接注入 target IDs | `ReceiptBuilder.observe()` 默认接受集合 | lifecycle 完整不证明 ID 来自相机 | 默认只接受 `ConfirmationSnapshot`；直接 ID 仅显式 test-only | 未标记直接注入被拒绝，perception snapshot 路径通过 |
 | F-048 | CPU exact-single 被误写为正式 N2 | “CPU 模型内精确”与“原生 benchmark formal”混为一谈 | 零 gap 不能跨几何/动力学模型外推 | `formal=false`，精确范围写入 metadata | CLI、funnel 和文档均不再给出 formal N2 |
 | F-049 | 候选低报成本却申请整段剩余预算 | proposal 使用 episode remaining budget | runtime 只查 token budget 会掩盖低报 | action budget 固定为被选候选 expected cost，CPU preflight 重算 | 超候选预算执行不能投影成学习 outcome |
+| F-050 | 完整执行也会落入不同 QD cell | planned 第三维是通信事件/航点，realised 第三维却是成功/命令通信 | 两者数值都在 `[0,1]` 不代表同一坐标 | realised 改为成功通信事件/实际位姿样本；完整执行做恒等回归 | 计划与完整执行 descriptor 完全一致；原生 receipt 再验证 |
+| F-051 | N1 加密混入换格点误差且垂直漏层 | `12/6/4 m` 非嵌套；8.9--15.0 m 用 6 m 步长只有 8.9/14.9/15.0 m | `6 m -> 4 m` 新增目标不能直接解释为收敛 | 水平固定 `16/8/4 m`，垂直独立为 `2/4/8` 个嵌套区间 | 固定 N0 原生 sweep 的 membership 在容差内收敛 |
+| F-052 | 明确禁用碰撞的 prim 被当成 collider | 仅检查应用了 `PhysicsCollisionAPI`，忽略 `collisionEnabled=false` | 有 schema 不等于 PhysX 启用 | 显式 false 优先；原生 PhysX 六轴 ray 审计结构域 | 原生 artifact 报告 collision prim 与覆盖率；动态接触仍单列 |
+| F-053 | 普通修复漂移内部版本字符串 | 未提交代码曾把 route representation 和 N1 schema 各升一级 | 版本号不能代替落盘时间和内容 hash | 提交前恢复全部既有版本字符串，并加搜索/回归 | `0.1.0`、既有 schema/representation/tool 字符串不变 |
 
 新失败必须记录最小复现、受影响 task hash、首次/最近出现时间、出现次数、证据路径和
 处置结果。同类失败连续三次后停止扩大实验矩阵，先做根因排查。
@@ -2082,7 +2104,10 @@ instance fix has a material effect. This remains explicitly non-formal, with
 the independent blockers for full ViewPose coverage, yaw/pitch convergence and
 surface/occlusion statistics intact.
 
-The next test keeps N0, the sensor and the time budget fixed and changes only
-the middle lattice from `8 m` to `6 m`, testing `6 m -> 4 m` membership
-convergence. No target, threshold, baseline or method parameter will be altered
-in response to this result.
+The next test keeps N0, the sensor and the time budget fixed, but corrects the
+sampling experiment itself: horizontal spacing is the nested `16/8/4 m`
+lattice and vertical refinement is independently nested at `2/4/8` intervals.
+The old proposed `6 m -> 4 m` comparison is retired because those horizontal
+grids are not nested and 6 m spacing omitted decision-relevant interior heights.
+No target, threshold, baseline or method parameter will be altered in response
+to the corrected result.

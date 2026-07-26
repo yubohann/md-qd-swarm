@@ -9,6 +9,7 @@ import pytest
 from md_qd_swarm.citylite_adapter import (
     ADAPTER_SCHEMA,
     ProjectCityLiteError,
+    _collision_enabled,
     _missing_material_target_category,
     _supported_structural_geometry,
     _under_static_roots,
@@ -35,6 +36,31 @@ class _TypedPrim:
 
     def IsA(self, schema: type[object]) -> bool:
         return self.schema is schema
+
+
+class _Attribute:
+    def __init__(self, value: bool | None) -> None:
+        self.value = value
+
+    def HasAuthoredValueOpinion(self) -> bool:
+        return self.value is not None
+
+    def Get(self) -> bool:
+        assert self.value is not None
+        return self.value
+
+
+class _CollisionPrim:
+    def __init__(self, *, schema: bool, enabled: bool | None) -> None:
+        self.schema = schema
+        self.enabled = enabled
+
+    def GetAppliedSchemas(self) -> list[str]:
+        return ["PhysicsCollisionAPI"] if self.schema else []
+
+    def GetAttribute(self, name: str) -> _Attribute:
+        assert name == "physics:collisionEnabled"
+        return _Attribute(self.enabled)
 
 
 def _contract(tmp_path: Path) -> Path:
@@ -94,6 +120,13 @@ def test_structural_domains_match_scanner_geometry_types() -> None:
     assert not _supported_structural_geometry(
         _TypedPrim(_GeometryTypes.RectLight), _GeometryTypes
     )
+
+
+def test_explicitly_disabled_collision_api_is_not_counted_as_physical_coverage() -> None:
+    assert _collision_enabled(_CollisionPrim(schema=True, enabled=True))
+    assert _collision_enabled(_CollisionPrim(schema=True, enabled=None))
+    assert not _collision_enabled(_CollisionPrim(schema=True, enabled=False))
+    assert not _collision_enabled(_CollisionPrim(schema=False, enabled=None))
 
 
 def test_static_root_check_cannot_match_a_shared_prefix() -> None:

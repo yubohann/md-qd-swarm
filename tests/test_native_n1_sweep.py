@@ -178,6 +178,39 @@ def test_position_steps_and_viewpose_hash_are_target_independent() -> None:
     assert first != sweep._viewpose_universe_sha256(positions, (0.0, 45.0), 15.0)
     with pytest.raises(RuntimeError, match="strictly decrease"):
         sweep._resolution_steps((4.0, 4.0, 2.0))
+    with pytest.raises(RuntimeError, match="nested grids"):
+        sweep._resolution_steps((12.0, 6.0, 4.0))
+
+
+def test_default_resolution_lattices_are_nested() -> None:
+    sweep = _sweep_module()
+
+    class Bounds:
+        minimum = (-46.0, -48.0, 8.9)
+        maximum = (46.0, 44.0, 15.0)
+
+    steps = tuple(sweep._resolution_steps((16.0, 8.0, 4.0)).values())
+    vertical = tuple(sweep._resolution_vertical_intervals((2, 4, 8)).values())
+    grids = tuple(
+        set(sweep._lattice(Bounds(), step, vertical_intervals=intervals))
+        for step, intervals in zip(steps, vertical, strict=True)
+    )
+    assert grids[0].issubset(grids[1])
+    assert grids[1].issubset(grids[2])
+
+
+def test_vertical_intervals_are_nested_and_fill_the_narrow_flight_slab() -> None:
+    sweep = _sweep_module()
+    assert sweep._resolution_vertical_intervals((2, 4, 8)) == {
+        "coarse": 2,
+        "medium": 4,
+        "fine": 8,
+    }
+    with pytest.raises(RuntimeError, match="nested levels"):
+        sweep._resolution_vertical_intervals((2, 3, 8))
+
+    values = sweep._axis_values_by_intervals(8.9, 15.0, 4)
+    assert values == pytest.approx((8.9, 10.425, 11.95, 13.475, 15.0))
 
 
 def test_native_target_manifest_preserves_private_ids() -> None:
@@ -246,6 +279,8 @@ def test_native_cli_defaults_match_frozen_sensor_geometry() -> None:
     assert args.vertical_fov_deg == 45.0
     assert args.width == 96
     assert args.height == 69
+    assert tuple(args.position_steps_m) == (16.0, 8.0, 4.0)
+    assert tuple(args.vertical_intervals) == (2, 4, 8)
 
 
 def test_fov_pair_rejects_inconsistent_explicit_vertical_fov() -> None:

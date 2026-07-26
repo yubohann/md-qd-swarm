@@ -145,7 +145,13 @@ def realized_descriptor_evidence_hash(
         )
         / len(flat),
         sum((position[2] - lower[2]) / spans[2] for position in flat) / len(flat),
-        min(1.0, successful / max(1, commanded)),
+        # Keep this coordinate in the same space as the planned candidate
+        # descriptor: communication events per route sample.  The previous
+        # implementation used successful/commanded events here while planning
+        # used commanded events/waypoints.  That semantic mismatch made a full
+        # execution move to another QD cell and penalised packet reliability as
+        # if it were communication load.
+        min(1.0, successful / len(flat)),
     )
     payload = {
         "applied_agent_positions": samples,

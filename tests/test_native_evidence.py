@@ -305,7 +305,8 @@ def _upgrade_n1_v3(observations: dict) -> dict:
     observations["tool_sha256"] = "5" * 64
     observations["sampling"] = {
         "kind": "native-flight-volume-lattice-v2",
-        "resolution_spacing_m": {"coarse": 8.0, "medium": 4.0, "fine": 2.0},
+        "resolution_spacing_m": {"coarse": 16.0, "medium": 8.0, "fine": 4.0},
+        "vertical_interval_counts": {"coarse": 2, "medium": 4, "fine": 8},
         "yaw_values_deg": [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0],
         "pitch_mode": "fixed-episode-camera-mount",
         "bounds_endpoint_inclusive": True,
@@ -378,6 +379,26 @@ def test_n1_v3_requires_endpoint_complete_target_independent_viewpose_metadata()
         f"coarse-p00000-y000-t{targets[0].target_id}"
     ]
     with pytest.raises(NativeEvidenceError, match="target-independent"):
+        normalize_n1_diagnostic_sweep(targets, observations)
+
+
+def test_n1_v3_rejects_non_nested_vertical_refinement() -> None:
+    scan = NativeGeometryScan.from_payload(_scan_payload())
+    targets = generate_native_targets(scan, scenario_hash="e" * 64, target_count=8, seed=7)
+    target_ids = {target.target_id for target in targets}
+    observations = _upgrade_n1_v3(
+        _n1_diagnostic(
+            targets,
+            visible_by_resolution={key: target_ids for key in ("coarse", "medium", "fine")},
+        )
+    )
+    observations["sampling"]["vertical_interval_counts"] = {
+        "coarse": 2,
+        "medium": 3,
+        "fine": 8,
+    }
+
+    with pytest.raises(NativeEvidenceError, match="vertical grids must be nested"):
         normalize_n1_diagnostic_sweep(targets, observations)
 
 
