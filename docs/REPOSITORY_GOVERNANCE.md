@@ -2,7 +2,7 @@
 
 ## One current tree
 
-The default branch contains one supported implementation for each responsibility. Git history is the archive. Superseded runners, copied source trees, frozen debug receipts, generated manifests, and status monoliths are removed from the current tree rather than renamed as history.
+The default branch contains one supported implementation for each responsibility. Superseded research plans and status monoliths are removed from the current tree; Git history is the immutable remote archive, and an ignored local cold-palace directory may be used for convenience. Generated data remains outside the repository and is bound by content hash. Historical evidence is preserved but cannot remain a current entry point.
 
 ## Required change discipline
 
@@ -34,10 +34,10 @@ experiments comparable and limits rework to the affected evidence layer.
 
 ## Retirement rule
 
-A file is retired when it is replaced, depends on a rejected scientific design, has no current entry point or test, duplicates another authority, or embeds machine/run-specific state. Before removal, confirm that no current import, CLI, test, schema, or documentation link requires it. The removal and reference repair are one commit.
+A file is retired when it is replaced, depends on a rejected scientific design, has no current entry point or test, duplicates another authority, or embeds machine/run-specific state. Before removal from the current tree, confirm that no current import, CLI, test, schema, or documentation link requires it. The deletion and reference repair are one coherent change.
 
-Recovery uses `git log -- <path>` and `git show <commit>:<path>`. Restoring an old file directly to the default branch is forbidden; port the needed behavior into the current architecture with tests.
+Recovery uses the ignored local cold-palace copy, `git log -- <path>`, or `git show <commit>:<path>`. Restoring an old file as a current authority is forbidden; port the needed idea into the current architecture with tests and a new evidence chain.
 
 ## Authority
 
-[RESTRUCTURE_DECISION_2026-07-24.md](RESTRUCTURE_DECISION_2026-07-24.md) is the sole current research architecture decision. README and CHANGELOG describe released repository state. Generated run status cannot override source contracts.
+[CURRENT_DOCUMENT_AUTHORITY.md](CURRENT_DOCUMENT_AUTHORITY.md) is the sole authority map. The current research architecture and execution order are defined only by [STRONG_RESEARCH_EXECUTION_PLAN_2026-07-27.md](STRONG_RESEARCH_EXECUTION_PLAN_2026-07-27.md). README and CHANGELOG summarize released repository state. Generated run status, historical plans, old queues and old freeze files cannot override source contracts.

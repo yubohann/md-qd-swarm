@@ -15,6 +15,10 @@
 !/reason/**
 !/ship-log.md
 
+# Historical plans may be kept locally for audit, but are removed from the
+# published main tree. Git history remains the immutable remote record.
+/archive_noncore_20260718/
+
 !/docs/
 !/docs/**
 !/examples/

@@ -1,6 +1,6 @@
 # MD-QD-Swarm
 
-Research foundations for a method-independent Rivermark City-Lite search-and-rescue benchmark and a context-conditioned online quality-diversity archive plus constrained reinforcement-learning selector. The shorter "contextual online QD+RL" label remains a hypothesis until native paired episodes establish it.
+Research foundations for a method-independent Rivermark City-Lite search-and-rescue benchmark and execution-grounded QD-RL. The proposed `RB-SF-SAC` selector learns target-free realised-behavior successor features over joint multi-UAV route options. Reward preferences may be recomposed only within fixed dynamics assumptions; visibility, communication, prior error, and faults condition the actor and critics and require held-out validation, OOD rejection, and online receipts. The project does not currently claim zero-shot generalization to an unseen disaster geometry, and every method claim remains a hypothesis until native receipts and matched-budget ablations establish it.
 
 ## Current Status
 
@@ -26,46 +26,22 @@ kinematics, return, energy, collision, communication, makespan, and bound
 evidence; the older distance-only capacity proxy remains non-formal. Native
 Isaac N1 convergence and N3-N5 remain open, so no method result is admitted.
 
-The binding design decision is [docs/RESTRUCTURE_DECISION_2026-07-24.md](docs/RESTRUCTURE_DECISION_2026-07-24.md). The detailed audit is [docs/ROOT_CAUSE_AUDIT_2026-07-24.md](docs/ROOT_CAUSE_AUDIT_2026-07-24.md), the architecture sequence is [docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md](docs/RESTRUCTURE_BLUEPRINT_2026-07-24.md), and current work, gates, failures, and review triggers are tracked in the [living implementation plan](docs/LIVING_IMPLEMENTATION_PLAN.md). Runtime freeze, no-rerun, five-day deadline, and version-string rules are in the [experiment execution policy](docs/EXPERIMENT_EXECUTION_POLICY.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
-
-The 2024-2026 literature and GitHub evidence review is [docs/LITERATURE_REVIEW_2024_2026.md](docs/LITERATURE_REVIEW_2024_2026.md). It records the downloaded corpus, pinned implementation commits, reproducible CPU tests, and the revised three-dimensional visibility, communication, safety, heterogeneous-fleet, and generalization requirements.
+The [current document authority](docs/CURRENT_DOCUMENT_AUTHORITY.md) identifies one active research plan and separates current decisions from historical evidence. The sole plan is [docs/STRONG_RESEARCH_EXECUTION_PLAN_2026-07-27.md](docs/STRONG_RESEARCH_EXECUTION_PLAN_2026-07-27.md); the focused 2025--2026 algorithm and source review is [docs/LITERATURE_REVIEW_2025_2026_RL_CORE.md](docs/LITERATURE_REVIEW_2025_2026_RL_CORE.md). Runtime freeze, failure, no-rerun, and version-string rules are in the [experiment execution policy](docs/EXPERIMENT_EXECUTION_POLICY.md). Repository rules are in [docs/REPOSITORY_GOVERNANCE.md](docs/REPOSITORY_GOVERNANCE.md).
 
 The current recall/3-D fix ledger is [docs/SEARCH3D_RECALL_FIX_2026-07-25.md](docs/SEARCH3D_RECALL_FIX_2026-07-25.md). It records the 63-case structure-conditioned generation audit, the N1 admission rule, and the remaining native Isaac N4/N5 wiring boundary.
 
-The five-day execution is frozen in [docs/FINAL_FIVE_DAY_PROMPT.md](docs/FINAL_FIVE_DAY_PROMPT.md)
-and [docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md](docs/FIVE_DAY_FROZEN_EXECUTION_PLAN.md). The current
-queue is 534 deduplicated physical jobs (train 60, validation 294, test 180); formal execution
-uses the batch protocol in `tools/run_experiment_queue.py`. A valid existing result is adopted
-after hash/evidence validation, so a missing optional log does not trigger a rerun. This queue,
-the version string `0.1.0`, and the claim boundaries are frozen for the run window.
+The old five-day documents, 534-job queue, fixed `N5/N2` endpoints, and linear
+TD selector are historical material. They must not be launched or cited as the
+current experiment. Formal execution is blocked until the project-owned native
+backend, strict 3-D N1, bounded native N2, N3--N5 receipts, realised-QD evidence,
+and `RB-SF-SAC` algorithm gates pass. A new content-hashed freeze and queue may
+be generated only after those gates. Failed episodes remain in the denominator.
 
-The formal centre task is visual-limited: `haze` is the main profile, `clear`
-is the positive control, and `smoke` is the severe stress arm. They reuse the
-same Scenario/N0, route, camera geometry and physics seed. Every non-clear job
-is blocked on `gate:native-visual-limited-calibration` until a native pilot
-covers at least four targets in each of the 3--6, 6--10 and 10--14 m bins.
-The primary time endpoints are the N5/N2 time-curve area and time to 50% N2;
-time to 80% N2 is clear-only because haze/smoke may be legitimately censored.
-
-Blind test jobs additionally require two machine-readable validation admissions.
-After all 48 frozen validation-screening results exist, build them with:
-
-```powershell
-$python = 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe'
-& $python tools/build_validation_admission.py `
-  --queue artifacts/five-day/queue.json `
-  --freeze examples/five_day_experiment_freeze.json `
-  --results-dir artifacts/five-day/results `
-  --base-admissions artifacts/five-day/admissions-pre-validation.json `
-  --output artifacts/five-day/admissions.json
-```
-
-The command fails closed on a missing or malformed result, a non-formal N0-N5
-funnel, changed paired N0-N2 IDs, non-native QD descriptors, absent strong
-native baselines, or paired RL degradation. Failed episodes remain in the
-screening and contribute zero N5; they are never deleted or silently rerun.
-The queue also carries the canonical experiment-freeze SHA-256, so changing a
-quality threshold after queue creation invalidates validation admission.
+The intended centre condition is visual limited, but the label is calibrated
+per sensor modality. `haze` is the planned main arm, `clear` is the positive
+control, and `smoke` is a severe stress arm only after RGB/depth/semantic native
+calibration. Bounded N2 results are reported as intervals, not a fabricated
+point denominator.
 
 For a frozen CPU contract bundle, the evaluator-only bounded planner can be
 run without exposing target truth to the method:
@@ -142,8 +118,8 @@ must not be converted into paper claims.
 
 The project-owned native scene adapter and its explicit non-admission boundary are recorded
 in [docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md](docs/NATIVE_CITYLITE_ASSET_AUDIT_2026-07-25.md).
-The separate external target-free runtime smoke is retained only as a historical reference in
-[docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md](docs/NATIVE_TARGET_FREE_SMOKE_2026-07-25.md);
+The separate external target-free runtime smoke was removed from the current branch with the
+other retired plans. It remains available only in Git history before the current authority reset;
 it is not evidence for this benchmark or any N0-N5 gate.
 
 ## Install
@@ -254,8 +230,9 @@ The v1-v14 files produced through another repository and stored in
 admission, and paper evidence. They may only explain historical failure modes.
 The corrected project-owned adapter has produced a non-admitted geometry scan
 and a bounded, non-admitted N1 diagnostic. They do not establish converged N1,
-N2, native execution, N5 confirmation, or any QD/RL result. The live status is recorded in
-[`ship-log.md`](ship-log.md) and [`docs/LIVING_IMPLEMENTATION_PLAN.md`](docs/LIVING_IMPLEMENTATION_PLAN.md).
+N2, native execution, N5 confirmation, or any QD/RL result. Current authority and blockers are
+recorded in [`docs/CURRENT_DOCUMENT_AUTHORITY.md`](docs/CURRENT_DOCUMENT_AUTHORITY.md) and
+[`docs/TERMINAL_VALIDITY_AUDIT_2026-07-27.md`](docs/TERMINAL_VALIDITY_AUDIT_2026-07-27.md).
 
 The N1 diagnostic currently spawns conservative AABB collision proxies for its
 coarse PhysX filter. It reports that fact and must not be cited as native city

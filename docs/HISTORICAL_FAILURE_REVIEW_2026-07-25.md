@@ -15,8 +15,8 @@
 artifact，`guarded` 表示当前测试/validator 已拦截，`open` 表示尚未有正式证据，
 不能当成已解决，也不能写进论文结论。
 
-本清单完成后的增量故障 F-025--F-049 记录在实时
-[实施计划](LIVING_IMPLEMENTATION_PLAN.md#12-失败账本)。其中 F-041 已废除固定
+本清单完成后的增量故障 F-025--F-049 记录在现已归档的
+[历史实施计划（删除前 commit）](https://github.com/yubohann/md-qd-swarm/blob/112601cfc461cc97b462ce881664c193659c22b7/docs/LIVING_IMPLEMENTATION_PLAN.md#12-%E5%A4%B1%E8%B4%A5%E8%B4%A6%E6%9C%AC)。其中 F-041 已废除固定
 generation visibility：当前 N0 使用传感器无关的结构暴露规则，range/FOV/pitch 只在
 N1 及以后生效。H-014 的原文字段名只保留为历史问题描述，不是当前接口。
 

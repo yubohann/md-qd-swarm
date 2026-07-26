@@ -7,8 +7,8 @@ TaskSpec" correctly identified scattered configuration, but the proposed
 single hash mixed hidden target generation with experimental resources. The
 current decision is three linked contracts: `ScenarioSpec` for hidden world
 identity, method-independent `EpisodeSpec` for a physical trial, and
-`MethodSpec` for the treatment arm, as
-specified in [LIVING_IMPLEMENTATION_PLAN.md](LIVING_IMPLEMENTATION_PLAN.md).
+`MethodSpec` for the treatment arm, as historically specified in
+[the implementation plan at the last pre-removal commit](https://github.com/yubohann/md-qd-swarm/blob/112601cfc461cc97b462ce881664c193659c22b7/docs/LIVING_IMPLEMENTATION_PLAN.md).
 
 This document is the canonical repository copy of the root-cause audit. It
 records design evidence and boundaries; it is not a claim that native Isaac
@@ -127,8 +127,9 @@ and physical evidence remain open.
   resolved communication assumptions and receipt metrics, per-agent action
   chain fields, private geometric N3 projection, manifest/ViewPose tamper checks,
   and static private-import rejection. Full evidence is in
-  `CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md`; see
-  `LITERATURE_REVIEW_2024_2026.md` for evidence and remaining limits.
+  `CONTRACT_RESTRUCTURE_AUDIT_2026-07-25.md`; see the archived
+  `https://github.com/yubohann/md-qd-swarm/blob/112601cfc461cc97b462ce881664c193659c22b7/docs/LITERATURE_REVIEW_2024_2026.md`
+  for historical evidence and remaining limits.
 
 ## Still Open
 

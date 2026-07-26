@@ -212,7 +212,9 @@ pitch, position lattice and yaw lattice fixed. Wide 104x72.9 and contract-old
 90x60 cameras let one height see 29/32 and 28/32 targets respectively. The
 frozen 60x45 camera retained 32/32 fine N1 and reduced best-single-height
 coverage to 24/32. Artifact hashes and non-admission boundaries are recorded
-in `docs/LIVING_IMPLEMENTATION_PLAN.md`; no native method claim is made.
+in the deleted historical plan recoverable with
+`git show 112601cfc461cc97b462ce881664c193659c22b7:docs/LIVING_IMPLEMENTATION_PLAN.md`;
+no native method claim is made.
 
 EpisodeSpec, CLI, native N1 defaults and queue admission identity now carry the
 60x45 sensor explicitly. Package version remains exactly `0.1.0`. The visual
@@ -758,7 +760,9 @@ Branch: `main`
 Status: verified locally; publication recorded by the commit containing this entry
 
 The downloaded paper/source corpus and pinned GitHub implementations are
-recorded in `docs/LITERATURE_REVIEW_2024_2026.md`. The review corrected
+recorded in the deleted historical review recoverable with
+`git show 112601cfc461cc97b462ce881664c193659c22b7:docs/LITERATURE_REVIEW_2024_2026.md`.
+The review corrected
 distance-only visibility, communication labels, route-pool unions and
 single-chain action tokens without claiming native Isaac N3-N5 completion.
 
