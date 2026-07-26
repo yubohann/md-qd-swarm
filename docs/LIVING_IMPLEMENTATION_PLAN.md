@@ -2038,3 +2038,10 @@ requires an exact digest match. A globally registered strong baseline also
 counts only when it is present in the frozen paired comparator set. These are
 fail-closed identity checks and do not alter the frozen job list or queue job
 SHA-256.
+
+The clean-run preflight then found a probe-only control-flow defect before
+Isaac startup: the early return did not write its payload and `main()` indexed
+the full-sweep `resolutions` field, overwriting a successful probe as a
+`KeyError` failure. The probe now writes before returning and emits a dedicated
+completion summary; a unit regression supplies a probe payload with no
+resolution rows and requires exit code zero.

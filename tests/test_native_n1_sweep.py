@@ -101,6 +101,26 @@ def test_pose_differential_probe_rejects_usd_closure_failure() -> None:
     assert result["image_follows_current_usd_pose"] is False
 
 
+def test_pose_differential_main_does_not_require_resolution_rows(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sweep = _sweep_module()
+    monkeypatch.setattr(
+        sweep,
+        "_scan",
+        lambda _args: {
+            "probe": {"evaluation": {"image_follows_current_usd_pose": True}}
+        },
+    )
+    assert sweep.main(["--geometry", "unused.json", "--pose-differential-probe-only"]) == 0
+    summary = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert summary == {
+        "status": "pose-differential-probed",
+        "formal": False,
+        "image_follows_current_usd_pose": True,
+    }
+
+
 def test_semantic_target_ids_reject_non_integer_renderer_id() -> None:
     sweep = _sweep_module()
     with pytest.raises(RuntimeError, match="non-integer id"):

@@ -859,7 +859,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 camera_semantic_metadata=camera_semantic_metadata,
                 np=np,
             )
-            return {
+            payload = {
                 "schema": "md-qd-swarm.native-camera-pose-differential-probe.v1",
                 **source_state,
                 "formal": False,
@@ -881,6 +881,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                 "collision_proxy_paths": list(proxy_paths),
                 "target_prim_paths": list(target_paths),
             }
+            _write(args.output, payload)
+            print(f"native-n1-sweep: artifact-written={args.output}", flush=True)
+            return payload
         rows: list[dict[str, Any]] = []
         observed_semantic_target_ids: set[int] = set()
         measured_fov: tuple[float, float] | None = None
@@ -1123,9 +1126,25 @@ def main(argv: list[str] | None = None) -> int:
         )
         _resolution_steps(args.position_steps_m)
         payload = _scan(args)
-        print(
-            json.dumps({"status": "scanned", "formal": False, "rows": len(payload["resolutions"])})
-        )
+        if args.pose_differential_probe_only:
+            probe = payload.get("probe")
+            evaluation = probe.get("evaluation") if isinstance(probe, Mapping) else None
+            if not isinstance(evaluation, Mapping):
+                raise RuntimeError("pose differential probe lacks evaluation")
+            summary = {
+                "status": "pose-differential-probed",
+                "formal": False,
+                "image_follows_current_usd_pose": bool(
+                    evaluation.get("image_follows_current_usd_pose", False)
+                ),
+            }
+        else:
+            summary = {
+                "status": "scanned",
+                "formal": False,
+                "rows": len(payload["resolutions"]),
+            }
+        print(json.dumps(summary))
         return 0
     except Exception as exc:
         failure = {

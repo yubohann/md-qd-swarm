@@ -23,6 +23,8 @@ renders a warmed A-B-A look sequence and records USD/Fabric pose closure,
 target-instance pixels and frame hashes. Its native execution is pending a
 clean commit; the old 6,376-render artifact remains non-admitted until this
 probe resolves Fabric image timing and the instance-fixed sweep is rerun.
+Preflight also repaired a probe-only control-flow error that would have skipped
+artifact writing and then indexed full-sweep resolution rows.
 
 Focused and full pytest runs, Ruff, the 66-file repository checker, editable
 installation, and isolated sdist/wheel builds passed. The package version

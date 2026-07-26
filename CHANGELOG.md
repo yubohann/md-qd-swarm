@@ -19,6 +19,8 @@
   no longer establish the current target's witness. Added a clean-run A-B-A
   camera-pose differential mode that records USD/Fabric closure, per-instance
   semantic pixels and RGB/depth/semantic hashes before the full sweep is rerun.
+  The probe-only control flow now writes its artifact and reports its own
+  completion schema instead of indexing full-sweep resolution rows.
 - Rechecked the visual-limited framing against FALCON (T-RO, pinned commit
   `312eb4d32c6c7af1a482f94a0a204aa2bb150cca`) and FIReStereo (RA-L 2025,
   pinned commit `54cb48b606e4f5b84219931ca6322a70264367ce`). Finite FoV/range and
