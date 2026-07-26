@@ -4,6 +4,15 @@
 
 ### Changed
 
+- Added a native descriptor provenance guard: applied-pose descriptors require
+  positive samples and a SHA-256 evidence digest, while missing descriptors
+  must remain empty. Added a public route-prefix spread audit and an effective
+  single-height 2-D diagnostic threshold (`0.80`) for native target richness.
+- Expanded the QD execution-pressure replay to 16 candidate seeds per fleet.
+  The artifact contains one 8-UAV, 50%-completion collapse from five planned
+  cells to three realised cells; planned occupancy is therefore not a stable
+  realised claim.
+
 - Added applied-pose QD execution-pressure diagnostics. The CPU replay records
   a real 8-agent three-cell collapse case at 50% completion; planned 4--10
   cell counts are no longer treated as stable realised evidence.

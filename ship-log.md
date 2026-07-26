@@ -14,6 +14,26 @@ after paired validation without changing Q1R1/Q0R1 factor identity. Public
 candidate generation is regression-tested against different hypothetical
 private target seeds. Package version remains exactly `0.1.0`.
 
+## 2026-07-26 descriptor provenance and 16-seed QD stress
+
+The expanded CPU pressure artifact
+`debug/qd_execution_pressure_20260726_seed16.json` has SHA-256
+`00d066413584492dafa23a9a73e13bf410fbdc5209018e6f10da6c3fec4d30ef`.
+It covers 16 candidate seeds per fleet and reproduces one 8-UAV, 50%-completion
+collapse from five planned QD cells to three realised cells (ratio `0.6`).
+This is diagnostic only and keeps native QD admission open.
+
+Receipt construction now fails closed when a native applied-pose descriptor has
+no positive sample count or evidence digest, and missing descriptors cannot
+carry zero-looking values as a substitute. The native richness audit also
+rejects an effective single-height visibility fraction at or above `0.80` when
+the N1 diagnostic provides that measurement. The old complete N1 artifact
+measured `28/32` at one rendered height; the current capacity-calibrated
+manifest must be rescanned before this becomes a benchmark decision.
+
+The current-manifest native sweep was attempted before commit and was rejected
+by the clean-source guard. No result from that attempt is admitted.
+
 ## 2026-07-26 native 32-target N1 diagnostic
 
 Published source `25cb66c` regenerated the frozen 32-target

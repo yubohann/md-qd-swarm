@@ -146,6 +146,19 @@ def test_project_outcome_rejects_receipt_without_realized_descriptor_evidence() 
         project_outcome(proposal, token, receipt, admissible_inside_ids=frozenset())
 
 
+def test_native_descriptor_source_requires_applied_samples_and_digest() -> None:
+    builder = ReceiptBuilder(make_token())
+    for stage in LIFECYCLE:
+        builder.advance(stage)
+    with pytest.raises(ValueError, match="native descriptor requires samples"):
+        builder._record_observation(
+            set(),
+            set(),
+            1.0,
+            realized_descriptor_source="native-applied-pose-v1",
+        ).build()
+
+
 @pytest.mark.parametrize("bad_value", [-1.0, math.inf, math.nan])
 def test_direct_receipt_construction_rejects_invalid_telemetry(bad_value: float) -> None:
     token = make_token()

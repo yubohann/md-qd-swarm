@@ -12,6 +12,7 @@ from ..method.qdr import RouteCandidate
 from ..native_evidence import NativeGeometryScan, NativeTarget
 from ..route_cooperation import audit_route_cooperation
 from ..scene.catalogue import SceneCatalogue
+from .receipts import realized_descriptor_evidence_hash
 
 
 def _normalized_entropy(values: tuple[object, ...]) -> float:
@@ -66,6 +67,29 @@ class RealizedDescriptorSpreadAudit:
 
 
 @dataclass(frozen=True, slots=True)
+class PrefixDescriptorSpreadAudit:
+    """Stress planned candidates against partial physical execution.
+
+    This is intentionally a CPU diagnostic.  It uses only public route poses
+    and communication events, but it exposes the common failure mode where a
+    rich planned pool maps to a few cells once guards, timeout, or early
+    termination retain only route prefixes.
+    """
+
+    completion_fractions: tuple[float, ...]
+    planned_cell_count: int
+    realized_cell_counts: dict[str, int]
+    realized_to_planned_ratios: dict[str, float]
+    minimum_realized_cell_count: int
+    admitted: bool
+    formal: bool = False
+    formal_blocker: str = "requires native applied-pose and packet receipts"
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
 class NativeTargetRichnessAudit:
     target_count: int
     unique_z_count: int
@@ -101,6 +125,7 @@ def audit_native_target_richness(
     minimum_structure_types: int = 2,
     minimum_support_domains: int = 4,
     effective_2d_single_height_fraction: float | None = None,
+    maximum_effective_2d_single_height_fraction: float = 0.80,
 ) -> NativeTargetRichnessAudit:
     """Measure native 3-D and structural variety without exposing target IDs."""
 
@@ -108,6 +133,12 @@ def audit_native_target_richness(
         raise ValueError("native target richness requires at least two targets")
     if minimum_structure_types < 1 or minimum_support_domains < 1:
         raise ValueError("native richness minima must be positive")
+    if not 0.0 < maximum_effective_2d_single_height_fraction <= 1.0:
+        raise ValueError("effective 2-D threshold must be in (0, 1]")
+    if effective_2d_single_height_fraction is not None and not (
+        0.0 <= effective_2d_single_height_fraction <= 1.0
+    ):
+        raise ValueError("effective 2-D visibility fraction must be in [0, 1]")
     z_values = [target.position[2] for target in targets]
     vertical_span = scan.bounds.maximum[2] - scan.bounds.minimum[2]
     if vertical_span <= 0.0:
@@ -129,6 +160,11 @@ def audit_native_target_richness(
         len(set(altitude_values)) >= 3
         and unique_z_count >= max(3, math.ceil(len(targets) / 2.0))
         and normalized_z_span >= 0.35
+        and (
+            effective_2d_single_height_fraction is None
+            or effective_2d_single_height_fraction
+            < maximum_effective_2d_single_height_fraction
+        )
     )
     structural = (
         len(type_counts) >= minimum_structure_types
@@ -162,7 +198,7 @@ def audit_native_target_richness(
         effective_2d_single_height_fraction,
         three_dimensional,
         structural,
-        three_dimensional and structural,
+        three_dimensional and structural and mismatch_count == 0,
     )
 
 
@@ -283,6 +319,84 @@ def audit_realized_descriptor_spread(
         ratio,
         minimum_realized_cell_count,
         realized_count >= minimum_realized_cell_count,
+    )
+
+
+def audit_candidate_prefix_spread(
+    catalogue: SceneCatalogue,
+    candidates: tuple[RouteCandidate, ...],
+    *,
+    completion_fractions: tuple[float, ...] = (1.0, 0.75, 0.5, 0.25),
+    descriptor_bins: int = 8,
+    minimum_realized_cell_count: int = 4,
+) -> PrefixDescriptorSpreadAudit:
+    """Compute realised descriptor cells after deterministic route truncation.
+
+    The result is a falsification probe, not N3/N4/N5 evidence.  It is useful
+    before Isaac execution because a candidate pool that collapses under a
+    prefix already cannot support a robust online archive under timeouts or
+    guard interventions.
+    """
+
+    if not candidates:
+        raise ValueError("prefix spread requires a non-empty candidate pool")
+    if not completion_fractions or any(
+        not math.isfinite(float(value)) or not 0.0 < float(value) <= 1.0
+        for value in completion_fractions
+    ):
+        raise ValueError("completion fractions must be finite values in (0, 1]")
+    if descriptor_bins < 2 or minimum_realized_cell_count < 1:
+        raise ValueError("descriptor bins and minimum realized cells must be positive")
+    pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
+
+    def cell(descriptor: tuple[float, float, float]) -> tuple[int, int, int]:
+        return tuple(
+            min(descriptor_bins - 1, int(max(0.0, min(0.999999, float(value))) * descriptor_bins))
+            for value in descriptor
+        )  # type: ignore[return-value]
+
+    planned_cells = {cell(candidate.descriptor) for candidate in candidates}
+    realized_cell_counts: dict[str, int] = {}
+    ratios: dict[str, float] = {}
+    for fraction in completion_fractions:
+        realized_cells: set[tuple[int, int, int]] = set()
+        for candidate in candidates:
+            routes = tuple(
+                route[: max(1, math.ceil(len(route) * float(fraction)))]
+                for route in candidate.agent_route_pose_ids
+            )
+            positions = tuple(
+                tuple(pose_map[pose_id].position.as_tuple() for pose_id in route)
+                for route in routes
+            )
+            commanded_events = sum(len(events) for events in candidate.agent_communication_pose_ids)
+            successful_events = sum(
+                sum(event in route for event in events)
+                for route, events in zip(
+                    routes, candidate.agent_communication_pose_ids, strict=True
+                )
+            )
+            descriptor, _ = realized_descriptor_evidence_hash(
+                positions,
+                bounds_min=catalogue.bounds_min.as_tuple(),
+                bounds_max=catalogue.bounds_max.as_tuple(),
+                successful_communication_events=successful_events,
+                commanded_communication_events=commanded_events,
+            )
+            realized_cells.add(cell(descriptor))
+        key = f"{float(fraction):g}"
+        realized_cell_counts[key] = len(realized_cells)
+        ratios[key] = len(realized_cells) / max(1, len(planned_cells))
+    admitted = all(
+        count >= minimum_realized_cell_count for count in realized_cell_counts.values()
+    )
+    return PrefixDescriptorSpreadAudit(
+        tuple(float(value) for value in completion_fractions),
+        len(planned_cells),
+        realized_cell_counts,
+        ratios,
+        minimum_realized_cell_count,
+        admitted,
     )
 
 

@@ -1728,3 +1728,41 @@ ranking or scene-noise redesign is allowed before those gates. The public
 candidate generator is now regression-tested against two hypothetical private
 target seeds and produces identical candidate digests, so the method has no
 target-distribution shortcut.
+
+## 34. 2026-07-26 QD prefix stress and effective-3D audit
+
+The planned-cell claim was stress-tested with the same public candidate pool
+under deterministic route-prefix completion fractions `1.0/0.75/0.5/0.25`.
+The expanded artifact `debug/qd_execution_pressure_20260726_seed16.json` has
+SHA-256 `00d066413584492dafa23a9a73e13bf410fbdc5209018e6f10da6c3fec4d30ef`.
+It uses 16 candidate seeds for each fleet, 32 candidates per seed, and no
+target coordinates. For 8 UAVs, the 50% prefix has one collapse below the
+four-cell diagnostic floor (`3/5`, ratio `0.6`) in 16 seeds; the other 15
+seeds retain at least four cells. This is an intermittent execution-pressure
+failure, not evidence that six cells are stable. The route-prefix audit is
+non-formal until native applied-pose and packet receipts are available.
+
+The receipt contract now rejects a `native-applied-pose-v1` descriptor without
+both a positive sample count and a SHA-256 evidence digest. A missing source
+must carry no descriptor value, so the old all-zero default cannot silently
+enter QD/RL state. A new prefix-spread audit and regression test compare
+planned cells with descriptor cells recomputed from retained public poses.
+
+The native richness audit now treats an effective single-height visibility
+fraction of `0.80` or higher as a 2-D failure when that N1 diagnostic is
+available, and it requires every target's z coordinate to lie within its
+support-domain vertical extent. An older full N1 diagnostic (the four-cluster
+manifest, not the current capacity-calibrated manifest) already exposes the
+risk: one rendered flight height covered `28/32 = 0.875` targets. This is
+recorded as a diagnostic warning only; the current manifest must be rescanned
+from a clean commit before deciding whether to change the sensor FOV or the
+target distribution.
+
+The first attempt to rescan the current manifest while these source edits were
+uncommitted was rejected by the native tool (`native capture requires a clean
+committed source tree`). This is an expected integrity failure, not a native
+result. The next falsifiable step is a clean current-manifest N1 sweep with
+the existing frozen sensor, followed by a 45-degree vertical-FOV diagnostic
+only if the effective-2-D gate fails. N0 is not changed by an FOV diagnostic;
+the center task remains non-admitted until N1/N2 calibration and headroom are
+complete.

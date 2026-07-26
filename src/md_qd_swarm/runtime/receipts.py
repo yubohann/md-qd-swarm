@@ -34,6 +34,40 @@ def _finite_non_negative(value: float, name: str) -> float:
     return 0.0 if resolved == 0.0 else resolved
 
 
+def _validate_descriptor_provenance(
+    *,
+    source: str,
+    sample_count: int,
+    evidence_hash: str,
+    descriptor: tuple[float, float, float],
+    label: str,
+) -> None:
+    """Reject receipts that silently substitute a planned/zero descriptor.
+
+    A native action may only enter the archive when its descriptor is tied to
+    at least one applied-pose sample and an evidence digest.  The explicit
+    test-fixture source remains available for contract tests; the missing
+    source is required to remain completely empty rather than carrying a
+    plausible-looking value.
+    """
+
+    if source == "missing":
+        if sample_count != 0 or evidence_hash or descriptor != (0.0, 0.0, 0.0):
+            raise ValueError(f"{label} missing source cannot carry descriptor evidence")
+        return
+    if source == "native-applied-pose-v1":
+        if sample_count <= 0 or not _is_sha256(evidence_hash):
+            raise ValueError(f"{label} native descriptor requires samples and a SHA-256 digest")
+        return
+    if source == "test-fixture":
+        if sample_count <= 0 or not _is_sha256(evidence_hash):
+            raise ValueError(
+                f"{label} test fixture descriptor requires samples and a SHA-256 digest"
+            )
+        return
+    raise ValueError(f"{label} has unsupported descriptor source")
+
+
 def realized_descriptor_evidence_hash(
     applied_agent_positions: Iterable[Iterable[tuple[float, float, float]]],
     *,
@@ -441,6 +475,13 @@ class ActionReceipt:
             for value in self.realized_descriptor
         ):
             raise ValueError("realized_descriptor must contain three values in [0, 1]")
+        _validate_descriptor_provenance(
+            source=self.realized_descriptor_source,
+            sample_count=self.realized_descriptor_sample_count,
+            evidence_hash=self.realized_descriptor_evidence_hash,
+            descriptor=tuple(float(value) for value in self.realized_descriptor),
+            label="action receipt descriptor",
+        )
         for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -546,6 +587,13 @@ class PublicActionOutcome:
             for value in self.realized_descriptor
         ):
             raise ValueError("realized_descriptor must contain three values in [0, 1]")
+        _validate_descriptor_provenance(
+            source=self.realized_descriptor_source,
+            sample_count=self.realized_descriptor_sample_count,
+            evidence_hash=self.realized_descriptor_evidence_hash,
+            descriptor=tuple(float(value) for value in self.realized_descriptor),
+            label="public outcome descriptor",
+        )
         for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:

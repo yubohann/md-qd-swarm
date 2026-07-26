@@ -16,7 +16,7 @@ from md_qd_swarm.runtime.candidates import (
     CandidateGenerationBudget,
     generate_route_candidates,
 )
-from md_qd_swarm.runtime.richness import audit_candidate_richness
+from md_qd_swarm.runtime.richness import audit_candidate_prefix_spread, audit_candidate_richness
 from md_qd_swarm.scene.catalogue import default_citylite_catalogue
 
 
@@ -298,6 +298,22 @@ def test_required_cooperation_preflight_keeps_safe_candidates_for_every_fleet_si
             for record in records
             if record.admitted and fleet_size > 1
         )
+
+
+def test_prefix_descriptor_audit_does_not_promote_planned_cells_to_realized() -> None:
+    catalogue, episode = _episode(8)
+    candidates = generate_route_candidates(
+        episode=episode.public_spec,
+        catalogue=catalogue,
+        seed=2026073404,
+        budget=CandidateGenerationBudget(candidate_count=32),
+        qd_enabled=False,
+    )
+    audit = audit_candidate_prefix_spread(catalogue, candidates)
+    assert audit.planned_cell_count >= 4
+    assert set(audit.realized_cell_counts) == {"1", "0.75", "0.5", "0.25"}
+    assert audit.realized_cell_counts["0.5"] >= 1
+    assert audit.formal is False
 
 
 def test_qd_archive_parent_produces_real_geometry_mutations_for_next_episode() -> None:
