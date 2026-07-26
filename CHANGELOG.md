@@ -25,6 +25,10 @@
   instance pixels were `31,0,31` with current USD/Fabric pose closure. This
   clears the renderer-timing blocker for the instance-specific N1 rerun, but
   remains a non-formal diagnostic rather than a search result.
+- The first instance-specific 32-target N1 rerun retained `32/32` at the 4 m
+  lattice but exposed a material `26/32 -> 32/32` medium-to-fine delta. This
+  rejects the old class-wide medium result and keeps N1 non-admitted pending a
+  fixed-N0 6 m-to-4 m convergence check.
 - Rechecked the visual-limited framing against FALCON (T-RO, pinned commit
   `312eb4d32c6c7af1a482f94a0a204aa2bb150cca`) and FIReStereo (RA-L 2025,
   pinned commit `54cb48b606e4f5b84219931ca6322a70264367ce`). Finite FoV/range and

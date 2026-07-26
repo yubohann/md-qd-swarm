@@ -2062,3 +2062,27 @@ falsifies the stale-render hypothesis for this N1 diagnostic configuration.
 It does not validate the old class-wide 32-target N1 membership, N2, N3--N5,
 or any method score. The next minimal test is therefore a clean,
 instance-specific rerun of the same frozen 32-target N1 sweep.
+
+### Instance-specific 32-target N1 rerun
+
+At clean commit `15fe1ed4d51fdc412d73c3caf1efc2ecdaba5403`, the repaired
+predicate was run on the same N0, scan, 60x45-degree camera, 10 m range,
+15-degree pitch and `12/8/4 m` lattices. Observation artifact
+`debug/native_runs/n1/n1_mixed32_instance_semantic_60x45_15fe1ed.json` has
+SHA-256 `93930a06ddf64948dbcd311b3f989d1f5568668d61bb00600337d1fc652b9bcc`;
+its diagnostic report has SHA-256
+`00aae7b1b3b26788a2587c2d5918285bcfe4ca7dfae7275ffdf80a734c32988b`.
+
+Rendered N1 is `21/32` at coarse, `26/32` at medium and `32/32` at fine.
+All raycast candidates were rendered at every resolution. Thus target scarcity
+is not the current centre-task failure, but the `8 m -> 4 m` membership delta
+is six targets (`0.1875`), above the frozen `0.02` convergence tolerance. The
+old class-wide result that reported medium `32/32` must not be cited: the
+instance fix has a material effect. This remains explicitly non-formal, with
+the independent blockers for full ViewPose coverage, yaw/pitch convergence and
+surface/occlusion statistics intact.
+
+The next test keeps N0, the sensor and the time budget fixed and changes only
+the middle lattice from `8 m` to `6 m`, testing `6 m -> 4 m` membership
+convergence. No target, threshold, baseline or method parameter will be altered
+in response to this result.

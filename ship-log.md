@@ -33,6 +33,12 @@ records target-instance pixels `31,0,31`, valid USD closure and a maximum
 Fabric position residual below `4e-7 m`. This is the required evidence to
 rerun N1 with instance-level semantics; it is not formal N1 or N5 evidence.
 
+The first instance-specific N1 rerun at commit `15fe1ed` produced rendered
+counts `21/32`, `26/32`, `32/32` at 12/8/4 m. The fine result proves the centre
+manifest has no immediate visibility scarcity, but the six-target 8 m-to-4 m
+delta fails the 2% convergence gate. This is a measured sampling-resolution
+blocker, not permission to change N0, weaken the baseline, or claim recall.
+
 Focused and full pytest runs, Ruff, the 66-file repository checker, editable
 installation, and isolated sdist/wheel builds passed. The package version
 remains exactly `0.1.0`; no five-day method experiment, QD gain, RL gain,
