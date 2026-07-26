@@ -1,6 +1,6 @@
 # MD-QD-Swarm 活实施计划
 
-- 最后更新：2026-07-26（本轮收口：QD descriptor 坐标、N1 嵌套三维采样、原生碰撞审计）
+- 最后更新：2026-07-27（本轮收口：强科研主张、旧证据复用边界和 E0-E6 执行顺序）
 - 当前阶段：benchmark 重构
 - 当前审计基线：`main`（本轮代码与文档同步；精确 SHA 以 `git rev-parse HEAD` 为准）
 - 状态值：`not-started`、`active`、`blocked`、`validated`、`retired`
@@ -27,6 +27,11 @@
 [重构决策](RESTRUCTURE_DECISION_2026-07-24.md)，而是把决策拆成可执行工作、
 实验、验收门和反思记录。架构变化先更新重构决策；进度、证据、阻塞和下一步
 在同一个提交中更新本文档。
+
+本轮强科研方案不推翻现有 benchmark，而是把正式矩阵前的科研判定收紧为 E0--E3；
+详细复用映射、方法结构、数据划分、统计和剩余时间安排见
+[强科研方案执行计划](STRONG_RESEARCH_EXECUTION_PLAN_2026-07-27.md)。旧 534-job queue
+尚未启动且未通过终局有效性审计，因此不得直接运行；包及既有 schema/version 字符串保持不变。
 
 ## 0. 当前唯一 authority 边界
 
