@@ -2232,3 +2232,29 @@ The audit default is fixed at 21 divisions to avoid deterministic false
 negatives on sparse facades. The next action is now Step 2: regenerate the
 geometry scan under scene hash `ad16a181...`, rerun target capacity, and freeze
 one replacement 32-target scenario. The old scenario is never rewritten.
+
+## 44. 2026-07-26 N1 proxy-boundary and witness-sampling repair
+
+The N1 diagnostic tool was audited after the clean native collision repair.
+Two implementation defects would have invalidated the next convergence run:
+the tool always inserted diagnostic AABB proxies even though native City-Lite
+colliders were now available, and bounded rendering used only the first
+candidate witnesses for each target. The latter is order-dependent and can
+miss valid poses systematically.
+
+The repair keeps schema, package version, and representation versions
+unchanged. `--diagnostic-aabb-proxies` is now an explicit opt-in for legacy
+diagnostics; the default raycast uses the native scene colliders and records
+`native_collider_raycast=true`. Bounded witness rendering now uses a
+deterministic endpoint-inclusive span over the complete candidate list, so a
+bounded run cannot silently privilege one lattice corner. The artifact claim
+boundary is derived from the actual flag rather than hard-coded.
+
+Focused N1 tests (25), full pytest, Ruff, repository checker (69 Python files),
+build, and `git diff --check` all pass. No N1 artifact from the earlier AABB
+proxy run is promoted or rewritten. The next falsifiable experiment is a
+clean-revision native N1 run with `--max-render-checks 2048` and without
+`--diagnostic-aabb-proxies`; acceptance still requires native collider evidence,
+complete fine rendering, nested retained/loss sets, convergence, and no
+effective-2-D collapse. Until those gates pass, N1 remains diagnostic and no
+N2, training, ranking, or paper claim is admitted.

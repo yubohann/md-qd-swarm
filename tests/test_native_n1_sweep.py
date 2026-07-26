@@ -231,12 +231,25 @@ def test_native_target_manifest_preserves_private_ids() -> None:
         )
 
 
-def test_n1_source_does_not_label_proxy_raycast_as_native_collider_evidence() -> None:
-    source = (
-        Path(__file__).parents[1] / "tools" / "native_n1_sweep.py"
-    ).read_text(encoding="utf-8")
-    assert '"native_collider_raycast": False' in source
-    assert '"diagnostic_aabb_proxy_raycast": True' in source
+def test_bounded_witness_sample_is_endpoint_inclusive_and_deterministic() -> None:
+    sweep = _sweep_module()
+    candidates = [{"id": index} for index in range(11)]
+    sampled = sweep._bounded_witness_sample(candidates, 4)
+    assert [row["id"] for row in sampled] == [0, 3, 7, 10]
+    assert sweep._bounded_witness_sample(candidates, 32) == candidates
+    with pytest.raises(RuntimeError, match="positive"):
+        sweep._bounded_witness_sample(candidates, 0)
+
+
+def test_n1_default_uses_native_collider_and_proxy_is_explicit() -> None:
+    sweep = _sweep_module()
+    parser = sweep._parser()
+    default_args = parser.parse_args(["--geometry", "scan.json"])
+    proxy_args = parser.parse_args(
+        ["--geometry", "scan.json", "--diagnostic-aabb-proxies"]
+    )
+    assert default_args.diagnostic_aabb_proxies is False
+    assert proxy_args.diagnostic_aabb_proxies is True
 
 
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:

@@ -98,6 +98,14 @@ def _parser() -> argparse.ArgumentParser:
         help="bounded camera renders per resolution; diagnostic only",
     )
     parser.add_argument(
+        "--diagnostic-aabb-proxies",
+        action="store_true",
+        help=(
+            "opt into legacy AABB collision proxies for a diagnostic-only run; "
+            "the default uses the native City-Lite colliders"
+        ),
+    )
+    parser.add_argument(
         "--pose-differential-probe-only",
         action="store_true",
         help=(
@@ -114,6 +122,27 @@ def _finite(value: Any, label: str) -> float:
     if not math.isfinite(number):
         raise RuntimeError(f"{label} must be finite")
     return number
+
+
+def _bounded_witness_sample(
+    candidates: Sequence[Mapping[str, Any]], limit: int
+) -> list[Mapping[str, Any]]:
+    """Select a deterministic, endpoint-inclusive sample of witnesses.
+
+    A prefix-only sample can systematically miss valid poses when candidate
+    ordering follows lattice axes.  Evenly spanning the complete candidate
+    list keeps bounded diagnostics representative while preserving exact
+    replay for a fixed manifest and source revision.
+    """
+    if limit <= 0:
+        raise RuntimeError("witness sample limit must be positive")
+    if len(candidates) <= limit:
+        return list(candidates)
+    if limit == 1:
+        return [candidates[0]]
+    last = len(candidates) - 1
+    indices = [round(index * last / (limit - 1)) for index in range(limit)]
+    return [candidates[index] for index in indices]
 
 
 def _vec3(value: Sequence[float], label: str) -> tuple[float, float, float]:
@@ -889,7 +918,9 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
         stage, static_evidence = compose_project_citylite_stage(authority)
         print("native-n1-sweep: city-composed", flush=True)
         structural_aabbs = extract_project_structural_aabbs(stage, authority)
-        proxy_paths = spawn_collision_proxies(stage, structural_aabbs)
+        proxy_paths = []
+        if args.diagnostic_aabb_proxies:
+            proxy_paths = spawn_collision_proxies(stage, structural_aabbs)
         manifest = _target_manifest(targets)
         sim_cfg = sim_utils.SimulationCfg(
             dt=1.0 / 60.0,
@@ -1028,7 +1059,7 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
                         )
             for _target_index, target in enumerate(targets):
                 candidates = by_target[target.target_id]
-                checked = candidates[: args.max_render_checks]
+                checked = _bounded_witness_sample(candidates, args.max_render_checks)
                 depth_witnesses: list[dict[str, Any]] = []
                 for candidate in checked:
                     rendered = _render_check(
@@ -1151,8 +1182,8 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             "resolutions": rows,
             "claim_boundary": {
                 "native_geometry_scan": True,
-                "native_collider_raycast": False,
-                "diagnostic_aabb_proxy_raycast": True,
+                "native_collider_raycast": not args.diagnostic_aabb_proxies,
+                "diagnostic_aabb_proxy_raycast": args.diagnostic_aabb_proxies,
                 "rendered_depth_semantic_checked": True,
                 "full_public_viewpose_universe": False,
                 "target_independent_orientation": True,
