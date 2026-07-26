@@ -975,7 +975,11 @@ def _scan(args: argparse.Namespace) -> dict[str, Any]:
             ),
             width=args.width,
             height=args.height,
-            data_types=["rgb", "distance_to_image_plane", "semantic_segmentation"],
+            data_types=(
+                ["rgb", "distance_to_image_plane", "semantic_segmentation"]
+                if args.pose_differential_probe_only
+                else ["distance_to_image_plane", "semantic_segmentation"]
+            ),
             colorize_semantic_segmentation=False,
             depth_clipping_behavior="max",
             update_latest_camera_pose=True,

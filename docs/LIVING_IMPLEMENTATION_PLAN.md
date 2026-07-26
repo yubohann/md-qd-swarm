@@ -2289,3 +2289,15 @@ batches rather than silently treating a partial run as complete. The next
 execution is four 8-target native batches at render budget 2048, followed by
 the strict merge and the existing evaluator. The merged artifact is still
 non-formal until yaw/pitch/full-ViewPose/occlusion gates are independently met.
+
+## 46. 2026-07-26 N1 render payload reduction
+
+The first target-batched 2048 run also terminated in the fine loop before an
+artifact was written. The N1 evaluator consumes only rendered depth and
+instance semantic data; RGB was being rendered for every witness even though
+it is used only by the separate pose-differential probe. The normal N1 camera
+contract now requests only `distance_to_image_plane` and
+`semantic_segmentation`; RGB remains enabled for the explicit probe path. This
+does not change FOV, raycasts, camera pose, target geometry, or confirmation
+rules, and keeps the package/schema versions unchanged. The next run repeats
+the exact frozen N1 configuration after this resource-only correction.

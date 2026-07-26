@@ -269,6 +269,13 @@ def test_n1_default_uses_native_collider_and_proxy_is_explicit() -> None:
     assert proxy_args.diagnostic_aabb_proxies is True
 
 
+def test_n1_render_contract_does_not_require_rgb_for_normal_sweeps() -> None:
+    source = (
+        Path(__file__).parents[1] / "tools" / "native_n1_sweep.py"
+    ).read_text(encoding="utf-8")
+    assert 'else ["distance_to_image_plane", "semantic_segmentation"]' in source
+
+
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:
     sweep = _sweep_module()
     assert sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (5.0, 0.0, 8.0), 15.0, 74.0)
