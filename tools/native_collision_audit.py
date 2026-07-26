@@ -39,7 +39,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--cross-section-divisions",
         type=int,
-        default=5,
+        default=21,
         help="odd per-axis sample count for each local AABB cross-section",
     )
     parser.add_argument(

@@ -2212,3 +2212,23 @@ The locked next sequence is:
    already planned yaw/pitch/range three-dimensionality checks.
 4. Only admitted N1 proceeds to bounded N2, one 32-target N3--N5 native slice,
    realised QD/RL validation and the frozen experiment queue.
+
+### Clean native verification result
+
+Step 1 passed at clean commit `f27e402`, with one sampling correction recorded
+rather than hidden. The initial 5x5 post-repair audit covered 9/13 domains: all
+paths had enabled collision ancestry, but four sparse triangle meshes fell
+between the coarse cross-sections. The preregistered denser 21x21 audit then
+covered 13/13. Facade Mesh domains produced 138--302 within-AABB hits, facade
+Cubes 1,758--1,764, and every rubble control 1,764. This proves actual PhysX
+query support on the selected geometry; it does not prove dynamic CF2X contact
+or formal scene admission.
+
+The clean artifact file SHA-256 is
+`A44862954B2A42F0B3961172CB2E5DB617C6AB9285EF77E33934D5D180496FE2`;
+internal SHA-256 is
+`fddfdafdd91219e9baac3db87d383fe8793311e58e6a434e500cf32c7e9ce859`.
+The audit default is fixed at 21 divisions to avoid deterministic false
+negatives on sparse facades. The next action is now Step 2: regenerate the
+geometry scan under scene hash `ad16a181...`, rerun target capacity, and freeze
+one replacement 32-target scenario. The old scenario is never rewritten.

@@ -15,6 +15,13 @@ the resulting scene-content hash is
 The original direct asset hashes below are unchanged. All artifacts bound to
 the earlier scene-content hash remain non-reusable.
 
+Clean native verification at commit `f27e402` produced real within-domain
+PhysX hits for all 13 selected support geometries using 21x21 local
+cross-sections. File SHA-256 is
+`A44862954B2A42F0B3961172CB2E5DB617C6AB9285EF77E33934D5D180496FE2`.
+This closes static scene-query coverage for these domains only; dynamic CF2X
+contact, resolved-layer closure and benchmark admission remain open.
+
 ## Authority boundary
 
 The only native scene adapter owned by this project is

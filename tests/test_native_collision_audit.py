@@ -7,6 +7,7 @@ from tools.native_collision_audit import (
     _collision_enabled_ancestry,
     _cross_section_rays,
     _flight_volume_rays,
+    _parser,
 )
 
 
@@ -61,6 +62,10 @@ def test_cross_section_audit_samples_away_from_aabb_centre() -> None:
     assert len({ray[1][1:] for ray in rays if ray[0].startswith("x-")}) == 25
     with pytest.raises(ValueError, match="odd integer"):
         _cross_section_rays((-2.0, -4.0, 1.0), (2.0, 6.0, 5.0), 4)
+
+
+def test_collision_audit_default_resolves_sparse_facade_meshes() -> None:
+    assert _parser().parse_args([]).cross_section_divisions == 21
 
 
 def test_flight_volume_audit_scans_both_horizontal_axes() -> None:

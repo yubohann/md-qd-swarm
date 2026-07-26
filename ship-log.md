@@ -18,8 +18,15 @@ their triangle geometry, not AABB proxies. The new adapter contract hash is
 and scene-content hash is
 `ad16a181402dc3fc57488d5e51d5802b625a97b4415dd54bf52178c4ff5e84ed`.
 Old scans/manifests are intentionally invalid across this boundary. Native
-verification on a clean commit is the next action; package and existing schema
-versions remain unchanged.
+verification at clean commit `f27e402` then passed all 13 domains with 21x21
+cross-sections. The artifact file SHA-256 is
+`A44862954B2A42F0B3961172CB2E5DB617C6AB9285EF77E33934D5D180496FE2`;
+internal SHA-256 is
+`fddfdafdd91219e9baac3db87d383fe8793311e58e6a434e500cf32c7e9ce859`.
+Each domain has one collision-enabled source path; facade meshes produce
+138--302 local hits, facade Cubes 1,758--1,764, and rubble controls 1,764.
+The 5x5 probe had missed four sparse meshes, so 21 is frozen as the audit
+default. Package and existing schema versions remain unchanged.
 
 ## 2026-07-26 nested N1 failure and facade collision audit
 

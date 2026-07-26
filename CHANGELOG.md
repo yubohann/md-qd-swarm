@@ -36,6 +36,11 @@
   existing Cube/Mesh paths and authors collision on their real geometry during
   composition. This changes the scene-content hash and invalidates older scan
   and manifest bindings without changing package or schema versions.
+- Verified the collision repair natively at clean commit `f27e402`. A 21x21
+  cross-section audit produced within-domain PhysX hits for all 13 support
+  domains. The earlier 5x5 follow-up missed four sparse triangle meshes, so 21
+  is now the audit default; no collider, benchmark threshold, or version was
+  changed to obtain the result.
 
 - Added a machine-readable 48-job validation-screening admission builder. It
   verifies the frozen centre condition, all six paired scenario/physics groups,
