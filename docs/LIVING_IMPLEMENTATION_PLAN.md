@@ -2348,3 +2348,12 @@ existing schema strings remain `0.1.0`/unchanged. The next
 minimal experiment is the clean-revision A-B-A native pilot on the existing
 32-target manifest; only after inspecting its monotonic contrast and image
 hashes may the visibility arm be frozen.
+
+The first clean native probe at `b1704b0` failed after camera initialization
+and wrote a fail-closed artifact. The error was local to the new probe: it
+attempted NumPy conversion on the CUDA RGB tensor without first copying it to
+host memory. Depth and semantic already used the correct boundary. The repair
+adds one tested RGB image adapter that performs `detach().cpu().numpy()`,
+unwraps the singleton camera dimension, removes alpha, and rejects non-integer
+or out-of-range channels. This failure contains no visibility result and does
+not justify changing the scenario, target, sensor, or atmospheric parameters.

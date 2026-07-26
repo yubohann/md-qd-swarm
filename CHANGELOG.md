@@ -79,6 +79,9 @@
   contrast evidence, and fail-closed instance semantic matching. The normal N1
   sweep remains RGB-free for resource stability; the explicit A-B-A native
   probe records paired atmospheric evidence. Native pilot evidence remains open.
+- Fixed the first native visual-probe integration failure by copying CUDA RGB
+  tensors to host memory before NumPy conversion and validating the singleton
+  RGB/RGBA image ABI. The failed artifact remains non-evidence.
 
 - Repaired native clustered-target selection: bounded deterministic retries now
   avoid false capacity failures caused by a random greedy assignment dead end,

@@ -276,6 +276,19 @@ def test_n1_render_contract_does_not_require_rgb_for_normal_sweeps() -> None:
     assert 'else ["distance_to_image_plane", "semantic_segmentation"]' in source
 
 
+def test_native_rgb_image_unwraps_singleton_rgba_tensor() -> None:
+    import numpy as np
+
+    sweep = _sweep_module()
+    rgba = np.zeros((1, 7, 9, 4), dtype=np.uint8)
+    rgba[0, 3, 4] = (10, 20, 30, 255)
+    rgb = sweep._image_rgb(rgba, np)
+    assert rgb.shape == (7, 9, 3)
+    assert tuple(rgb[3, 4]) == (10, 20, 30)
+    with pytest.raises(RuntimeError, match="integer channels"):
+        sweep._image_rgb(rgba.astype(np.float32), np)
+
+
 def test_pitch_fov_rejects_target_outside_vertical_band() -> None:
     sweep = _sweep_module()
     assert sweep._elevation_in_pitch_fov((0.0, 0.0, 10.0), (5.0, 0.0, 8.0), 15.0, 74.0)

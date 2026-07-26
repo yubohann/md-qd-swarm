@@ -423,6 +423,21 @@ def _image_2d(value: Any, np: Any) -> Any:
     return array
 
 
+def _image_rgb(value: Any, np: Any) -> Any:
+    array = value.detach().cpu().numpy() if hasattr(value, "detach") else np.asarray(value)
+    array = np.asarray(array)
+    while array.ndim > 3 and array.shape[0] == 1:
+        array = array[0]
+    if array.ndim != 3 or array.shape[-1] < 3:
+        raise RuntimeError(
+            f"camera RGB output is not a singleton RGB image: shape={array.shape}"
+        )
+    array = array[..., :3]
+    if not np.issubdtype(array.dtype, np.integer) or np.any(array < 0) or np.any(array > 255):
+        raise RuntimeError("camera RGB output must contain integer channels in [0, 255]")
+    return array
+
+
 def _semantic_target_ids(metadata: Any, target_id: str | None = None) -> tuple[int, ...]:
     """Extract renderer IDs for one evaluator-private target or the whole class.
 
@@ -786,10 +801,7 @@ def _pose_frame(
     target_semantic_ids = _semantic_target_ids(metadata, target_id)
     semantic = _image_2d(camera.data.output["semantic_segmentation"], np)
     target_pixels = int(np.isin(semantic, target_semantic_ids).sum())
-    rgb = np.asarray(camera.data.output["rgb"])
-    if rgb.ndim != 3 or rgb.shape[2] < 3:
-        raise RuntimeError("pose probe RGB output must have at least three channels")
-    rgb = rgb[:, :, :3]
+    rgb = _image_rgb(camera.data.output["rgb"], np)
     depth = _image_2d(camera.data.output["distance_to_image_plane"], np)
     all_target_semantic_ids = frozenset(_semantic_target_ids(metadata))
     target_coordinates = np.argwhere(np.isin(semantic, target_semantic_ids))
