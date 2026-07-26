@@ -6,7 +6,10 @@ from md_qd_swarm.native_evidence import (
     NativeSupportDomain,
     NativeTarget,
 )
-from md_qd_swarm.runtime.richness import audit_native_target_richness
+from md_qd_swarm.runtime.richness import (
+    audit_native_target_richness,
+    audit_realized_descriptor_spread,
+)
 from md_qd_swarm.scene.native_catalogue import catalogue_from_native_scan
 
 
@@ -22,6 +25,14 @@ def _scan() -> NativeGeometryScan:
             box,
             0.2 + index * 0.1,
             0.75,
+            (2, 2, 4),
+            tuple(
+                (x, y, z)
+                for x in range(2)
+                for y in range(2)
+                for z in range(4)
+                if x == 0 or y == 0
+            ),
             f"{index + 1:064x}",
         )
         for index, box in enumerate(boxes)
@@ -73,3 +84,19 @@ def test_native_target_richness_rejects_structure_collapse_but_not_3d_spread() -
     assert not audit.structural_richness_admitted
     assert not audit.planned_richness_admitted
     assert audit.formal is False
+
+
+def test_realized_descriptor_spread_rejects_planned_only_qd_richness() -> None:
+    planned = tuple((index / 8.0, (index % 4) / 4.0, (index % 2) / 2.0) for index in range(8))
+    collapsed = tuple((0.25, 0.25, 0.0) for _ in planned)
+    audit = audit_realized_descriptor_spread(planned, collapsed, minimum_realized_cell_count=4)
+    assert audit.planned_cell_count >= 4
+    assert audit.realized_cell_count == 1
+    assert not audit.admitted
+
+
+def test_realized_descriptor_spread_admits_stable_execution_diversity() -> None:
+    descriptors = tuple((index / 8.0, (index % 4) / 4.0, (index % 2) / 2.0) for index in range(8))
+    audit = audit_realized_descriptor_spread(descriptors, descriptors)
+    assert audit.admitted
+    assert audit.realized_to_planned_cell_ratio == 1.0

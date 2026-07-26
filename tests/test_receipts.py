@@ -10,6 +10,7 @@ from md_qd_swarm.runtime.receipts import (
     ActionToken,
     ReceiptBuilder,
     authorize_action,
+    realized_descriptor_evidence_hash,
 )
 
 HASH_A = "a" * 64
@@ -85,6 +86,64 @@ def test_receipt_builder_rejects_unmarked_direct_target_id_injection() -> None:
         builder.advance(stage)
     with pytest.raises(ValueError, match="test-only"):
         builder.observe({"t0"}, {"t0"}, 1.0)
+
+
+def test_realized_descriptor_is_bound_to_applied_geometry() -> None:
+    descriptor, digest = realized_descriptor_evidence_hash(
+        [[(0.0, 0.0, 1.0), (2.0, 0.0, 3.0)]],
+        bounds_min=(0.0, 0.0, 0.0),
+        bounds_max=(4.0, 4.0, 4.0),
+        successful_communication_events=1,
+        commanded_communication_events=2,
+    )
+    assert descriptor == pytest.approx((0.853553, 0.5, 0.5), abs=1e-5)
+    assert len(digest) == 64
+
+
+@pytest.mark.parametrize(
+    "bad_positions",
+    [
+        [[(0.0, 1.0)]],
+        [[(0.0, 1.0, 2.0, 3.0)]],
+        [[(0.0, math.nan, 2.0)]],
+    ],
+)
+def test_realized_descriptor_rejects_nonfinite_or_non3d_applied_poses(bad_positions) -> None:
+    with pytest.raises(ValueError, match="applied pose"):
+        realized_descriptor_evidence_hash(
+            bad_positions,
+            bounds_min=(0.0, 0.0, 0.0),
+            bounds_max=(4.0, 4.0, 4.0),
+        )
+
+
+def test_realized_descriptor_rejects_fractional_communication_counts() -> None:
+    with pytest.raises(ValueError, match="commanded_communication_events"):
+        realized_descriptor_evidence_hash(
+            [[(0.0, 0.0, 0.0)]],
+            bounds_min=(0.0, 0.0, 0.0),
+            bounds_max=(4.0, 4.0, 4.0),
+            commanded_communication_events=1.5,
+        )
+
+
+def test_project_outcome_rejects_receipt_without_realized_descriptor_evidence() -> None:
+    token = make_token()
+    proposal = ActionProposal(
+        "action-1", HASH_B, HASH_A, HASH_B, 120.0, (0.1, 0.2, 0.3),
+        (("p0",), ("p1",)), ((0.0,), (180.0,)),
+    )
+    builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
+    for stage in LIFECYCLE:
+        builder.advance(stage)
+    # A direct fixture has evidence; clearing it simulates the old native
+    # path, which must fail closed instead of collapsing into descriptor zero.
+    receipt = builder.observe(set(), set(), 1.0).build()
+    object.__setattr__(receipt, "realized_descriptor_source", "missing")
+    with pytest.raises(ValueError, match="descriptor evidence"):
+        from md_qd_swarm.runtime.receipts import project_outcome
+
+        project_outcome(proposal, token, receipt, admissible_inside_ids=frozenset())
 
 
 @pytest.mark.parametrize("bad_value", [-1.0, math.inf, math.nan])

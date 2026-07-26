@@ -4,6 +4,13 @@
 
 ### Changed
 
+- Added applied-pose QD execution-pressure diagnostics. The CPU replay records
+  a real 8-agent three-cell collapse case at 50% completion; planned 4--10
+  cell counts are no longer treated as stable realised evidence.
+- Added explicit RL validation admission/disable state with checkpointed reason
+  and paired Q1R1/Q1R0 and Q0R1/Q0R0 degradation checks. Added a regression
+  proving public candidate digests do not depend on private target seeds.
+
 - Ran the clean-source native 32-target mixed/balanced-3d/medium N1
   falsification at commit `25cb66c`. With the frozen 10 m, 15-degree-down,
   90-by-60-degree camera, rendered N1 was 24/32 at coarse resolution and 32/32

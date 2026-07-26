@@ -187,6 +187,23 @@ def test_factor_arms_disable_their_respective_state_updates() -> None:
         assert bool(method.value_estimates) is has_value
 
 
+def test_rl_validation_can_fail_closed_without_changing_factor_arm() -> None:
+    scenario, episode, method_spec = make_specs(factor_arm="Q1R1")
+    method = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    assert method.rl_enabled is True
+    assert method.rl_admitted is True
+    method.set_rl_admission(False, reason="validation:rl_hurts_qd_arm")
+    assert method.rl_enabled is True
+    assert method.rl_admitted is False
+    assert method.rl_admission_reason == "validation:rl_hurts_qd_arm"
+    state = method.state_dict()
+    assert state["factor_arm"] == "Q1R1"
+    assert state["rl_admitted"] is False
+    reloaded = ContextualOnlineQDRL(scenario.public_spec, episode.public_spec, method_spec)
+    reloaded.load_state_dict(state)
+    assert reloaded.rl_admitted is False
+
+
 def test_method_rejects_private_specs() -> None:
     scenario, episode, method_spec = make_specs()
     with pytest.raises(TypeError, match="public spec projections"):

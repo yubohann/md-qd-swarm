@@ -52,6 +52,8 @@ def test_native_triangle_surface_sampling_is_bounded_and_deterministic() -> None
     second = scanner._voxel_metrics(vertices, faces, (-2.0, -2.0, -2.0), (2.0, 2.0, 2.0), 0.5)
     assert first == second
     assert 0 < first["occupied_voxel_count"] <= first["voxel_grid_count"]
+    assert len(first["occupied_voxel_indices"]) == first["occupied_voxel_count"]
+    assert first["occupied_voxel_indices"] == sorted(first["occupied_voxel_indices"])
     assert 0.0 < first["occupancy_fraction"] <= 1.0
     assert first["voxelization"] == "native_triangle_surface_sampling_clipped_to_domain"
 

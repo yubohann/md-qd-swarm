@@ -1692,3 +1692,39 @@ guard, and collision receipts prove the behaviour named by that baseline.
 Only measured camera/depth, actuation, latency, packet-loss, and hidden-obstacle
 perturbations may be introduced later as paired robustness factors; they may
 not alter N0 or manufacture QD archive occupancy.
+
+## 33. 2026-07-26 realised-QD pressure and RL fail-closed gate
+
+The first applied-pose CPU pressure replay was run before any native ranking.
+It used 32 public candidates, fleets 1/2/4/8, three candidate seeds per fleet,
+and completion fractions 1.0/0.75/0.5/0.25. Each descriptor was recomputed
+from the retained applied poses and communication event outcomes. The artifact
+`debug/qd_execution_pressure_20260726.json` has SHA-256
+`b86ebcbf971ad414813173a32c9355be80a1b8f1090cc08dac9df3c87573b6a9`.
+
+This is a falsification result, not an admission result. For 8 UAVs, planned
+cells were 5--7. Most prefix replays kept at least four realised cells, but
+seed `2026073404` at 50% completion fell from 5 planned cells to 3 realised
+cells (ratio 0.6). Therefore the statement “8 UAVs stably occupy six cells” is
+retired. The only defensible statement is that planned candidate supply is
+adequate and execution collapse remains an open native N3/N4/N5 risk. Native
+receipts must report applied pose samples, evidence hash, route completion and
+packet outcomes; planned descriptors cannot update the archive.
+
+RL now has an explicit validation admission state. `ContextualOnlineQDRL` keeps
+the Q1R1/Q0R1 factor identity but can be set to `rl_admitted=false` with a
+hashed checkpoint and reason. `ResultQualityGate.rl_admission_reasons()` uses
+paired held-out N5/N2 values and the pre-registered 0.02 margin: RL is disabled
+if Q1R1 loses to Q1R0 or Q0R1 loses to Q0R0. A failed RL gate is recorded as a
+method result, not hidden by retuning; a later validation pass may create a new
+method state without changing the package version.
+
+The next minimal experiments are fixed: (1) regenerate a clean native scan and
+32-target mixed manifest, (2) run the same N1 sweep at range 6/10/14 m and
+pitch 0/15/30 degrees, recording the best-single-height fraction and altitude
+band requirements, (3) calibrate bounded N2 under the same starts/budget, and
+(4) run one native applied-pose pilot for all four QD/RL arms. No formal method
+ranking or scene-noise redesign is allowed before those gates. The public
+candidate generator is now regression-tested against two hypothetical private
+target seeds and produces identical candidate digests, so the method has no
+target-distribution shortcut.

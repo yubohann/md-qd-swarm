@@ -136,6 +136,37 @@ class ResultQualityGate:
             reasons.append("q1r1_does_not_beat_best_ablation")
         return tuple(reasons)
 
+    def rl_admission_reasons(
+        self,
+        *,
+        q1r1_n5_over_n2: float,
+        q1r0_n5_over_n2: float,
+        q0r1_n5_over_n2: float,
+        q0r0_n5_over_n2: float,
+    ) -> tuple[str, ...]:
+        """Return reasons to disable RL after paired validation.
+
+        RL is admitted only when adding it does not degrade either side of
+        the factorial comparison: Q1R1 must not lose to Q1R0, and Q0R1 must
+        not lose to Q0R0.  The same pre-registered margin used by the method
+        gate is applied, so a noisy tie is not advertised as an improvement.
+        """
+        values = {
+            "q1r1": float(q1r1_n5_over_n2),
+            "q1r0": float(q1r0_n5_over_n2),
+            "q0r1": float(q0r1_n5_over_n2),
+            "q0r0": float(q0r0_n5_over_n2),
+        }
+        if any(not 0.0 <= value <= 1.0 for value in values.values()):
+            raise ValueError("RL validation N5/N2 values must be in [0, 1]")
+        margin = self.minimum_validation_advantage
+        reasons: list[str] = []
+        if values["q1r1"] + margin < values["q1r0"]:
+            reasons.append("rl_hurts_qd_arm")
+        if values["q0r1"] + margin < values["q0r0"]:
+            reasons.append("rl_hurts_non_qd_arm")
+        return tuple(reasons)
+
 
 class QueueState:
     """Validate immutable queue identity and isolate resumable job state."""

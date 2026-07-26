@@ -123,6 +123,8 @@ class NativeSupportDomain:
     geometry: NativeBox
     occupancy_fraction: float
     voxel_resolution_m: float
+    voxel_grid_shape: tuple[int, int, int]
+    occupied_voxel_indices: tuple[tuple[int, int, int], ...]
     mesh_sha256: str
 
     @classmethod
@@ -140,12 +142,58 @@ class NativeSupportDomain:
         voxel = _finite(payload.get("voxel_resolution_m"), f"{label}.voxel_resolution_m")
         if voxel <= 0.0:
             raise NativeEvidenceError(f"{label}.voxel_resolution_m must be positive")
+        raw_shape = payload.get("voxel_grid_shape")
+        if (
+            not isinstance(raw_shape, list)
+            or len(raw_shape) != 3
+            or any(
+                not isinstance(value, int) or isinstance(value, bool) or value < 1
+                for value in raw_shape
+            )
+        ):
+            raise NativeEvidenceError(
+                f"{label}.voxel_grid_shape must contain three positive integers"
+            )
+        shape = tuple(raw_shape)
+        raw_indices = payload.get("occupied_voxel_indices")
+        if not isinstance(raw_indices, list) or not raw_indices:
+            raise NativeEvidenceError(f"{label}.occupied_voxel_indices must be non-empty")
+        indices: list[tuple[int, int, int]] = []
+        for item_index, item in enumerate(raw_indices):
+            if (
+                not isinstance(item, list)
+                or len(item) != 3
+                or any(
+                    not isinstance(value, int) or isinstance(value, bool)
+                    for value in item
+                )
+            ):
+                raise NativeEvidenceError(
+                    f"{label}.occupied_voxel_indices[{item_index}] is invalid"
+                )
+            index = tuple(item)
+            if any(index[axis] < 0 or index[axis] >= shape[axis] for axis in range(3)):
+                raise NativeEvidenceError(
+                    f"{label}.occupied_voxel_indices[{item_index}] is outside the grid"
+                )
+            indices.append(index)
+        if len(set(indices)) != len(indices):
+            raise NativeEvidenceError(f"{label}.occupied_voxel_indices contains duplicates")
+        occupied_count = payload.get("occupied_voxel_count")
+        if (
+            not isinstance(occupied_count, int)
+            or isinstance(occupied_count, bool)
+            or occupied_count != len(indices)
+        ):
+            raise NativeEvidenceError(f"{label}.occupied_voxel_count does not match indices")
         return cls(
             domain_id,
             structure_type,
             NativeBox.from_payload(payload.get("aabb", {}), f"{label}.aabb"),
             occupancy,
             voxel,
+            shape,  # type: ignore[arg-type]
+            tuple(indices),
             _sha256(payload.get("mesh_sha256"), f"{label}.mesh_sha256"),
         )
 
@@ -156,6 +204,9 @@ class NativeSupportDomain:
             "aabb": self.geometry.as_dict(),
             "occupancy_fraction": self.occupancy_fraction,
             "voxel_resolution_m": self.voxel_resolution_m,
+            "voxel_grid_shape": list(self.voxel_grid_shape),
+            "occupied_voxel_count": len(self.occupied_voxel_indices),
+            "occupied_voxel_indices": [list(index) for index in self.occupied_voxel_indices],
             "mesh_sha256": self.mesh_sha256,
         }
 
@@ -457,21 +508,77 @@ def _band(point_z: float, bounds: NativeBox) -> int:
     return max(0, min(3, int(normalized * 4.0)))
 
 
+def _horizontal_surface_choices(
+    domain: NativeSupportDomain,
+) -> tuple[tuple[tuple[int, int, int], int, int], ...]:
+    occupied = set(domain.occupied_voxel_indices)
+    choices: list[tuple[tuple[int, int, int], int, int]] = []
+    for index in domain.occupied_voxel_indices:
+        for axis in (0, 1):
+            for side in (-1, 1):
+                neighbour = list(index)
+                neighbour[axis] += side
+                neighbour_index = tuple(neighbour)
+                outside = neighbour[axis] < 0 or neighbour[axis] >= domain.voxel_grid_shape[axis]
+                if outside or neighbour_index not in occupied:
+                    choices.append((index, axis, side))
+    if not choices:
+        raise NativeEvidenceError(
+            f"support domain {domain.domain_id} has no exposed horizontal surface voxels"
+        )
+    return tuple(choices)
+
+
+def _local_voxel_occupancy(
+    domain: NativeSupportDomain, index: tuple[int, int, int], radius: int = 1
+) -> float:
+    occupied = set(domain.occupied_voxel_indices)
+    local: list[tuple[int, int, int]] = []
+    limits = tuple(
+        (
+            max(0, index[axis] - radius),
+            min(domain.voxel_grid_shape[axis], index[axis] + radius + 1),
+        )
+        for axis in range(3)
+    )
+    for x in range(*limits[0]):
+        for y in range(*limits[1]):
+            for z in range(*limits[2]):
+                local.append((x, y, z))
+    if not local:
+        raise NativeEvidenceError("surface voxel has no local grid neighbourhood")
+    return sum(item in occupied for item in local) / len(local)
+
+
 def _surface_candidate(
     domain: NativeSupportDomain,
     rng: random.Random,
     clearance_m: float,
     bounds: NativeBox,
-    face: int,
-) -> tuple[float, float, float]:
+    choice: tuple[tuple[int, int, int], int, int],
+) -> tuple[tuple[float, float, float], tuple[int, int, int], float]:
     low, high = domain.geometry.minimum, domain.geometry.maximum
-    margin = min(0.10, max(0.01, min(high[axis] - low[axis] for axis in range(3)) * 0.1))
-    coords = [rng.uniform(low[axis] + margin, high[axis] - margin) for axis in range(3)]
-    axis = face // 2
-    side = -1.0 if face % 2 == 0 else 1.0
-    coords[axis] = (low[axis] if side < 0 else high[axis]) + side * clearance_m
-    coords[2] = min(max(coords[2], bounds.minimum[2] + 0.05), bounds.maximum[2] - 0.05)
-    return tuple(coords)  # type: ignore[return-value]
+    index, axis, side = choice
+    resolution = domain.voxel_resolution_m
+    coords = [
+        min(
+            high[item_axis] - 1.0e-6,
+            low[item_axis] + (index[item_axis] + 0.5) * resolution,
+        )
+        for item_axis in range(3)
+    ]
+    jitter = min(0.2, resolution * 0.2)
+    for item_axis in range(3):
+        if item_axis != axis:
+            coords[item_axis] = min(
+                high[item_axis] - 1.0e-6,
+                max(low[item_axis] + 1.0e-6, coords[item_axis] + rng.uniform(-jitter, jitter)),
+            )
+    coords[axis] += side * (0.5 * resolution + clearance_m)
+    point = tuple(coords)
+    if point[2] < bounds.minimum[2] or point[2] > bounds.maximum[2]:
+        return point, index, _local_voxel_occupancy(domain, index)
+    return point, index, _local_voxel_occupancy(domain, index)
 
 
 def _legal_candidate(
@@ -493,6 +600,8 @@ class _NativeCandidate:
     point: tuple[float, float, float]
     altitude_band: int
     clearance_m: float
+    local_occupancy: float
+    support_voxel_index: tuple[int, int, int]
     exposure_fraction: float = 0.5
 
 
@@ -774,9 +883,16 @@ def generate_native_targets(
     rng = random.Random(seed)
     candidates: list[_NativeCandidate] = []
     for domain in domains:
+        surface_choices = _horizontal_surface_choices(domain)
         for _ in range(max(128, target_count * 24)):
             drawn_clearance = clearance + rng.betavariate(1.5, 2.5) * (max_clearance - clearance)
-            point = _surface_candidate(domain, rng, drawn_clearance, scan.bounds, rng.randrange(6))
+            point, support_index, local_occupancy = _surface_candidate(
+                domain,
+                rng,
+                drawn_clearance,
+                scan.bounds,
+                rng.choice(surface_choices),
+            )
             actual_clearance = _nearest_protected_distance(point, scan)
             if (
                 _legal_candidate(point, scan, clearance)
@@ -788,6 +904,8 @@ def generate_native_targets(
                         point,
                         _band(point[2], scan.bounds),
                         actual_clearance,
+                        local_occupancy,
+                        support_index,
                         _geometric_exposure(point, scan),
                     )
                 )
@@ -841,7 +959,7 @@ def generate_native_targets(
             structure_type=item.domain.structure_type,
             altitude_band=item.altitude_band,
             obstacle_clearance_m=item.clearance_m,
-            local_occupancy=item.domain.occupancy_fraction,
+            local_occupancy=item.local_occupancy,
             provenance=f"{NATIVE_GEOMETRY_KIND}:{item.domain.geometry.source_prim}",
             spatial_component=("clustered" if cluster_id is not None else "dispersed"),
             cluster_id=cluster_id,

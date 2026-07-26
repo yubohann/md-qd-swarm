@@ -279,6 +279,11 @@ class ContextualOnlineQDRL:
         self._visits: dict[tuple[int, ...], int] = {}
         self._pending: dict[str, _PendingSelection] = {}
         self._step = 0
+        # Validation decides whether the learned selector may influence future
+        # actions.  Keep the causal arm identity unchanged, but fail closed
+        # when held-out validation shows that RL is harmful.
+        self._rl_admitted = True
+        self._rl_admission_reason = "not-yet-validated"
 
     @property
     def qd_enabled(self) -> bool:
@@ -287,6 +292,31 @@ class ContextualOnlineQDRL:
     @property
     def rl_enabled(self) -> bool:
         return self.factor_arm.endswith("R1")
+
+    @property
+    def rl_admitted(self) -> bool:
+        """Whether RL is allowed to affect selection/update at runtime."""
+        return self.rl_enabled and self._rl_admitted
+
+    @property
+    def rl_admission_reason(self) -> str:
+        return self._rl_admission_reason
+
+    def set_rl_admission(self, admitted: bool, *, reason: str) -> None:
+        """Apply a held-out validation decision before the next selection.
+
+        This is intentionally explicit: a failed validation cannot silently
+        turn into a positive method claim, and disabling RL does not rewrite
+        the factor arm used for the Q1R1/Q0R1 causal comparison.
+        """
+        if not isinstance(admitted, bool):
+            raise TypeError("RL admission must be boolean")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("RL admission requires a non-empty reason")
+        if self._pending:
+            raise ValueError("cannot change RL admission while an action is pending")
+        self._rl_admitted = admitted
+        self._rl_admission_reason = reason
 
     @property
     def archive(self) -> dict[tuple[str | int, ...], ArchiveEntry]:
@@ -374,9 +404,19 @@ class ContextualOnlineQDRL:
                     item.descriptor
                 )
             features = self._features(item, context)
-            rl_score = self._predicted_value(context_cell, features) if self.rl_enabled else 0.0
-            if self.rl_enabled:
-                rl_score += self._value.get((context_cell, item.digest()), 0.0)
+            rl_score = 0.0
+            if self.rl_admitted:
+                visits = self._visits.get(context_cell, 0)
+                # A newly observed context has high return variance.  Keep RL
+                # advisory until it has repeated evidence, while preserving
+                # the configured learning rule and the Q0R1 causal arm.
+                control_scale = min(0.25, visits / 4.0)
+                rl_score = control_scale * self._predicted_value(context_cell, features)
+            if self.rl_admitted:
+                visits = self._visits.get(context_cell, 0)
+                rl_score += min(0.25, visits / 4.0) * self._value.get(
+                    (context_cell, item.digest()), 0.0
+                )
             return baseline + qd_score + rl_score
 
         ranked = sorted(feasible, key=lambda item: (score(item), item.candidate_id), reverse=True)
@@ -439,17 +479,7 @@ class ContextualOnlineQDRL:
             next_context.validate_against(self._episode)
         confirmation_fraction = outcome.semantic_depth_confirmed_count / self._target_count
         realized = RealizedDescriptor(
-            outcome.realized_spatial_coverage_fraction,
-            outcome.realized_vertical_coverage_fraction,
-            min(
-                1.0,
-                outcome.communication_bytes
-                / max(
-                    1.0,
-                    (self._communication_bandwidth_kbps * 1000.0 / 8.0)
-                    * max(outcome.elapsed_s, 1.0),
-                ),
-            ),
+            *outcome.realized_descriptor,
         )
         cell = self._cell(realized.as_tuple())
         archive_key = (pending.representation_version, *pending.context_cell, *cell)
@@ -474,9 +504,11 @@ class ContextualOnlineQDRL:
                 pending.candidate_digest,
                 pending.representation_version,
             )
-        if self.rl_enabled:
+        if self.rl_admitted:
             value_key = (pending.context_cell, pending.candidate_digest)
-            self._value[value_key] = 0.8 * self._value.get(value_key, 0.0) + 0.2 * score
+            self._value[value_key] = (
+                1.0 - self.rl_learning_rate
+            ) * self._value.get(value_key, 0.0) + self.rl_learning_rate * score
             weights = self._weights.setdefault(
                 pending.context_cell, [0.0 for _ in pending.features]
             )
@@ -574,6 +606,8 @@ class ContextualOnlineQDRL:
             "archive_parent_fraction": self.archive_parent_fraction,
             "rl_discount": self.rl_discount,
             "rl_learning_rate": self.rl_learning_rate,
+            "rl_admitted": self._rl_admitted,
+            "rl_admission_reason": self._rl_admission_reason,
             "representation_version": ROUTE_CANDIDATE_REPRESENTATION_VERSION,
             "archive": archive_rows,
             "memorized_values": value_rows,
@@ -611,6 +645,10 @@ class ContextualOnlineQDRL:
         for name, value in expected.items():
             if raw.get(name) != value:
                 raise ValueError(f"QD/RL state {name} is incompatible")
+        admitted = raw.get("rl_admitted", True)
+        reason = raw.get("rl_admission_reason", "legacy-state-default")
+        if not isinstance(admitted, bool) or not isinstance(reason, str) or not reason.strip():
+            raise ValueError("QD/RL state contains invalid RL admission metadata")
         archive: dict[tuple[str | int, ...], ArchiveEntry] = {}
         for row in raw.get("archive", []):
             key = tuple(row["key"])
@@ -673,6 +711,8 @@ class ContextualOnlineQDRL:
         self._weights = weights
         self._visits = visits
         self._step = completed
+        self._rl_admitted = admitted
+        self._rl_admission_reason = reason
 
     def save_state(self, path: str | Path) -> str:
         destination = Path(path)

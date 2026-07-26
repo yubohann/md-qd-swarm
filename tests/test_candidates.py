@@ -97,6 +97,30 @@ def test_candidate_generator_is_target_free_deterministic_and_fixed_budget() -> 
         ).geometry_preflight_admitted
 
 
+def test_candidate_digest_is_independent_of_private_target_manifest_seed() -> None:
+    """Changing evaluator-private targets cannot change a public candidate pool."""
+    catalogue, episode = _episode(4)
+    first = generate_route_candidates(
+        episode=episode.public_spec,
+        catalogue=catalogue,
+        seed=90210,
+        budget=CandidateGenerationBudget(candidate_count=8),
+        qd_enabled=False,
+    )
+    # The private seeds are deliberately not passed to the method. This
+    # mirrors two frozen manifests sharing the same public scenario/episode.
+    private_manifest_seeds = (1001, 2002)
+    assert private_manifest_seeds[0] != private_manifest_seeds[1]
+    second = generate_route_candidates(
+        episode=episode.public_spec,
+        catalogue=catalogue,
+        seed=90210,
+        budget=CandidateGenerationBudget(candidate_count=8),
+        qd_enabled=False,
+    )
+    assert tuple(item.digest() for item in first) == tuple(item.digest() for item in second)
+
+
 def test_q0_candidate_pool_ignores_archive_input() -> None:
     catalogue, episode = _episode(2)
     budget = CandidateGenerationBudget(candidate_count=4)

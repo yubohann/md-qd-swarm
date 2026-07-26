@@ -34,6 +34,97 @@ def _finite_non_negative(value: float, name: str) -> float:
     return 0.0 if resolved == 0.0 else resolved
 
 
+def realized_descriptor_evidence_hash(
+    applied_agent_positions: Iterable[Iterable[tuple[float, float, float]]],
+    *,
+    bounds_min: tuple[float, float, float],
+    bounds_max: tuple[float, float, float],
+    successful_communication_events: int = 0,
+    commanded_communication_events: int = 0,
+) -> tuple[tuple[float, float, float], str]:
+    """Compute the public descriptor from applied poses and packet outcomes.
+
+    It deliberately has no target or evaluator inputs.  The digest binds the
+    exact applied samples used to produce the realised descriptor.
+    """
+    samples_list: list[tuple[tuple[float, float, float], ...]] = []
+    for agent_index, route in enumerate(applied_agent_positions):
+        positions: list[tuple[float, float, float]] = []
+        for sample_index, position in enumerate(route):
+            if isinstance(position, (str, bytes)):
+                raise ValueError(
+                    f"applied pose {agent_index}:{sample_index} must contain three coordinates"
+                )
+            try:
+                coordinates = tuple(position)
+            except TypeError as exc:
+                raise ValueError(
+                    f"applied pose {agent_index}:{sample_index} must contain three coordinates"
+                ) from exc
+            if len(coordinates) != 3:
+                raise ValueError(
+                    f"applied pose {agent_index}:{sample_index} must contain three coordinates"
+                )
+            values = tuple(float(value) for value in coordinates)
+            if any(not math.isfinite(value) for value in values):
+                raise ValueError(f"applied pose {agent_index}:{sample_index} must be finite")
+            positions.append(values)  # type: ignore[arg-type]
+        if positions:
+            samples_list.append(tuple(positions))
+    samples = tuple(samples_list)
+    flat = tuple(position for route in samples for position in route)
+    if not flat:
+        raise ValueError("realized descriptor requires at least one applied pose")
+    if len(bounds_min) != 3 or len(bounds_max) != 3:
+        raise ValueError("descriptor bounds must contain three coordinates")
+    lower = tuple(float(value) for value in bounds_min)
+    upper = tuple(float(value) for value in bounds_max)
+    if any(not math.isfinite(value) for value in (*lower, *upper)):
+        raise ValueError("descriptor bounds must be finite")
+    spans = tuple(upper[index] - lower[index] for index in range(3))
+    if any(span <= 0.0 for span in spans):
+        raise ValueError("descriptor bounds must have positive spans")
+    if any(
+        position[index] < lower[index] or position[index] > upper[index]
+        for position in flat
+        for index in range(3)
+    ):
+        raise ValueError("applied descriptor pose is outside the public flight bounds")
+    centre_x = (lower[0] + upper[0]) / 2.0
+    centre_y = (lower[1] + upper[1]) / 2.0
+    horizontal_radius = max(1.0, (spans[0] ** 2 + spans[1] ** 2) ** 0.5 / 2.0)
+    for value, name in (
+        (commanded_communication_events, "commanded_communication_events"),
+        (successful_communication_events, "successful_communication_events"),
+    ):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError(f"{name} must be a non-negative integer")
+    commanded = commanded_communication_events
+    successful = successful_communication_events
+    if commanded < 0 or successful < 0 or successful > commanded:
+        raise ValueError("communication event counts are inconsistent")
+    descriptor = (
+        sum(
+            ((position[0] - centre_x) ** 2 + (position[1] - centre_y) ** 2) ** 0.5
+            / horizontal_radius
+            for position in flat
+        )
+        / len(flat),
+        sum((position[2] - lower[2]) / spans[2] for position in flat) / len(flat),
+        min(1.0, successful / max(1, commanded)),
+    )
+    payload = {
+        "applied_agent_positions": samples,
+        "bounds_min": lower,
+        "bounds_max": upper,
+        "successful_communication_events": successful,
+        "commanded_communication_events": commanded,
+        "descriptor": descriptor,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return descriptor, hashlib.sha256(encoded).hexdigest()
+
+
 def _validate_routes(
     routes: tuple[tuple[str, ...], ...], headings: tuple[tuple[float, ...], ...]
 ) -> None:
@@ -280,6 +371,10 @@ class ActionReceipt:
     return_failed: bool = False
     realized_spatial_coverage_fraction: float = 0.0
     realized_vertical_coverage_fraction: float = 0.0
+    realized_descriptor_evidence_hash: str = ""
+    realized_descriptor_sample_count: int = 0
+    realized_descriptor_source: str = "missing"
+    realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_hash):
@@ -325,6 +420,27 @@ class ActionReceipt:
             raise ValueError("realized_spatial_coverage_fraction must be in [0, 1]")
         if not 0.0 <= self.realized_vertical_coverage_fraction <= 1.0:
             raise ValueError("realized_vertical_coverage_fraction must be in [0, 1]")
+        if self.realized_descriptor_evidence_hash and not _is_sha256(
+            self.realized_descriptor_evidence_hash
+        ):
+            raise ValueError("realized_descriptor_evidence_hash must be a SHA-256 digest")
+        if (
+            not isinstance(self.realized_descriptor_sample_count, int)
+            or isinstance(self.realized_descriptor_sample_count, bool)
+            or self.realized_descriptor_sample_count < 0
+        ):
+            raise ValueError("realized_descriptor_sample_count must be non-negative")
+        if self.realized_descriptor_source not in {
+            "missing",
+            "native-applied-pose-v1",
+            "test-fixture",
+        }:
+            raise ValueError("unsupported realized descriptor source")
+        if len(self.realized_descriptor) != 3 or any(
+            not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0
+            for value in self.realized_descriptor
+        ):
+            raise ValueError("realized_descriptor must contain three values in [0, 1]")
         for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -368,6 +484,10 @@ class PublicActionOutcome:
     return_failed: bool = False
     realized_spatial_coverage_fraction: float = 0.0
     realized_vertical_coverage_fraction: float = 0.0
+    realized_descriptor_evidence_hash: str = ""
+    realized_descriptor_sample_count: int = 0
+    realized_descriptor_source: str = "missing"
+    realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -405,6 +525,27 @@ class PublicActionOutcome:
             raise ValueError("realized_spatial_coverage_fraction must be in [0, 1]")
         if not 0.0 <= self.realized_vertical_coverage_fraction <= 1.0:
             raise ValueError("realized_vertical_coverage_fraction must be in [0, 1]")
+        if self.realized_descriptor_evidence_hash and not _is_sha256(
+            self.realized_descriptor_evidence_hash
+        ):
+            raise ValueError("realized_descriptor_evidence_hash must be a SHA-256 digest")
+        if (
+            not isinstance(self.realized_descriptor_sample_count, int)
+            or isinstance(self.realized_descriptor_sample_count, bool)
+            or self.realized_descriptor_sample_count < 0
+        ):
+            raise ValueError("realized_descriptor_sample_count must be non-negative")
+        if self.realized_descriptor_source not in {
+            "missing",
+            "native-applied-pose-v1",
+            "test-fixture",
+        }:
+            raise ValueError("unsupported realized descriptor source")
+        if len(self.realized_descriptor) != 3 or any(
+            not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0
+            for value in self.realized_descriptor
+        ):
+            raise ValueError("realized_descriptor must contain three values in [0, 1]")
         for name in ("collision_count", "guard_intervention_count", "false_positive_count"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -440,6 +581,11 @@ def project_outcome(
         raise ValueError("physical receipt does not match the authorized action token")
     if receipt.elapsed_s > token.action_budget_s:
         raise ValueError("physical receipt exceeds the authorized action budget")
+    if (
+        receipt.realized_descriptor_source == "missing"
+        or receipt.realized_descriptor_sample_count <= 0
+    ):
+        raise ValueError("physical receipt lacks applied-pose descriptor evidence")
     if not receipt.inside_frustum_ids.issubset(admissible_inside_ids):
         raise ValueError("physical frustum evidence is outside the admitted N3 opportunity set")
     return PublicActionOutcome(
@@ -462,6 +608,10 @@ def project_outcome(
         receipt.return_failed,
         receipt.realized_spatial_coverage_fraction,
         receipt.realized_vertical_coverage_fraction,
+        receipt.realized_descriptor_evidence_hash,
+        receipt.realized_descriptor_sample_count,
+        receipt.realized_descriptor_source,
+        receipt.realized_descriptor,
     )
 
 
@@ -494,6 +644,10 @@ class ReceiptBuilder:
         self._return_failed = False
         self._realized_spatial_coverage_fraction = 0.0
         self._realized_vertical_coverage_fraction = 0.0
+        self._realized_descriptor_evidence_hash = ""
+        self._realized_descriptor_sample_count = 0
+        self._realized_descriptor_source = "missing"
+        self._realized_descriptor = (0.0, 0.0, 0.0)
         self._has_observation = False
 
     def advance(self, stage: str) -> ReceiptBuilder:
@@ -547,6 +701,10 @@ class ReceiptBuilder:
             return_failed=return_failed,
             realized_spatial_coverage_fraction=realized_spatial_coverage_fraction,
             realized_vertical_coverage_fraction=realized_vertical_coverage_fraction,
+            realized_descriptor_evidence_hash=hashlib.sha256(b"test-fixture").hexdigest(),
+            realized_descriptor_sample_count=1,
+            realized_descriptor_source="test-fixture",
+            realized_descriptor=(0.0, 0.0, 0.0),
         )
 
     def _record_observation(
@@ -569,6 +727,10 @@ class ReceiptBuilder:
         return_failed: bool = False,
         realized_spatial_coverage_fraction: float = 0.0,
         realized_vertical_coverage_fraction: float = 0.0,
+        realized_descriptor_evidence_hash: str = "",
+        realized_descriptor_sample_count: int = 0,
+        realized_descriptor_source: str = "missing",
+        realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> ReceiptBuilder:
         if tuple(self._stages) != LIFECYCLE:
             raise ValueError("observations require the complete physical lifecycle")
@@ -593,6 +755,10 @@ class ReceiptBuilder:
         self._return_failed = return_failed
         self._realized_spatial_coverage_fraction = float(realized_spatial_coverage_fraction)
         self._realized_vertical_coverage_fraction = float(realized_vertical_coverage_fraction)
+        self._realized_descriptor_evidence_hash = str(realized_descriptor_evidence_hash)
+        self._realized_descriptor_sample_count = realized_descriptor_sample_count
+        self._realized_descriptor_source = realized_descriptor_source
+        self._realized_descriptor = tuple(float(value) for value in realized_descriptor)
         self._has_observation = True
         return self
 
@@ -615,6 +781,10 @@ class ReceiptBuilder:
         return_failed: bool = False,
         realized_spatial_coverage_fraction: float = 0.0,
         realized_vertical_coverage_fraction: float = 0.0,
+        realized_descriptor_evidence_hash: str = "",
+        realized_descriptor_sample_count: int = 0,
+        realized_descriptor_source: str = "missing",
+        realized_descriptor: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> ReceiptBuilder:
         """Attach the evaluator's measured N4/N5 snapshot without recounting IDs."""
         from .perception import ConfirmationSnapshot
@@ -639,6 +809,10 @@ class ReceiptBuilder:
             return_failed=return_failed,
             realized_spatial_coverage_fraction=realized_spatial_coverage_fraction,
             realized_vertical_coverage_fraction=realized_vertical_coverage_fraction,
+            realized_descriptor_evidence_hash=realized_descriptor_evidence_hash,
+            realized_descriptor_sample_count=realized_descriptor_sample_count,
+            realized_descriptor_source=realized_descriptor_source,
+            realized_descriptor=realized_descriptor,
         )
 
     def build(self) -> ActionReceipt:
@@ -667,4 +841,8 @@ class ReceiptBuilder:
             self._return_failed,
             self._realized_spatial_coverage_fraction,
             self._realized_vertical_coverage_fraction,
+            self._realized_descriptor_evidence_hash,
+            self._realized_descriptor_sample_count,
+            self._realized_descriptor_source,
+            self._realized_descriptor,
         )

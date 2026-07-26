@@ -43,6 +43,29 @@ class CandidateRichnessAudit:
 
 
 @dataclass(frozen=True, slots=True)
+class RealizedDescriptorSpreadAudit:
+    """Compare planned and evidence-backed descriptor occupancy.
+
+    A planned archive can look diverse while execution maps every candidate to
+    one realised cell.  This diagnostic keeps those quantities separate.
+    """
+
+    candidate_count: int
+    planned_cell_count: int
+    realized_cell_count: int
+    planned_entropy: float
+    realized_entropy: float
+    realized_to_planned_cell_ratio: float
+    minimum_realized_cell_count: int
+    admitted: bool
+    formal: bool = False
+    formal_blocker: str = "requires native receipts and applied-pose evidence"
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
 class NativeTargetRichnessAudit:
     target_count: int
     unique_z_count: int
@@ -59,6 +82,8 @@ class NativeTargetRichnessAudit:
     mean_nearest_neighbour_3d_m: float
     mean_nearest_neighbour_xy_m: float
     mean_geometric_exposure_fraction: float
+    low_structure_high_span_mismatch_count: int
+    effective_2d_single_height_fraction: float | None
     three_dimensional_admitted: bool
     structural_richness_admitted: bool
     planned_richness_admitted: bool
@@ -75,6 +100,7 @@ def audit_native_target_richness(
     *,
     minimum_structure_types: int = 2,
     minimum_support_domains: int = 4,
+    effective_2d_single_height_fraction: float | None = None,
 ) -> NativeTargetRichnessAudit:
     """Measure native 3-D and structural variety without exposing target IDs."""
 
@@ -109,6 +135,13 @@ def audit_native_target_richness(
         and len(set(domain_values)) >= minimum_support_domains
         and _normalized_entropy(tuple(type_counts.elements())) >= 0.5
     )
+    mismatch_count = 0
+    for target in targets:
+        domain = next((item for item in scan.domains if item.domain_id == target.domain_id), None)
+        if domain is None:
+            raise ValueError(f"target references unknown support domain {target.domain_id}")
+        if not domain.geometry.minimum[2] <= target.position[2] <= domain.geometry.maximum[2]:
+            mismatch_count += 1
     return NativeTargetRichnessAudit(
         len(targets),
         unique_z_count,
@@ -125,6 +158,8 @@ def audit_native_target_richness(
         statistics.fmean(nearest_3d),
         statistics.fmean(nearest_xy),
         statistics.fmean(target.geometric_exposure_fraction for target in targets),
+        mismatch_count,
+        effective_2d_single_height_fraction,
         three_dimensional,
         structural,
         three_dimensional and structural,
@@ -209,3 +244,59 @@ def audit_candidate_richness(
         copy_pairs,
         admitted,
     )
+
+
+def audit_realized_descriptor_spread(
+    planned_descriptors: tuple[tuple[float, float, float], ...],
+    realized_descriptors: tuple[tuple[float, float, float], ...],
+    *,
+    descriptor_bins: int = 8,
+    minimum_realized_cell_count: int = 4,
+) -> RealizedDescriptorSpreadAudit:
+    """Fail a QD richness claim when execution collapses its descriptors."""
+    if not planned_descriptors or len(planned_descriptors) != len(realized_descriptors):
+        raise ValueError("planned and realized descriptor samples must be paired")
+    if descriptor_bins < 2 or minimum_realized_cell_count < 1:
+        raise ValueError("descriptor bins and minimum realized cells must be positive")
+
+    def cell(value: tuple[float, float, float]) -> tuple[int, int, int]:
+        if len(value) != 3 or any(
+            not math.isfinite(float(item)) or not 0.0 <= float(item) <= 1.0
+            for item in value
+        ):
+            raise ValueError("descriptor values must contain three finite values in [0, 1]")
+        return tuple(
+            min(descriptor_bins - 1, int(float(item) * descriptor_bins)) for item in value
+        )  # type: ignore[return-value]
+
+    planned_cells = tuple(cell(value) for value in planned_descriptors)
+    realized_cells = tuple(cell(value) for value in realized_descriptors)
+    planned_count = len(set(planned_cells))
+    realized_count = len(set(realized_cells))
+    ratio = realized_count / max(1, planned_count)
+    return RealizedDescriptorSpreadAudit(
+        len(planned_descriptors),
+        planned_count,
+        realized_count,
+        _normalized_entropy(planned_cells),
+        _normalized_entropy(realized_cells),
+        ratio,
+        minimum_realized_cell_count,
+        realized_count >= minimum_realized_cell_count,
+    )
+
+
+def effective_2d_visibility_fraction(
+    all_height_visible_target_count: int,
+    best_single_height_visible_target_count: int,
+) -> float:
+    """Return how much N1 a single flight plane explains.
+
+    Values near one are an effective 2-D task even if target coordinates have
+    a large nominal z span.  This metric is diagnostic and never changes N0.
+    """
+    if all_height_visible_target_count <= 0:
+        raise ValueError("all-height visible count must be positive")
+    if not 0 <= best_single_height_visible_target_count <= all_height_visible_target_count:
+        raise ValueError("single-height visible count is inconsistent")
+    return best_single_height_visible_target_count / all_height_visible_target_count

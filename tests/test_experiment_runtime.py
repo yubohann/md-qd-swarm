@@ -118,6 +118,22 @@ def test_quality_gate_rejects_four_of_thirty_two_and_requires_validation_gain() 
     )
 
 
+def test_rl_admission_reasons_disable_only_when_paired_arm_degrades() -> None:
+    gate = ResultQualityGate()
+    assert gate.rl_admission_reasons(
+        q1r1_n5_over_n2=0.70,
+        q1r0_n5_over_n2=0.60,
+        q0r1_n5_over_n2=0.61,
+        q0r0_n5_over_n2=0.60,
+    ) == ()
+    assert gate.rl_admission_reasons(
+        q1r1_n5_over_n2=0.50,
+        q1r0_n5_over_n2=0.60,
+        q0r1_n5_over_n2=0.40,
+        q0r0_n5_over_n2=0.60,
+    ) == ("rl_hurts_qd_arm", "rl_hurts_non_qd_arm")
+
+
 def test_quality_gate_is_loaded_from_machine_readable_freeze() -> None:
     root = Path(__file__).resolve().parents[1]
     freeze = json.loads(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 
 import pytest
 
@@ -65,6 +66,28 @@ def _scan_payload() -> dict:
             "mesh_sha256": "c" * 64,
         },
     ]
+    for domain in domains:
+        resolution = 2.0
+        minimum = domain["aabb"]["min"]
+        maximum = domain["aabb"]["max"]
+        shape = [
+            max(1, int(math.ceil((maximum[axis] - minimum[axis]) / resolution)))
+            for axis in range(3)
+        ]
+        occupied = sorted(
+            {
+                (x, y, z)
+                for x in range(shape[0])
+                for y in range(shape[1])
+                for z in range(shape[2])
+                if x in (0, shape[0] - 1) or y in (0, shape[1] - 1)
+            }
+        )
+        domain["voxel_resolution_m"] = resolution
+        domain["voxel_grid_shape"] = shape
+        domain["occupied_voxel_count"] = len(occupied)
+        domain["occupied_voxel_indices"] = [list(index) for index in occupied]
+        domain["occupancy_fraction"] = len(occupied) / math.prod(shape)
     payload = {
         "schema": NATIVE_SCAN_SCHEMA,
         "geometry_evidence_kind": NATIVE_GEOMETRY_KIND,
@@ -96,6 +119,13 @@ def test_native_scan_and_target_generation_are_three_dimensional_and_route_free(
     assert len({target.target_id for target in targets}) == 8
     assert len({target.altitude_band for target in targets}) >= 3
     assert all(target.local_occupancy > 0.0 for target in targets)
+    domain_by_id = {domain.domain_id: domain for domain in scan.domains}
+    assert all(
+        domain_by_id[target.domain_id].geometry.minimum[2]
+        <= target.position[2]
+        <= domain_by_id[target.domain_id].geometry.maximum[2]
+        for target in targets
+    )
     assert all("route" not in target.provenance for target in targets)
     assert min(
         target.position[0] >= -20.0
@@ -111,6 +141,16 @@ def test_native_scan_and_target_generation_are_three_dimensional_and_route_free(
     assert {target.target_id for target in targets}.isdisjoint(
         target.target_id for target in other_seed
     )
+
+
+def test_native_scan_rejects_missing_surface_voxel_provenance() -> None:
+    payload = _scan_payload()
+    payload.pop("scan_sha256")
+    payload["domains"][0].pop("occupied_voxel_indices")
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n"
+    payload["scan_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    with pytest.raises(NativeEvidenceError, match="occupied_voxel_indices"):
+        NativeGeometryScan.from_payload(payload)
 
 
 def test_mixed_generation_reserves_two_targets_per_cluster() -> None:

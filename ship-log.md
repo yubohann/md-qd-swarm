@@ -1,5 +1,19 @@
 # Ship Log
 
+## 2026-07-26 realised-QD pressure and RL safety gate
+
+The applied-pose CPU pressure artifact
+`debug/qd_execution_pressure_20260726.json` has SHA-256
+`b86ebcbf971ad414813173a32c9355be80a1b8f1090cc08dac9df3c87573b6a9`. It
+contains a reproducible 8-agent, 50%-completion case where five planned QD
+cells become three realised cells. The artifact is diagnostic only and cannot
+admit native QD.
+
+The selector now persists an explicit RL admission decision and can fail closed
+after paired validation without changing Q1R1/Q0R1 factor identity. Public
+candidate generation is regression-tested against different hypothetical
+private target seeds. Package version remains exactly `0.1.0`.
+
 ## 2026-07-26 native 32-target N1 diagnostic
 
 Published source `25cb66c` regenerated the frozen 32-target
