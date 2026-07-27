@@ -21,6 +21,7 @@ from .local_belief import (
     assess_public_segment,
     communication_transfer_duration_s,
     conservative_segment_motion_duration_s,
+    rolling_terminal_clearance_m,
 )
 
 MINIMUM_INTER_AGENT_CLEARANCE_M = 0.8
@@ -500,6 +501,7 @@ def admit_online_candidate_bundle(
     occupied_current_cells = self_known_free & set(state.occupied_cells)
     free = set(state.free_cells) | self_known_free
     occupied_centres = tuple(_centre(cell, map_config) for cell in state.occupied_cells)
+    terminal_clearance_m = rolling_terminal_clearance_m(map_config, candidate_config)
     records: list[OnlineCandidateAdmission] = []
     for candidate in bundle.candidates:
         reasons: list[str] = []
@@ -573,6 +575,19 @@ def admit_online_candidate_bundle(
                     )
                     if "hold" not in role.split(":", 1)[0]:
                         reasons.append(f"rolling_hold_role_not_declared:{agent_index}")
+                if route and route[-1].viewpoint_kind == "frontier":
+                    terminal_assessment = assess_public_segment(
+                        route[-1].position_w_m,
+                        route[-1].position_w_m,
+                        known_free_cells=frozenset(free),
+                        occupied_centres_w_m=occupied_centres,
+                        config=map_config,
+                        minimum_clearance_m=terminal_clearance_m,
+                    )
+                    if not terminal_assessment.clearance_satisfied:
+                        reasons.append(
+                            f"rolling_terminal_arrival_clearance:{agent_index}"
+                        )
             declared_events = (
                 candidate.agent_communication_pose_ids[agent_index]
                 if candidate.agent_communication_pose_ids

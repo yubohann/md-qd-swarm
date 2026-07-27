@@ -441,8 +441,23 @@ def assess_public_segment(
     known_free_cells: frozenset[Cell],
     occupied_centres_w_m: tuple[Point3, ...],
     config: LocalVoxelMapConfig,
+    minimum_clearance_m: float | None = None,
 ) -> PublicSegmentAssessment:
-    """Apply the same continuous public-belief clearance test in planning and N3."""
+    """Apply the same continuous public-belief clearance test in planning and N3.
+
+    ``minimum_clearance_m`` is used for a rolling-horizon terminal pose.  A
+    physical controller may finish within the configured arrival tolerance of
+    that pose, so merely meeting the nominal clearance at the commanded point
+    can strand the next horizon inside the public-belief safety margin.
+    """
+
+    required_clearance = (
+        config.minimum_viewpoint_clearance_m
+        if minimum_clearance_m is None
+        else float(minimum_clearance_m)
+    )
+    if not math.isfinite(required_clearance) or required_clearance <= 0.0:
+        raise ValueError("minimum clearance must be finite and positive")
 
     distance = _distance(first, second)
     sample_count = max(1, math.ceil(distance / (0.25 * config.voxel_size_m)))
@@ -461,12 +476,30 @@ def assess_public_segment(
     )
     clearance_satisfied = (
         minimum_clearance is None
-        or minimum_clearance + 1.0e-9 >= config.minimum_viewpoint_clearance_m
+        or minimum_clearance + 1.0e-9 >= required_clearance
     )
     return PublicSegmentAssessment(
         observed_free=observed_free,
         minimum_obstacle_centre_clearance_m=minimum_clearance,
         clearance_satisfied=clearance_satisfied,
+    )
+
+
+def rolling_terminal_clearance_m(
+    map_config: LocalVoxelMapConfig,
+    candidate_config: OnlineCandidateConfig,
+) -> float:
+    """Return the clearance required at a rolling-horizon endpoint.
+
+    The extra reserve is not a relaxed safety threshold.  It is the maximum
+    admitted position error at a settled waypoint, so the actual terminal pose
+    still satisfies ``minimum_viewpoint_clearance_m`` by the triangle
+    inequality.  Generator and N3 both call this function.
+    """
+
+    return (
+        map_config.minimum_viewpoint_clearance_m
+        + candidate_config.waypoint_arrival_tolerance_m
     )
 
 
@@ -1100,6 +1133,7 @@ def generate_online_candidate_bundle(
         agent_start_cells - conflicting_start_cells
     )
     occupied_centres_w_m = tuple(_centre(cell, map_config) for cell in state.occupied_cells)
+    terminal_clearance_m = rolling_terminal_clearance_m(map_config, config)
     path_cache: dict[tuple[Cell, Cell], tuple[Cell, ...]] = {}
     safe_edge_cache: dict[tuple[Cell, Cell], bool] = {}
     pose_registry = {row.pose_id: row for row in state.viewpoints}
@@ -1199,6 +1233,22 @@ def generate_online_candidate_bundle(
                             path_cache[key] = path
                         if path:
                             reachable.append(row)
+                if (
+                    config.endpoint_mode == "rolling-frontier"
+                    and step == config.waypoints_per_agent - 1
+                ):
+                    reachable = [
+                        row
+                        for row in reachable
+                        if assess_public_segment(
+                            row.position_w_m,
+                            row.position_w_m,
+                            known_free_cells=traversable,
+                            occupied_centres_w_m=occupied_centres_w_m,
+                            config=map_config,
+                            minimum_clearance_m=terminal_clearance_m,
+                        ).admitted
+                    ]
                 reachable_before_direction_filter = bool(reachable)
                 if family in _MACRO_DIRECTION_FAMILIES:
                     reachable = [

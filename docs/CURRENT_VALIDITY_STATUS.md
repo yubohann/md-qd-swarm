@@ -38,9 +38,12 @@ native benchmark or paper-grade method result.
    admitted for the same frozen scenario identity.
 3. N3--N5 must be computed from action-bound applied trajectory, camera frames,
    dynamic contact, and evaluator-side confirmation rather than method reports.
-4. The closure-complete rolling diagnostic must show that the repaired public
-   candidate pool creates additional search opportunities. Its prior `10/32`
-   development observation is non-formal and cannot be quoted as performance.
+4. The closure-complete rolling diagnostic produced nine non-formal horizons
+   (`N4=11`, `N5=7`) but terminated with 123 seconds left because all four
+   applied terminal poses failed the next-horizon 1 m public-clearance test.
+   The terminal pose must reserve the 0.35 m arrival tolerance; v55 is the
+   targeted regression. These values are diagnostic only and cannot be quoted
+   as performance.
 5. Realised-QD must be measured from native applied poses, coverage, packets,
    safety interventions, and receipts; planned archive occupancy is insufficient.
 6. At least one strong target-free native comparator and all planned matched
@@ -61,11 +64,20 @@ native benchmark or paper-grade method result.
 - All native work discussed above is diagnostic and `formal=false` until the
   blocking items close. Failed or invalid runs must remain auditable.
 
-## Active Diagnostic
+## Latest Diagnostic
 
-One closure-complete, non-formal v54 rolling diagnostic was launched on
-2026-07-28 against the same frozen 32-target condition used for the previous
-low-recall diagnosis. It changes neither the targets, FOV, haze, communication,
-budget, nor clearance. Its sole purpose is to test whether the repaired asset
-closure and rolling public candidate/progress chain create more physical search
-opportunities. No result exists yet; it cannot be cited while running.
+The non-formal v54 rolling diagnostic completed on 2026-07-28 against the
+frozen 32-target haze/delayed-communication condition. It executed nine
+horizons, accumulated 11 physically in-frustum targets and seven unique
+evaluator confirmations, then stopped with 123 seconds remaining. At horizon
+10 all four current poses were observed-free but their connector clearance to
+the next voxel centre was 0.55--0.97 m, below the frozen 1 m rule. The failure
+receipt is valid; it exposes a cross-horizon safety invariant violation rather
+than a task result.
+
+The targeted v55 diagnostic preserves target manifest, FOV, haze,
+communication, time budget and nominal clearance. It adds a terminal reserve
+equal to the admitted waypoint arrival tolerance (1.00 + 0.35 m) in both
+candidate generation and evaluator-side N3 admission. Its only question is
+whether a route can continue safely without the `no_legal_candidate` early
+termination. It remains non-formal regardless of outcome.

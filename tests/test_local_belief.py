@@ -22,6 +22,7 @@ from md_qd_swarm.runtime.local_belief import (
     conservative_route_duration_s,
     conservative_segment_duration_s,
     generate_online_candidate_bundle,
+    rolling_terminal_clearance_m,
 )
 from md_qd_swarm.runtime.online_admission import (
     admit_online_candidate_bundle,
@@ -290,6 +291,95 @@ def test_candidate_generator_and_n3_share_segment_safety() -> None:
         for record in admission.records
         for reason in record.reasons
     )
+
+
+def test_rolling_terminal_reserves_the_waypoint_arrival_tolerance() -> None:
+    """A nominally safe endpoint must not strand the next rolling horizon."""
+
+    state = _fleet_state((-1.5, 0.5))
+    map_config = _config()
+    episode = _episode(fleet_size=2)
+    agents = (
+        PublicAgentState(0, "start-0", (0.0, -0.5, 0.0)),
+        PublicAgentState(1, "start-1", (0.0, 0.5, 0.0)),
+    )
+    candidate_config = OnlineCandidateConfig(
+        candidate_count=6,
+        waypoints_per_agent=2,
+        endpoint_mode="rolling-frontier",
+    )
+    bundle = generate_online_candidate_bundle(
+        episode=episode,
+        state=state,
+        agents=agents,
+        map_config=map_config,
+        config=candidate_config,
+    )
+    pose_by_id = {row.pose_id: row for row in bundle.pose_table}
+    occupied_centres = tuple(_centre(cell, map_config) for cell in state.occupied_cells)
+    required_clearance = rolling_terminal_clearance_m(map_config, candidate_config)
+
+    for candidate in bundle.candidates:
+        for route in candidate.agent_route_pose_ids:
+            terminal = pose_by_id[route[-1]]
+            assert terminal.viewpoint_kind == "frontier"
+            assert assess_public_segment(
+                terminal.position_w_m,
+                terminal.position_w_m,
+                known_free_cells=frozenset(state.free_cells),
+                occupied_centres_w_m=occupied_centres,
+                config=map_config,
+                minimum_clearance_m=required_clearance,
+            ).admitted
+
+    # These two public frontier cells meet the former 1 m nominal threshold
+    # exactly, but cannot tolerate a 0.35 m settled-pose error.
+    marginal = next(
+        row
+        for row in state.viewpoints
+        if row.pose_id.endswith("-8-3-5")
+    )
+    assert assess_public_segment(
+        marginal.position_w_m,
+        marginal.position_w_m,
+        known_free_cells=frozenset(state.free_cells),
+        occupied_centres_w_m=occupied_centres,
+        config=map_config,
+    ).admitted
+    assert not assess_public_segment(
+        marginal.position_w_m,
+        marginal.position_w_m,
+        known_free_cells=frozenset(state.free_cells),
+        occupied_centres_w_m=occupied_centres,
+        config=map_config,
+        minimum_clearance_m=required_clearance,
+    ).admitted
+
+    first = bundle.candidates[0]
+    forged = replace(
+        first,
+        agent_route_pose_ids=((marginal.pose_id,), first.agent_route_pose_ids[1]),
+        agent_route_headings_deg=((marginal.heading_deg,), first.agent_route_headings_deg[1]),
+        agent_communication_pose_ids=((marginal.pose_id,), first.agent_communication_pose_ids[1]),
+    )
+    forged_bundle = OnlineCandidateBundle(
+        state.digest,
+        candidate_config.digest,
+        (forged,),
+        bundle.pose_table,
+    )
+    forged_admission = admit_online_candidate_bundle(
+        episode=episode,
+        state=state,
+        agents=agents,
+        bundle=forged_bundle,
+        map_config=map_config,
+        candidate_config=candidate_config,
+        cooperation_required=True,
+    )
+
+    assert forged_admission.legal_mask == (False,)
+    assert "rolling_terminal_arrival_clearance:0" in forged_admission.records[0].reasons
 
 
 def test_public_segment_assessment_checks_the_interior_not_only_endpoints() -> None:
