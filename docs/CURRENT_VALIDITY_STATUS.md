@@ -24,14 +24,16 @@ native benchmark or paper-grade method result.
   candidate portfolio, and applied-state connector checks have regression
   coverage.
 - CF2X root USD dependencies are now content-addressed and copied with the
-  artifact. Old root-only diagnostics are invalid evidence.
+  artifact. A coordinator-equivalent staging audit and a staged-USD Isaac
+  layer-stack audit both passed on 2026-07-28; old root-only diagnostics remain
+  invalid evidence.
 - A five-seed public toy SMDP probe demonstrates that the selector can learn a
   known candidate ranking. It is not evidence of native SAR performance.
 
 ## Still Blocking Formal Claims
 
-1. Staged CF2X dependency closure must pass Isaac load, reset, camera, contact,
-   and applied-route health checks.
+1. The staged CF2X asset has passed dependency and USD composition checks, but
+   reset, camera, contact, and applied-route health checks remain required.
 2. Strict, converged native three-dimensional N1 and bounded native N2 must be
    admitted for the same frozen scenario identity.
 3. N3--N5 must be computed from action-bound applied trajectory, camera frames,
@@ -58,3 +60,12 @@ native benchmark or paper-grade method result.
   unknown-disaster SLAM claim.
 - All native work discussed above is diagnostic and `formal=false` until the
   blocking items close. Failed or invalid runs must remain auditable.
+
+## Active Diagnostic
+
+One closure-complete, non-formal v54 rolling diagnostic was launched on
+2026-07-28 against the same frozen 32-target condition used for the previous
+low-recall diagnosis. It changes neither the targets, FOV, haze, communication,
+budget, nor clearance. Its sole purpose is to test whether the repaired asset
+closure and rolling public candidate/progress chain create more physical search
+opportunities. No result exists yet; it cannot be cited while running.
