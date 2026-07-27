@@ -14,7 +14,7 @@
 [当前文档权威索引](CURRENT_DOCUMENT_AUTHORITY.md)规定：
 
 - [实验执行政策](EXPERIMENT_EXECUTION_POLICY.md)：不机械重跑、只隔离受影响结果和版本冻结；
-- [终局有效性审计](TERMINAL_VALIDITY_AUDIT_2026-07-27.md)：当前不得启动正式队列的直接证据；
+- [当前有效性状态](CURRENT_VALIDITY_STATUS.md)：当前不得启动正式队列的直接证据；
 - [2025--2026 RL 核心文献审查](LITERATURE_REVIEW_2025_2026_RL_CORE.md)：算法选择、同行评审边界和开源实现依据。
 
 ## 1. 一句话论文主张
@@ -99,14 +99,14 @@ N0-N5 是用于定位损失和防止错误归因的测量链，不冒充算法�
 
 | 新增项 | 为什么不能由旧测试替代 | 完成标志 |
 | --- | --- | --- |
-| 项目自有 persistent native batch backend | 当前 checkout 无法产生正式 N3-N5 | 单次加载、连续 reset，非零退出 fail closed |
-| 结果全链身份和不可重置 blind seal | 当前 validator 可采用伪造/错配结果 | request/scenario/episode/method/token/frame/receipt/freeze 全绑定 |
+| 项目自有 persistent native batch backend | 协议、失败闭合和可信静态 reset 已实现，但还不能执行 CF2X 路线或产生相机/接触证据 | 单次加载、连续 reset，applied route、RGB-D/semantic、contact 与 N4/N5 全链闭合 |
+| 结果全链身份和不可重置 blind seal | 内容哈希链已完成；SHA-256 不能阻止攻击者重写整套自洽 JSON | request/scenario/episode/method/token/frame/receipt/freeze 全绑定，并由外部 append-only seal 锚定 |
 | 统一 native N0 和完整 SAR 结构域 | CPU/native catalogue、高度和结构不一致 | 同一 hash 下合法目标、容量、结构和 collider 收敛 |
 | formal 严格三维 N1 与 bounded native N2 | 当前分母和三维性都不成立 | 多分辨率、yaw/pitch、render、gap/certificate 通过 |
 | 在线局部 belief 和短时域联合候选池 | 静态完整路线库不能支持粗先验和地图误差 | 方法只读公开 belief，可滚动生成 target-free 候选 |
 | native planned-to-realised 配对数据 | CPU/planned cell 不能证明执行多样性 | 每个候选同时保存 `d_plan`、`d_real` 和 drift |
 | realised cooperative archive | 当前 archive 尚无正式 native realised entry | entry 绑定 applied trajectory、packet、guard、N4/N5 receipt |
-| `RB-SF-SAC` 候选级 SMDP 策略 | 线性 TD selector 和普通 PPO/SAC 都不能表达执行行为可转移性 | categorical actor、twin SF/task/cost critics、mask、option duration、replay 和 checkpoint lineage 完整 |
+| `RB-SF-SAC` 候选级 SMDP 策略 | 代码与 toy 因果链已实现，但默认配置、多 seed、held-out context 和 native receipt 收益未证明 | categorical actor、twin SF/task/cost critics、mask、option duration、replay、checkpoint lineage 和全部 admission 完整 |
 | native 强基线 | planned 基线不能公平比较 | 统一 RouteCandidate ABI、预算和原生执行链 |
 | 粗遥感先验及误差消融 | 当前默认是完整几何公开 | no-prior/coarse-prior/oracle-map 三档，同 N0 配对 |
 
@@ -764,7 +764,7 @@ scene/overlay hash
 ## 18. 对抗式审稿质疑及计划回答
 
 本节记录在两轮匿名对抗评审中仍可能导致拒稿的核心问题。完整推理和评分位于
-`reason/strong_research_plan_20260727/`。
+Git history 中的对抗式推理记录只能解释历史决策，不能成为当前实验授权。
 
 | 审稿人质疑 | 计划回答 | 拒绝/通过标准 |
 | --- | --- | --- |
@@ -790,5 +790,72 @@ scene/overlay hash
 对抗评审最终选择的论文结构是：benchmark/N0-N5 为测量基础，planned-to-realised gap 为现象，
 target-free realised-QD 提供 repertoire，`RB-SF-SAC` 用 `Psi_beh/Q_task/Q_cost` 让真实执行后果
 直接改变联合 option 策略；`c_r` 与 `c_d` 严格分离。完整盲评记录同时见
-`reason/plan_optimism_generalization_20260727/`。该结构不保证预设正结果，RL Gate 失败意味着
+Git history 中保留的计划质疑记录。该结构不保证预设正结果，RL Gate 失败意味着
 本论文主方法尚未完成。
+
+## 19. 2026-07-27 执行审查增补：身份链、在线更新与剩余阻断
+
+本轮代码闭环新增了两项机制证据，但不改变“正式实验尚未获准”的结论：
+
+1. native request 不再根据 `target_count/method_id` 等标量自行推导科研身份，而是强制绑定
+   scene adapter、geometry scan、private target manifest、public catalogue、EpisodeSpec、
+   MethodSpec、Policy ABI、candidate config、N1/N2 admission 和 checkpoint 的逐文件 SHA-256；
+   文件替换、schema 错配、私有工件错误公开或旧 scalar-only queue 均在 Isaac reset 前失败；
+2. method 进程新增 `select -> receipt-grounded update -> child checkpoint -> select` 闭环。
+   update 进程必须从同一父状态重放并复核 proposal，child checkpoint 同时绑定 parent、receipt、
+   realised descriptor evidence 和 data manifest。CPU 机制回归中，episode 1 outcome 已能改变
+   episode 2 的联合路线。
+
+上述第二项为了让单元测试快速观察动作变化，使用了放大的学习率和单个确定性 seed。它只能证明
+actor/critic/checkpoint/IPC 因果链没有断，不能证明默认 `RB-SF-SAC` 稳定、有用或优于基线。
+论文级 RL admission 仍要求默认冻结配置、多 seed、held-out context、native receipt、学习曲线、
+entropy/critic calibration、普通 discrete SAC、masked PPO、R-light 和全部消融的同预算比较。
+
+本轮曾确认的首要工程阻断是 logical queue 与 executable request 的分层。冻结 queue 时不可能知道
+episode 1 执行后才生成的 child checkpoint digest；因此不得把未来 digest 伪造进 freeze，也不得
+运行后修改 logical queue。coordinator 必须完成以下解析链：
+
+```text
+immutable logical job
+  -> verified static artifact assignment
+  -> episode-1 native receipt and public update
+  -> content-addressed child checkpoint reference
+  -> materialized episode-2 executable request
+```
+
+episode 2 request 现在同时绑定 predecessor request/result、update request/result、parent checkpoint、
+data manifest 和实际 staged bytes；替换任一工件、跨 request 重绑、错误 parent 或路径逃逸都会在
+method/Isaac 启动前失败。这关闭了内容寻址层的 resolver 缺口，但不等于 blind seal：拥有全部文件
+写权限的主体仍可能重写一整套自洽 JSON，正式盲测必须由仓库外 append-only ledger 锚定。
+
+`ProjectIsaacSession` 现在能从同一组已校验 evaluator-private/public 工件重建干净 City-Lite stage
+和 SearchTargets，并在 reset 前后复核 SHA-256。该实现只证明静态 reset 的真实性；`execute()`
+在 CF2X applied-route、RGB-D/semantic、dynamic contact 和 N4/N5 receipt 未完成时明确失败，绝不把
+加载成功冒充任务成功。旧 534-job queue 和任何新 formal queue 仍不得启动。
+
+当前代码级 readiness 为 `14/14`，仅表示已注册的合同/机制反例通过；仍未通过 formal native N1、
+bounded native N2、真实 N3--N5 vertical slice、六类目标结构、烟雾多距离校准、native realised-QD、
+native 强基线和多 seed RL admission。下一实现顺序收敛为：生产工件统一生成 -> CF2X + camera +
+contact 最小 vertical slice -> N1/N2 verdict -> E1 planned-to-realised -> RL/QD admission。
+
+## 20. 2026-07-27 执行审查增补：静态 reset 不是 native 闭环
+
+本增补关闭两个历史根因，但同时收紧正式实验解释：
+
+1. backend 不再只验证工件后丢弃路径；`NativeSession.reset/execute` 收到只读的已验证路径映射，
+   工件在 materialisation、reset 或 execute 之间被替换都会失败；
+2. `pair-previous` 不再接受简化 predecessor。episode 2 必须证明完整 select/result/update/result/
+   checkpoint 链，checkpoint 同时绑定 parent 与 receipt data manifest。
+
+这两项只把“会执行什么”变得可审计，没有证明“执行内容来自真实物理与像素”。readiness 的旧
+阻断名 `native_isaac_session` 因而已失真，改为更精确的
+`native_applied_route_camera_contact_executor`。正式 N3--N5 的最小正例必须同时包含：
+
+- 被 ActionToken 约束的 CF2X applied waypoint/heading 序列和真实时间戳；
+- 相机内外参与 RGB/depth/semantic frame hash，墙后目标不可穿透；
+- drone--drone 与 drone--obstacle 的 dynamic contact/guard 证据；
+- evaluator 从这些原生 evidence 计算 N4/N5，方法进程不能自报确认；
+- reset 污染 A-B-A、失败 receipt、超时和非零退出都保留在分母。
+
+在这条最小正例通过前，`14/14` 只能称 code-contract readiness，不能出现在摘要、主结果或
+“实验已就绪”的表述中。
