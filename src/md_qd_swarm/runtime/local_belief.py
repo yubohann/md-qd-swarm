@@ -18,13 +18,18 @@ from itertools import product
 from typing import Literal, TypeAlias
 
 from ..contracts import PublicEpisodeSpec
-from ..method.qdr import RouteCandidate
+from ..method.qdr import (
+    ONLINE_QD_FAMILIES,
+    RealizedArchiveFeedback,
+    RouteCandidate,
+    realized_archive_feedback_digest,
+)
 from .probabilistic_frontier import FrontierViewpoint, PublicFrontierBelief
 
 Cell: TypeAlias = tuple[int, int, int]
 Point3: TypeAlias = tuple[float, float, float]
 ONLINE_COORDINATION_PACKET_BYTES = 512
-ONLINE_CANDIDATE_GENERATOR_ID = "online-public-belief-joint-route-v2"
+ONLINE_CANDIDATE_GENERATOR_ID = "online-public-belief-joint-route-v3"
 HorizonEndpointMode = Literal["return-to-horizon-start", "rolling-frontier"]
 
 
@@ -345,14 +350,26 @@ class OnlineCandidateBundle:
     config_sha256: str
     candidates: tuple[RouteCandidate, ...]
     pose_table: tuple[OnlineViewPose, ...]
+    archive_feedback_sha256: str | None = None
+    family_schedule: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.map_state_sha256) or not _is_sha256(self.config_sha256):
             raise ValueError("online candidate bundle requires map/config digests")
         object.__setattr__(self, "candidates", tuple(self.candidates))
         object.__setattr__(self, "pose_table", tuple(self.pose_table))
+        object.__setattr__(self, "family_schedule", tuple(self.family_schedule))
         if not self.candidates or not self.pose_table:
             raise ValueError("online candidate bundle cannot be empty")
+        if self.archive_feedback_sha256 is not None and not _is_sha256(
+            self.archive_feedback_sha256
+        ):
+            raise ValueError("online candidate bundle feedback digest is invalid")
+        if self.family_schedule and (
+            len(self.family_schedule) != len(self.candidates)
+            or any(family not in ONLINE_QD_FAMILIES for family in self.family_schedule)
+        ):
+            raise ValueError("online candidate bundle family schedule is invalid")
         known = {row.pose_id for row in self.pose_table}
         if any(
             pose_id not in known
@@ -370,6 +387,8 @@ class OnlineCandidateBundle:
                 "config_sha256": self.config_sha256,
                 "candidate_sha256": [row.digest() for row in self.candidates],
                 "pose_table": [asdict(row) for row in self.pose_table],
+                "archive_feedback_sha256": self.archive_feedback_sha256,
+                "family_schedule": self.family_schedule,
             }
         )
 
@@ -996,22 +1015,39 @@ def _planned_descriptor(
     )  # type: ignore[return-value]
 
 
-_ONLINE_CANDIDATE_FAMILIES: tuple[str, ...] = (
-    "information",
-    "near",
-    "far",
-    "low",
-    "high",
-    "spatial-spread",
-    "relay",
-    "vertical-complement",
-    "east",
-    "west",
-    "north",
-    "south",
-)
+_ONLINE_CANDIDATE_FAMILIES = ONLINE_QD_FAMILIES
 
 _MACRO_DIRECTION_FAMILIES = frozenset({"east", "west", "north", "south"})
+
+
+def _emitter_family_schedule(
+    candidate_count: int,
+    archive_feedback: tuple[RealizedArchiveFeedback, ...],
+) -> tuple[str, ...]:
+    """Keep an exploration floor while conditioning Q1 proposals on receipts.
+
+    The feedback contains no target coordinates or old ViewPose IDs. It only
+    changes which abstract family is instantiated from the *current* frontier
+    set. With no feedback this returns the legacy deterministic
+    family cycle exactly.  With feedback, at least one third of the finite
+    candidate budget remains a fixed coverage cycle so QD cannot collapse to a
+    single lucky route family.
+    """
+
+    baseline = tuple(
+        _ONLINE_CANDIDATE_FAMILIES[index % len(_ONLINE_CANDIDATE_FAMILIES)]
+        for index in range(candidate_count)
+    )
+    if not archive_feedback:
+        return baseline
+    preference = tuple(row.family for row in archive_feedback)
+    exploration_count = max(1, math.ceil(candidate_count / 3.0))
+    return tuple(
+        baseline[index]
+        if index < exploration_count
+        else preference[(index - exploration_count) % len(preference)]
+        for index in range(candidate_count)
+    )
 
 
 def _macro_direction(position: Point3, team_centre: Point3) -> str | None:
@@ -1096,10 +1132,14 @@ def generate_online_candidate_bundle(
     agents: tuple[PublicAgentState, ...],
     map_config: LocalVoxelMapConfig,
     config: OnlineCandidateConfig | None = None,
+    archive_feedback: tuple[RealizedArchiveFeedback, ...] = (),
 ) -> OnlineCandidateBundle:
     """Generate a fixed-size pool of short target-free joint route options."""
 
     config = config or OnlineCandidateConfig()
+    archive_feedback = tuple(archive_feedback)
+    if any(not isinstance(row, RealizedArchiveFeedback) for row in archive_feedback):
+        raise ValueError("online candidate archive feedback is malformed")
     if map_config.digest != state.config_sha256:
         raise ValueError("candidate map configuration differs from the public belief")
     agents = tuple(sorted(agents, key=lambda row: row.agent_index))
@@ -1121,6 +1161,7 @@ def generate_online_candidate_bundle(
             },
         )
     accepted: list[RouteCandidate] = []
+    accepted_families: list[str] = []
     digests: set[str] = set()
     agent_start_cells = frozenset(_cell(agent.position_w_m, map_config) for agent in agents)
     conflicting_start_cells = agent_start_cells & set(state.occupied_cells)
@@ -1191,10 +1232,24 @@ def generate_online_candidate_bundle(
         sum(agent.position_w_m[axis] for agent in agents) / len(agents) for axis in range(3)
     )
     altitude_band_count = max(row.altitude_band for row in state.viewpoints) + 1
+    # A historical macro family may not exist in the newly observed local map.
+    # Drop only that bias, never synthesize a route or reuse an obsolete pose.
+    effective_feedback = tuple(
+        row
+        for row in archive_feedback
+        if row.family not in _MACRO_DIRECTION_FAMILIES
+        or any(
+            _macro_direction(viewpoint.position_w_m, team_centre) == row.family
+            for viewpoint in state.viewpoints
+        )
+    )
+    family_schedule = _emitter_family_schedule(config.candidate_count, effective_feedback)
+    family_occurrences: Counter[str] = Counter()
     for attempt in range(maximum_attempts):
-        family_index = attempt % len(_ONLINE_CANDIDATE_FAMILIES)
-        family = _ONLINE_CANDIDATE_FAMILIES[family_index]
-        generation = attempt // len(_ONLINE_CANDIDATE_FAMILIES)
+        family_index = attempt % len(family_schedule)
+        family = family_schedule[family_index]
+        generation = family_occurrences[family]
+        family_occurrences[family] += 1
         used: set[str] = set()
         routes: list[tuple[OnlineViewPose, ...]] = []
         sensing_routes: list[tuple[OnlineViewPose, ...]] = []
@@ -1464,6 +1519,7 @@ def generate_online_candidate_bundle(
             rejection_counts["duplicate_candidate"] += 1
             continue
         accepted.append(candidate)
+        accepted_families.append(family)
         digests.add(digest)
         if len(accepted) == config.candidate_count:
             break
@@ -1484,4 +1540,10 @@ def generate_online_candidate_bundle(
         config_sha256=config.digest,
         candidates=tuple(accepted),
         pose_table=tuple(sorted(pose_registry.values(), key=lambda row: row.pose_id)),
+        archive_feedback_sha256=(
+            None
+            if not archive_feedback
+            else realized_archive_feedback_digest(archive_feedback)
+        ),
+        family_schedule=tuple(accepted_families),
     )

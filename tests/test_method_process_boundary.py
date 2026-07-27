@@ -18,13 +18,16 @@ from md_qd_swarm.method.policy_contract import (
 )
 from md_qd_swarm.method.process_boundary import (
     PublicCheckpointReference,
+    build_public_archive_preview_request,
     build_public_method_request,
     build_public_rl_probe,
     build_public_update_request,
+    run_public_archive_preview_process,
     run_public_method_process,
     run_public_update_process,
     sanitized_method_environment,
     validate_proposal_against_admitted_candidates,
+    validate_public_archive_preview_request,
     validate_public_method_request,
     validate_public_rl_probe,
     validate_public_update_request,
@@ -356,6 +359,75 @@ def test_public_receipt_update_emits_loadable_child_checkpoint(tmp_path: Path) -
         checkpoint_source=destination,
     )
     assert second.loaded_checkpoint_sha256 == update.child_checkpoint.checkpoint_sha256
+
+
+def test_receipt_preview_is_public_and_matches_the_committed_q1_archive(tmp_path: Path) -> None:
+    selection_request = _request()
+    selection = run_public_method_process(
+        selection_request,
+        workspace=tmp_path / "select-ipc",
+    )
+    outcome = _outcome(selection.proposal)
+    preview_request = build_public_archive_preview_request(
+        selection_request=selection_request,
+        proposal=selection.proposal,
+        outcome=outcome,
+    )
+    assert validate_public_archive_preview_request(preview_request) == preview_request
+    preview = run_public_archive_preview_process(
+        preview_request,
+        workspace=tmp_path / "preview-ipc",
+        private_canaries=("private-target-canary",),
+    )
+    assert len(preview.archive_feedback) == 1
+    assert preview.archive_feedback[0].mode == "explore-complement"
+    assert preview.archive_feedback[0].support_count == 1
+
+    update_request = build_public_update_request(
+        selection_request=selection_request,
+        proposal=selection.proposal,
+        outcome=outcome,
+        child_checkpoint_filename="child.pt",
+    )
+    update = run_public_update_process(
+        update_request,
+        workspace=tmp_path / "update-ipc",
+        child_checkpoint_destination=tmp_path / "checkpoints" / "child.pt",
+    )
+    assert update.archive_feedback == preview.archive_feedback
+    assert update.archive_feedback_sha256 == preview.archive_feedback_sha256
+
+    second_request = _request(checkpoint=update.child_checkpoint)
+    second_selection = run_public_method_process(
+        second_request,
+        workspace=tmp_path / "second-select-ipc",
+        checkpoint_source=tmp_path / "checkpoints" / "child.pt",
+    )
+    second_outcome = _outcome(second_selection.proposal)
+    second_preview_request = build_public_archive_preview_request(
+        selection_request=second_request,
+        proposal=second_selection.proposal,
+        outcome=second_outcome,
+    )
+    second_preview = run_public_archive_preview_process(
+        second_preview_request,
+        workspace=tmp_path / "second-preview-ipc",
+        checkpoint_source=tmp_path / "checkpoints" / "child.pt",
+    )
+    second_update_request = build_public_update_request(
+        selection_request=second_request,
+        proposal=second_selection.proposal,
+        outcome=second_outcome,
+        child_checkpoint_filename="second-child.pt",
+    )
+    second_update = run_public_update_process(
+        second_update_request,
+        workspace=tmp_path / "second-update-ipc",
+        child_checkpoint_destination=tmp_path / "checkpoints" / "second-child.pt",
+        checkpoint_source=tmp_path / "checkpoints" / "child.pt",
+    )
+    assert second_update.archive_feedback == second_preview.archive_feedback
+    assert second_update.archive_feedback_sha256 == second_preview.archive_feedback_sha256
 
 
 def test_public_update_rejects_rebound_receipt() -> None:

@@ -26,12 +26,19 @@ from .policy_contract import (
     rb_sf_sac_policy_abi_payload,
     unavailable_public_route_features,
 )
-from .qdr import PublicContext, RouteCandidate
+from .qdr import (
+    PublicContext,
+    RealizedArchiveFeedback,
+    RouteCandidate,
+    realized_archive_feedback_digest,
+)
 
 METHOD_REQUEST_SCHEMA = "md-qd-swarm.public-method-request"
 METHOD_RESULT_SCHEMA = "md-qd-swarm.public-method-result"
 METHOD_UPDATE_REQUEST_SCHEMA = "md-qd-swarm.public-method-update-request"
 METHOD_UPDATE_RESULT_SCHEMA = "md-qd-swarm.public-method-update-result"
+METHOD_ARCHIVE_PREVIEW_REQUEST_SCHEMA = "md-qd-swarm.public-archive-preview-request"
+METHOD_ARCHIVE_PREVIEW_RESULT_SCHEMA = "md-qd-swarm.public-archive-preview-result"
 PUBLIC_RL_PROBE_SCHEMA = "md-qd-swarm.public-rl-probe"
 _FORBIDDEN_KEYS = frozenset(
     {
@@ -89,6 +96,20 @@ class MethodUpdateResult:
     stdout_sha256: str
     stderr_sha256: str
     diagnostics: dict[str, float]
+    archive_feedback: tuple[RealizedArchiveFeedback, ...]
+    archive_feedback_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class MethodArchivePreviewResult:
+    request_sha256: str
+    result_sha256: str
+    process_id: int
+    stdout_sha256: str
+    stderr_sha256: str
+    loaded_checkpoint_sha256: str | None
+    archive_feedback: tuple[RealizedArchiveFeedback, ...]
+    archive_feedback_sha256: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +304,84 @@ def validate_proposal_against_admitted_candidates(
     return matches[0]
 
 
+def _receipt_data_manifest(
+    selection: Mapping[str, Any],
+    proposal: ActionProposal,
+    outcome: PublicActionOutcome,
+) -> dict[str, str]:
+    return {
+        "selection_request_sha256": str(selection["request_sha256"]),
+        "proposal_sha256": proposal.digest(),
+        "action_token_sha256": outcome.action_token_sha256,
+        "receipt_sha256": outcome.receipt_sha256,
+        "realized_descriptor_evidence_sha256": outcome.realized_descriptor_evidence_hash,
+        "outcome_sha256": canonical_sha256(asdict(outcome)),
+    }
+
+
+def build_public_archive_preview_request(
+    *,
+    selection_request: Mapping[str, Any],
+    proposal: ActionProposal,
+    outcome: PublicActionOutcome,
+) -> dict[str, Any]:
+    """Bind an archive-only receipt preview before successor pool generation."""
+
+    selection = validate_public_method_request(selection_request)
+    validate_proposal_against_admitted_candidates(selection, proposal)
+    if outcome.proposal_digest != proposal.digest():
+        raise ValueError("preview outcome is not bound to the supplied proposal")
+    if outcome.method_hash != MethodSpec(**selection["method"]).method_hash:
+        raise ValueError("preview outcome belongs to another method")
+    data_manifest = _receipt_data_manifest(selection, proposal, outcome)
+    base: dict[str, Any] = {
+        "schema": METHOD_ARCHIVE_PREVIEW_REQUEST_SCHEMA,
+        "selection_request": selection,
+        "proposal": asdict(proposal),
+        "outcome": asdict(outcome),
+        "data_manifest": data_manifest,
+        "data_manifest_sha256": canonical_sha256(data_manifest),
+    }
+    _walk_public(base)
+    return {**base, "request_sha256": canonical_sha256(base)}
+
+
+def validate_public_archive_preview_request(payload: Mapping[str, Any]) -> dict[str, Any]:
+    _walk_public(payload)
+    if payload.get("schema") != METHOD_ARCHIVE_PREVIEW_REQUEST_SCHEMA:
+        raise ValueError("public archive preview schema mismatch")
+    base = dict(payload)
+    supplied = base.pop("request_sha256", None)
+    if supplied != canonical_sha256(base):
+        raise ValueError("public archive preview content hash mismatch")
+    selection = payload.get("selection_request")
+    proposal_payload = payload.get("proposal")
+    outcome_payload = payload.get("outcome")
+    if (
+        not isinstance(selection, Mapping)
+        or not isinstance(proposal_payload, Mapping)
+        or not isinstance(outcome_payload, Mapping)
+    ):
+        raise ValueError("public archive preview lacks its receipt binding")
+    validated_selection = validate_public_method_request(selection)
+    proposal = ActionProposal(**proposal_payload)
+    outcome = PublicActionOutcome(**outcome_payload)
+    validate_proposal_against_admitted_candidates(validated_selection, proposal)
+    if outcome.proposal_digest != proposal.digest():
+        raise ValueError("public archive preview proposal and outcome are not bound")
+    if outcome.method_hash != MethodSpec(**validated_selection["method"]).method_hash:
+        raise ValueError("public archive preview outcome belongs to another method")
+    manifest = payload.get("data_manifest")
+    expected_manifest = _receipt_data_manifest(validated_selection, proposal, outcome)
+    if (
+        not isinstance(manifest, Mapping)
+        or payload.get("data_manifest_sha256") != canonical_sha256(manifest)
+        or dict(manifest) != expected_manifest
+    ):
+        raise ValueError("public archive preview is not receipt-grounded")
+    return dict(payload)
+
+
 def build_public_update_request(
     *,
     selection_request: Mapping[str, Any],
@@ -326,14 +425,7 @@ def build_public_update_request(
     next_mask = None if next_legal_mask is None else list(next_legal_mask)
     if next_mask is not None and len(next_mask) != len(next_rows):
         raise ValueError("next legal mask must align with next candidates")
-    data_manifest = {
-        "selection_request_sha256": selection["request_sha256"],
-        "proposal_sha256": proposal.digest(),
-        "action_token_sha256": outcome.action_token_sha256,
-        "receipt_sha256": outcome.receipt_sha256,
-        "realized_descriptor_evidence_sha256": outcome.realized_descriptor_evidence_hash,
-        "outcome_sha256": canonical_sha256(asdict(outcome)),
-    }
+    data_manifest = _receipt_data_manifest(selection, proposal, outcome)
     base: dict[str, Any] = {
         "schema": METHOD_UPDATE_REQUEST_SCHEMA,
         "selection_request": selection,
@@ -399,14 +491,7 @@ def validate_public_update_request(payload: Mapping[str, Any]) -> dict[str, Any]
         canonical_sha256(manifest)
     ):
         raise ValueError("public update data manifest mismatch")
-    expected_manifest = {
-        "selection_request_sha256": selection["request_sha256"],
-        "proposal_sha256": proposal.digest(),
-        "action_token_sha256": outcome.action_token_sha256,
-        "receipt_sha256": outcome.receipt_sha256,
-        "realized_descriptor_evidence_sha256": outcome.realized_descriptor_evidence_hash,
-        "outcome_sha256": canonical_sha256(asdict(outcome)),
-    }
+    expected_manifest = _receipt_data_manifest(selection, proposal, outcome)
     if dict(manifest) != expected_manifest:
         raise ValueError("public update data manifest is not receipt-grounded")
     filename = payload.get("child_checkpoint_filename")
@@ -618,6 +703,104 @@ def run_public_method_process(
     )
 
 
+def run_public_archive_preview_process(
+    request: Mapping[str, Any],
+    *,
+    workspace: str | Path,
+    private_canaries: Sequence[str] = (),
+    timeout_s: float = 120.0,
+    checkpoint_source: str | Path | None = None,
+) -> MethodArchivePreviewResult:
+    """Execute a target-free archive preview in the isolated method process."""
+
+    validated = validate_public_archive_preview_request(request)
+    root = Path(workspace).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    request_path = root / "archive-preview-request.json"
+    result_path = root / "archive-preview-result.json"
+    selection = validated["selection_request"]
+    checkpoint_payload = selection.get("checkpoint")
+    checkpoint_bytes = b""
+    if checkpoint_payload is None:
+        if checkpoint_source is not None:
+            raise ValueError("checkpoint source was supplied for a fresh archive preview")
+    else:
+        if checkpoint_source is None:
+            raise ValueError("checkpointed archive preview has no evaluator-side source")
+        reference = PublicCheckpointReference(**checkpoint_payload)
+        checkpoint_bytes = _stage_public_checkpoint(checkpoint_source, root, reference)
+    request_bytes = (
+        json.dumps(validated, sort_keys=True, separators=(",", ":")) + "\n"
+    ).encode()
+    if _contains_canary((request_bytes, checkpoint_bytes), private_canaries):
+        raise ValueError("private canary leaked into public archive preview")
+    write_json_atomic(request_path, validated)
+    command = (
+        sys.executable,
+        "-m",
+        "md_qd_swarm.method.process_worker",
+        "--archive-preview-json",
+        str(request_path),
+        "--result-json",
+        str(result_path),
+    )
+    process = subprocess.run(
+        command,
+        cwd=root,
+        env=sanitized_method_environment(),
+        check=False,
+        capture_output=True,
+        timeout=timeout_s,
+    )
+    result_bytes = result_path.read_bytes() if result_path.is_file() else b""
+    if _contains_canary(
+        (request_bytes, result_bytes, process.stdout, process.stderr), private_canaries
+    ):
+        raise ValueError("private canary crossed the archive preview boundary")
+    if process.returncode != 0:
+        raise RuntimeError(
+            "public archive preview process failed: "
+            + process.stderr.decode("utf-8", errors="replace").strip()
+        )
+    payload = json.loads(result_bytes)
+    if (
+        not isinstance(payload, Mapping)
+        or payload.get("schema") != METHOD_ARCHIVE_PREVIEW_RESULT_SCHEMA
+    ):
+        raise ValueError("public archive preview result schema mismatch")
+    base = dict(payload)
+    result_sha256 = base.pop("result_sha256", None)
+    if result_sha256 != canonical_sha256(base):
+        raise ValueError("public archive preview result content hash mismatch")
+    if payload.get("request_sha256") != validated["request_sha256"]:
+        raise ValueError("public archive preview result belongs to another request")
+    expected_checkpoint = (
+        None if checkpoint_payload is None else checkpoint_payload["checkpoint_sha256"]
+    )
+    if payload.get("loaded_checkpoint_sha256") != expected_checkpoint:
+        raise ValueError("public archive preview checkpoint lineage mismatch")
+    raw_feedback = payload.get("archive_feedback")
+    if not isinstance(raw_feedback, list):
+        raise ValueError("public archive preview feedback is malformed")
+    feedback = tuple(RealizedArchiveFeedback(**row) for row in raw_feedback)
+    feedback_sha256 = realized_archive_feedback_digest(feedback)
+    if payload.get("archive_feedback_sha256") != feedback_sha256:
+        raise ValueError("public archive preview feedback digest mismatch")
+    process_id = payload.get("process_id")
+    if not isinstance(process_id, int) or process_id == os.getpid():
+        raise ValueError("archive preview was not executed in a distinct process")
+    return MethodArchivePreviewResult(
+        str(validated["request_sha256"]),
+        str(result_sha256),
+        process_id,
+        hashlib.sha256(process.stdout).hexdigest(),
+        hashlib.sha256(process.stderr).hexdigest(),
+        expected_checkpoint,
+        feedback,
+        feedback_sha256,
+    )
+
+
 def run_public_update_process(
     request: Mapping[str, Any],
     *,
@@ -718,6 +901,13 @@ def run_public_update_process(
         if temporary is not None and temporary.exists():
             temporary.unlink()
     diagnostics = validate_finite_diagnostics(payload.get("diagnostics"))
+    raw_feedback = payload.get("archive_feedback")
+    if not isinstance(raw_feedback, list):
+        raise ValueError("public method update feedback is malformed")
+    feedback = tuple(RealizedArchiveFeedback(**row) for row in raw_feedback)
+    feedback_sha256 = realized_archive_feedback_digest(feedback)
+    if payload.get("archive_feedback_sha256") != feedback_sha256:
+        raise ValueError("public method update feedback digest mismatch")
     process_id = payload.get("process_id")
     if not isinstance(process_id, int) or process_id == os.getpid():
         raise ValueError("method update was not executed in a distinct process")
@@ -729,4 +919,6 @@ def run_public_update_process(
         hashlib.sha256(process.stdout).hexdigest(),
         hashlib.sha256(process.stderr).hexdigest(),
         diagnostics,
+        feedback,
+        feedback_sha256,
     )

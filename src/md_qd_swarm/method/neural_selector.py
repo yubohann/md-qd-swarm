@@ -29,7 +29,7 @@ from .policy_contract import (
     unavailable_public_route_features,
     validate_rb_sf_sac_policy_abi,
 )
-from .qdr import PublicContext, RouteCandidate
+from .qdr import PublicContext, RealizedArchiveFeedback, RouteCandidate
 from .rb_sf_sac import RBSFSAC, RBSFSACConfig, RBSFTransition
 
 
@@ -41,6 +41,11 @@ def _replay_digest(transitions: tuple[RBSFTransition, ...]) -> str:
     payload = [asdict(transition) for transition in transitions]
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
+
+
+REALIZED_ARCHIVE_SCHEMA = "receipt-grounded-realized-archive-v2"
+ARCHIVE_FEEDBACK_MAX_AGE_STEPS = 8
+ARCHIVE_EXPLOIT_MIN_SUPPORT = 2
 
 
 def encode_public_context(context: PublicContext, episode: PublicEpisodeSpec) -> tuple[float, ...]:
@@ -160,13 +165,16 @@ class _PendingNeuralAction:
     action_mask: tuple[bool, ...]
     action_index: int
     selected_planned_descriptor: tuple[float, float, float]
+    archive_context_key: tuple[str, str, int]
 
 
 @dataclass(frozen=True, slots=True)
 class _RealizedArchiveEntry:
-    visit_count: int
-    best_quality: float
+    support_count: int
+    mean_quality: float
+    quality_m2: float
     latest_realized_descriptor: tuple[float, float, float]
+    last_updated_step: int
 
 
 class ReceiptGroundedNeuralSelector:
@@ -220,7 +228,9 @@ class ReceiptGroundedNeuralSelector:
         self._step = 0
         self._admitted = False
         self._admission_reason = "not-yet-validated"
-        self._realized_archive: dict[tuple[int, int, int], _RealizedArchiveEntry] = {}
+        self._realized_archive: dict[
+            tuple[tuple[str, str, int], tuple[int, int, int]], _RealizedArchiveEntry
+        ] = {}
 
     @property
     def qd_enabled(self) -> bool:
@@ -241,24 +251,229 @@ class ReceiptGroundedNeuralSelector:
             for value in descriptor
         )  # type: ignore[return-value]
 
+    @staticmethod
+    def _archive_context_key(context: PublicContext) -> tuple[str, str, int]:
+        """Partition realised quality across public dynamics that can change it."""
+
+        fleet_bin = min(3, int(max(0.0, min(0.999999, context.active_fleet_fraction)) * 4))
+        return context.visibility_profile, context.communication, fleet_bin
+
+    @staticmethod
+    def _realized_family(descriptor: tuple[float, float, float]) -> str:
+        """Map an applied-pose descriptor to a reusable, pose-free route role."""
+
+        x, y, z = descriptor
+        dx = x - 0.5
+        dy = y - 0.5
+        if max(abs(dx), abs(dy)) >= 0.18:
+            if abs(dx) >= abs(dy):
+                return "east" if dx > 0.0 else "west"
+            return "north" if dy > 0.0 else "south"
+        if z <= 1.0 / 3.0:
+            return "low"
+        if z >= 2.0 / 3.0:
+            return "high"
+        return "information"
+
+    @staticmethod
+    def _complement_family(family: str) -> str:
+        complements = {
+            "east": "west",
+            "west": "east",
+            "north": "south",
+            "south": "north",
+            "low": "high",
+            "high": "low",
+            "information": "spatial-spread",
+        }
+        return complements.get(family, "information")
+
+    @staticmethod
+    def _quality_lcb(entry: _RealizedArchiveEntry) -> float:
+        """Conservative normalized quality; a single receipt has no confidence."""
+
+        if entry.support_count < ARCHIVE_EXPLOIT_MIN_SUPPORT:
+            return 0.0
+        sample_variance = entry.quality_m2 / max(entry.support_count - 1, 1)
+        standard_error = math.sqrt(max(0.0, sample_variance) / entry.support_count)
+        lower_bound = entry.mean_quality - standard_error
+        return max(0.0, min(1.0, (lower_bound + 1.0) / 2.0))
+
+    @staticmethod
+    def _update_archive_entry(
+        incumbent: _RealizedArchiveEntry | None,
+        *,
+        quality: float,
+        descriptor: tuple[float, float, float],
+        step: int,
+    ) -> _RealizedArchiveEntry:
+        if incumbent is None:
+            return _RealizedArchiveEntry(1, quality, 0.0, descriptor, step)
+        support_count = incumbent.support_count + 1
+        delta = quality - incumbent.mean_quality
+        mean_quality = incumbent.mean_quality + delta / support_count
+        quality_m2 = incumbent.quality_m2 + delta * (quality - mean_quality)
+        return _RealizedArchiveEntry(
+            support_count,
+            mean_quality,
+            quality_m2,
+            descriptor,
+            step,
+        )
+
+    def _archive_after_outcome(
+        self,
+        context_key: tuple[str, str, int],
+        outcome: PublicActionOutcome,
+        reward: float,
+        *,
+        step: int | None = None,
+    ) -> dict[tuple[tuple[str, str, int], tuple[int, int, int]], _RealizedArchiveEntry]:
+        resolved_step = self._step if step is None else step
+        archive = dict(self._realized_archive)
+        descriptor = tuple(float(value) for value in outcome.realized_descriptor)
+        key = context_key, self._descriptor_cell(descriptor)  # type: ignore[arg-type]
+        archive[key] = self._update_archive_entry(
+            archive.get(key),
+            quality=reward,
+            descriptor=descriptor,  # type: ignore[arg-type]
+            step=resolved_step,
+        )
+        return archive
+
+    def _feedback_from_archive(
+        self,
+        archive: dict[
+            tuple[tuple[str, str, int], tuple[int, int, int]], _RealizedArchiveEntry
+        ],
+        context_key: tuple[str, str, int],
+        *,
+        current_step: int | None = None,
+    ) -> tuple[RealizedArchiveFeedback, ...]:
+        if not self.qd_enabled:
+            return ()
+        resolved_step = self._step if current_step is None else current_step
+        rows: list[RealizedArchiveFeedback] = []
+        for (entry_context_key, cell), entry in archive.items():
+            if entry_context_key != context_key:
+                continue
+            age_steps = max(0, resolved_step - entry.last_updated_step)
+            if age_steps > ARCHIVE_FEEDBACK_MAX_AGE_STEPS:
+                continue
+            # The descriptor cell is the stable realised behaviour identity.
+            # A last-sample coordinate is retained for audit, but never gets to
+            # flip a family merely because physics/rendering jitters near a bin
+            # boundary.
+            family_descriptor = tuple(
+                (value + 0.5) / self.method.descriptor_bins for value in cell
+            )
+            family = self._realized_family(family_descriptor)  # type: ignore[arg-type]
+            quality_lcb = self._quality_lcb(entry)
+            if entry.support_count >= ARCHIVE_EXPLOIT_MIN_SUPPORT and quality_lcb > 0.5:
+                mode = "exploit"
+                emitted_family = family
+            else:
+                mode = "explore-complement"
+                emitted_family = self._complement_family(family)
+            rows.append(
+                RealizedArchiveFeedback(
+                    family=emitted_family,
+                    mode=mode,
+                    quality_lcb=quality_lcb,
+                    support_count=entry.support_count,
+                    age_steps=age_steps,
+                    realized_descriptor=entry.latest_realized_descriptor,
+                )
+            )
+        # One best public feedback row per family avoids an archive-size-dependent
+        # candidate budget and preserves a deterministic emitter contract.
+        selected: dict[str, RealizedArchiveFeedback] = {}
+        for row in sorted(
+            rows,
+            key=lambda item: (
+                item.mode != "exploit",
+                -item.quality_lcb,
+                -item.support_count,
+                item.age_steps,
+                item.family,
+            ),
+        ):
+            selected.setdefault(row.family, row)
+        return tuple(
+            sorted(
+                selected.values(),
+                key=lambda item: (
+                    item.mode != "exploit",
+                    -item.quality_lcb,
+                    -item.support_count,
+                    item.age_steps,
+                    item.family,
+                ),
+            )
+        )
+
+    def realized_archive_feedback(
+        self, context: PublicContext
+    ) -> tuple[RealizedArchiveFeedback, ...]:
+        """Return trusted Q1 feedback for an emitter at the current public context."""
+
+        return self._feedback_from_archive(
+            self._realized_archive,
+            self._archive_context_key(context),
+        )
+
+    def preview_realized_archive_feedback(
+        self,
+        context: PublicContext,
+        outcome: PublicActionOutcome,
+    ) -> tuple[RealizedArchiveFeedback, ...]:
+        """Preview receipt assimilation before the evaluator creates successor routes.
+
+        This does not train the actor or mutate checkpoint state.  It exists so
+        the public next candidate pool can be generated from the same archive
+        state that the subsequent TD update will commit.
+        """
+
+        if outcome.method_hash != self.method.method_hash:
+            raise ValueError("preview outcome belongs to another method")
+        context_key = self._archive_context_key(context)
+        if not self.qd_enabled:
+            return ()
+        prospective_step = self._step + 1
+        return self._feedback_from_archive(
+            self._archive_after_outcome(
+                context_key,
+                outcome,
+                self._reward(outcome),
+                step=prospective_step,
+            ),
+            context_key,
+            current_step=prospective_step,
+        )
+
     def realized_archive_features(
-        self, candidate: RouteCandidate
+        self, candidate: RouteCandidate, context: PublicContext | None = None
     ) -> tuple[float, float]:
         """Return Q1-only policy inputs derived from native realised behavior."""
 
         if not self.qd_enabled:
             return 0.0, 0.0
-        if not self._realized_archive:
+        entries = tuple(self._realized_archive.items())
+        if context is not None:
+            context_key = self._archive_context_key(context)
+            entries = tuple(
+                item for item in entries if item[0][0] == context_key
+            )
+        if not entries:
             return 1.0, 0.0
         candidate_cell = self._descriptor_cell(candidate.descriptor)
-        nearest_cell, entry = min(
-            self._realized_archive.items(),
-            key=lambda item: math.dist(candidate_cell, item[0]),
+        (_context_key, nearest_cell), entry = min(
+            entries,
+            key=lambda item: math.dist(candidate_cell, item[0][1]),
         )
         maximum_distance = math.sqrt(3.0) * max(self.method.descriptor_bins - 1, 1)
         novelty = min(1.0, math.dist(candidate_cell, nearest_cell) / maximum_distance)
-        quality = max(0.0, min(1.0, (entry.best_quality + 1.0) / 2.0))
-        return novelty, quality
+        return novelty, self._quality_lcb(entry)
 
     @property
     def admitted(self) -> bool:
@@ -304,7 +519,7 @@ class ReceiptGroundedNeuralSelector:
                     item,
                     context,
                     features,
-                    self.realized_archive_features(item),
+                    self.realized_archive_features(item, context),
                 )
                 for item, features in zip(candidates, feature_rows, strict=True)
             ),
@@ -366,6 +581,7 @@ class ReceiptGroundedNeuralSelector:
             mask,
             action_index,
             selected.descriptor,
+            self._archive_context_key(context),
         )
         return proposal
 
@@ -395,15 +611,10 @@ class ReceiptGroundedNeuralSelector:
             raise ValueError("proposal was not selected here or was already consumed")
         reward = self._reward(outcome)
         if self.qd_enabled:
-            realized = tuple(float(value) for value in outcome.realized_descriptor)
-            cell = self._descriptor_cell(realized)  # type: ignore[arg-type]
-            incumbent = self._realized_archive.get(cell)
-            self._realized_archive[cell] = _RealizedArchiveEntry(
-                visit_count=1 if incumbent is None else incumbent.visit_count + 1,
-                best_quality=(
-                    reward if incumbent is None else max(reward, incumbent.best_quality)
-                ),
-                latest_realized_descriptor=realized,  # type: ignore[arg-type]
+            self._realized_archive = self._archive_after_outcome(
+                pending.archive_context_key,
+                outcome,
+                reward,
             )
         if terminal:
             if next_context is not None or next_candidates:
@@ -437,7 +648,7 @@ class ReceiptGroundedNeuralSelector:
                     item,
                     next_context,
                     features,
-                    self.realized_archive_features(item),
+                    self.realized_archive_features(item, next_context),
                 )
                 for item, features in zip(next_candidates, feature_rows, strict=True)
             )
@@ -490,12 +701,15 @@ class ReceiptGroundedNeuralSelector:
         replay = tuple(self._replay)
         archive_rows = tuple(
             {
+                "context_key": context_key,
                 "cell": cell,
-                "visit_count": entry.visit_count,
-                "best_quality": entry.best_quality,
+                "support_count": entry.support_count,
+                "mean_quality": entry.mean_quality,
+                "quality_m2": entry.quality_m2,
                 "latest_realized_descriptor": entry.latest_realized_descriptor,
+                "last_updated_step": entry.last_updated_step,
             }
-            for cell, entry in sorted(self._realized_archive.items())
+            for (context_key, cell), entry in sorted(self._realized_archive.items())
         )
         return {
             "kind": "receipt-grounded-neural-selector-checkpoint",
@@ -512,6 +726,7 @@ class ReceiptGroundedNeuralSelector:
             "selector_random_state": self._random.getstate(),
             "normalizer": FEATURE_NORMALIZER_ID,
             "qd_enabled": self.qd_enabled,
+            "realized_archive_schema": REALIZED_ARCHIVE_SCHEMA,
             "realized_archive": archive_rows,
             "realized_archive_sha256": hashlib.sha256(
                 json.dumps(
@@ -593,6 +808,8 @@ class ReceiptGroundedNeuralSelector:
             raise ValueError("checkpoint feature normalizer does not match")
         if state.get("qd_enabled") is not self.qd_enabled:
             raise ValueError("checkpoint QD arm does not match")
+        if state.get("realized_archive_schema") != REALIZED_ARCHIVE_SCHEMA:
+            raise ValueError("checkpoint realised archive schema does not match")
         raw_archive = state.get("realized_archive")
         if not isinstance(raw_archive, (tuple, list)):
             raise ValueError("checkpoint realised archive is invalid")
@@ -601,27 +818,46 @@ class ReceiptGroundedNeuralSelector:
         ).hexdigest()
         if state.get("realized_archive_sha256") != archive_digest:
             raise ValueError("checkpoint realised archive digest does not match")
-        archive: dict[tuple[int, int, int], _RealizedArchiveEntry] = {}
+        archive: dict[
+            tuple[tuple[str, str, int], tuple[int, int, int]], _RealizedArchiveEntry
+        ] = {}
         for row in raw_archive:
+            context_key = tuple(row["context_key"])
             cell = tuple(int(value) for value in row["cell"])
             descriptor = tuple(float(value) for value in row["latest_realized_descriptor"])
-            visit_count = row["visit_count"]
-            quality = float(row["best_quality"])
+            support_count = row["support_count"]
+            mean_quality = float(row["mean_quality"])
+            quality_m2 = float(row["quality_m2"])
+            last_updated_step = row["last_updated_step"]
             if (
-                len(cell) != 3
+                len(context_key) != 3
+                or context_key[0] not in {"clear", "haze", "smoke"}
+                or not isinstance(context_key[1], str)
+                or not context_key[1]
+                or not isinstance(context_key[2], int)
+                or isinstance(context_key[2], bool)
+                or not 0 <= context_key[2] <= 3
+                or len(cell) != 3
                 or any(not 0 <= value < self.method.descriptor_bins for value in cell)
                 or len(descriptor) != 3
                 or any(not math.isfinite(value) or not 0.0 <= value <= 1.0 for value in descriptor)
-                or not isinstance(visit_count, int)
-                or isinstance(visit_count, bool)
-                or visit_count < 1
-                or not math.isfinite(quality)
+                or not isinstance(support_count, int)
+                or isinstance(support_count, bool)
+                or support_count < 1
+                or not math.isfinite(mean_quality)
+                or not math.isfinite(quality_m2)
+                or quality_m2 < 0.0
+                or not isinstance(last_updated_step, int)
+                or isinstance(last_updated_step, bool)
+                or last_updated_step < 0
             ):
                 raise ValueError("checkpoint realised archive row is invalid")
-            archive[cell] = _RealizedArchiveEntry(
-                visit_count,
-                quality,
+            archive[(context_key, cell)] = _RealizedArchiveEntry(
+                support_count,
+                mean_quality,
+                quality_m2,
                 descriptor,  # type: ignore[arg-type]
+                last_updated_step,
             )
         if not self.qd_enabled and archive:
             raise ValueError("Q0 checkpoint cannot contain a realised archive")

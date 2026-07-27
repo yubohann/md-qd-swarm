@@ -25,6 +25,81 @@ from ..runtime.receipts import ActionProposal, PublicActionOutcome
 # of spatial QD.
 ROUTE_CANDIDATE_REPRESENTATION_VERSION = "route-candidate-v2"
 
+# These are public, target-free route roles. An archive never feeds old
+# temporary ViewPose IDs or target coordinates back to the current local-map
+# emitter; it only emits abstract behaviour families.
+ONLINE_QD_FAMILIES: tuple[str, ...] = (
+    "information",
+    "near",
+    "far",
+    "low",
+    "high",
+    "spatial-spread",
+    "relay",
+    "vertical-complement",
+    "east",
+    "west",
+    "north",
+    "south",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RealizedArchiveFeedback:
+    """A public, temporary-pose-free archive summary for the next emitter call.
+
+    ``explore-complement`` is deliberately used for a one-off sample.  It can
+    alter the candidate pool to preserve diversity, but cannot turn a lucky
+    receipt into an exploit preference.  ``exploit`` requires repeated support
+    and a lower-confidence quality estimate computed in the method process.
+    """
+
+    family: str
+    mode: str
+    quality_lcb: float
+    support_count: int
+    age_steps: int
+    realized_descriptor: tuple[float, float, float]
+
+    def __post_init__(self) -> None:
+        if self.family not in ONLINE_QD_FAMILIES:
+            raise ValueError("archive feedback family is unsupported")
+        if self.mode not in {"explore-complement", "exploit"}:
+            raise ValueError("archive feedback mode is unsupported")
+        quality = float(self.quality_lcb)
+        if not math.isfinite(quality) or not 0.0 <= quality <= 1.0:
+            raise ValueError("archive feedback quality_lcb must be in [0, 1]")
+        if (
+            not isinstance(self.support_count, int)
+            or isinstance(self.support_count, bool)
+            or self.support_count < 1
+        ):
+            raise ValueError("archive feedback support_count must be positive")
+        if (
+            not isinstance(self.age_steps, int)
+            or isinstance(self.age_steps, bool)
+            or self.age_steps < 0
+        ):
+            raise ValueError("archive feedback age_steps must be non-negative")
+        descriptor = tuple(float(value) for value in self.realized_descriptor)
+        if len(descriptor) != 3 or any(
+            not math.isfinite(value) or not 0.0 <= value <= 1.0
+            for value in descriptor
+        ):
+            raise ValueError("archive feedback requires a normalized descriptor")
+        object.__setattr__(self, "quality_lcb", quality)
+        object.__setattr__(self, "realized_descriptor", descriptor)
+
+
+def realized_archive_feedback_digest(
+    feedback: tuple[RealizedArchiveFeedback, ...],
+) -> str:
+    """Content-address the public feedback that conditions an emitter."""
+
+    payload = [asdict(item) for item in feedback]
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class PublicContext:

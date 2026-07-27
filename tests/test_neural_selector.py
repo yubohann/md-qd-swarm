@@ -212,11 +212,7 @@ def test_native_style_receipts_change_the_next_applied_route() -> None:
     )
     context = PublicContext.from_episode(episode.public_spec, 250.0, 0.6, 0.8)
     candidates = tuple(_candidate(index) for index in range(3))
-    before = selector.core.action_probabilities(
-        encode_public_context(context, episode.public_spec),
-        tuple(encode_route_candidate(item, context) for item in candidates),
-        (True, True, True),
-    )
+    before = selector.action_probabilities(context, candidates)
     reward_by_route = {"route-0": 0, "route-1": 4, "route-2": 1}
     last_outcome = None
     for _ in range(180):
@@ -232,11 +228,7 @@ def test_native_style_receipts_change_the_next_applied_route() -> None:
     selector.set_admission(True, reason="toy-native-style-held-out-pass")
     proposal = selector.propose(context, candidates, deterministic=True)
     assert proposal.agent_route_pose_ids == candidates[1].agent_route_pose_ids
-    after = selector.core.action_probabilities(
-        encode_public_context(context, episode.public_spec),
-        tuple(encode_route_candidate(item, context) for item in candidates),
-        (True, True, True),
-    )
+    after = selector.action_probabilities(context, candidates)
     assert after[1] > 0.75
     assert after[1] > before[1] + 0.30
     assert last_outcome is not None
@@ -311,7 +303,22 @@ def test_realized_archive_changes_q1_policy_inputs_and_q0_is_isolated() -> None:
 
     assert q1.realized_archive_occupancy == 1
     assert q1.realized_archive_features(candidate)[0] < 1.0
-    assert q1.realized_archive_features(candidate)[1] > 0.0
+    # One receipt can request complementary exploration, but cannot become a
+    # high-confidence elite through the old best-quality shortcut.
+    assert q1.realized_archive_features(candidate)[1] == 0.0
+    feedback = q1.realized_archive_feedback(context)
+    assert len(feedback) == 1
+    assert feedback[0].mode == "explore-complement"
+    assert feedback[0].support_count == 1
+
+    second_proposal = q1.propose(context, (candidate,), training=True)
+    second_outcome = _outcome(
+        episode, q1_method, second_proposal, confirmed=1, new_confirmed=1
+    )
+    q1.update_from_outcome(second_proposal, second_outcome)
+    trusted_feedback = q1.realized_archive_feedback(context)
+    assert trusted_feedback[0].mode == "exploit"
+    assert q1.realized_archive_features(candidate, context)[1] > 0.5
     q0_proposal = q0.propose(context, (candidate,), training=True)
     q0_outcome = _outcome(episode, q0_method, q0_proposal, confirmed=1, new_confirmed=1)
     q0.update_from_outcome(q0_proposal, q0_outcome)

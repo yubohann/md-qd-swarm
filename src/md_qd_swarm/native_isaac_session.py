@@ -291,9 +291,11 @@ class _PersistentIsaacRuntime:
             raise RuntimeError("native execute has no active CF2X simulation")
         from .contracts import MethodSpec, PublicEpisodeSpec
         from .method.process_boundary import (
+            build_public_archive_preview_request,
             build_public_method_request,
             build_public_rl_probe,
             build_public_update_request,
+            run_public_archive_preview_process,
             run_public_method_process,
             run_public_update_process,
             validate_proposal_against_admitted_candidates,
@@ -1143,6 +1145,48 @@ class _PersistentIsaacRuntime:
                 )
             else:
                 try:
+                    detected_ids = frozenset(
+                        str(target_id)
+                        for snapshot in execution_evidence[
+                            "evaluator_capture_evidence"
+                        ]
+                        for target_id in snapshot["degraded_semantic_depth_ids"]
+                    )
+                    outcome = project_outcome(
+                        proposal,
+                        token,
+                        receipt,
+                        admissible_inside_ids=receipt.inside_frustum_ids,
+                        detector_track_count=max(
+                            len(detected_ids),
+                            len(receipt.semantic_depth_confirmed_ids),
+                        ),
+                        detector_confirmed_track_count=len(
+                            receipt.semantic_depth_confirmed_ids
+                        ),
+                        detector_new_confirmed_track_count=len(
+                            receipt.semantic_depth_confirmed_ids
+                        ),
+                        detector_evidence_sha256=str(
+                            perception["perception_evidence_sha256"]
+                        ),
+                    )
+                    preview_request = build_public_archive_preview_request(
+                        selection_request=method_request,
+                        proposal=proposal,
+                        outcome=outcome,
+                    )
+                    with tempfile.TemporaryDirectory(
+                        prefix="md-qd-swarm-archive-preview-"
+                    ) as preview_workspace:
+                        preview_result = run_public_archive_preview_process(
+                            preview_request,
+                            workspace=preview_workspace,
+                            private_canaries=tuple(
+                                target.target_id for target in self._targets
+                            ),
+                        )
+                    archive_feedback = preview_result.archive_feedback
                     next_local_map = build_public_local_map_state(
                         tuple(public_depth_batches.values()),
                         config=map_config,
@@ -1166,6 +1210,18 @@ class _PersistentIsaacRuntime:
                             "source_public_depth_batch_count": len(
                                 public_depth_batches
                             ),
+                            "episode_1_archive_preview_request_sha256": (
+                                preview_result.request_sha256
+                            ),
+                            "episode_1_archive_preview_result_sha256": (
+                                preview_result.result_sha256
+                            ),
+                            "episode_1_archive_feedback_sha256": (
+                                preview_result.archive_feedback_sha256
+                            ),
+                            "episode_1_archive_feedback": [
+                                asdict(row) for row in archive_feedback
+                            ],
                             "episode_2_map_state_sha256": next_local_map.digest,
                             "episode_2_public_local_map": asdict(next_local_map),
                             "episode_2_agent_states": [
@@ -1186,12 +1242,31 @@ class _PersistentIsaacRuntime:
                         agents=next_agents,
                         map_config=map_config,
                         config=online_config,
+                        archive_feedback=archive_feedback,
+                    )
+                    unconditioned_next_bundle = generate_online_candidate_bundle(
+                        episode=public_episode,
+                        state=next_local_map,
+                        agents=next_agents,
+                        map_config=map_config,
+                        config=online_config,
                     )
                     next_admission = admit_online_candidate_bundle(
                         episode=public_episode,
                         state=next_local_map,
                         agents=next_agents,
                         bundle=next_bundle,
+                        map_config=map_config,
+                        candidate_config=online_config,
+                        cooperation_required=(
+                            method.cooperation_requirement == "required"
+                        ),
+                    )
+                    unconditioned_next_admission = admit_online_candidate_bundle(
+                        episode=public_episode,
+                        state=next_local_map,
+                        agents=next_agents,
+                        bundle=unconditioned_next_bundle,
                         map_config=map_config,
                         candidate_config=online_config,
                         cooperation_required=(
@@ -1238,6 +1313,22 @@ class _PersistentIsaacRuntime:
                     online_update_evidence.update(
                         {
                             "episode_2_candidate_bundle_sha256": next_bundle.digest,
+                            "episode_2_unconditioned_candidate_bundle_sha256": (
+                                unconditioned_next_bundle.digest
+                            ),
+                            "episode_2_archive_feedback_changed_candidate_pool": (
+                                next_bundle.digest != unconditioned_next_bundle.digest
+                            ),
+                            "episode_2_archive_feedback_changed_family_schedule": (
+                                next_bundle.family_schedule
+                                != unconditioned_next_bundle.family_schedule
+                            ),
+                            "episode_2_conditioned_family_schedule": list(
+                                next_bundle.family_schedule
+                            ),
+                            "episode_2_unconditioned_family_schedule": list(
+                                unconditioned_next_bundle.family_schedule
+                            ),
                             "episode_2_temporary_viewposes": [
                                 asdict(row) for row in next_bundle.pose_table
                             ],
@@ -1250,6 +1341,9 @@ class _PersistentIsaacRuntime:
                                     next_admission,
                                     effective_legal_mask=next_legal_mask,
                                 )
+                            ),
+                            "episode_2_unconditioned_online_n3_admission": (
+                                online_admission_evidence(unconditioned_next_admission)
                             ),
                             "episode_2_public_route_feature_evidence": (
                                 _public_route_feature_evidence(
@@ -1272,32 +1366,6 @@ class _PersistentIsaacRuntime:
                         next_bundle,
                         next_legal_mask,
                         descriptor_bins=method.descriptor_bins,
-                    )
-                    detected_ids = frozenset(
-                        str(target_id)
-                        for snapshot in execution_evidence[
-                            "evaluator_capture_evidence"
-                        ]
-                        for target_id in snapshot["degraded_semantic_depth_ids"]
-                    )
-                    outcome = project_outcome(
-                        proposal,
-                        token,
-                        receipt,
-                        admissible_inside_ids=receipt.inside_frustum_ids,
-                        detector_track_count=max(
-                            len(detected_ids),
-                            len(receipt.semantic_depth_confirmed_ids),
-                        ),
-                        detector_confirmed_track_count=len(
-                            receipt.semantic_depth_confirmed_ids
-                        ),
-                        detector_new_confirmed_track_count=len(
-                            receipt.semantic_depth_confirmed_ids
-                        ),
-                        detector_evidence_sha256=str(
-                            perception["perception_evidence_sha256"]
-                        ),
                     )
                     counterfactual_request = build_public_method_request(
                         episode=public_episode,
@@ -1338,6 +1406,14 @@ class _PersistentIsaacRuntime:
                                 target.target_id for target in self._targets
                             ),
                         )
+                        if (
+                            update_result.archive_feedback != archive_feedback
+                            or update_result.archive_feedback_sha256
+                            != preview_result.archive_feedback_sha256
+                        ):
+                            raise ValueError(
+                                "receipt preview does not match committed Q1 archive feedback"
+                            )
                         updated_request = build_public_method_request(
                             episode=public_episode,
                             method=method,
@@ -1656,6 +1732,28 @@ class _PersistentIsaacRuntime:
                                 current_perception["perception_evidence_sha256"]
                             ),
                         )
+                        rolling_preview_request = build_public_archive_preview_request(
+                            selection_request=current_selection_request,
+                            proposal=current_proposal,
+                            outcome=current_outcome,
+                        )
+                        with tempfile.TemporaryDirectory(
+                            prefix="md-qd-swarm-rolling-archive-preview-"
+                        ) as rolling_preview_workspace:
+                            preview_root = Path(rolling_preview_workspace)
+                            preview_parent = preview_root / "parent.pt"
+                            preview_parent.write_bytes(current_checkpoint_bytes)
+                            rolling_preview_result = run_public_archive_preview_process(
+                                rolling_preview_request,
+                                workspace=preview_root / "preview-ipc",
+                                checkpoint_source=preview_parent,
+                                private_canaries=tuple(
+                                    target.target_id for target in self._targets
+                                ),
+                            )
+                        rolling_archive_feedback = (
+                            rolling_preview_result.archive_feedback
+                        )
                         rolling_local_map = build_public_local_map_state(
                             tuple(public_depth_batches.values()),
                             config=map_config,
@@ -1681,6 +1779,7 @@ class _PersistentIsaacRuntime:
                                 agents=rolling_agents,
                                 map_config=map_config,
                                 config=online_config,
+                                archive_feedback=rolling_archive_feedback,
                             )
                         except OnlineCandidatePoolUnavailable as error:
                             final_decision = decide_rolling_horizon(
@@ -1726,6 +1825,16 @@ class _PersistentIsaacRuntime:
                                         target.target_id for target in self._targets
                                     ),
                                 )
+                                if (
+                                    terminal_result.archive_feedback
+                                    != rolling_archive_feedback
+                                    or terminal_result.archive_feedback_sha256
+                                    != rolling_preview_result.archive_feedback_sha256
+                                ):
+                                    raise ValueError(
+                                        "terminal receipt preview does not match committed "
+                                        "Q1 archive feedback"
+                                    ) from error
                                 current_checkpoint_bytes = terminal_child.read_bytes()
                             failure_evidence = {
                                 "horizon_index": len(rolling_receipts) + 1,
@@ -1746,6 +1855,19 @@ class _PersistentIsaacRuntime:
                                         terminal_result.child_checkpoint
                                     ),
                                     "diagnostics": terminal_result.diagnostics,
+                                    "archive_preview_request_sha256": (
+                                        rolling_preview_result.request_sha256
+                                    ),
+                                    "archive_preview_result_sha256": (
+                                        rolling_preview_result.result_sha256
+                                    ),
+                                    "archive_feedback_sha256": (
+                                        terminal_result.archive_feedback_sha256
+                                    ),
+                                    "archive_feedback": [
+                                        asdict(row)
+                                        for row in terminal_result.archive_feedback
+                                    ],
                                     "new_confirmed_track_count": (
                                         current_progress_update.new_confirmed_track_count
                                     ),
@@ -1865,6 +1987,16 @@ class _PersistentIsaacRuntime:
                                     target.target_id for target in self._targets
                                 ),
                             )
+                            if (
+                                rolling_update_result.archive_feedback
+                                != rolling_archive_feedback
+                                or rolling_update_result.archive_feedback_sha256
+                                != rolling_preview_result.archive_feedback_sha256
+                            ):
+                                raise ValueError(
+                                    "rolling receipt preview does not match committed "
+                                    "Q1 archive feedback"
+                                )
                             next_checkpoint_bytes = child_path.read_bytes()
                             if terminal_update:
                                 rolling_selection_request = None
@@ -1919,6 +2051,19 @@ class _PersistentIsaacRuntime:
                                 "diagnostics": (
                                     rolling_update_result.diagnostics
                                 ),
+                                "archive_preview_request_sha256": (
+                                    rolling_preview_result.request_sha256
+                                ),
+                                "archive_preview_result_sha256": (
+                                    rolling_preview_result.result_sha256
+                                ),
+                                "archive_feedback_sha256": (
+                                    rolling_update_result.archive_feedback_sha256
+                                ),
+                                "archive_feedback": [
+                                    asdict(row)
+                                    for row in rolling_update_result.archive_feedback
+                                ],
                                 "new_confirmed_track_count": (
                                     current_progress_update.new_confirmed_track_count
                                 ),

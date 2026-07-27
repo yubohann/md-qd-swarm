@@ -14,13 +14,15 @@ from .io_contract import canonical_sha256, validate_finite_diagnostics, write_js
 from .neural_selector import ReceiptGroundedNeuralSelector
 from .policy_contract import PublicRouteFeatures
 from .process_boundary import (
+    METHOD_ARCHIVE_PREVIEW_RESULT_SCHEMA,
     METHOD_RESULT_SCHEMA,
     METHOD_UPDATE_RESULT_SCHEMA,
     PublicCheckpointReference,
+    validate_public_archive_preview_request,
     validate_public_method_request,
     validate_public_update_request,
 )
-from .qdr import PublicContext, RouteCandidate
+from .qdr import PublicContext, RouteCandidate, realized_archive_feedback_digest
 from .rb_sf_sac import RBSFSACConfig
 
 
@@ -157,12 +159,37 @@ def execute_public_update(payload: dict, *, workspace: Path) -> dict:
         parent_checkpoint_sha256=loaded_checkpoint_sha256,
         data_manifest_sha256=request["data_manifest_sha256"],
     )
+    feedback = selector.realized_archive_feedback(context)
     base = {
         "schema": METHOD_UPDATE_RESULT_SCHEMA,
         "request_sha256": request["request_sha256"],
         "child_checkpoint": asdict(child),
         "diagnostics": diagnostics,
+        "archive_feedback": [asdict(row) for row in feedback],
+        "archive_feedback_sha256": realized_archive_feedback_digest(feedback),
         "process_id": os.getpid(),
+    }
+    return {**base, "result_sha256": canonical_sha256(base)}
+
+
+def execute_public_archive_preview(payload: dict, *, workspace: Path | None = None) -> dict:
+    """Expose a receipt-conditioned Q1 emitter summary through public IPC only."""
+
+    request = validate_public_archive_preview_request(payload)
+    selection = request["selection_request"]
+    _episode, _method, selector, loaded_checkpoint_sha256 = _selector_from_request(
+        selection, workspace=workspace
+    )
+    context = PublicContext(**selection["context"])
+    outcome = PublicActionOutcome(**request["outcome"])
+    feedback = selector.preview_realized_archive_feedback(context, outcome)
+    base = {
+        "schema": METHOD_ARCHIVE_PREVIEW_RESULT_SCHEMA,
+        "request_sha256": request["request_sha256"],
+        "archive_feedback": [asdict(row) for row in feedback],
+        "archive_feedback_sha256": realized_archive_feedback_digest(feedback),
+        "process_id": os.getpid(),
+        "loaded_checkpoint_sha256": loaded_checkpoint_sha256,
     }
     return {**base, "result_sha256": canonical_sha256(base)}
 
@@ -172,18 +199,21 @@ def _parser() -> argparse.ArgumentParser:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--request-json", type=Path)
     group.add_argument("--update-request-json", type=Path)
+    group.add_argument("--archive-preview-json", type=Path)
     parser.add_argument("--result-json", type=Path, required=True)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    request_path = args.request_json or args.update_request_json
+    request_path = args.request_json or args.update_request_json or args.archive_preview_json
     payload = json.loads(request_path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("public method request must be a JSON object")
     if args.update_request_json is not None:
         result = execute_public_update(payload, workspace=request_path.parent)
+    elif args.archive_preview_json is not None:
+        result = execute_public_archive_preview(payload, workspace=request_path.parent)
     else:
         result = execute_public_request(payload, workspace=request_path.parent)
     write_json_atomic(args.result_json, result)

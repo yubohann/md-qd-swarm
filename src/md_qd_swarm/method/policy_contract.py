@@ -14,7 +14,7 @@ from .rb_sf_sac import RBSFSACConfig
 POLICY_ABI_SCHEMA = "md-qd-swarm.rb-sf-sac-policy-abi"
 FEATURE_NORMALIZER_ID = "fixed-public-relative-feature-scaling"
 CONTEXT_ENCODER_ID = "public-context-with-cumulative-search-progress-v2"
-CANDIDATE_ENCODER_ID = "joint-route-candidate-with-realized-archive-hold-macro-xyz-v4"
+CANDIDATE_ENCODER_ID = "joint-route-candidate-with-contextual-lcb-realized-archive-v5"
 PUBLIC_ROUTE_FEATURE_ENCODER_ID = "public-route-geometry-n3-novelty-and-hold-v3"
 CANDIDATE_SET_NETWORK_ID = "masked-legal-deepsets-v1"
 

@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 import pytest
 
 from md_qd_swarm.contracts import EpisodeSpec, ScenarioSpec
+from md_qd_swarm.method.qdr import RealizedArchiveFeedback
 from md_qd_swarm.runtime.local_belief import (
     LocalVoxelMapConfig,
     OnlineCandidateBundle,
@@ -922,6 +923,59 @@ def test_online_diversity_audit_requires_executable_communication_variety() -> N
     assert audit.legal_role_signature_count >= 6
     assert audit.legal_communication_signature_count >= 3
     assert audit.planned_diversity_admitted
+
+
+def test_receipt_grounded_feedback_changes_emitter_family_schedule_without_reusing_poses() -> None:
+    state = _fleet_state((-1.5, -0.5, 0.5, 1.5))
+    episode = _episode(fleet_size=2)
+    agents = (
+        PublicAgentState(0, "start-0", (0.0, -0.5, 0.0)),
+        PublicAgentState(1, "start-1", (0.0, 0.5, 0.0)),
+    )
+    config = OnlineCandidateConfig(
+        candidate_count=6,
+        waypoints_per_agent=1,
+        selection_window=24,
+    )
+    baseline = generate_online_candidate_bundle(
+        episode=episode,
+        state=state,
+        agents=agents,
+        map_config=_config(),
+        config=config,
+    )
+    feedback = (
+        RealizedArchiveFeedback(
+            family="high",
+            mode="exploit",
+            quality_lcb=0.8,
+            support_count=3,
+            age_steps=0,
+            realized_descriptor=(0.5, 0.5, 0.8),
+        ),
+    )
+    conditioned = generate_online_candidate_bundle(
+        episode=episode,
+        state=state,
+        agents=agents,
+        map_config=_config(),
+        config=config,
+        archive_feedback=feedback,
+    )
+
+    assert baseline.archive_feedback_sha256 is None
+    assert conditioned.archive_feedback_sha256 is not None
+    assert conditioned.family_schedule != baseline.family_schedule
+    assert conditioned.family_schedule.count("high") > baseline.family_schedule.count("high")
+    # Every route is re-instantiated from the current state and its temporary
+    # ViewPose identity remains bound to this current bundle.
+    conditioned_pose_ids = {pose.pose_id for pose in conditioned.pose_table}
+    assert all(
+        pose_id in conditioned_pose_ids
+        for candidate in conditioned.candidates
+        for route in candidate.agent_route_pose_ids
+        for pose_id in route
+    )
 
 
 def test_local_map_and_candidates_fail_closed_on_invalid_evidence_or_capacity() -> None:
