@@ -34,6 +34,7 @@ METHOD_PUBLIC_CONTRACTS = {
     "PublicScenarioSpec",
 }
 METHOD_PUBLIC_RUNTIME = {"ActionProposal", "PublicActionOutcome"}
+METHOD_PUBLIC_MODULES = {"md_qd_swarm.public_progress"}
 FORBIDDEN_RUNTIME_PACKAGES = {"rivermark_benchmark"}
 
 
@@ -83,6 +84,7 @@ def _method_boundary_failures(path: Path, tree: ast.AST) -> list[str]:
     """Reject every method-side route to evaluator-private project modules."""
     failures: list[str] = []
     relative = path if not path.is_absolute() else path.relative_to(ROOT)
+
     def is_private_module(module: str) -> bool:
         is_project_module = module == "md_qd_swarm" or module.startswith("md_qd_swarm.")
         is_method_module = module == "md_qd_swarm.method" or module.startswith(
@@ -113,9 +115,7 @@ def _method_boundary_failures(path: Path, tree: ast.AST) -> list[str]:
             for alias in node.names:
                 module = alias.name
                 if is_private_module(module):
-                    failures.append(
-                        f"method imports private project module {module!r}: {relative}"
-                    )
+                    failures.append(f"method imports private project module {module!r}: {relative}")
             continue
         if not isinstance(node, ast.ImportFrom):
             continue
@@ -142,6 +142,8 @@ def _method_boundary_failures(path: Path, tree: ast.AST) -> list[str]:
                 failures.append(
                     f"method imports runtime-private evidence {sorted(leaked)}: {relative}"
                 )
+        elif module in METHOD_PUBLIC_MODULES:
+            continue
         elif is_private_module(module):
             failures.append(f"method imports private project module {module!r}: {relative}")
     return failures
@@ -171,9 +173,7 @@ def _external_runtime_import_failures(path: Path, tree: ast.AST) -> list[str]:
                 else ""
             )
             modules = (
-                [node.args[0].value]
-                if function_name in {"__import__", "import_module"}
-                else []
+                [node.args[0].value] if function_name in {"__import__", "import_module"} else []
             )
         else:
             modules = []

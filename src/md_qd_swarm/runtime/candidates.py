@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import random
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -53,6 +54,42 @@ class CandidateGenerationBudget:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CandidateGenerationReport:
+    """Auditable fixed-budget output shared by methods and comparators."""
+
+    candidates: tuple[RouteCandidate, ...]
+    attempt_count: int
+    maximum_attempts: int
+    seed: int
+    route_policy: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "candidates", tuple(self.candidates))
+        if not self.candidates:
+            raise ValueError("candidate generation report cannot be empty")
+        for name in ("attempt_count", "maximum_attempts", "seed"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.attempt_count > self.maximum_attempts:
+            raise ValueError("candidate attempts exceed the fixed maximum")
+        if not self.route_policy:
+            raise ValueError("candidate report requires a route policy")
+
+    @property
+    def candidate_bundle_sha256(self) -> str:
+        payload = {
+            "candidate_digests": [candidate.digest() for candidate in self.candidates],
+            "attempt_count": self.attempt_count,
+            "maximum_attempts": self.maximum_attempts,
+            "seed": self.seed,
+            "route_policy": self.route_policy,
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
+
 def _route_cost_s(
     episode: PublicEpisodeSpec,
     catalogue: SceneCatalogue,
@@ -85,39 +122,30 @@ def _route_cost_s(
 def _descriptor(
     catalogue: SceneCatalogue,
     routes: tuple[tuple[str, ...], ...],
-    communication_events: tuple[tuple[str, ...], ...],
+    _communication_events: tuple[tuple[str, ...], ...],
 ) -> tuple[float, float, float]:
     pose_map = {pose.pose_id: pose for pose in catalogue.legal_viewposes()}
     commanded = [pose_map[pose_id] for route in routes for pose_id in route]
-    centre_x = (catalogue.bounds_min.x + catalogue.bounds_max.x) / 2.0
-    centre_y = (catalogue.bounds_min.y + catalogue.bounds_max.y) / 2.0
-    horizontal_radius = max(
-        1.0,
-        ((catalogue.bounds_max.x - catalogue.bounds_min.x) ** 2
-         + (catalogue.bounds_max.y - catalogue.bounds_min.y) ** 2)
-        ** 0.5
-        / 2.0,
+    lower = catalogue.bounds_min
+    upper = catalogue.bounds_max
+    spans = (
+        upper.x - lower.x,
+        upper.y - lower.y,
+        upper.z - lower.z,
     )
-    vertical_span = max(1.0, catalogue.bounds_max.z - catalogue.bounds_min.z)
-    event_count = sum(len(events) for events in communication_events)
-    # These are planned public-geometry proxies.  The archive is updated only
-    # with the same quantities recomputed from applied camera poses/packet
-    # receipts; intended values never become realised evidence by themselves.
-    return (
-        sum(
-            ((pose.position.x - centre_x) ** 2 + (pose.position.y - centre_y) ** 2)
-            ** 0.5
-            / horizontal_radius
-            for pose in commanded
-        )
-        / len(commanded),
-        sum(
-            (pose.position.z - catalogue.bounds_min.z) / vertical_span
-            for pose in commanded
-        )
-        / len(commanded),
-        min(1.0, event_count / max(1, len(commanded))),
+    coordinates = (
+        tuple(pose.position.x for pose in commanded),
+        tuple(pose.position.y for pose in commanded),
+        tuple(pose.position.z for pose in commanded),
     )
+    minima = (lower.x, lower.y, lower.z)
+    # These planned public-geometry proxies share the macro x/y/z semantics
+    # with receipt-grounded applied poses.  Packet outcomes remain policy costs,
+    # not an axis of spatial behavioral diversity.
+    return tuple(
+        sum((value - minimum) / span for value in values) / len(values)
+        for values, minimum, span in zip(coordinates, minima, spans, strict=True)
+    )  # type: ignore[return-value]
 
 
 def _candidate_id(seed: int, index: int, routes: tuple[tuple[str, ...], ...]) -> str:
@@ -366,7 +394,7 @@ def _materialize(
     )
 
 
-def generate_route_candidates(
+def generate_route_candidate_batch(
     *,
     episode: PublicEpisodeSpec,
     catalogue: SceneCatalogue,
@@ -375,8 +403,8 @@ def generate_route_candidates(
     qd_enabled: bool,
     archive_entries: Iterable[ArchiveEntry] = (),
     route_policy: str | None = None,
-) -> tuple[RouteCandidate, ...]:
-    """Generate exactly the pre-registered candidate count or fail closed.
+) -> CandidateGenerationReport:
+    """Generate exactly the pre-registered candidate count and budget receipt.
 
     QD arms spend a fixed fraction of the same attempt/count budget mutating
     receipt-backed elites. Non-QD arms spend those slots on fresh proposals.
@@ -454,7 +482,35 @@ def generate_route_candidates(
         raise ValueError(
             "fixed candidate budget cannot be satisfied by non-duplicated public routes"
         )
-    return tuple(accepted)
+    return CandidateGenerationReport(
+        tuple(accepted),
+        attempts,
+        maximum_attempts,
+        seed,
+        budget.route_policy,
+    )
+
+
+def generate_route_candidates(
+    *,
+    episode: PublicEpisodeSpec,
+    catalogue: SceneCatalogue,
+    seed: int,
+    budget: CandidateGenerationBudget | None = None,
+    qd_enabled: bool,
+    archive_entries: Iterable[ArchiveEntry] = (),
+    route_policy: str | None = None,
+) -> tuple[RouteCandidate, ...]:
+    """Compatibility wrapper returning the fixed candidate tuple."""
+    return generate_route_candidate_batch(
+        episode=episode,
+        catalogue=catalogue,
+        seed=seed,
+        budget=budget,
+        qd_enabled=qd_enabled,
+        archive_entries=archive_entries,
+        route_policy=route_policy,
+    ).candidates
 
 
 def generate_method_candidates(

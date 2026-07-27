@@ -194,8 +194,9 @@ def evaluate_validation_screening(
                 raise ValueError("result root must be an object")
             status = validate_native_result(
                 payload,
+                freeze_sha256=str(queue["freeze_sha256"]),
                 queue_sha256=str(queue["queue_sha256"]),
-                job_id=job_id,
+                job=job,
             )
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             invalid_results[job_id] = f"{type(exc).__name__}:{exc}"

@@ -339,6 +339,7 @@ class MethodSpec:
     archive_parent_fraction: float = 0.5
     rl_discount: float = 0.95
     rl_learning_rate: float = 0.20
+    policy_abi_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not _is_sha256(self.episode_public_hash):
@@ -367,6 +368,8 @@ class MethodSpec:
             raise ValueError("rl_discount must be in [0, 1)")
         if not 0.0 < self.rl_learning_rate <= 1.0:
             raise ValueError("rl_learning_rate must be in (0, 1]")
+        if self.policy_abi_sha256 is not None and not _is_sha256(self.policy_abi_sha256):
+            raise ValueError("policy_abi_sha256 must be a lowercase SHA-256 digest or None")
 
     def canonical_dict(self) -> dict[str, Any]:
         return asdict(self)

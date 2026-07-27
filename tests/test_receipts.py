@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -58,6 +59,16 @@ def test_token_requires_complete_per_agent_heading_commands() -> None:
         )
 
 
+def test_behavior_digest_ignores_only_sequence_action_id() -> None:
+    token = make_token()
+    renamed = replace(token, action_id="action-2")
+    rerouted = replace(token, agent_route_pose_ids=(("other",), ("p1",)))
+
+    assert token.digest() != renamed.digest()
+    assert token.behavior_digest() == renamed.behavior_digest()
+    assert token.behavior_digest() != rerouted.behavior_digest()
+
+
 def test_receipt_requires_ordered_lifecycle_and_episode_binding() -> None:
     token = make_token()
     builder = ReceiptBuilder(token, test_only_allow_direct_ids=True)
@@ -78,6 +89,7 @@ def test_receipt_requires_ordered_lifecycle_and_episode_binding() -> None:
     assert receipt.is_complete()
     assert receipt.episode_hash == token.episode_hash
     assert receipt.token_digest == token.digest()
+    assert len(receipt.digest()) == 64
 
 
 def test_receipt_builder_rejects_unmarked_direct_target_id_injection() -> None:
@@ -96,20 +108,39 @@ def test_realized_descriptor_is_bound_to_applied_geometry() -> None:
         successful_communication_events=1,
         commanded_communication_events=2,
     )
-    assert descriptor == pytest.approx((0.853553, 0.5, 0.5), abs=1e-5)
+    assert descriptor == pytest.approx((0.25, 0.0, 0.5), abs=1e-5)
     assert len(digest) == 64
 
 
-def test_realized_communication_coordinate_is_event_load_not_packet_reliability() -> None:
+def test_realized_descriptor_uses_arrivals_but_hashes_the_full_trajectory() -> None:
+    arrivals = [[(0.0, 0.0, 1.0), (2.0, 0.0, 3.0)]]
+    first, first_hash = realized_descriptor_evidence_hash(
+        [[(0.0, 0.0, 1.0), (1.0, 0.0, 2.0), (2.0, 0.0, 3.0)]],
+        bounds_min=(0.0, 0.0, 0.0),
+        bounds_max=(4.0, 4.0, 4.0),
+        descriptor_agent_positions=arrivals,
+    )
+    second, second_hash = realized_descriptor_evidence_hash(
+        [[(0.0, 0.0, 1.0), (1.0, 1.0, 2.0), (2.0, 0.0, 3.0)]],
+        bounds_min=(0.0, 0.0, 0.0),
+        bounds_max=(4.0, 4.0, 4.0),
+        descriptor_agent_positions=arrivals,
+    )
+
+    assert first == second
+    assert first_hash != second_hash
+
+
+def test_communication_outcomes_bind_but_do_not_define_spatial_qd_coordinates() -> None:
     positions = [[(0.0, 0.0, 1.0), (2.0, 0.0, 3.0)]]
-    sparse, _ = realized_descriptor_evidence_hash(
+    sparse, sparse_hash = realized_descriptor_evidence_hash(
         positions,
         bounds_min=(0.0, 0.0, 0.0),
         bounds_max=(4.0, 4.0, 4.0),
         successful_communication_events=1,
         commanded_communication_events=4,
     )
-    dense, _ = realized_descriptor_evidence_hash(
+    dense, dense_hash = realized_descriptor_evidence_hash(
         positions,
         bounds_min=(0.0, 0.0, 0.0),
         bounds_max=(4.0, 4.0, 4.0),
@@ -117,8 +148,8 @@ def test_realized_communication_coordinate_is_event_load_not_packet_reliability(
         commanded_communication_events=4,
     )
 
-    assert sparse[2] == pytest.approx(0.5)
-    assert dense[2] == pytest.approx(1.0)
+    assert sparse == dense
+    assert sparse_hash != dense_hash
 
 
 @pytest.mark.parametrize(
@@ -171,6 +202,7 @@ def test_project_outcome_rejects_receipt_without_realized_descriptor_evidence() 
             admissible_inside_ids=frozenset(),
             detector_track_count=0,
             detector_confirmed_track_count=0,
+            detector_new_confirmed_track_count=0,
             detector_evidence_sha256=HASH_A,
         )
 

@@ -56,6 +56,7 @@ class FrameDetections:
     rgb_contrast_by_target: tuple[tuple[str, float], ...] = ()
     visibility_profile: VisibilityProfile = "clear"
     rgb_frame_sha256: str | None = None
+    action_token_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -99,6 +100,11 @@ class FrameDetections:
             contrast_ids
         ):
             raise ValueError("haze/smoke detections require per-target RGB contrast evidence")
+        if self.action_token_sha256 is not None and (
+            len(self.action_token_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in self.action_token_sha256)
+        ):
+            raise ValueError("action token hash must be a lowercase SHA-256 digest")
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +117,7 @@ class ConfirmationSnapshot:
     perception_frame_count: int = 0
     rgb_frame_count: int = 0
     perception_evidence_sha256: str = ""
+    action_token_sha256: str = ""
 
 
 def _world_to_camera_world_axes(
@@ -278,12 +285,12 @@ def evaluate_camera_frame(
     if not isinstance(pixel_radius, int) or isinstance(pixel_radius, bool) or pixel_radius < 0:
         raise ValueError("pixel_radius must be a non-negative integer")
     semantic_ids = frozenset(int(value) for value in search_target_semantic_ids)
-    if not semantic_ids:
+    if not semantic_ids and target_semantic_ids is None:
         raise ValueError("search-target semantic ID set must not be empty")
     instance_semantic_ids: dict[str, frozenset[int]] | None = None
     if target_semantic_ids is not None:
-        if set(target_semantic_ids) != set(target_positions):
-            raise ValueError("instance semantic mapping must cover exactly the evaluated targets")
+        if not set(target_semantic_ids).issubset(target_positions):
+            raise ValueError("instance semantic mapping contains an unknown evaluated target")
         instance_semantic_ids = {
             str(target_id): frozenset(int(value) for value in values)
             for target_id, values in target_semantic_ids.items()
@@ -328,10 +335,13 @@ def evaluate_camera_frame(
         target_ids = (
             semantic_ids
             if instance_semantic_ids is None
-            else instance_semantic_ids[target_id]
+            else instance_semantic_ids.get(target_id, frozenset())
         )
         if not target_ids:
-            raise ValueError(f"target {target_id} lacks instance-specific semantic IDs")
+            # Renderer metadata is frame-local: an occluded or out-of-frame target
+            # normally has no instance label in this frame. It remains in N4 when
+            # geometrically projected, but cannot enter N5 through a class-level ID.
+            continue
         for row in range(row_start, row_stop):
             for col in range(col_start, col_stop):
                 depth = float(depth_image_m[row][col])
@@ -377,6 +387,9 @@ def merge_synchronized_frames(frames: Sequence[FrameDetections]) -> FrameDetecti
     profiles = {frame.visibility_profile for frame in frames}
     if len(profiles) != 1:
         raise ValueError("fleet camera frames must use one visibility profile")
+    action_tokens = {frame.action_token_sha256 for frame in frames}
+    if len(action_tokens) != 1:
+        raise ValueError("fleet camera frames must use one action token binding")
     contrasts: dict[str, float] = {}
     for frame in frames:
         for target_id, value in frame.rgb_contrast_by_target:
@@ -396,6 +409,7 @@ def merge_synchronized_frames(frames: Sequence[FrameDetections]) -> FrameDetecti
         tuple(contrasts.items()),
         frames[0].visibility_profile,
         merged_hash,
+        frames[0].action_token_sha256,
     )
 
 
@@ -408,6 +422,8 @@ class ConfirmationTracker:
     _detected: set[str] = field(default_factory=set, init=False)
     _confirmed: set[str] = field(default_factory=set, init=False)
     _visibility_profile: VisibilityProfile | None = field(default=None, init=False)
+    _action_token_sha256: str | None = field(default=None, init=False)
+    _action_token_initialized: bool = field(default=False, init=False)
     _frame_evidence: list[dict[str, object]] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
@@ -425,6 +441,11 @@ class ConfirmationTracker:
             self._visibility_profile = frame.visibility_profile
         elif frame.visibility_profile != self._visibility_profile:
             raise ValueError("one confirmation track cannot mix visibility profiles")
+        if not self._action_token_initialized:
+            self._action_token_sha256 = frame.action_token_sha256
+            self._action_token_initialized = True
+        elif frame.action_token_sha256 != self._action_token_sha256:
+            raise ValueError("one confirmation track cannot mix action tokens")
         self._last_timestamp_ns = frame.timestamp_ns
         self._inside.update(frame.inside_frustum_ids)
         self._detected.update(frame.semantic_depth_ids)
@@ -440,6 +461,7 @@ class ConfirmationTracker:
                 "timestamp_ns": frame.timestamp_ns,
                 "visibility_profile": frame.visibility_profile,
                 "rgb_frame_sha256": frame.rgb_frame_sha256,
+                "action_token_sha256": frame.action_token_sha256,
                 "rgb_contrast_by_target": list(frame.rgb_contrast_by_target),
                 "inside_frustum_ids": sorted(frame.inside_frustum_ids),
                 "semantic_depth_ids": sorted(frame.semantic_depth_ids),
@@ -459,4 +481,5 @@ class ConfirmationTracker:
             len(self._frame_evidence),
             sum(row["rgb_frame_sha256"] is not None for row in self._frame_evidence),
             hashlib.sha256(evidence_payload).hexdigest(),
+            self._action_token_sha256 or "",
         )

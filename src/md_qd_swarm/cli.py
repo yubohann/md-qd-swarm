@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .contracts import EpisodeSpec, MethodSpec, ScenarioSpec, Target, TargetManifest, Vec3
+from .method.policy_contract import bind_rb_sf_sac_policy_abi
 from .oracle.contracts import (
     compute_bounded_oracle,
     compute_exact_single_agent_oracle,
@@ -121,7 +122,7 @@ def _episode(
 
 
 def _method(args: argparse.Namespace, episode: EpisodeSpec) -> MethodSpec:
-    return MethodSpec(
+    method = MethodSpec(
         episode_public_hash=episode.public_hash,
         method_id=args.method_id,
         factor_arm=args.factor_arm,
@@ -131,6 +132,9 @@ def _method(args: argparse.Namespace, episode: EpisodeSpec) -> MethodSpec:
         rl_discount=args.rl_discount,
         rl_learning_rate=args.rl_learning_rate,
     )
+    if method.factor_arm.endswith("R1"):
+        return bind_rb_sf_sac_policy_abi(method)
+    return method
 
 
 def _write_json(path: Path, payload: object) -> None:

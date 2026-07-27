@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from md_qd_swarm.experiment_coordinator import REQUIRED_SUCCESS_EVIDENCE
+from md_qd_swarm.experiment_coordinator import (
+    REQUIRED_SUCCESS_EVIDENCE,
+    build_native_job_request,
+)
 from md_qd_swarm.experiment_freeze import canonical_freeze_sha256
 from md_qd_swarm.experiment_queue import build_experiment_queue
 from md_qd_swarm.experiment_runtime import canonical_sha256, write_json_atomic
@@ -14,6 +17,7 @@ from md_qd_swarm.validation_admission import (
     METHOD_GATE,
     evaluate_validation_screening,
 )
+from tests.native_artifact_support import attach_execution_artifacts
 
 ROOT = Path(__file__).parents[1]
 
@@ -24,7 +28,7 @@ def _freeze() -> dict:
 
 def _queue(freeze: dict) -> dict:
     jobs = [
-        job.as_dict()
+        attach_execution_artifacts(job.as_dict())
         for job in build_experiment_queue(freeze)
         if "validation-screening" in job.analysis_blocks
     ]
@@ -70,10 +74,53 @@ def _result(
         "loss_sets": losses,
         "formal_benchmark_admission": formal,
     }
+    request = build_native_job_request(
+        freeze_sha256=queue["freeze_sha256"],
+        queue_sha256=queue["queue_sha256"],
+        job=job,
+    )
+    previous = request["semantic_identity"]["semantic_chain_sha256"]
+    runtime_payloads = {}
+    runtime_hashes = {}
+    for field in (
+        "candidate_bundle_sha256",
+        "action_proposal_sha256",
+        "action_token_sha256",
+        "applied_route_sha256",
+        "perception_frame_bundle_sha256",
+        "communication_trace_sha256",
+        "metrics_sha256",
+        "receipt_sha256",
+    ):
+        runtime_payload = {"kind": field, "parent_sha256": previous}
+        runtime_digest = canonical_sha256(runtime_payload)
+        runtime_payloads[field] = runtime_payload
+        runtime_hashes[field] = runtime_digest
+        previous = runtime_digest
+    evidence["scenario_episode_method_hashes"] = request["semantic_identity"]
+    evidence["native_action_receipt"].update(
+        {
+            "runtime_payloads": runtime_payloads,
+            "runtime_hashes": runtime_hashes,
+        }
+    )
+    evidence["camera_rgb_depth_semantic_timestamps"]["frame_bundle_sha256"] = (
+        runtime_hashes["perception_frame_bundle_sha256"]
+    )
+    evidence["communication_trace"]["trace_sha256"] = runtime_hashes[
+        "communication_trace_sha256"
+    ]
+    evidence["path_energy_collision_guard_return_timeout_metrics"]["metrics_sha256"] = (
+        runtime_hashes["metrics_sha256"]
+    )
     return {
         "schema": "md-qd-swarm.native-job-result",
+        "freeze_sha256": queue["freeze_sha256"],
         "queue_sha256": queue["queue_sha256"],
         "job_id": job["job_id"],
+        "job_identity_sha256": request["job_identity_sha256"],
+        "request_sha256": request["request_sha256"],
+        "semantic_identity": request["semantic_identity"],
         "status": "succeeded",
         "evidence": evidence,
     }

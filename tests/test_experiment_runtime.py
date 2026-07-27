@@ -30,6 +30,7 @@ def _queue() -> dict:
     ]
     return {
         "schema": "md-qd-swarm.experiment-queue",
+        "freeze_sha256": "f" * 64,
         "queue_sha256": canonical_sha256(jobs),
         "jobs": jobs,
     }
@@ -68,16 +69,16 @@ def test_non_boolean_admission_fails_closed(tmp_path: Path) -> None:
         state.decide("episode-1", {"n0:a": True, "n1:a": "yes", "n2:a": True})
 
 
-def test_interrupted_running_job_resumes_but_terminal_job_does_not(tmp_path: Path) -> None:
+def test_interrupted_running_job_is_not_silently_retried(tmp_path: Path) -> None:
     state_path = tmp_path / "state.json"
     state = QueueState(_queue(), state_path)
     admissions = {"n0:a": True, "n1:a": True, "n2:a": True}
     state.start("episode-1", admissions)
     resumed = QueueState(_queue(), state_path)
-    assert resumed.status("episode-1") == "pending"
-    resumed.start("episode-1", admissions)
+    assert resumed.status("episode-1") == "running"
+    assert resumed.interrupted_job_ids == ("episode-1",)
+    assert resumed.decide("episode-1", admissions).reason == "interrupted_without_terminal_receipt"
     resumed.finish("episode-1", "failed", reason="native_backend_error")
-    assert resumed.decide("episode-1", admissions).status == "failed"
     with pytest.raises(ValueError, match="immutable"):
         resumed.finish("episode-1", "succeeded", reason="rewritten")
     with pytest.raises(ValueError, match="immutable"):
@@ -89,6 +90,22 @@ def test_queue_hash_and_job_set_tampering_fail_closed(tmp_path: Path) -> None:
     queue["jobs"][0]["split"] = "test"
     with pytest.raises(ValueError, match="queue hash"):
         QueueState(queue, tmp_path / "state.json")
+
+
+def test_queue_state_is_transitively_bound_to_freeze(tmp_path: Path) -> None:
+    queue = _queue()
+    state_path = tmp_path / "state.json"
+    QueueState(queue, state_path).save()
+
+    changed_freeze = _queue()
+    changed_freeze["freeze_sha256"] = "e" * 64
+    with pytest.raises(ValueError, match="immutable queue"):
+        QueueState(changed_freeze, state_path)
+
+    missing_freeze = _queue()
+    del missing_freeze["freeze_sha256"]
+    with pytest.raises(ValueError, match="freeze hash"):
+        QueueState(missing_freeze, tmp_path / "other-state.json")
 
     queue = _queue()
     state = QueueState(queue, tmp_path / "state.json")

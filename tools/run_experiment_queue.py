@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from md_qd_swarm.experiment_coordinator import load_admissions, run_ready_jobs
+from md_qd_swarm.native_artifacts import NativeArtifactAssignmentResolver
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -15,6 +16,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--admissions", type=Path, required=True)
     parser.add_argument("--artifact-dir", type=Path, required=True)
+    parser.add_argument("--artifact-assignment", type=Path, required=True)
     parser.add_argument("--max-jobs", type=int, default=1)
     parser.add_argument(
         "--backend-protocol",
@@ -40,6 +42,14 @@ def main(argv: list[str] | None = None) -> int:
     queue = json.loads(args.queue.read_text(encoding="utf-8"))
     if not isinstance(queue, dict):
         raise ValueError("experiment queue must be a JSON object")
+    assignment = json.loads(args.artifact_assignment.read_text(encoding="utf-8"))
+    if not isinstance(assignment, dict):
+        raise ValueError("native artifact assignment must be a JSON object")
+    resolver = NativeArtifactAssignmentResolver(
+        assignment,
+        freeze_sha256=str(queue.get("freeze_sha256")),
+        queue_sha256=str(queue.get("queue_sha256")),
+    )
     summary = run_ready_jobs(
         queue,
         state_path=args.state,
@@ -48,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         backend_command=backend,
         max_jobs=args.max_jobs,
         backend_protocol=args.backend_protocol,
+        job_resolver=resolver,
     )
     print(json.dumps(summary, sort_keys=True))
     return 0

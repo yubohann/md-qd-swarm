@@ -8,6 +8,13 @@ from ..contracts import EpisodeSpec
 from ..method.qdr import RouteCandidate
 from ..scene.catalogue import SceneCatalogue
 from .candidates import CandidateGenerationBudget, generate_route_candidates
+from .probabilistic_frontier import (
+    BASELINE_ID as DPGMM_FRONTIER_BASELINE_ID,
+)
+from .probabilistic_frontier import (
+    PublicFrontierBelief,
+    generate_dpgmm_frontier_decision,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +96,18 @@ BASELINES = {
             False,
         ),
         BaselineDefinition(
+            DPGMM_FRONTIER_BASELINE_ID,
+            "primary-comparator",
+            DPGMM_FRONTIER_BASELINE_ID,
+            "required",
+            True,
+            True,
+            True,
+            True,
+            "executable-common-receipt-pending-native",
+            False,
+        ),
+        BaselineDefinition(
             "evaluator-private-bounded-oracle-reference",
             "theoretical-reference",
             None,
@@ -128,6 +147,7 @@ def generate_baseline_candidates(
     catalogue: SceneCatalogue,
     seed: int,
     candidate_count: int = 32,
+    frontier_belief: PublicFrontierBelief | None = None,
 ) -> tuple[RouteCandidate, ...]:
     """Generate a target-free pool; native admission still decides executability."""
     definition = BASELINES.get(baseline_id)
@@ -135,6 +155,18 @@ def generate_baseline_candidates(
         raise ValueError(f"unknown baseline: {baseline_id}")
     if not definition.executable or definition.route_policy is None:
         raise ValueError("evaluator-private oracle is not an executable method baseline")
+    if baseline_id == DPGMM_FRONTIER_BASELINE_ID:
+        if frontier_belief is None:
+            raise ValueError("DP-GMM baseline requires a public frontier belief")
+        return generate_dpgmm_frontier_decision(
+            episode=episode.public_spec,
+            catalogue=catalogue,
+            belief=frontier_belief,
+            seed=seed,
+            candidate_budget=candidate_count,
+        ).candidate_report.candidates
+    if frontier_belief is not None:
+        raise ValueError("frontier belief is only valid for the DP-GMM baseline")
     budget = CandidateGenerationBudget(
         candidate_count=candidate_count,
         route_policy=definition.route_policy,

@@ -15,6 +15,14 @@ TERMINAL_STATUSES = frozenset({"succeeded", "failed", "skipped", "blocked"})
 _VALID_STATUSES = frozenset({"pending", "running", *TERMINAL_STATUSES})
 
 
+def _is_sha256(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
 def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -218,7 +226,11 @@ class QueueState:
         supplied = queue.get("queue_sha256")
         if supplied != canonical_sha256(jobs):
             raise ValueError("experiment queue hash mismatch")
+        freeze_sha256 = queue.get("freeze_sha256")
+        if not _is_sha256(freeze_sha256):
+            raise ValueError("experiment queue is missing a valid freeze hash")
         self.queue_sha256 = str(supplied)
+        self.freeze_sha256 = str(freeze_sha256)
         self.jobs = tuple(dict(job) for job in jobs)
         self.by_id = {str(job.get("job_id")): job for job in self.jobs}
         if "" in self.by_id or len(self.by_id) != len(self.jobs):
@@ -230,12 +242,14 @@ class QueueState:
             ):
                 raise ValueError(f"job dependency is absent from queue: {job.get('job_id')}")
         self.state_path = Path(state_path)
+        self._interrupted_job_ids: tuple[str, ...] = ()
         self._state = self._load_or_initialize()
 
     def _load_or_initialize(self) -> dict[str, Any]:
         if not self.state_path.exists():
             return {
                 "schema": "md-qd-swarm.experiment-run-state",
+                "freeze_sha256": self.freeze_sha256,
                 "queue_sha256": self.queue_sha256,
                 "blind_test_started": False,
                 "jobs": {
@@ -244,18 +258,34 @@ class QueueState:
                 },
             }
         payload = json.loads(self.state_path.read_text(encoding="utf-8"))
-        if not isinstance(payload, dict) or payload.get("queue_sha256") != self.queue_sha256:
+        if (
+            not isinstance(payload, dict)
+            or payload.get("queue_sha256") != self.queue_sha256
+            or payload.get("freeze_sha256") != self.freeze_sha256
+        ):
             raise ValueError("run state belongs to another immutable queue")
         states = payload.get("jobs")
         if not isinstance(states, dict) or set(states) != set(self.by_id):
             raise ValueError("run state job set differs from immutable queue")
+        interrupted: list[str] = []
         for job_id, state in states.items():
             if not isinstance(state, dict) or state.get("status") not in _VALID_STATUSES:
                 raise ValueError(f"run state for {job_id} is invalid")
             if state["status"] == "running":
-                state["status"] = "pending"
+                # A previous coordinator disappeared before it wrote a terminal
+                # receipt.  It must be reconciled by the coordinator, never
+                # silently converted into a fresh retry.
                 state["recovered_interrupted_attempt"] = True
+                state["reason"] = "interrupted_without_terminal_receipt"
+                interrupted.append(job_id)
+        self._interrupted_job_ids = tuple(interrupted)
         return payload
+
+    @property
+    def interrupted_job_ids(self) -> tuple[str, ...]:
+        """Jobs whose prior running attempt has no terminal state yet."""
+
+        return self._interrupted_job_ids
 
     def save(self) -> str:
         return write_json_atomic(self.state_path, self._state)
@@ -270,6 +300,8 @@ class QueueState:
         status = self.status(job_id)
         if status in TERMINAL_STATUSES:
             return JobDecision(status, "terminal_artifact_exists")
+        if job_id in self._interrupted_job_ids:
+            return JobDecision("failed", "interrupted_without_terminal_receipt")
         for dependency in job.get("depends_on_job_ids", []):
             dependency_status = self.status(str(dependency))
             if dependency_status == "succeeded":
@@ -321,6 +353,37 @@ class QueueState:
         state["reason"] = "started"
         self.save()
         return decision
+
+    def record_backend_launch(
+        self,
+        job_ids: Sequence[str],
+        *,
+        backend_pid: int,
+        backend_command_sha256: str,
+        started_at_utc: str,
+    ) -> str:
+        """Persist the actual child process identity before waiting for it."""
+
+        if not isinstance(backend_pid, int) or isinstance(backend_pid, bool) or backend_pid < 1:
+            raise ValueError("backend PID must be a positive integer")
+        if not _is_sha256(backend_command_sha256):
+            raise ValueError("backend command hash must be SHA-256")
+        if not isinstance(started_at_utc, str) or not started_at_utc:
+            raise ValueError("backend launch time must be a non-empty string")
+        normalized = tuple(str(job_id) for job_id in job_ids)
+        if not normalized or len(set(normalized)) != len(normalized):
+            raise ValueError("backend launch requires unique non-empty job IDs")
+        for job_id in normalized:
+            if job_id not in self.by_id:
+                raise ValueError(f"backend launch job is absent from queue: {job_id}")
+            if self.status(job_id) != "running":
+                raise ValueError("backend launch requires jobs in running state")
+            self._state["jobs"][job_id]["backend_process"] = {
+                "pid": backend_pid,
+                "command_sha256": backend_command_sha256,
+                "started_at_utc": started_at_utc,
+            }
+        return self.save()
 
     def finish(
         self,

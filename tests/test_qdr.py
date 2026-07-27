@@ -75,6 +75,7 @@ def complete_receipt(
         admissible_inside_ids=frozenset({"t0", "t1"}),
         detector_track_count=2,
         detector_confirmed_track_count=1,
+        detector_new_confirmed_track_count=1,
         detector_evidence_sha256=DETECTOR_EVIDENCE,
     )
 
@@ -97,6 +98,7 @@ def project_fixture_outcome(
         admissible_inside_ids=admissible_inside_ids,
         detector_track_count=detector_track_count,
         detector_confirmed_track_count=detector_confirmed_track_count,
+        detector_new_confirmed_track_count=detector_confirmed_track_count,
         detector_evidence_sha256=DETECTOR_EVIDENCE,
     )
 

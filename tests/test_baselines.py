@@ -12,6 +12,7 @@ def test_baseline_roles_do_not_promote_planning_prototypes_to_strong_evidence() 
         "cooperative-region-frontier",
         "fov-aware-region-allocation",
         "communication-rendezvous-safety",
+        "dpgmm-probabilistic-frontier",
     }
     assert strong_baseline_ids() == ()
     assert BASELINES["independent-3d-coverage"].comparison_role == (
@@ -20,3 +21,7 @@ def test_baseline_roles_do_not_promote_planning_prototypes_to_strong_evidence() 
     assert not BASELINES[
         "evaluator-private-bounded-oracle-reference"
     ].executable
+    assert BASELINES["dpgmm-probabilistic-frontier"].implementation_status == (
+        "executable-common-receipt-pending-native"
+    )
+    assert not BASELINES["dpgmm-probabilistic-frontier"].native_claim_eligible

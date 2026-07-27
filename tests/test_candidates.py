@@ -207,6 +207,7 @@ def test_baseline_ladder_keeps_lower_bound_and_three_primary_comparators() -> No
         "cooperative-region-frontier",
         "fov-aware-region-allocation",
         "communication-rendezvous-safety",
+        "dpgmm-probabilistic-frontier",
     }
     assert not any(
         BASELINES[baseline_id].native_claim_eligible
@@ -215,6 +216,11 @@ def test_baseline_ladder_keeps_lower_bound_and_three_primary_comparators() -> No
     assert BASELINES["evaluator-private-bounded-oracle-reference"].evaluator_private
 
     catalogue, episode = _episode(4)
+    planned_prototype_ids = tuple(
+        baseline_id
+        for baseline_id in primary_baseline_ids()
+        if baseline_id != "dpgmm-probabilistic-frontier"
+    )
     pools = {
         baseline_id: generate_baseline_candidates(
             baseline_id=baseline_id,
@@ -223,7 +229,7 @@ def test_baseline_ladder_keeps_lower_bound_and_three_primary_comparators() -> No
             seed=500 + index,
             candidate_count=4,
         )
-        for index, baseline_id in enumerate(primary_baseline_ids())
+        for index, baseline_id in enumerate(planned_prototype_ids)
     }
     assert all(len(pool) == 4 for pool in pools.values())
     assert len(

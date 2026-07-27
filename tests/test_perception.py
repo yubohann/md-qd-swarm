@@ -154,6 +154,66 @@ def test_instance_semantic_mapping_prevents_cross_target_confirmation() -> None:
         )
 
 
+def test_frame_local_instance_mapping_can_be_sparse_without_class_fallback() -> None:
+    intrinsics = CameraIntrinsics(9, 7, 5.0, 5.0, 4.0, 3.0)
+    depth, semantic = _images()
+    semantic[3][4] = 17
+    frame = evaluate_camera_frame(
+        timestamp_ns=1,
+        target_positions={
+            "mapped": Vec3(5.0, 0.0, 0.0),
+            "unmapped": Vec3(5.0, 0.0, 0.0),
+        },
+        camera_position=Vec3(0.0, 0.0, 0.0),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        intrinsics=intrinsics,
+        recognition_range_m=10.0,
+        depth_image_m=depth,
+        semantic_image=semantic,
+        search_target_semantic_ids=frozenset({17}),
+        target_semantic_ids={"mapped": frozenset({17})},
+        pixel_radius=0,
+    )
+
+    assert frame.inside_frustum_ids == {"mapped", "unmapped"}
+    assert frame.semantic_depth_ids == {"mapped"}
+
+
+def test_frame_local_instance_mapping_rejects_unknown_target_key() -> None:
+    depth, semantic = _images()
+    with pytest.raises(ValueError, match="unknown evaluated target"):
+        evaluate_camera_frame(
+            timestamp_ns=1,
+            target_positions={"target-a": Vec3(5.0, 0.0, 0.0)},
+            camera_position=Vec3(0.0, 0.0, 0.0),
+            camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+            intrinsics=CameraIntrinsics(9, 7, 5.0, 5.0, 4.0, 3.0),
+            recognition_range_m=10.0,
+            depth_image_m=depth,
+            semantic_image=semantic,
+            search_target_semantic_ids=frozenset({17}),
+            target_semantic_ids={"target-b": frozenset({17})},
+        )
+
+
+def test_explicit_empty_frame_mapping_preserves_n4_without_n5() -> None:
+    depth, semantic = _images()
+    frame = evaluate_camera_frame(
+        timestamp_ns=1,
+        target_positions={"target-a": Vec3(5.0, 0.0, 0.0)},
+        camera_position=Vec3(0.0, 0.0, 0.0),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        intrinsics=CameraIntrinsics(9, 7, 5.0, 5.0, 4.0, 3.0),
+        recognition_range_m=10.0,
+        depth_image_m=depth,
+        semantic_image=semantic,
+        search_target_semantic_ids=frozenset(),
+        target_semantic_ids={},
+    )
+    assert frame.inside_frustum_ids == {"target-a"}
+    assert frame.semantic_depth_ids == set()
+
+
 def test_clear_haze_smoke_change_same_pose_rgb_evidence_monotonically() -> None:
     intrinsics = CameraIntrinsics(9, 7, 5.0, 5.0, 4.0, 3.0)
     depth, semantic = _images()
@@ -246,8 +306,15 @@ def test_perception_rejects_non_finite_evidence() -> None:
 
 def test_receipt_builder_consumes_tracker_snapshot() -> None:
     tracker = ConfirmationTracker(1)
-    snapshot = tracker.observe(FrameDetections(1, frozenset({"t0"}), frozenset({"t0"})))
     token = SimpleNamespace(episode_hash="a" * 64, digest=lambda: "b" * 64)
+    snapshot = tracker.observe(
+        FrameDetections(
+            1,
+            frozenset({"t0"}),
+            frozenset({"t0"}),
+            action_token_sha256=token.digest(),
+        )
+    )
     builder = ReceiptBuilder(token)
     for stage in LIFECYCLE:
         builder.advance(stage)
@@ -270,6 +337,7 @@ def test_smoke_receipt_retains_rgb_evidence_binding() -> None:
             (("t0", 0.2),),
             "smoke",
             "a" * 64,
+            "b" * 64,
         )
     )
     token = SimpleNamespace(episode_hash="a" * 64, digest=lambda: "b" * 64)
@@ -280,3 +348,21 @@ def test_smoke_receipt_retains_rgb_evidence_binding() -> None:
     assert receipt.visibility_profile == "smoke"
     assert receipt.perception_frame_count == receipt.rgb_frame_count == 1
     assert receipt.perception_evidence_sha256 == snapshot.perception_evidence_sha256
+
+
+def test_receipt_builder_rejects_unbound_or_foreign_perception() -> None:
+    token = SimpleNamespace(episode_hash="a" * 64, digest=lambda: "b" * 64)
+    for binding in (None, "c" * 64):
+        snapshot = ConfirmationTracker(1).observe(
+            FrameDetections(
+                1,
+                frozenset({"t0"}),
+                frozenset({"t0"}),
+                action_token_sha256=binding,
+            )
+        )
+        builder = ReceiptBuilder(token)
+        for stage in LIFECYCLE:
+            builder.advance(stage)
+        with pytest.raises(ValueError, match="authorized action token"):
+            builder.observe_perception(snapshot, 1.0)

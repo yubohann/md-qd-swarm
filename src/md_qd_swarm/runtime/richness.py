@@ -16,6 +16,7 @@ from ..native_evidence import (
 )
 from ..route_cooperation import audit_route_cooperation
 from ..scene.catalogue import SceneCatalogue
+from .local_belief import OnlineCandidateBundle
 from .receipts import realized_descriptor_evidence_hash
 
 
@@ -88,6 +89,30 @@ class PrefixDescriptorSpreadAudit:
     admitted: bool
     formal: bool = False
     formal_blocker: str = "requires native applied-pose and packet receipts"
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class OnlineCandidateDiversityAudit:
+    """Measure selectable online-route diversity without hidden task truth."""
+
+    candidate_count: int
+    legal_candidate_count: int
+    legal_candidate_fraction: float
+    unique_legal_route_count: int
+    occupied_legal_descriptor_cell_count: int
+    legal_descriptor_cell_entropy: float
+    legal_role_signature_count: int
+    legal_communication_signature_count: int
+    minimum_pairwise_descriptor_distance: float
+    median_pairwise_descriptor_distance: float
+    minimum_pairwise_route_jaccard_distance: float
+    median_pairwise_route_jaccard_distance: float
+    planned_diversity_admitted: bool
+    formal: bool = False
+    formal_blocker: str = "requires native applied-pose and packet receipt spread"
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -284,6 +309,124 @@ def audit_candidate_richness(
         minimum_exclusive,
         geometry_admitted,
         copy_pairs,
+        admitted,
+    )
+
+
+def audit_online_candidate_diversity(
+    bundle: OnlineCandidateBundle,
+    legal_mask: tuple[bool, ...],
+    *,
+    descriptor_bins: int = 8,
+    minimum_legal_candidates: int = 4,
+    minimum_descriptor_cells: int = 4,
+    minimum_role_signatures: int = 4,
+    minimum_communication_signatures: int = 2,
+    minimum_median_route_jaccard_distance: float = 0.5,
+) -> OnlineCandidateDiversityAudit:
+    """Audit diversity in the routes the selector can actually execute.
+
+    Route distance uses public frontier source cells rather than opaque pose
+    IDs, and communication signatures encode event placement along each route.
+    Thus renamed transit poses or longer paths cannot manufacture diversity.
+    """
+
+    if len(legal_mask) != len(bundle.candidates):
+        raise ValueError("online diversity legal mask must align with candidates")
+    if descriptor_bins < 2:
+        raise ValueError("descriptor_bins must be at least two")
+    for name, value in (
+        ("minimum_legal_candidates", minimum_legal_candidates),
+        ("minimum_descriptor_cells", minimum_descriptor_cells),
+        ("minimum_role_signatures", minimum_role_signatures),
+        ("minimum_communication_signatures", minimum_communication_signatures),
+    ):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if not 0.0 <= minimum_median_route_jaccard_distance <= 1.0:
+        raise ValueError("minimum route Jaccard distance must be in [0, 1]")
+    legal = tuple(
+        candidate
+        for candidate, admitted in zip(bundle.candidates, legal_mask, strict=True)
+        if admitted
+    )
+    if not legal:
+        raise ValueError("online diversity requires at least one legal candidate")
+    pose_by_id = {row.pose_id: row for row in bundle.pose_table}
+
+    def descriptor_cell(candidate: RouteCandidate) -> tuple[int, int, int]:
+        return tuple(
+            min(descriptor_bins - 1, int(float(value) * descriptor_bins))
+            for value in candidate.descriptor
+        )  # type: ignore[return-value]
+
+    def frontier_footprint(
+        candidate: RouteCandidate,
+    ) -> frozenset[tuple[int, tuple[int, int, int]]]:
+        return frozenset(
+            (agent_index, pose_by_id[pose_id].source_frontier_cell)
+            for agent_index, route in enumerate(candidate.agent_route_pose_ids)
+            for pose_id in route
+            if pose_by_id[pose_id].viewpoint_kind == "frontier"
+        )
+
+    def communication_signature(candidate: RouteCandidate) -> tuple[tuple[float, ...], ...]:
+        rows: list[tuple[float, ...]] = []
+        for route, events in zip(
+            candidate.agent_route_pose_ids,
+            candidate.agent_communication_pose_ids,
+            strict=True,
+        ):
+            indices = {pose_id: index for index, pose_id in enumerate(route)}
+            denominator = max(1, len(route) - 1)
+            rows.append(
+                tuple(round(indices[event] / denominator, 6) for event in events)
+            )
+        return tuple(rows)
+
+    cells = tuple(descriptor_cell(candidate) for candidate in legal)
+    roles = {
+        tuple(value.split(":", 1)[0] for value in candidate.agent_region_subtask_ids)
+        for candidate in legal
+    }
+    communication = {communication_signature(candidate) for candidate in legal}
+    descriptor_distances = tuple(
+        math.dist(first.descriptor, second.descriptor)
+        for index, first in enumerate(legal)
+        for second in legal[index + 1 :]
+    )
+    footprints = tuple(frontier_footprint(candidate) for candidate in legal)
+    route_distances = tuple(
+        1.0 - len(first & second) / max(1, len(first | second))
+        for index, first in enumerate(footprints)
+        for second in footprints[index + 1 :]
+    )
+    minimum_descriptor_distance = min(descriptor_distances, default=0.0)
+    median_descriptor_distance = statistics.median(descriptor_distances or (0.0,))
+    minimum_route_distance = min(route_distances, default=0.0)
+    median_route_distance = statistics.median(route_distances or (0.0,))
+    unique_routes = len({candidate.digest() for candidate in legal})
+    admitted = (
+        len(legal) >= minimum_legal_candidates
+        and unique_routes == len(legal)
+        and len(set(cells)) >= minimum_descriptor_cells
+        and len(roles) >= minimum_role_signatures
+        and len(communication) >= minimum_communication_signatures
+        and median_route_distance >= minimum_median_route_jaccard_distance
+    )
+    return OnlineCandidateDiversityAudit(
+        len(bundle.candidates),
+        len(legal),
+        len(legal) / len(bundle.candidates),
+        unique_routes,
+        len(set(cells)),
+        _normalized_entropy(cells),
+        len(roles),
+        len(communication),
+        minimum_descriptor_distance,
+        median_descriptor_distance,
+        minimum_route_distance,
+        median_route_distance,
         admitted,
     )
 

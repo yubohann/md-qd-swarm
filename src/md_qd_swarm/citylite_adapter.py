@@ -848,6 +848,120 @@ def camera_semantic_metadata(camera: Any) -> dict[str, Any]:
     return {}
 
 
+def _semantic_label_tokens(value: Any) -> set[str]:
+    tokens: set[str] = set()
+    if isinstance(value, str):
+        tokens.add(value)
+        try:
+            decoded = json.loads(value)
+        except json.JSONDecodeError:
+            return tokens
+        if decoded != value:
+            tokens.update(_semantic_label_tokens(decoded))
+        return tokens
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            tokens.add(str(key))
+            tokens.update(_semantic_label_tokens(item))
+        return tokens
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            tokens.update(_semantic_label_tokens(item))
+    elif value is not None:
+        tokens.add(str(value))
+    return tokens
+
+
+def target_semantic_mapping_evidence(
+    camera: Any,
+    target_ids: Sequence[str],
+) -> dict[str, Any]:
+    """Audit exact renderer instance labels without inventing missing identities."""
+
+    ordered_targets = tuple(str(target_id) for target_id in target_ids)
+    if (
+        not ordered_targets
+        or len(set(ordered_targets)) != len(ordered_targets)
+        or any(not target_id for target_id in ordered_targets)
+    ):
+        raise ValueError("semantic mapping audit requires unique non-empty target IDs")
+    metadata = camera_semantic_metadata(camera)
+    target_set = set(ordered_targets)
+    ids_by_target: dict[str, set[int]] = {target_id: set() for target_id in ordered_targets}
+    search_target_ids: set[int] = set()
+    unmapped_search_target_ids: set[int] = set()
+
+    def visit(value: Any) -> None:
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                try:
+                    semantic_id = int(key)
+                except (TypeError, ValueError):
+                    visit(item)
+                    continue
+                tokens = _semantic_label_tokens(item)
+                matched_targets = target_set.intersection(tokens)
+                for target_id in matched_targets:
+                    ids_by_target[target_id].add(semantic_id)
+                if "search_target" in tokens:
+                    search_target_ids.add(semantic_id)
+                    if len(matched_targets) != 1:
+                        unmapped_search_target_ids.add(semantic_id)
+                visit(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                visit(item)
+
+    visit(metadata)
+    reverse: dict[int, list[str]] = {}
+    for target_id, semantic_ids in ids_by_target.items():
+        for semantic_id in semantic_ids:
+            reverse.setdefault(semantic_id, []).append(target_id)
+    overlapping = {
+        str(semantic_id): sorted(targets)
+        for semantic_id, targets in reverse.items()
+        if len(targets) > 1
+    }
+    missing = sorted(
+        target_id for target_id, semantic_ids in ids_by_target.items() if not semantic_ids
+    )
+    exact_ids = set(reverse)
+    frame_mapping_verified = bool(
+        metadata
+        and not overlapping
+        and not unmapped_search_target_ids
+        and exact_ids == search_target_ids
+    )
+    payload = json.dumps(
+        metadata,
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return {
+        "metadata_sha256": hashlib.sha256(payload).hexdigest(),
+        "metadata_present": bool(metadata),
+        "metadata_top_level_keys": sorted(metadata),
+        "search_target_semantic_ids": sorted(search_target_ids),
+        "unmapped_search_target_semantic_ids": sorted(unmapped_search_target_ids),
+        "target_semantic_ids": {
+            target_id: sorted(ids_by_target[target_id]) for target_id in ordered_targets
+        },
+        "mapped_target_ids": sorted(
+            target_id for target_id, semantic_ids in ids_by_target.items() if semantic_ids
+        ),
+        "not_present_in_frame_target_ids": missing,
+        "missing_target_ids": missing,
+        "overlapping_semantic_ids": overlapping,
+        "frame_instance_mapping_verified": frame_mapping_verified,
+        "complete_manifest_mapping_verified": bool(frame_mapping_verified and not missing),
+        # Retained for the existing evidence schema: this means complete manifest
+        # coverage, not the validity of the frame-local renderer mapping.
+        "exact_instance_mapping_verified": bool(frame_mapping_verified and not missing),
+    }
+
+
 def _normalize_vec3(
     vector: Sequence[float], fallback: tuple[float, float, float]
 ) -> tuple[float, float, float]:

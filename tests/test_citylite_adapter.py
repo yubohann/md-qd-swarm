@@ -16,6 +16,7 @@ from md_qd_swarm.citylite_adapter import (
     _under_static_roots,
     resolve_artifact_path,
     resolve_project_citylite_authority,
+    target_semantic_mapping_evidence,
     validate_project_native_scan_binding,
 )
 
@@ -62,6 +63,89 @@ class _CollisionPrim:
     def GetAttribute(self, name: str) -> _Attribute:
         assert name == "physics:collisionEnabled"
         return _Attribute(self.enabled)
+
+
+class _CameraData:
+    def __init__(self, info: object) -> None:
+        self.info = info
+
+
+class _Camera:
+    def __init__(self, info: object) -> None:
+        self.data = _CameraData(info)
+
+
+def test_target_semantic_mapping_requires_exact_disjoint_instance_labels() -> None:
+    camera = _Camera(
+        {
+            "semantic_segmentation": {
+                "idToLabels": {
+                    "0": "BACKGROUND",
+                    "7": {"class": "search_target", "target_id": "target-a"},
+                    "9": '{"class":"search_target","target_id":"target-b"}',
+                }
+            }
+        }
+    )
+
+    evidence = target_semantic_mapping_evidence(camera, ["target-a", "target-b"])
+
+    assert evidence["search_target_semantic_ids"] == [7, 9]
+    assert evidence["target_semantic_ids"] == {"target-a": [7], "target-b": [9]}
+    assert evidence["missing_target_ids"] == []
+    assert evidence["overlapping_semantic_ids"] == {}
+    assert evidence["frame_instance_mapping_verified"] is True
+    assert evidence["complete_manifest_mapping_verified"] is True
+    assert evidence["exact_instance_mapping_verified"] is True
+
+    frame_local = _Camera(
+        {
+            "semantic_segmentation": {
+                "idToLabels": {
+                    "0": "BACKGROUND",
+                    "7": {"class": "search_target", "target_id": "target-a"},
+                }
+            }
+        }
+    )
+    frame_evidence = target_semantic_mapping_evidence(
+        frame_local, ["target-a", "target-b"]
+    )
+    assert frame_evidence["mapped_target_ids"] == ["target-a"]
+    assert frame_evidence["not_present_in_frame_target_ids"] == ["target-b"]
+    assert frame_evidence["frame_instance_mapping_verified"] is True
+    assert frame_evidence["complete_manifest_mapping_verified"] is False
+    assert frame_evidence["exact_instance_mapping_verified"] is False
+
+
+def test_target_semantic_mapping_rejects_class_only_and_shared_ids() -> None:
+    class_only = _Camera(
+        {"semantic_segmentation": {"idToLabels": {"5": {"class": "search_target"}}}}
+    )
+    evidence = target_semantic_mapping_evidence(class_only, ["target-a", "target-b"])
+    assert evidence["missing_target_ids"] == ["target-a", "target-b"]
+    assert evidence["unmapped_search_target_semantic_ids"] == [5]
+    assert evidence["frame_instance_mapping_verified"] is False
+    assert evidence["exact_instance_mapping_verified"] is False
+
+    shared = _Camera(
+        {
+            "semantic_segmentation": {
+                "idToLabels": {
+                    "5": {
+                        "class": "search_target",
+                        "aliases": ["target-a", "target-b"],
+                    }
+                }
+            }
+        }
+    )
+    evidence = target_semantic_mapping_evidence(shared, ["target-a", "target-b"])
+    assert evidence["overlapping_semantic_ids"] == {
+        "5": ["target-a", "target-b"]
+    }
+    assert evidence["frame_instance_mapping_verified"] is False
+    assert evidence["exact_instance_mapping_verified"] is False
 
 
 def _contract(tmp_path: Path) -> Path:

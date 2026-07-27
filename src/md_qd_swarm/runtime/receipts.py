@@ -75,11 +75,16 @@ def realized_descriptor_evidence_hash(
     bounds_max: tuple[float, float, float],
     successful_communication_events: int = 0,
     commanded_communication_events: int = 0,
+    descriptor_agent_positions: (
+        Iterable[Iterable[tuple[float, float, float]]] | None
+    ) = None,
 ) -> tuple[tuple[float, float, float], str]:
-    """Compute the public descriptor from applied poses and packet outcomes.
+    """Compute a public macro-x/y/z descriptor from applied poses.
 
     It deliberately has no target or evaluator inputs.  The digest binds the
-    exact applied samples used to produce the realised descriptor.
+    exact applied samples and packet outcomes used to produce the realised
+    descriptor.  Communication belongs to the constrained policy/reward
+    channels, rather than to a spatial-behavior coordinate.
     """
     samples_list: list[tuple[tuple[float, float, float], ...]] = []
     for agent_index, route in enumerate(applied_agent_positions):
@@ -106,9 +111,26 @@ def realized_descriptor_evidence_hash(
         if positions:
             samples_list.append(tuple(positions))
     samples = tuple(samples_list)
-    flat = tuple(position for route in samples for position in route)
-    if not flat:
+    full_flat = tuple(position for route in samples for position in route)
+    if not full_flat:
         raise ValueError("realized descriptor requires at least one applied pose")
+    descriptor_samples = samples
+    if descriptor_agent_positions is not None:
+        descriptor_rows: list[tuple[tuple[float, float, float], ...]] = []
+        for agent_index, route in enumerate(descriptor_agent_positions):
+            positions = tuple(tuple(float(value) for value in position) for position in route)
+            if not positions or any(
+                len(position) != 3 or any(not math.isfinite(value) for value in position)
+                for position in positions
+            ):
+                raise ValueError(
+                    f"descriptor pose route {agent_index} must contain finite 3-D samples"
+                )
+            descriptor_rows.append(positions)  # type: ignore[arg-type]
+        descriptor_samples = tuple(descriptor_rows)
+        if len(descriptor_samples) != len(samples):
+            raise ValueError("descriptor pose routes must match applied agent routes")
+    flat = tuple(position for route in descriptor_samples for position in route)
     if len(bounds_min) != 3 or len(bounds_max) != 3:
         raise ValueError("descriptor bounds must contain three coordinates")
     lower = tuple(float(value) for value in bounds_min)
@@ -120,13 +142,10 @@ def realized_descriptor_evidence_hash(
         raise ValueError("descriptor bounds must have positive spans")
     if any(
         position[index] < lower[index] or position[index] > upper[index]
-        for position in flat
+        for position in (*full_flat, *flat)
         for index in range(3)
     ):
         raise ValueError("applied descriptor pose is outside the public flight bounds")
-    centre_x = (lower[0] + upper[0]) / 2.0
-    centre_y = (lower[1] + upper[1]) / 2.0
-    horizontal_radius = max(1.0, (spans[0] ** 2 + spans[1] ** 2) ** 0.5 / 2.0)
     for value, name in (
         (commanded_communication_events, "commanded_communication_events"),
         (successful_communication_events, "successful_communication_events"),
@@ -137,24 +156,14 @@ def realized_descriptor_evidence_hash(
     successful = successful_communication_events
     if commanded < 0 or successful < 0 or successful > commanded:
         raise ValueError("communication event counts are inconsistent")
-    descriptor = (
-        sum(
-            ((position[0] - centre_x) ** 2 + (position[1] - centre_y) ** 2) ** 0.5
-            / horizontal_radius
-            for position in flat
-        )
-        / len(flat),
-        sum((position[2] - lower[2]) / spans[2] for position in flat) / len(flat),
-        # Keep this coordinate in the same space as the planned candidate
-        # descriptor: communication events per route sample.  The previous
-        # implementation used successful/commanded events here while planning
-        # used commanded events/waypoints.  That semantic mismatch made a full
-        # execution move to another QD cell and penalised packet reliability as
-        # if it were communication load.
-        min(1.0, successful / len(flat)),
+    descriptor = tuple(
+        sum((position[axis] - lower[axis]) / spans[axis] for position in flat)
+        / len(flat)
+        for axis in range(3)
     )
     payload = {
         "applied_agent_positions": samples,
+        "descriptor_agent_positions": descriptor_samples,
         "bounds_min": lower,
         "bounds_max": upper,
         "successful_communication_events": successful,
@@ -273,6 +282,13 @@ class ActionProposal:
         payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(payload).hexdigest()
 
+    def behavior_digest(self) -> str:
+        """Hash the commanded behavior without the selector's sequence-only action ID."""
+        payload = asdict(self)
+        payload.pop("action_id")
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
     @property
     def route_commands(self) -> tuple[tuple[str, float], ...]:
         return tuple(
@@ -353,6 +369,13 @@ class ActionToken:
     def digest(self) -> str:
         payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode()
         return hashlib.sha256(payload).hexdigest()
+
+    def behavior_digest(self) -> str:
+        """Hash the authorized behavior without the selector's sequence-only action ID."""
+        payload = asdict(self)
+        payload.pop("action_id")
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
 
 
 def authorize_action(
@@ -456,8 +479,8 @@ class ActionReceipt:
             self.communication_bytes, bool
         ) or self.communication_bytes < 0:
             raise ValueError("communication_bytes must be a non-negative integer")
-        if not 0.0 <= self.communication_packet_loss_rate < 1.0:
-            raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+        if not 0.0 <= self.communication_packet_loss_rate <= 1.0:
+            raise ValueError("communication_packet_loss_rate must be in [0, 1]")
         if not 0.0 <= self.duplicate_coverage_fraction <= 1.0:
             raise ValueError("duplicate_coverage_fraction must be in [0, 1]")
         if not 0.0 <= self.realized_spatial_coverage_fraction <= 1.0:
@@ -529,6 +552,16 @@ class ActionReceipt:
     def is_complete(self) -> bool:
         return self.stages == LIFECYCLE
 
+    def digest(self) -> str:
+        """Hash the complete private receipt without exposing its target-ID sets."""
+        payload = asdict(self)
+        payload["inside_frustum_ids"] = sorted(self.inside_frustum_ids)
+        payload["semantic_depth_confirmed_ids"] = sorted(
+            self.semantic_depth_confirmed_ids
+        )
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class PublicActionOutcome:
@@ -537,9 +570,13 @@ class PublicActionOutcome:
     episode_public_hash: str
     method_hash: str
     proposal_digest: str
+    action_token_sha256: str
+    receipt_sha256: str
     detector_track_count: int
     detector_confirmed_track_count: int
+    detector_new_confirmed_track_count: int
     detector_evidence_sha256: str
+    false_positive_penalty: float
     elapsed_s: float
     communication_bytes: int
     communication_latency_ms: float
@@ -565,12 +602,22 @@ class PublicActionOutcome:
             raise ValueError("outcome method_hash must be a SHA-256 digest")
         if not _is_sha256(self.proposal_digest):
             raise ValueError("outcome proposal_digest must be a SHA-256 digest")
-        for name in ("detector_track_count", "detector_confirmed_track_count"):
+        if not _is_sha256(self.action_token_sha256):
+            raise ValueError("outcome action_token_sha256 must be a SHA-256 digest")
+        if not _is_sha256(self.receipt_sha256):
+            raise ValueError("outcome receipt_sha256 must be a SHA-256 digest")
+        for name in (
+            "detector_track_count",
+            "detector_confirmed_track_count",
+            "detector_new_confirmed_track_count",
+        ):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
         if self.detector_confirmed_track_count > self.detector_track_count:
             raise ValueError("confirmed detector tracks cannot exceed observed tracks")
+        if self.detector_new_confirmed_track_count > self.detector_confirmed_track_count:
+            raise ValueError("new confirmed tracks cannot exceed all confirmed tracks")
         if not _is_sha256(self.detector_evidence_sha256):
             raise ValueError("detector evidence must carry a SHA-256 digest")
         for name in (
@@ -580,6 +627,7 @@ class PublicActionOutcome:
             "map_staleness_s",
             "energy_j",
             "duplicate_coverage_fraction",
+            "false_positive_penalty",
             "realized_spatial_coverage_fraction",
             "realized_vertical_coverage_fraction",
         ):
@@ -588,10 +636,12 @@ class PublicActionOutcome:
             self.communication_bytes, bool
         ) or self.communication_bytes < 0:
             raise ValueError("communication_bytes must be a non-negative integer")
-        if not 0.0 <= self.communication_packet_loss_rate < 1.0:
-            raise ValueError("communication_packet_loss_rate must be in [0, 1)")
+        if not 0.0 <= self.communication_packet_loss_rate <= 1.0:
+            raise ValueError("communication_packet_loss_rate must be in [0, 1]")
         if not 0.0 <= self.duplicate_coverage_fraction <= 1.0:
             raise ValueError("duplicate_coverage_fraction must be in [0, 1]")
+        if not 0.0 <= self.false_positive_penalty <= 1.0:
+            raise ValueError("false_positive_penalty must be in [0, 1]")
         if not 0.0 <= self.realized_spatial_coverage_fraction <= 1.0:
             raise ValueError("realized_spatial_coverage_fraction must be in [0, 1]")
         if not 0.0 <= self.realized_vertical_coverage_fraction <= 1.0:
@@ -641,6 +691,7 @@ def project_outcome(
     admissible_inside_ids: frozenset[str],
     detector_track_count: int,
     detector_confirmed_track_count: int,
+    detector_new_confirmed_track_count: int,
     detector_evidence_sha256: str,
 ) -> PublicActionOutcome:
     """Validate private evidence, then project an independent public detector result."""
@@ -670,29 +721,33 @@ def project_outcome(
     if not receipt.inside_frustum_ids.issubset(admissible_inside_ids):
         raise ValueError("physical frustum evidence is outside the admitted N3 opportunity set")
     return PublicActionOutcome(
-        proposal.episode_public_hash,
-        proposal.method_hash,
-        proposal.digest(),
-        detector_track_count,
-        detector_confirmed_track_count,
-        detector_evidence_sha256,
-        receipt.elapsed_s,
-        receipt.communication_bytes,
-        receipt.communication_latency_ms,
-        receipt.communication_packet_loss_rate,
-        receipt.map_staleness_s,
-        receipt.energy_j,
-        receipt.collision_count,
-        receipt.guard_intervention_count,
-        receipt.duplicate_coverage_fraction,
-        receipt.timed_out,
-        receipt.return_failed,
-        receipt.realized_spatial_coverage_fraction,
-        receipt.realized_vertical_coverage_fraction,
-        receipt.realized_descriptor_evidence_hash,
-        receipt.realized_descriptor_sample_count,
-        receipt.realized_descriptor_source,
-        receipt.realized_descriptor,
+        episode_public_hash=proposal.episode_public_hash,
+        method_hash=proposal.method_hash,
+        proposal_digest=proposal.digest(),
+        action_token_sha256=token.digest(),
+        receipt_sha256=receipt.digest(),
+        detector_track_count=detector_track_count,
+        detector_confirmed_track_count=detector_confirmed_track_count,
+        detector_new_confirmed_track_count=detector_new_confirmed_track_count,
+        detector_evidence_sha256=detector_evidence_sha256,
+        false_positive_penalty=1.0 - math.exp(-receipt.false_positive_count),
+        elapsed_s=receipt.elapsed_s,
+        communication_bytes=receipt.communication_bytes,
+        communication_latency_ms=receipt.communication_latency_ms,
+        communication_packet_loss_rate=receipt.communication_packet_loss_rate,
+        map_staleness_s=receipt.map_staleness_s,
+        energy_j=receipt.energy_j,
+        collision_count=receipt.collision_count,
+        guard_intervention_count=receipt.guard_intervention_count,
+        duplicate_coverage_fraction=receipt.duplicate_coverage_fraction,
+        timed_out=receipt.timed_out,
+        return_failed=receipt.return_failed,
+        realized_spatial_coverage_fraction=receipt.realized_spatial_coverage_fraction,
+        realized_vertical_coverage_fraction=receipt.realized_vertical_coverage_fraction,
+        realized_descriptor_evidence_hash=receipt.realized_descriptor_evidence_hash,
+        realized_descriptor_sample_count=receipt.realized_descriptor_sample_count,
+        realized_descriptor_source=receipt.realized_descriptor_source,
+        realized_descriptor=receipt.realized_descriptor,
     )
 
 
@@ -884,6 +939,10 @@ class ReceiptBuilder:
 
         if not isinstance(snapshot, ConfirmationSnapshot):
             raise TypeError("snapshot must be a ConfirmationSnapshot")
+        if snapshot.action_token_sha256 != self._token.digest():
+            raise ValueError(
+                "perception snapshot is not bound to the authorized action token"
+            )
         return self._record_observation(
             snapshot.inside_frustum_ids,
             snapshot.confirmed_ids,

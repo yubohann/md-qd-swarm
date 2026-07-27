@@ -54,6 +54,7 @@ def test_cli_writes_separate_public_and_private_contracts(tmp_path: Path) -> Non
     assert public_method["method"]["archive_parent_fraction"] == 0.5
     assert public_method["method"]["rl_discount"] == 0.95
     assert public_method["method"]["rl_learning_rate"] == 0.2
+    assert len(public_method["method"]["policy_abi_sha256"]) == 64
     assert public_episode["episode"]["camera_horizontal_fov_deg"] == 60.0
     assert public_episode["episode"]["camera_vertical_fov_deg"] == 45.0
     assert public_episode["episode"]["visibility_profile"] == "clear"

@@ -16,9 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from ..contracts import MethodSpec, PublicEpisodeSpec, PublicScenarioSpec
+from ..public_progress import PublicSearchProgress
 from ..runtime.receipts import ActionProposal, PublicActionOutcome
 
-ROUTE_CANDIDATE_REPRESENTATION_VERSION = "route-candidate-v1"
+# Descriptor coordinates are normalized macro x/y/z trajectory locations.  The
+# earlier radial/altitude/communication representation could not distinguish
+# opposite horizontal expansions, so its archive cells were not valid evidence
+# of spatial QD.
+ROUTE_CANDIDATE_REPRESENTATION_VERSION = "route-candidate-v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,8 +51,31 @@ class PublicContext:
     belief_entropy: float
     safety_margin: float
     map_staleness_s: float = 0.0
+    visited_spatial_histogram: tuple[float, ...] = (0.0,) * 64
+    visited_altitude_histogram: tuple[float, ...] = (0.0,) * 4
+    cumulative_spatial_coverage_fraction: float = 0.0
+    cumulative_vertical_coverage_fraction: float = 0.0
+    cumulative_duplicate_coverage_fraction: float = 0.0
+    anonymous_confirmed_track_count: int = 0
+    active_fleet_fraction: float = 1.0
+    horizon_fraction: float = 0.0
+    elapsed_budget_fraction: float = 0.0
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "agent_start_pose_ids", tuple(self.agent_start_pose_ids))
+        progress = PublicSearchProgress(
+            visited_spatial_histogram=self.visited_spatial_histogram,
+            visited_altitude_histogram=self.visited_altitude_histogram,
+            cumulative_spatial_coverage_fraction=self.cumulative_spatial_coverage_fraction,
+            cumulative_vertical_coverage_fraction=self.cumulative_vertical_coverage_fraction,
+            cumulative_duplicate_coverage_fraction=self.cumulative_duplicate_coverage_fraction,
+            anonymous_confirmed_track_count=self.anonymous_confirmed_track_count,
+            active_fleet_fraction=self.active_fleet_fraction,
+            horizon_fraction=self.horizon_fraction,
+            elapsed_budget_fraction=self.elapsed_budget_fraction,
+        )
+        for name, value in asdict(progress).items():
+            object.__setattr__(self, name, value)
         for name in ("remaining_budget_s", "belief_entropy", "safety_margin", "map_staleness_s"):
             value = float(getattr(self, name))
             if not math.isfinite(value):
@@ -69,7 +97,9 @@ class PublicContext:
         safety_margin: float,
         *,
         map_staleness_s: float = 0.0,
+        search_progress: PublicSearchProgress | None = None,
     ) -> PublicContext:
+        progress = search_progress or PublicSearchProgress()
         return cls(
             episode_public_hash=episode.public_hash,
             scenario_public_hash=episode.scenario_public_hash,
@@ -94,6 +124,7 @@ class PublicContext:
             belief_entropy=belief_entropy,
             safety_margin=safety_margin,
             map_staleness_s=map_staleness_s,
+            **asdict(progress),
         )
 
     def validate_against(self, episode: PublicEpisodeSpec) -> None:
@@ -103,8 +134,35 @@ class PublicContext:
             self.belief_entropy,
             self.safety_margin,
             map_staleness_s=self.map_staleness_s,
+            search_progress=PublicSearchProgress(
+                visited_spatial_histogram=self.visited_spatial_histogram,
+                visited_altitude_histogram=self.visited_altitude_histogram,
+                cumulative_spatial_coverage_fraction=(self.cumulative_spatial_coverage_fraction),
+                cumulative_vertical_coverage_fraction=(self.cumulative_vertical_coverage_fraction),
+                cumulative_duplicate_coverage_fraction=(
+                    self.cumulative_duplicate_coverage_fraction
+                ),
+                anonymous_confirmed_track_count=self.anonymous_confirmed_track_count,
+                active_fleet_fraction=self.active_fleet_fraction,
+                horizon_fraction=self.horizon_fraction,
+                elapsed_budget_fraction=self.elapsed_budget_fraction,
+            ),
         )
-        dynamic = {"remaining_budget_s", "belief_entropy", "safety_margin", "map_staleness_s"}
+        dynamic = {
+            "remaining_budget_s",
+            "belief_entropy",
+            "safety_margin",
+            "map_staleness_s",
+            "visited_spatial_histogram",
+            "visited_altitude_histogram",
+            "cumulative_spatial_coverage_fraction",
+            "cumulative_vertical_coverage_fraction",
+            "cumulative_duplicate_coverage_fraction",
+            "anonymous_confirmed_track_count",
+            "active_fleet_fraction",
+            "horizon_fraction",
+            "elapsed_budget_fraction",
+        }
         for name, value in asdict(self).items():
             if name not in dynamic and value != getattr(expected, name):
                 raise ValueError(f"public context field {name} contradicts EpisodeSpec")
@@ -334,12 +392,8 @@ class ContextualOnlineQDRL:
         return {key: tuple(value) for key, value in self._weights.items()}
 
     @staticmethod
-    def _features(
-        candidate: RouteCandidate, context: PublicContext
-    ) -> tuple[float, ...]:
-        cost_fraction = min(
-            1.0, candidate.expected_cost_s / max(context.remaining_budget_s, 1.0)
-        )
+    def _features(candidate: RouteCandidate, context: PublicContext) -> tuple[float, ...]:
+        cost_fraction = min(1.0, candidate.expected_cost_s / max(context.remaining_budget_s, 1.0))
         first, second, third = candidate.descriptor
         return (
             1.0,
@@ -352,9 +406,7 @@ class ContextualOnlineQDRL:
             third * cost_fraction,
         )
 
-    def _predicted_value(
-        self, context_cell: tuple[int, ...], features: tuple[float, ...]
-    ) -> float:
+    def _predicted_value(self, context_cell: tuple[int, ...], features: tuple[float, ...]) -> float:
         weights = self._weights.get(context_cell)
         if weights is None:
             return 0.0
@@ -478,11 +530,10 @@ class ContextualOnlineQDRL:
             if next_context is None or not next_candidates:
                 raise ValueError("non-terminal transition requires next context and candidates")
             next_context.validate_against(self._episode)
-        confirmation_yield = 1.0 - math.exp(-float(outcome.detector_confirmed_track_count))
+        confirmation_yield = 1.0 - math.exp(-float(outcome.detector_new_confirmed_track_count))
         unconfirmed_fraction = (
-            (outcome.detector_track_count - outcome.detector_confirmed_track_count)
-            / max(outcome.detector_track_count, 1)
-        )
+            outcome.detector_track_count - outcome.detector_confirmed_track_count
+        ) / max(outcome.detector_track_count, 1)
         realized = RealizedDescriptor(
             *outcome.realized_descriptor,
         )
@@ -495,6 +546,7 @@ class ContextualOnlineQDRL:
             - 0.05 * energy_fraction
             - 0.10 * outcome.duplicate_coverage_fraction
             - 0.10 * unconfirmed_fraction
+            - 0.25 * outcome.false_positive_penalty
             - 0.20 * min(1.0, float(outcome.collision_count))
             - 0.02 * min(1.0, outcome.guard_intervention_count / 10.0)
             - 0.10 * float(outcome.timed_out)
@@ -511,9 +563,9 @@ class ContextualOnlineQDRL:
             )
         if self.rl_enabled:
             value_key = (pending.context_cell, pending.candidate_digest)
-            self._value[value_key] = (
-                1.0 - self.rl_learning_rate
-            ) * self._value.get(value_key, 0.0) + self.rl_learning_rate * score
+            self._value[value_key] = (1.0 - self.rl_learning_rate) * self._value.get(
+                value_key, 0.0
+            ) + self.rl_learning_rate * score
             weights = self._weights.setdefault(
                 pending.context_cell, [0.0 for _ in pending.features]
             )
@@ -533,9 +585,7 @@ class ContextualOnlineQDRL:
                 if not feasible_next:
                     raise ValueError("next state has no feasible admitted candidate")
                 bootstrap = max(
-                    self._predicted_value(
-                        next_cell, self._features(item, next_context)
-                    )
+                    self._predicted_value(next_cell, self._features(item, next_context))
                     for item in feasible_next
                 )
             td_target = score + self.rl_discount * bootstrap
@@ -568,15 +618,11 @@ class ContextualOnlineQDRL:
                             list(route) for route in entry.candidate.agent_route_pose_ids
                         ],
                         "agent_route_headings_deg": [
-                            list(headings)
-                            for headings in entry.candidate.agent_route_headings_deg
+                            list(headings) for headings in entry.candidate.agent_route_headings_deg
                         ],
-                        "agent_region_subtask_ids": list(
-                            entry.candidate.agent_region_subtask_ids
-                        ),
+                        "agent_region_subtask_ids": list(entry.candidate.agent_region_subtask_ids),
                         "agent_communication_pose_ids": [
-                            list(events)
-                            for events in entry.candidate.agent_communication_pose_ids
+                            list(events) for events in entry.candidate.agent_communication_pose_ids
                         ],
                         "representation_version": entry.candidate.representation_version,
                     },
@@ -666,8 +712,7 @@ class ContextualOnlineQDRL:
                 expected_cost_s=float(candidate_payload["expected_cost_s"]),
                 descriptor=tuple(map(float, candidate_payload["descriptor"])),
                 agent_route_pose_ids=tuple(
-                    tuple(map(str, route))
-                    for route in candidate_payload["agent_route_pose_ids"]
+                    tuple(map(str, route)) for route in candidate_payload["agent_route_pose_ids"]
                 ),
                 agent_route_headings_deg=tuple(
                     tuple(map(float, headings))
