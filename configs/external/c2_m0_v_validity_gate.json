@@ -1,0 +1,41 @@
+{
+  "schema_version": "c2-m0-v-validity-gate-v1",
+  "benchmark_id": "C2-Explorer-MARSIM",
+  "protocol_path": "configs/external/c2_protocol.json",
+  "protocol_audit_path": "reports/benchmark-qualification/c2/audit-v5.json",
+  "history_gate_path": "reports/benchmark-qualification/c2/m0-h-history-gate-v1.json",
+  "observation_schema_gate_path": "reports/benchmark-qualification/c2/observation-schema-gate-v1.json",
+  "scene_reset_audit_path": "reports/benchmark-qualification/c2/scene-reset-gate-v1.json",
+  "required_open_blockers": [
+    {
+      "blocker_id": "TARGET_SEARCH_SEMANTICS_MISSING",
+      "reason": "C2 currently has public occupied-surface map progress, but no admitted target definition for our 3D search task.",
+      "required_evidence": ["target schema", "legal target generator", "public/private target separation audit"]
+    },
+    {
+      "blocker_id": "TARGET_OPPORTUNITY_AUDIT_MISSING",
+      "reason": "No machine audit yet proves range, FoV, line-of-sight, dwell and source-observation legality for target opportunities.",
+      "required_evidence": ["opportunity compiler report", "FoV/LOS/dwell audit", "source_observation_id lineage"]
+    },
+    {
+      "blocker_id": "ORACLE_BRACKET_MISSING",
+      "reason": "No oracle or strong upper bracket has been run on the C2 task layer, so difficulty and feasibility are not calibrated.",
+      "required_evidence": ["oracle feasibility report", "oracle score", "infeasible-case accounting"]
+    },
+    {
+      "blocker_id": "OVERLAY_ACTION_SCHEMA_MISSING",
+      "reason": "The safe C2 overlay that maps method decisions to one trajectory owner has not been admitted.",
+      "required_evidence": ["DecisionSnapshot schema", "single trajectory owner proof", "applied route lineage"]
+    },
+    {
+      "blocker_id": "BASELINE_BRACKET_MISSING",
+      "reason": "Random, frontier, greedy/auction and learning baselines have not yet been bracketed on the admitted C2 task layer.",
+      "required_evidence": ["random baseline", "strong non-learning baseline", "learning baseline", "common-budget report"]
+    },
+    {
+      "blocker_id": "FORMAL_FAILURE_DENOMINATOR_MISSING",
+      "reason": "Smoke failures and retries are recorded, but the formal method-comparison denominator is not yet complete.",
+      "required_evidence": ["run ledger", "timeout/OOM denominator", "retry policy", "excluded-run accounting"]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+FROM nvidia/cuda:11.8.0-devel-ubuntu20.04 AS cuda
+
+FROM aerocity/falcon-noetic-deps:20260730
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+COPY --from=cuda /usr/local/cuda-11.8 /usr/local/cuda-11.8
+COPY open3d.tar.xz /tmp/open3d.tar.xz
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/local/cuda-11.8 /usr/local/cuda \
+    && mkdir -p /opt/open3d \
+    && tar -xJf /tmp/open3d.tar.xz -C /opt/open3d --strip-components=1 \
+    && rm /tmp/open3d.tar.xz \
+    && python3 -m pip install --no-cache-dir "cmake==3.26.4"
+
+ENV CUDA_HOME=/usr/local/cuda
+ENV PATH=/usr/local/cuda/bin:${PATH}
+ENV LD_LIBRARY_PATH=/usr/local/cuda/lib64:/opt/open3d/lib:${LD_LIBRARY_PATH}
+ENV CMAKE_PREFIX_PATH=/opt/open3d:${CMAKE_PREFIX_PATH}
+
+LABEL org.aerocity.purpose="FALCON CUDA/Open3D qualification dependencies"
+LABEL org.aerocity.upstream-commit="312eb4d32c6c7af1a482f94a0a204aa2bb150cca"
+LABEL org.aerocity.cuda-architecture="sm_89"
+LABEL org.aerocity.open3d="0.18.0-cxx11-abi"
+LABEL org.aerocity.claim-limit="Dependency image only; it does not establish FALCON build or runtime success"

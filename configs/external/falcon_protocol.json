@@ -1,0 +1,36 @@
+{
+  "schema_version": "falcon-development-contract-v1",
+  "benchmark_id": "FALCON",
+  "upstream_commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+  "mode": "single_uav_3d_development_only",
+  "splits": {
+    "development": ["duplex_office", "power_plant"],
+    "validation": [],
+    "frozen_test": []
+  },
+  "scene_registry": [
+    {
+      "scene_id": "duplex_office",
+      "map_config_path": "falcon_planner/exploration_manager/config/map/duplex_office.yaml",
+      "map_asset_path": "uav_simulator/map_render/resource/duplex_office.stl",
+      "map_config_sha256": "75cb0fd2b6f9a443ec7cc9eb0c34d59ca482021bdc808c340e94f333ccc4f036",
+      "map_asset_sha256": "7834c676d8179fb4b4b7c0824b29ffd490d11ed36a48074702ecb94919287c79",
+      "renderer": "open3d-filament-mesh",
+      "qualification_case_id": "runtime-duplex-office-r2"
+    },
+    {
+      "scene_id": "power_plant",
+      "map_config_path": "falcon_planner/exploration_manager/config/map/power_plant.yaml",
+      "map_asset_path": "uav_simulator/map_render/resource/power_plant.pcd",
+      "map_config_sha256": "9b59e88091cf8882d8603e91888944ae1efc4887fa3816cd257807cc05846fad",
+      "map_asset_sha256": "abd3d06ce8c1f022d0a54e7632102178f176c1f4971c9234b8addce828f18dc1",
+      "renderer": "cuda-pointcloud",
+      "qualification_case_id": "runtime-power-plant-r2"
+    }
+  ],
+  "agent_count": 1,
+  "primary_metric": "coverage_gain_auc_time_m3",
+  "license_status": "unresolved",
+  "formal_comparison_allowed": false,
+  "claim_limit": "Single-UAV 3D development evidence only. Both official 3D scenes have been inspected and are development data; there is no unseen holdout, multi-UAV coordination, fault, QD/RL, target-search, or redistribution permission."
+}

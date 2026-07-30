@@ -1,0 +1,24 @@
+{
+  "schema_version": "c2-observation-schema-gate-v1",
+  "protocol_path": "configs/external/c2_protocol.json",
+  "cases": [
+    {
+      "case_id": "open-plan-office-cpu-2uav-observation-schema-v1-r3",
+      "scene": "open_plan_office",
+      "agents": 2,
+      "initial_positions": [[5.0, 1.0, 1.0], [3.0, 1.0, 1.0]]
+    },
+    {
+      "case_id": "cubicle-office-cpu-2uav-observation-schema-v1-r3",
+      "scene": "cubicle_office",
+      "agents": 2,
+      "initial_positions": [[-13.5, 0.0, 1.0], [-13.5, -1.0, 1.0]]
+    },
+    {
+      "case_id": "octa-maze-cpu-2uav-observation-schema-v1-r3",
+      "scene": "octa_maze",
+      "agents": 2,
+      "initial_positions": [[-14.0, 2.6, 1.0], [-14.0, -2.3, 1.0]]
+    }
+  ]
+}

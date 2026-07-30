@@ -1,0 +1,78 @@
+{
+  "schema_version": "external-benchmark-matrix-v1",
+  "benchmark_order": [
+    {
+      "benchmark": "MARVEL",
+      "stage": "M1",
+      "role": "primary-development",
+      "dimensionality": "2d-constrained-fov",
+      "scientific_claim_limit": "Validates QD+RL selection, archive and RFG sample reuse only; cannot establish 3D aerial-search performance.",
+      "status": "source_locked_environment_pending"
+    },
+    {
+      "benchmark": "C2-Explorer-MARSIM",
+      "stage": "M2",
+      "role": "secondary-3d-development",
+      "dimensionality": "3d-lidar-multi-uav",
+      "scientific_claim_limit": "Development evidence only until a frozen adapter and paired protocol pass.",
+      "status": "source_locked_ros_environment_blocked"
+    },
+    {
+      "benchmark": "4DPlanning",
+      "stage": "M2-structure",
+      "role": "route-conflict-pressure-test",
+      "dimensionality": "3d-plus-time",
+      "scientific_claim_limit": "Tests joint route conflicts and temporal no-fly zones; it is not an exploration benchmark.",
+      "status": "run_only_smoke_passed"
+    },
+    {
+      "benchmark": "AeroCityBench-public",
+      "stage": "M4",
+      "role": "future-final-public-train-validation",
+      "dimensionality": "3d-urban-search",
+      "scientific_claim_limit": "Read-only. No blind/private split access and no benchmark modification for method results.",
+      "status": "benchmark_under_development"
+    }
+  ],
+  "baseline_groups": {
+    "task_native": [
+      "MARVEL-official",
+      "SDLW-reactive-levy",
+      "frontier",
+      "sweep",
+      "greedy",
+      "random",
+      "C2-Explorer-official",
+      "DTAPP-IICR",
+      "DTAPP-PP",
+      "UAV-CBS",
+      "UAV-ECBS"
+    ],
+    "marl_and_selector": [
+      "MAPPO",
+      "RMAPPO",
+      "task-only-masked-duration-selector",
+      "sf-compatible-selector",
+      "set-transformer-selector",
+      "QSIM-style-selector",
+      "graph-no-reuse",
+      "whole-candidate-replay",
+      "exact-fragment-no-cross-candidate-reuse"
+    ],
+    "qd": [
+      "no-QD-single",
+      "no-QD-library",
+      "planned-QD",
+      "realised-QD",
+      "QDax-MAP-Elites",
+      "DCRL-MAP-Elites-compatible",
+      "MIQD-compatible-clean-room"
+    ]
+  },
+  "status_meanings": {
+    "source_locked": "Exact upstream commit exists locally; this alone is not a deployment pass.",
+    "smoke_passed": "At least one upstream executable path ran and produced hashed evidence.",
+    "adapter_passed": "Observation/action/metric conversion and privilege parity passed.",
+    "matrix_admitted": "Only this state may enter a claimed comparative experiment."
+  }
+}

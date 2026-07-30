@@ -1,0 +1,56 @@
+{
+  "schema_version": "benchmark-qualification-v2",
+  "expected_candidates": 3,
+  "selection_count": 2,
+  "required_spatial_dimension": 3,
+  "minimum_scenarios": 2,
+  "minimum_score": 0.0,
+  "maximum_score": 5.0,
+  "criteria": [
+    {
+      "name": "task_fit",
+      "weight": 2.0,
+      "definition": "Fit to multi-UAV exploration/search and the candidate-level QD+RL+RFG decision interface."
+    },
+    {
+      "name": "scene_diversity",
+      "weight": 1.2,
+      "definition": "Number and structural diversity of independently usable scenes or maps."
+    },
+    {
+      "name": "sensor_realism",
+      "weight": 1.0,
+      "definition": "Explicit FoV/range/occlusion/depth or LiDAR evidence rather than distance-only discovery."
+    },
+    {
+      "name": "multi_agent_fault",
+      "weight": 1.6,
+      "definition": "Native multi-agent coordination and feasibility of agent-loss continuation tests."
+    },
+    {
+      "name": "strong_baseline",
+      "weight": 1.2,
+      "definition": "A credible task-native method with locked code and comparable metrics."
+    },
+    {
+      "name": "reproducibility",
+      "weight": 1.4,
+      "definition": "Source, dependencies, build, smoke and artifact closure on the local machine."
+    },
+    {
+      "name": "migration_cost",
+      "weight": 1.0,
+      "definition": "Higher means lower adapter, compute and maintenance cost."
+    },
+    {
+      "name": "license",
+      "weight": 0.6,
+      "definition": "Clarity and compatibility of source and asset licensing."
+    },
+    {
+      "name": "anti_leakage",
+      "weight": 1.0,
+      "definition": "Ability to freeze train/validation/test families and hide evaluator-only truth."
+    }
+  ]
+}

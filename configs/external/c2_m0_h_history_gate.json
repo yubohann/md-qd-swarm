@@ -1,0 +1,111 @@
+{
+  "schema_version": "c2-m0-h-history-gate-v1",
+  "source_registry": "docs/历史踩坑档案/总账与规则/历史踩坑注册表.json",
+  "checks": [
+    {
+      "pitfall_id": "P01_STATUS_DRIFT",
+      "status": "PASS",
+      "control": "Lock the C2 protocol schema, upstream commit, generated audit and claim-limit documents.",
+      "falsifier": "Any generated report disagrees with c2_protocol.json or its pinned upstream commit.",
+      "evidence": ["configs/external/c2_protocol.json", "reports/benchmark-qualification/c2/audit-v5.json"]
+    },
+    {
+      "pitfall_id": "P02_PLAN_CODE_DEFAULT_DRIFT",
+      "status": "PASS",
+      "control": "Require explicit map, agent count, case ID, probe mode and resource arguments for every qualification run.",
+      "falsifier": "A qualification artifact is produced without the frozen case ID or without the declared resource limits.",
+      "evidence": ["scripts/run_c2_qualification_case.ps1", "reports/benchmark-qualification/c2/audit-v5.json"]
+    },
+    {
+      "pitfall_id": "P03_ARTIFACT_ABSENCE_OVERCLAIM",
+      "status": "PASS",
+      "control": "Fail closed when case summary, task-progress evidence, stream readiness or the threshold field is absent.",
+      "falsifier": "C2Protocol.audit reports PASS while a required task-progress artifact is missing.",
+      "evidence": ["src/aerocity_method/adapters/c2.py", "tests/unit/test_c2_adapter.py"]
+    },
+    {
+      "pitfall_id": "P04_EXECUTION_FAILURE_AS_ALGORITHM_FAILURE",
+      "status": "PASS",
+      "control": "Keep probe exit, launch liveness, OOM and scientific progress fields separate in the case summary.",
+      "falsifier": "A stopped or OOM case is classified as a method result without an execution status.",
+      "evidence": ["scripts/run_c2_qualification_case.ps1", "reports/benchmark-qualification/c2/audit-v5.json"]
+    },
+    {
+      "pitfall_id": "P05_SMALL_N_OVERCLAIM",
+      "status": "NOT_APPLICABLE",
+      "control": "The three task-progress smokes are feasibility witnesses only and cannot enter a performance claim.",
+      "falsifier": "A smoke voxel-growth value is reported as coverage, recall or a method comparison.",
+      "evidence": ["docs/C²-Explorer三场景公开进度资格记录_2026-07-30.md"]
+    },
+    {
+      "pitfall_id": "P06_SPLIT_CONTAMINATION",
+      "status": "PASS",
+      "control": "Keep development, frozen-test and diagnostic scenes disjoint in the pinned C2 protocol.",
+      "falsifier": "One scene appears in more than one split or a frozen-test result is used to tune the method.",
+      "evidence": ["configs/external/c2_protocol.json", "tests/unit/test_c2_adapter.py"]
+    },
+    {
+      "pitfall_id": "P12_ROUTE_EXECUTION_FLATTENING",
+      "status": "PASS",
+      "control": "Do not publish external B-splines until an isolated overlay proves one trajectory owner and applied-route lineage.",
+      "falsifier": "A method process publishes to the upstream C2 B-spline topic before the overlay contract is admitted.",
+      "evidence": ["docs/C²-Explorer决策接口与自有方法接入审查_2026-07-30.md", "reports/benchmark-qualification/c2/decision-interface-audit-v1.json"]
+    },
+    {
+      "pitfall_id": "P17_EXTERNAL_BASELINE_FIDELITY",
+      "status": "PASS",
+      "control": "Keep the upstream checkout and commit locked; record CPU/PCL compatibility changes separately from upstream behavior.",
+      "falsifier": "A compatibility smoke is labeled exact upstream OpenGL reproduction or an official method adapter.",
+      "evidence": ["manifests/external_baseline_deployments.yaml", "reports/benchmark-qualification/c2/audit-v5.json"]
+    },
+    {
+      "pitfall_id": "P18_GEOMETRY_OR_HIDDEN_LEAKAGE",
+      "status": "PASS",
+      "control": "Use only public occupancy topics for the progress witness and never expose target truth or private geometry to a policy.",
+      "falsifier": "The progress probe reads private target coordinates, evaluator truth or hidden frontier state.",
+      "evidence": ["scripts/external_smoke_helpers/c2_task_progress_probe.py", "docs/C²-Explorer三场景公开进度资格记录_2026-07-30.md"]
+    },
+    {
+      "pitfall_id": "P19_PARALLEL_OUTPUT_COLLISION",
+      "status": "PASS",
+      "control": "Use unique case IDs and per-case evidence directories for every C2 run.",
+      "falsifier": "Two qualification processes write the same evidence directory or resume namespace.",
+      "evidence": ["scripts/run_c2_qualification_case.ps1", "tests/unit/test_c2_adapter.py"]
+    },
+    {
+      "pitfall_id": "P23_RESOURCE_BUDGET_ABSENCE",
+      "status": "PASS",
+      "control": "Freeze CPU, memory, swap, PID, warmup, observation and velocity limits in every case summary.",
+      "falsifier": "A run lacks resource limits or silently changes the runtime gate.",
+      "evidence": ["scripts/run_c2_qualification_case.ps1", "reports/benchmark-qualification/c2/audit-v5.json"]
+    },
+    {
+      "pitfall_id": "P24_DOCUMENT_AUTHORITY_SPRAWL",
+      "status": "PASS",
+      "control": "Treat the active method plan and the C2 protocol as authority; mark this report as local evidence only.",
+      "falsifier": "A historical plan or smoke report overrides the active protocol without a versioned update.",
+      "evidence": ["docs/自有方法权威科研执行计划.md", "configs/external/c2_protocol.json"]
+    },
+    {
+      "pitfall_id": "P26_DOWNSTREAM_GATE_DEADLOCK",
+      "status": "PASS",
+      "control": "Permit low-cost evidence collection while blocking method overlay, training and attribution until M0-H and M0-V pass.",
+      "falsifier": "A pending overlay is treated as a reason to fabricate task results or to start long training.",
+      "evidence": ["docs/C²-Explorer决策接口与自有方法接入审查_2026-07-30.md", "reports/benchmark-qualification/qualification-report.json"]
+    },
+    {
+      "pitfall_id": "P28_MATCHED_REPLAY_AS_CLONE",
+      "status": "NOT_APPLICABLE",
+      "control": "The current smoke does not claim simulator-state counterfactual replay or clone fidelity.",
+      "falsifier": "A public progress probe is labeled as an exact paired counterfactual experiment.",
+      "evidence": ["docs/C²-Explorer三场景公开进度资格记录_2026-07-30.md"]
+    },
+    {
+      "pitfall_id": "P31_BOOLEAN_REALISM_PROMOTION",
+      "status": "NOT_APPLICABLE",
+      "control": "Do not promote the C2 smoke to realism or task validity; require a separate M0-V report.",
+      "falsifier": "A PASS boolean is used as proof that the benchmark distribution is realistic or scientifically valid.",
+      "evidence": ["reports/benchmark-qualification/c2/audit-v5.json", "docs/C²-Explorer三场景公开进度资格记录_2026-07-30.md"]
+    }
+  ]
+}

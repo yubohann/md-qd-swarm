@@ -1,0 +1,12 @@
+FROM aerocity/falcon-noetic-cuda-open3d:20260730-r3
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ros-noetic-tf-conversions \
+    && rm -rf /var/lib/apt/lists/*
+
+LABEL org.aerocity.purpose="FALCON r4 tf-conversions qualification overlay"
+LABEL org.aerocity.parent-image="aerocity/falcon-noetic-cuda-open3d:20260730-r3"
+LABEL org.aerocity.claim-limit="Dependency overlay only; it does not establish FALCON build or runtime success"

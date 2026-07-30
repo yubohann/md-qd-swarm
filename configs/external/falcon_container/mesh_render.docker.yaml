@@ -1,0 +1,9 @@
+{
+  "mesh_render": {
+    "open3d_resource_path": "/opt/open3d/share/resources",
+    "enable_depth": true,
+    "enable_color": false,
+    "render_rate": 15,
+    "verbose": false
+  }
+}

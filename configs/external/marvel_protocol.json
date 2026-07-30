@@ -1,0 +1,25 @@
+{
+  "schema_version": "marvel-adapter-contract-v2",
+  "benchmark_id": "MARVEL",
+  "upstream_commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
+  "splits": {
+    "development": {
+      "path": "maps_medium",
+      "count": 4000,
+      "usage": "tuning"
+    },
+    "upstream_test": {
+      "path": "maps_test",
+      "count": 100,
+      "usage": "frozen_test",
+      "excluded_smoke_maps": ["1.png"]
+    }
+  },
+  "primary_agents": 4,
+  "pilot_agents": [2, 4, 6],
+  "fov_degrees": 120,
+  "sensor_range_m": 10.0,
+  "max_episode_steps": 128,
+  "primary_metric": "explored_rate_auc_over_max_team_distance",
+  "claim_limit": "Two-dimensional constrained-FoV algorithm development only; no three-dimensional aerial-search claim."
+}
