@@ -1,0 +1,10 @@
+{
+  "schema_version": "roam-dependency-fetch-v1",
+  "dependency": "SSMI",
+  "required_commit": "1100aed11c2097e819a83561076f3d578d729db5",
+  "source_url": "https://github.com/ExistentialRobotics/SSMI.git",
+  "windows_git_status": "failed_tls_handshake",
+  "wsl_git_status": "failed_tls_handshake",
+  "partial_checkout_retained": false,
+  "interpretation": "Network fetch failure only; no source or algorithm conclusion"
+}
