@@ -49,11 +49,15 @@ def _write_results(root: Path, config: dict, scores: tuple[float, float, float])
         path.write_text(json.dumps(_run(config, slot, recall=score)), encoding="utf-8")
 
 
-def test_feasibility_bracket_is_not_ready_without_all_pre_registered_runs():
-    root = Path(__file__).resolve().parents[2]
-    report = audit_c2_feasibility_bracket(
-        root, root / "configs" / "external" / "c2_feasibility_bracket.json"
-    )
+def test_feasibility_bracket_is_not_ready_without_all_pre_registered_runs(tmp_path: Path):
+    source = Path(__file__).resolve().parents[2]
+    config = _config(source)
+    config["protocol_path"] = str(source / config["protocol_path"])
+    config["observation_contract_path"] = str(source / config["observation_contract_path"])
+    config_path = tmp_path / "bracket.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+
+    report = audit_c2_feasibility_bracket(tmp_path, config_path)
     assert report["status"] == "NOT_READY"
     assert report["errors"] == [
         "RESULT_MISSING:evaluator-oracle",
@@ -97,3 +101,24 @@ def test_feasibility_bracket_fails_closed_on_private_target_field(tmp_path: Path
 
     assert report["status"] == "NOT_READY"
     assert "RESULT_INVALID:native-frontier:ValueError" in report["errors"]
+
+
+def test_feasibility_bracket_accepts_valid_zero_opportunity_baseline(tmp_path: Path):
+    source = Path(__file__).resolve().parents[2]
+    config = _config(source)
+    config["protocol_path"] = str(source / config["protocol_path"])
+    config["observation_contract_path"] = str(source / config["observation_contract_path"])
+    config_path = tmp_path / "bracket.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    _write_results(tmp_path, config, (0.0, 0.125, 0.625))
+    native_path = tmp_path / config["run_slots"][0]["result_path"]
+    native_payload = json.loads(native_path.read_text(encoding="utf-8"))
+    native_payload["opportunity_audit"]["status"] = "NOT_READY"
+    native_payload["opportunity_audit"]["observable_targets"] = 0
+    native_payload["opportunity_audit"]["opportunities_total"] = 0
+    native_path.write_text(json.dumps(native_payload), encoding="utf-8")
+
+    report = audit_c2_feasibility_bracket(tmp_path, config_path)
+
+    assert report["status"] == "PASS"
+    assert report["errors"] == []

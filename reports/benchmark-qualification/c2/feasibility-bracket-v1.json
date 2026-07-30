@@ -2,8 +2,8 @@
   "benchmark_id": "C2-Explorer-MARSIM",
   "claim_limit": "Task feasibility bracket only. It is not a QD+RL/RFG result and does not admit C2 as a final benchmark until overlay, baseline matrix, and failure denominator gates are independently closed. All route parameters, C2 planner/controller/dynamics ownership, sensor contract, scene start state and time budget are frozen before the three scores exist. Public methods do not receive evaluator targets.",
   "errors": [
+    "PUBLIC_BASELINE_FLOOR_NOT_MET",
     "RESULT_MISSING:evaluator-oracle",
-    "RESULT_MISSING:native-frontier",
     "RESULT_MISSING:public-sweep"
   ],
   "policy_id": "c2-cubicle-office-2uav-geometry-search-feasibility-v1",
@@ -25,7 +25,20 @@
     "quadrotor_execution": "upstream_marsim_pid_and_dynamics",
     "scene_id": "cubicle_office"
   },
-  "run_results": [],
+  "run_results": [
+    {
+      "confirmed_recall_auc": 0.0,
+      "evaluator_manifest_hash": "8bc6d5a64e4187cbd870e870685852519421aeac9f687a9a0cd98ebb1d193fbe",
+      "final_confirmed_recall": 0.0,
+      "opportunity_status": "NOT_READY",
+      "run_id": "native-frontier",
+      "run_kind": "native_frontier",
+      "runtime_witness_count": 372,
+      "status": "PASS",
+      "target_visibility": "public_only",
+      "valid_target_count": 8
+    }
+  ],
   "schema_version": "c2-feasibility-bracket-v1",
   "status": "NOT_READY",
   "thresholds": {

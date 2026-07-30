@@ -276,8 +276,17 @@ class C2FeasibilityRun:
             walk_public_payload(recall)
         except PublicBoundaryError as exc:
             raise ValueError("C2 feasibility aggregate violates the public boundary") from exc
-        if payload["status"] != "PASS" or opportunity.get("status") != "PASS":
-            raise ValueError("C2 feasibility run must contain passed runtime opportunity evidence")
+        # ``OpportunityAudit.status`` is NOT_READY when a valid public
+        # trajectory simply yields no legal target opportunity.  That is a
+        # meaningful low-scoring baseline outcome, not invalid evidence.  The
+        # fail-closed condition is an input/lineage error, which must remain
+        # rejected here.
+        if payload["status"] != "PASS":
+            raise ValueError("C2 feasibility run status is not passed")
+        if opportunity.get("input_errors"):
+            raise ValueError("C2 feasibility opportunity lineage contains input errors")
+        if not isinstance(opportunity.get("structurally_legal_targets"), int):
+            raise ValueError("C2 feasibility opportunity denominator is missing")
         if runtime.get("status") != "PASS":
             raise ValueError("C2 feasibility runtime observation is not passed")
         witness_count = _positive_int(
