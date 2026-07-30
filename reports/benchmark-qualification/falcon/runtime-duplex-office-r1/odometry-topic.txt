@@ -1,0 +1,11 @@
+Type: nav_msgs/Odometry
+
+Publishers: 
+ * /poscmd_2_odom (http://eebd84d6923a:43453/)
+
+Subscribers: 
+ * /odom_visualization (http://eebd84d6923a:34195/)
+ * /map_render_node (http://eebd84d6923a:44435/)
+ * /exploration_node (http://eebd84d6923a:46385/)
+
+

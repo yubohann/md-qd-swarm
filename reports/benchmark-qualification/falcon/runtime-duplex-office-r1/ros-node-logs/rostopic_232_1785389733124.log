@@ -1,0 +1,16 @@
+[rospy.client][INFO] 2026-07-30 05:35:33,188: init_node, name[/rostopic_232_1785389733124], pid[232]
+[xmlrpc][INFO] 2026-07-30 05:35:33,189: XML-RPC server binding to 0.0.0.0:0
+[xmlrpc][INFO] 2026-07-30 05:35:33,189: Started XML-RPC server [http://eebd84d6923a:41489/]
+[rospy.impl.masterslave][INFO] 2026-07-30 05:35:33,189: _ready: http://eebd84d6923a:41489/
+[rospy.init][INFO] 2026-07-30 05:35:33,189: ROS Slave URI: [http://eebd84d6923a:41489/]
+[rospy.registration][INFO] 2026-07-30 05:35:33,190: Registering with master node http://localhost:11311
+[xmlrpc][INFO] 2026-07-30 05:35:33,190: xml rpc node: starting XML-RPC server
+[rospy.init][INFO] 2026-07-30 05:35:33,290: registered with master
+[rospy.rosout][INFO] 2026-07-30 05:35:33,290: initializing /rosout core topic
+[rospy.rosout][INFO] 2026-07-30 05:35:33,292: connected to core topic /rosout
+[rospy.simtime][INFO] 2026-07-30 05:35:33,292: /use_sim_time is not set, will not subscribe to simulated time [/clock] topic
+[rospy.internal][INFO] 2026-07-30 05:35:33,521: topic[/rosout] adding connection to [/rosout], count 0
+[rospy.core][INFO] 2026-07-30 05:35:52,848: signal_shutdown [signal-15]
+[rospy.internal][INFO] 2026-07-30 05:35:52,849: topic[/rosout] removing connection to /rosout
+[rospy.impl.masterslave][INFO] 2026-07-30 05:35:52,849: signal-15
+[rospy.core][INFO] 2026-07-30 05:35:53,449: signal_shutdown [atexit]

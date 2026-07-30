@@ -1,0 +1,122 @@
+{
+  "artifacts": [
+    {
+      "bytes": 289373,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/roslaunch.log",
+      "sha256": "ad0eb38d06ad58afeceaec27070950b38d8d525641c91333bfa60fb1045f750d"
+    },
+    {
+      "bytes": 91,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/nodes.txt",
+      "sha256": "23516aa988659b3c1445c58555dd66a907ee31e4ed26506e5387b75e35a30100"
+    },
+    {
+      "bytes": 91,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/nodes-final.txt",
+      "sha256": "23516aa988659b3c1445c58555dd66a907ee31e4ed26506e5387b75e35a30100"
+    },
+    {
+      "bytes": 1485,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/topics.txt",
+      "sha256": "e3b0f4a37f08299a8742192a52793942be4107355b0aab603bafc176b65e5fb4"
+    },
+    {
+      "bytes": 1485,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/topics-final.txt",
+      "sha256": "e3b0f4a37f08299a8742192a52793942be4107355b0aab603bafc176b65e5fb4"
+    },
+    {
+      "bytes": 78,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/depth-sample.txt",
+      "sha256": "9029e6e73aad2e2c153f0e490e1d8cf9ee8e3a868294f511f575454d1969cf0a"
+    },
+    {
+      "bytes": 71,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/odometry-sample.txt",
+      "sha256": "911aa10da9ffbe8e93893273d41abf6b98dcce122a043f2582d8fe669554b774"
+    },
+    {
+      "bytes": 69,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/position-command-sample.txt",
+      "sha256": "68712e4aa896be31deb70f283ec41dc40d74bc226f64969653773ae33c370e3e"
+    },
+    {
+      "bytes": 11009,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/container-inspect.json",
+      "sha256": "d26d37ea1ae10697d83c3fbe6fe25c9abdf8093d31638ed85171664f5a808968"
+    }
+  ],
+  "case_id": "runtime-duplex-office-r2",
+  "checks": {
+    "container_exit_zero": true,
+    "coverage_increased": true,
+    "map_referenced": true,
+    "no_process_died": true,
+    "not_oom_killed": true,
+    "path_length_increased": true,
+    "required_nodes_alive": true,
+    "required_samples_present": true,
+    "required_topics_present": true
+  },
+  "claim_limit": "Single-UAV 3D FALCON runtime evidence only; it does not establish multi-UAV, fault, QD, RL, target-search, or licensing readiness.",
+  "container": "aerocity-falcon-runtime-duplex-office-r2",
+  "container_id": "02b83e76b72acc104022bd749be057c0e337b9fa143ff0fea430c9995f286339",
+  "coverage_delta": 393.097,
+  "coverage_initial": 37.059,
+  "coverage_max": 430.156,
+  "exit_code": 0,
+  "failures": [],
+  "final_nodes": [
+    "/exploration_node",
+    "/map_render_node",
+    "/odom_visualization",
+    "/poscmd_2_odom",
+    "/rosout",
+    "/traj_server"
+  ],
+  "fsm_deadline_overrun_count": 6,
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "image": "aerocity/falcon-noetic-cuda-open3d:20260730-r4",
+  "image_id": "sha256:01898967cdf36d75aa22e4e6078ade658e552c533089e9cc8b2277106d4cc31f",
+  "map_name": "duplex_office",
+  "oom_killed": false,
+  "path_length_max_m": 41.87,
+  "renderer": "open3d-filament-mesh",
+  "required_nodes": [
+    "/exploration_node",
+    "/map_render_node",
+    "/poscmd_2_odom",
+    "/traj_server"
+  ],
+  "required_topics": [
+    "/planning/pos_cmd",
+    "/uav_simulator/depth_image",
+    "/uav_simulator/odometry"
+  ],
+  "runtime_adaptations": [
+    "RTX 4090 sm_89 build flag",
+    "Open3D resource path bind mount",
+    "NVIDIA_DRIVER_CAPABILITIES=all",
+    "EGL_PLATFORM=surfaceless"
+  ],
+  "samples": {
+    "depth": true,
+    "odometry": true,
+    "position_command": true
+  },
+  "schema_version": "falcon-runtime-qualification-v1",
+  "shutdown_lock_warning": false,
+  "source_commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+  "spatial_dimension": 3,
+  "status": "PASS",
+  "trajectory_lower_bound_warning_count": 4
+}

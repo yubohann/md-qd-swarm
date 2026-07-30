@@ -1,0 +1,189 @@
+[roslaunch][INFO] 2026-07-30 05:35:13,306: Checking log directory for disk usage. This may take a while.
+Press Ctrl-C to interrupt
+[roslaunch][INFO] 2026-07-30 05:35:13,318: Done checking log file disk usage. Usage is <1GB.
+[roslaunch][INFO] 2026-07-30 05:35:13,318: roslaunch starting with args ['/opt/ros/noetic/bin/roslaunch', 'exploration_manager', 'exploration.launch', 'map_name:=duplex_office']
+[roslaunch][INFO] 2026-07-30 05:35:13,318: roslaunch env is environ({'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'})
+[roslaunch][INFO] 2026-07-30 05:35:13,318: starting in server mode
+[roslaunch.parent][INFO] 2026-07-30 05:35:13,318: starting roslaunch parent run
+[roslaunch][INFO] 2026-07-30 05:35:13,318: loading roscore config file /opt/ros/noetic/etc/ros/roscore.xml
+[roslaunch][INFO] 2026-07-30 05:35:13,781: Added core node of type [rosout/rosout] in namespace [/]
+[roslaunch.config][INFO] 2026-07-30 05:35:13,781: loading config file /workspace/src/FALCON/falcon_planner/exploration_manager/launch/exploration.launch
+[roslaunch][INFO] 2026-07-30 05:35:13,958: Added node of type [exploration_manager/exploration_node] in namespace [/]
+[roslaunch][INFO] 2026-07-30 05:35:13,958: Added node of type [fast_planner/traj_server] in namespace [/]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: Added node of type [map_render/map_render_node] in namespace [/]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: Added node of type [poscmd_2_odom/poscmd_2_odom] in namespace [/]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: Added node of type [odom_visualization/odom_visualization] in namespace [/]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: ... selected machine [] for node of type [exploration_manager/exploration_node]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: ... selected machine [] for node of type [fast_planner/traj_server]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: ... selected machine [] for node of type [map_render/map_render_node]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: ... selected machine [] for node of type [poscmd_2_odom/poscmd_2_odom]
+[roslaunch][INFO] 2026-07-30 05:35:13,972: ... selected machine [] for node of type [odom_visualization/odom_visualization]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:13,975: start_process_monitor: creating ProcessMonitor
+[roslaunch.pmon][INFO] 2026-07-30 05:35:13,975: created process monitor <ProcessMonitor(ProcessMonitor-1, initial daemon)>
+[roslaunch.pmon][INFO] 2026-07-30 05:35:13,975: start_process_monitor: ProcessMonitor started
+[roslaunch.parent][INFO] 2026-07-30 05:35:13,975: starting parent XML-RPC server
+[roslaunch.server][INFO] 2026-07-30 05:35:13,975: starting roslaunch XML-RPC server
+[roslaunch.server][INFO] 2026-07-30 05:35:13,975: waiting for roslaunch XML-RPC server to initialize
+[xmlrpc][INFO] 2026-07-30 05:35:13,975: XML-RPC server binding to 0.0.0.0:0
+[xmlrpc][INFO] 2026-07-30 05:35:13,975: Started XML-RPC server [http://eebd84d6923a:46251/]
+[xmlrpc][INFO] 2026-07-30 05:35:13,976: xml rpc node: starting XML-RPC server
+[roslaunch][INFO] 2026-07-30 05:35:13,987: started roslaunch server http://eebd84d6923a:46251/
+[roslaunch.parent][INFO] 2026-07-30 05:35:13,987: ... parent XML-RPC server started
+[roslaunch][INFO] 2026-07-30 05:35:13,987: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:13,988: auto-starting new master
+[roslaunch][INFO] 2026-07-30 05:35:13,988: create_master_process: rosmaster, /opt/ros/noetic/share/ros, 11311, 3, None, False
+[roslaunch][INFO] 2026-07-30 05:35:13,988: process[master]: launching with args [['rosmaster', '--core', '-p', '11311', '-w', '3']]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:13,988: ProcessMonitor.register[master]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:13,988: ProcessMonitor.register[master] complete
+[roslaunch][INFO] 2026-07-30 05:35:13,988: process[master]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:13,988: process[master]: start w/ args [['rosmaster', '--core', '-p', '11311', '-w', '3', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/master.log']]
+[roslaunch][INFO] 2026-07-30 05:35:13,988: process[master]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:13,990: process[master]: started with pid [74]
+[roslaunch][INFO] 2026-07-30 05:35:13,991: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,091: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,192: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,292: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,393: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,394: master.is_running[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,395: ROS_MASTER_URI=http://localhost:11311
+[roslaunch][INFO] 2026-07-30 05:35:14,396: setting /run_id to 6fed96e6-8bd8-11f1-b591-423ce5bf1c58
+[roslaunch][INFO] 2026-07-30 05:35:14,397: setting /roslaunch/uris/host_eebd84d6923a__46251' to http://eebd84d6923a:46251/
+[roslaunch][INFO] 2026-07-30 05:35:14,398: ... preparing to launch node of type [rosout/rosout]
+[roslaunch][INFO] 2026-07-30 05:35:14,398: create_node_process: package[rosout] type[rosout] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,398: process[rosout-1]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:14,588: process[rosout-1]: args[['/opt/ros/noetic/lib/rosout/rosout', '__name:=rosout']]
+[roslaunch][INFO] 2026-07-30 05:35:14,588: ... created process [rosout-1]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,588: ProcessMonitor.register[rosout-1]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,588: ProcessMonitor.register[rosout-1] complete
+[roslaunch][INFO] 2026-07-30 05:35:14,588: ... registered process [rosout-1]
+[roslaunch][INFO] 2026-07-30 05:35:14,588: process[rosout-1]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:14,588: process[rosout-1]: start w/ args [['/opt/ros/noetic/lib/rosout/rosout', '__name:=rosout', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/rosout-1.log']]
+[roslaunch][INFO] 2026-07-30 05:35:14,588: process[rosout-1]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:14,591: process[rosout-1]: started with pid [87]
+[roslaunch][INFO] 2026-07-30 05:35:14,591: ... successfully launched [rosout-1]
+[roslaunch][INFO] 2026-07-30 05:35:14,591: load_parameters starting ...
+[roslaunch][INFO] 2026-07-30 05:35:14,614: ... load_parameters complete
+[roslaunch][INFO] 2026-07-30 05:35:14,614: launch_nodes: launching local nodes ...
+[roslaunch][INFO] 2026-07-30 05:35:14,615: ... preparing to launch node of type [exploration_manager/exploration_node]
+[roslaunch][INFO] 2026-07-30 05:35:14,615: create_node_process: package[exploration_manager] type[exploration_node] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,615: process[exploration_node-2]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:14,655: process[exploration_node-2]: args[['/workspace/devel/lib/exploration_manager/exploration_node', '/odom_world:=/uav_simulator/odometry', '/voxel_mapping/depth_image:=/uav_simulator/depth_image', '/transformer/sensor_pose_topic:=/uav_simulator/sensor_pose', '__name:=exploration_node']]
+[roslaunch][INFO] 2026-07-30 05:35:14,655: ... created process [exploration_node-2]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,655: ProcessMonitor.register[exploration_node-2]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,655: ProcessMonitor.register[exploration_node-2] complete
+[roslaunch][INFO] 2026-07-30 05:35:14,655: ... registered process [exploration_node-2]
+[roslaunch][INFO] 2026-07-30 05:35:14,656: process[exploration_node-2]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:14,656: process[exploration_node-2]: start w/ args [['/workspace/devel/lib/exploration_manager/exploration_node', '/odom_world:=/uav_simulator/odometry', '/voxel_mapping/depth_image:=/uav_simulator/depth_image', '/transformer/sensor_pose_topic:=/uav_simulator/sensor_pose', '__name:=exploration_node', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/exploration_node-2.log']]
+[roslaunch][INFO] 2026-07-30 05:35:14,656: process[exploration_node-2]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:14,659: process[exploration_node-2]: started with pid [94]
+[roslaunch][INFO] 2026-07-30 05:35:14,659: ... successfully launched [exploration_node-2]
+[roslaunch][INFO] 2026-07-30 05:35:14,660: ... preparing to launch node of type [fast_planner/traj_server]
+[roslaunch][INFO] 2026-07-30 05:35:14,660: create_node_process: package[fast_planner] type[traj_server] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,660: process[traj_server-3]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:14,684: process[traj_server-3]: args[['/workspace/devel/lib/fast_planner/traj_server', '__name:=traj_server']]
+[roslaunch][INFO] 2026-07-30 05:35:14,684: ... created process [traj_server-3]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,684: ProcessMonitor.register[traj_server-3]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,684: ProcessMonitor.register[traj_server-3] complete
+[roslaunch][INFO] 2026-07-30 05:35:14,684: ... registered process [traj_server-3]
+[roslaunch][INFO] 2026-07-30 05:35:14,685: process[traj_server-3]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:14,685: process[traj_server-3]: start w/ args [['/workspace/devel/lib/fast_planner/traj_server', '__name:=traj_server', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/traj_server-3.log']]
+[roslaunch][INFO] 2026-07-30 05:35:14,685: process[traj_server-3]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:14,688: process[traj_server-3]: started with pid [95]
+[roslaunch][INFO] 2026-07-30 05:35:14,688: ... successfully launched [traj_server-3]
+[roslaunch][INFO] 2026-07-30 05:35:14,688: ... preparing to launch node of type [map_render/map_render_node]
+[roslaunch][INFO] 2026-07-30 05:35:14,688: create_node_process: package[map_render] type[map_render_node] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,689: process[map_render_node-4]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:14,708: process[map_render_node-4]: args[['/workspace/devel/lib/map_render/map_render_node', '__name:=map_render_node']]
+[roslaunch][INFO] 2026-07-30 05:35:14,708: ... created process [map_render_node-4]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,708: ProcessMonitor.register[map_render_node-4]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,708: ProcessMonitor.register[map_render_node-4] complete
+[roslaunch][INFO] 2026-07-30 05:35:14,708: ... registered process [map_render_node-4]
+[roslaunch][INFO] 2026-07-30 05:35:14,708: process[map_render_node-4]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:14,708: process[map_render_node-4]: start w/ args [['/workspace/devel/lib/map_render/map_render_node', '__name:=map_render_node', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/map_render_node-4.log']]
+[roslaunch][INFO] 2026-07-30 05:35:14,708: process[map_render_node-4]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:14,713: process[map_render_node-4]: started with pid [96]
+[roslaunch][INFO] 2026-07-30 05:35:14,714: ... successfully launched [map_render_node-4]
+[roslaunch][INFO] 2026-07-30 05:35:14,714: ... preparing to launch node of type [poscmd_2_odom/poscmd_2_odom]
+[roslaunch][INFO] 2026-07-30 05:35:14,714: create_node_process: package[poscmd_2_odom] type[poscmd_2_odom] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,714: process[poscmd_2_odom-5]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:14,729: process[poscmd_2_odom-5]: args[['/workspace/devel/lib/poscmd_2_odom/poscmd_2_odom', '~command:=/planning/pos_cmd', '~odometry:=/uav_simulator/odometry', '__name:=poscmd_2_odom']]
+[roslaunch][INFO] 2026-07-30 05:35:14,729: ... created process [poscmd_2_odom-5]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,729: ProcessMonitor.register[poscmd_2_odom-5]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:14,729: ProcessMonitor.register[poscmd_2_odom-5] complete
+[roslaunch][INFO] 2026-07-30 05:35:14,729: ... registered process [poscmd_2_odom-5]
+[roslaunch][INFO] 2026-07-30 05:35:14,729: process[poscmd_2_odom-5]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:14,730: process[poscmd_2_odom-5]: start w/ args [['/workspace/devel/lib/poscmd_2_odom/poscmd_2_odom', '~command:=/planning/pos_cmd', '~odometry:=/uav_simulator/odometry', '__name:=poscmd_2_odom', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/poscmd_2_odom-5.log']]
+[roslaunch][INFO] 2026-07-30 05:35:14,730: process[poscmd_2_odom-5]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:14,734: process[poscmd_2_odom-5]: started with pid [97]
+[roslaunch][INFO] 2026-07-30 05:35:14,734: ... successfully launched [poscmd_2_odom-5]
+[roslaunch][INFO] 2026-07-30 05:35:14,734: ... preparing to launch node of type [odom_visualization/odom_visualization]
+[roslaunch][INFO] 2026-07-30 05:35:14,734: create_node_process: package[odom_visualization] type[odom_visualization] machine[Machine(name[] env_loader[None] address[localhost] ssh_port[22] user[None] assignable[True] timeout[10.0])] master_uri[http://localhost:11311]
+[roslaunch][INFO] 2026-07-30 05:35:14,734: process[odom_visualization-6]: env[{'ROS_VERSION': '1', 'NVIDIA_VISIBLE_DEVICES': 'all', 'PKG_CONFIG_PATH': '/workspace/devel/lib/pkgconfig:/opt/ros/noetic/lib/pkgconfig:/opt/open3d/lib/pkgconfig', 'ROS_PYTHON_VERSION': '3', 'HOSTNAME': 'eebd84d6923a', 'ROS_PACKAGE_PATH': '/workspace/src:/opt/ros/noetic/share', 'ROSLISP_PACKAGE_DIRECTORIES': '/workspace/devel/share/common-lisp', 'PWD': '/', 'HOME': '/root', 'LANG': 'C.UTF-8', 'ROS_ETC_DIR': '/opt/ros/noetic/etc/ros', 'CMAKE_PREFIX_PATH': '/workspace/devel:/opt/ros/noetic:/opt/open3d', 'PYTHONPATH': '/workspace/devel/lib/python3/dist-packages:/opt/ros/noetic/lib/python3/dist-packages', 'SHLVL': '0', 'ROS_MASTER_URI': 'http://localhost:11311', 'LD_LIBRARY_PATH': '/workspace/devel/lib:/opt/ros/noetic/lib:/usr/local/cuda/lib64:/opt/open3d/lib', 'LC_ALL': 'C.UTF-8', 'CUDA_HOME': '/usr/local/cuda', 'PATH': '/opt/ros/noetic/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'ROS_ROOT': '/opt/ros/noetic/share/ros', 'ROS_DISTRO': 'noetic', '_': '/opt/ros/noetic/bin/roslaunch', 'ROS_LOG_FILENAME': '/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log'}]
+[roslaunch][INFO] 2026-07-30 05:35:15,000: process[odom_visualization-6]: args[['/workspace/devel/lib/odom_visualization/odom_visualization', '~odometry:=/uav_simulator/odometry', '__name:=odom_visualization']]
+[roslaunch][INFO] 2026-07-30 05:35:15,001: ... created process [odom_visualization-6]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:15,001: ProcessMonitor.register[odom_visualization-6]
+[roslaunch.pmon][INFO] 2026-07-30 05:35:15,001: ProcessMonitor.register[odom_visualization-6] complete
+[roslaunch][INFO] 2026-07-30 05:35:15,001: ... registered process [odom_visualization-6]
+[roslaunch][INFO] 2026-07-30 05:35:15,001: process[odom_visualization-6]: starting os process
+[roslaunch][INFO] 2026-07-30 05:35:15,001: process[odom_visualization-6]: start w/ args [['/workspace/devel/lib/odom_visualization/odom_visualization', '~odometry:=/uav_simulator/odometry', '__name:=odom_visualization', '__log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/odom_visualization-6.log']]
+[roslaunch][INFO] 2026-07-30 05:35:15,001: process[odom_visualization-6]: cwd will be [/root/.ros]
+[roslaunch][INFO] 2026-07-30 05:35:15,005: process[odom_visualization-6]: started with pid [114]
+[roslaunch][INFO] 2026-07-30 05:35:15,005: ... successfully launched [odom_visualization-6]
+[roslaunch][INFO] 2026-07-30 05:35:15,005: ... launch_nodes complete
+[roslaunch.pmon][INFO] 2026-07-30 05:35:15,005: registrations completed <ProcessMonitor(ProcessMonitor-1, started daemon 135627313346304)>
+[roslaunch.parent][INFO] 2026-07-30 05:35:15,005: ... roslaunch parent running, waiting for process exit
+[roslaunch][INFO] 2026-07-30 05:35:15,005: spin
+[roslaunch][ERROR] 2026-07-30 05:35:19,092: [map_render_node-4] process has died [pid 96, exit code -11, cmd /workspace/devel/lib/map_render/map_render_node __name:=map_render_node __log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/map_render_node-4.log].
+log file: /root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/map_render_node-4*.log
+[roslaunch.pmon][INFO] 2026-07-30 05:35:19,092: ProcessMonitor.unregister[map_render_node-4] starting
+[roslaunch.pmon][INFO] 2026-07-30 05:35:19,092: ProcessMonitor.unregister[map_render_node-4] complete
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,063: ProcessMonitor.shutdown <ProcessMonitor(ProcessMonitor-1, started daemon 135627313346304)>
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,102: ProcessMonitor._post_run <ProcessMonitor(ProcessMonitor-1, started daemon 135627313346304)>
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,103: ProcessMonitor._post_run <ProcessMonitor(ProcessMonitor-1, started daemon 135627313346304)>: remaining procs are [<roslaunch.nodeprocess.LocalProcess object at 0x7b5a31d5e970>, <roslaunch.nodeprocess.LocalProcess object at 0x7b5a31d5eb50>, <roslaunch.nodeprocess.LocalProcess object at 0x7b5a31d5ee80>, <roslaunch.nodeprocess.LocalProcess object at 0x7b5a31d5ebe0>, <roslaunch.nodeprocess.LocalProcess object at 0x7b5a3052ac40>, <roslaunch.nodeprocess.LocalProcess object at 0x7b5a3052ad30>]
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,103: ProcessMonitor exit: killing odom_visualization-6
+[roslaunch][INFO] 2026-07-30 05:36:26,103: [odom_visualization-6] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,103: process[odom_visualization-6]: killing os process with pid[114] pgid[114]
+[roslaunch][INFO] 2026-07-30 05:36:26,103: [odom_visualization-6] sending SIGINT to pgid [114]
+[roslaunch][INFO] 2026-07-30 05:36:26,103: [odom_visualization-6] sent SIGINT to pgid [114]
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,104: ProcessMonitor exit: killing poscmd_2_odom-5
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [poscmd_2_odom-5] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,104: process[poscmd_2_odom-5]: killing os process with pid[97] pgid[97]
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [poscmd_2_odom-5] sending SIGINT to pgid [97]
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [poscmd_2_odom-5] sent SIGINT to pgid [97]
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,104: ProcessMonitor exit: killing traj_server-3
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [traj_server-3] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,104: process[traj_server-3]: killing os process with pid[95] pgid[95]
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [traj_server-3] sending SIGINT to pgid [95]
+[roslaunch][INFO] 2026-07-30 05:36:26,104: [traj_server-3] sent SIGINT to pgid [95]
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,105: ProcessMonitor exit: killing exploration_node-2
+[roslaunch][INFO] 2026-07-30 05:36:26,105: [exploration_node-2] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,105: process[exploration_node-2]: killing os process with pid[94] pgid[94]
+[roslaunch][INFO] 2026-07-30 05:36:26,105: [exploration_node-2] sending SIGINT to pgid [94]
+[roslaunch][INFO] 2026-07-30 05:36:26,105: [exploration_node-2] sent SIGINT to pgid [94]
+[roslaunch][INFO] 2026-07-30 05:36:26,204: process[poscmd_2_odom-5]: SIGINT killed with return value 0
+[roslaunch][INFO] 2026-07-30 05:36:26,305: process[traj_server-3]: SIGINT killed with return value 0
+[roslaunch][INFO] 2026-07-30 05:36:26,405: process[odom_visualization-6]: SIGINT killed with return value 0
+[roslaunch][INFO] 2026-07-30 05:36:26,506: process[exploration_node-2]: SIGINT killed with return value 0
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,507: ProcessMonitor exit: killing rosout-1
+[roslaunch][INFO] 2026-07-30 05:36:26,507: [rosout-1] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,507: process[rosout-1]: killing os process with pid[87] pgid[87]
+[roslaunch][INFO] 2026-07-30 05:36:26,507: [rosout-1] sending SIGINT to pgid [87]
+[roslaunch][INFO] 2026-07-30 05:36:26,507: [rosout-1] sent SIGINT to pgid [87]
+[roslaunch][INFO] 2026-07-30 05:36:26,707: process[rosout-1]: SIGINT killed with return value 0
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,707: ProcessMonitor exit: killing master
+[roslaunch][INFO] 2026-07-30 05:36:26,707: [master] killing on exit
+[roslaunch][INFO] 2026-07-30 05:36:26,707: process[master]: killing os process with pid[74] pgid[74]
+[roslaunch][INFO] 2026-07-30 05:36:26,707: [master] sending SIGINT to pgid [74]
+[roslaunch][INFO] 2026-07-30 05:36:26,707: [master] sent SIGINT to pgid [74]
+[roslaunch][INFO] 2026-07-30 05:36:26,908: process[master]: SIGINT killed with return value 0
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,908: ProcessMonitor exit: cleaning up data structures and signals
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,908: ProcessMonitor exit: pmon has shutdown
+[roslaunch][INFO] 2026-07-30 05:36:26,908: process monitor is done spinning, initiating full shutdown
+[roslaunch][INFO] 2026-07-30 05:36:26,908: runner.stop()
+[roslaunch][INFO] 2026-07-30 05:36:26,908: shutting down processing monitor...
+[roslaunch][INFO] 2026-07-30 05:36:26,908: shutting down processing monitor <ProcessMonitor(ProcessMonitor-1, stopped daemon 135627313346304)>
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,909: ProcessMonitor.shutdown <ProcessMonitor(ProcessMonitor-1, stopped daemon 135627313346304)>
+[roslaunch][INFO] 2026-07-30 05:36:26,909: ... shutting down processing monitor complete
+[roslaunch][INFO] 2026-07-30 05:36:26,909: done
+[roslaunch.pmon][INFO] 2026-07-30 05:36:26,909: ProcessMonitor.shutdown <ProcessMonitor(ProcessMonitor-1, stopped daemon 135627313346304)>
+[rospy.core][INFO] 2026-07-30 05:36:26,910: signal_shutdown [atexit]

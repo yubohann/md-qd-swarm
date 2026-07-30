@@ -1,0 +1,3 @@
+logging to /root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/rosout.log
+re-publishing aggregated messages to /rosout_agg
+subscribed to /rosout

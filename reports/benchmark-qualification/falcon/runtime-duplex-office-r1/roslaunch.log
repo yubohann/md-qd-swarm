@@ -1,0 +1,236 @@
+... logging to /root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/roslaunch-eebd84d6923a-62.log
+Checking log directory for disk usage. This may take a while.
+Press Ctrl-C to interrupt
+Done checking log file disk usage. Usage is <1GB.
+]2;/workspace/src/FALCON/falcon_planner/exploration_manager/launch/exploration.launch
+[1mstarted roslaunch server http://eebd84d6923a:46251/[0m
+
+SUMMARY
+========
+
+PARAMETERS
+ * /astar/allocate_num: 100000
+ * /astar/epsilon: 0.0001
+ * /astar/lambda_heuristic: 1.0
+ * /astar/profile/coarse/max_search_time: 0.0001
+ * /astar/profile/coarse/resolution: 1.0
+ * /astar/profile/coarse2/max_search_time: 0.001
+ * /astar/profile/coarse2/resolution: 1.0
+ * /astar/profile/default/max_search_time: 0.001
+ * /astar/profile/default/resolution: 0.5
+ * /astar/profile/fine/max_search_time: 0.1
+ * /astar/profile/fine/resolution: 0.1
+ * /astar/profile/medium/max_search_time: 0.1
+ * /astar/profile/medium/resolution: 1.0
+ * /astar/unknown_penalty_factor: 2.0
+ * /astar/verbose: False
+ * /bspline_opt/bspline_degree: 3
+ * /bspline_opt/max_iteration_num: 1000
+ * /bspline_opt/max_iteration_time: 0.01
+ * /bspline_opt/pos/distance: 50.0
+ * /bspline_opt/pos/end: 50.0
+ * /bspline_opt/pos/feasibility: 1.0
+ * /bspline_opt/pos/smoothness: 20.0
+ * /bspline_opt/pos/start: 100.0
+ * /bspline_opt/pos/time: 3.0
+ * /bspline_opt/safe_distance: 0.7
+ * /bspline_opt/yaw/end: 50.0
+ * /bspline_opt/yaw/smoothness: 50.0
+ * /bspline_opt/yaw/start: 50.0
+ * /bspline_opt/yaw/waypoint: 50.0
+ * /exploration_manager/auto_start: True
+ * /exploration_manager/fsm/replan_duration_default: 0.1
+ * /exploration_manager/fsm/replan_duration_fast: 0.05
+ * /exploration_manager/fsm/replan_duration_slow: 0.2
+ * /exploration_manager/fsm/replan_thresh1: 0.05
+ * /exploration_manager/fsm/replan_thresh2: 0.2
+ * /exploration_manager/fsm/replan_thresh3: 3.0
+ * /exploration_manager/hybrid_search_radius: 15.0
+ * /exploration_manager/max_decay: 0.8
+ * /exploration_manager/refined_num: 7
+ * /exploration_manager/refined_radius: 5.0
+ * /exploration_manager/top_view_num: 15
+ * /exploration_manager/unknown_penalty_factor: 2.0
+ * /fast_planner/control_points_distance: 0.5
+ * /frontier_finder/candidate_dphi: 0.2617993877991494
+ * /frontier_finder/candidate_rmax: 2.5
+ * /frontier_finder/candidate_rmin: 1.5
+ * /frontier_finder/candidate_rnum: 3
+ * /frontier_finder/cell_height_clearance: 0.1
+ * /frontier_finder/cluster_min: 100
+ * /frontier_finder/cluster_size_xy: 2.5
+ * /frontier_finder/cluster_size_z: 2.5
+ * /frontier_finder/down_sample: 3
+ * /frontier_finder/ground_height: 0.0
+ * /frontier_finder/ground_offset: 0.1
+ * /frontier_finder/min_candidate_clearance: 0.21
+ * /frontier_finder/min_candidate_dist: 0.5
+ * /frontier_finder/min_candidate_occupied_clearance: 0.5
+ * /frontier_finder/min_view_finish_fraction: 0.25
+ * /frontier_finder/min_visib_num: 15
+ * /frontier_finder/viewpoint_z_score_cutoff: 0.0
+ * /hgrid/ccl_step: 2
+ * /hgrid/cell_size_max: 5.0
+ * /hgrid/min_unknown_num_scale: 0.1
+ * /hgrid/num_levels: 1
+ * /hgrid/verbose: False
+ * /map_config/T_b_c: [[0.0, 0.0, 1.0, ...
+ * /map_config/T_m_w: [[0.0, -1.0, 0.0,...
+ * /map_config/init_x: -9.0
+ * /map_config/init_y: 0.0
+ * /map_config/init_yaw: 0.0
+ * /map_config/init_z: 0.0
+ * /map_config/map_dimension: 3
+ * /map_config/map_file: duplex_office.stl
+ * /map_config/map_size/box_max_x: 10.0
+ * /map_config/map_size/box_max_y: 10.0
+ * /map_config/map_size/box_max_z: 4.0
+ * /map_config/map_size/box_min_x: -10.0
+ * /map_config/map_size/box_min_y: -10.0
+ * /map_config/map_size/box_min_z: 0.0
+ * /map_config/map_size/map_max_x: 12.0
+ * /map_config/map_size/map_max_y: 12.0
+ * /map_config/map_size/map_max_z: 5.0
+ * /map_config/map_size/map_min_x: -12.0
+ * /map_config/map_size/map_min_y: -12.0
+ * /map_config/map_size/map_min_z: -1.0
+ * /map_config/map_size/vbox_max_x: 12.0
+ * /map_config/map_size/vbox_max_y: 12.0
+ * /map_config/map_size/vbox_max_z: 4.0
+ * /map_config/map_size/vbox_min_x: -12.0
+ * /map_config/map_size/vbox_min_y: -12.0
+ * /map_config/map_size/vbox_min_z: -1.0
+ * /map_config/scale: 1.0
+ * /mesh_render/enable_color: False
+ * /mesh_render/enable_depth: True
+ * /mesh_render/open3d_resource_path: /opt/open3d/share...
+ * /mesh_render/render_rate: 15
+ * /mesh_render/verbose: False
+ * /perception_utils/cam_fov_voxel_resolution: 0.5
+ * /perception_utils/fov_type_str: pinhole
+ * /perception_utils/left_angle: 0.750491578
+ * /perception_utils/max_dist: 5.0
+ * /perception_utils/right_angle: 0.750491578
+ * /perception_utils/top_angle: 0.497418837
+ * /perception_utils/vis_dist: 1.0
+ * /pointcloud_render/inflate_radius: 0.1
+ * /pointcloud_render/render_rate: 15
+ * /pointcloud_render/sensor_pose_rate: 30
+ * /pointcloud_render/verbose: False
+ * /rosdistro: noetic
+ * /rosversion: 1.17.0
+ * /traj_server/init_dx: 1.0
+ * /traj_server/init_dy: 0.0
+ * /traj_server/init_dz: 1.0
+ * /traj_server/kv_x: 3.4
+ * /traj_server/kv_y: 3.4
+ * /traj_server/kv_z: 4.0
+ * /traj_server/kx_x: 5.7
+ * /traj_server/kx_y: 5.7
+ * /traj_server/kx_z: 6.2
+ * /transformer/pose_topic_type: transform
+ * /transformer/sensor_frame: camera
+ * /transformer/timestamp_tolerance: 0.001
+ * /transformer/verbose: False
+ * /transformer/world_frame: world
+ * /uav_model/dynamics_parameters/max_linear_acceleration: 3.0
+ * /uav_model/dynamics_parameters/max_linear_velocity: 2.0
+ * /uav_model/dynamics_parameters/max_yaw_acceleration: 1.57079632679
+ * /uav_model/dynamics_parameters/max_yaw_velocity: 1.57079632679
+ * /uav_model/sensing_parameters/camera_intrinsics/cx: 320.0
+ * /uav_model/sensing_parameters/camera_intrinsics/cy: 240.0
+ * /uav_model/sensing_parameters/camera_intrinsics/fx: 320.0
+ * /uav_model/sensing_parameters/camera_intrinsics/fy: 320.0
+ * /uav_model/sensing_parameters/fov/horizontal: 1.570796327
+ * /uav_model/sensing_parameters/fov/vertical: 1.28700222
+ * /uav_model/sensing_parameters/image_height: 480
+ * /uav_model/sensing_parameters/image_width: 640
+ * /uav_model/sensing_parameters/max_depth: 5.0
+ * /uav_model/sensing_parameters/min_depth: 0.1
+ * /voxel_mapping/concurrent_depth_input_max: 1
+ * /voxel_mapping/depth_decimation_filter: False
+ * /voxel_mapping/depth_filter_margin: 0
+ * /voxel_mapping/depth_scaling_factor: 1000.0
+ * /voxel_mapping/esdf_slice_height: 1.0
+ * /voxel_mapping/esdf_slice_visualization_height: -1.0
+ * /voxel_mapping/mode: uav_simulator
+ * /voxel_mapping/occupancy_grid/occupancy_grid_mode: GEN_TSDF
+ * /voxel_mapping/occupancy_grid/sdf_cutoff_distance_scale: 0.5
+ * /voxel_mapping/occupancy_grid_slice_height: 0.5
+ * /voxel_mapping/occupancy_grid_slice_visualization_height: 0.5
+ * /voxel_mapping/publish_esdf: True
+ * /voxel_mapping/publish_esdf_period: True
+ * /voxel_mapping/publish_esdf_slice: True
+ * /voxel_mapping/publish_occupancy_grid: True
+ * /voxel_mapping/publish_occupancy_grid_period: True
+ * /voxel_mapping/publish_occupancy_grid_slice: True
+ * /voxel_mapping/publish_tsdf: True
+ * /voxel_mapping/publish_tsdf_period: True
+ * /voxel_mapping/publish_tsdf_slice: True
+ * /voxel_mapping/resolution_coarse: 0.2
+ * /voxel_mapping/resolution_fine: 0.1
+ * /voxel_mapping/skip_pixel: 4
+ * /voxel_mapping/tsdf/epsilon: 0.0001
+ * /voxel_mapping/tsdf/raycast_max: 5.0
+ * /voxel_mapping/tsdf/raycast_min: 0.0
+ * /voxel_mapping/tsdf/tsdf_truncated_distance_scale: 2.0
+ * /voxel_mapping/tsdf_slice_height: 0.5
+ * /voxel_mapping/tsdf_slice_visualization_height: 0.5
+ * /voxel_mapping/verbose: False
+ * /voxel_mapping/verbose_time: False
+
+NODES
+  /
+    exploration_node (exploration_manager/exploration_node)
+    map_render_node (map_render/map_render_node)
+    odom_visualization (odom_visualization/odom_visualization)
+    poscmd_2_odom (poscmd_2_odom/poscmd_2_odom)
+    traj_server (fast_planner/traj_server)
+
+auto-starting new master
+[1mprocess[master]: started with pid [74][0m
+[1mROS_MASTER_URI=http://localhost:11311[0m
+]2;/workspace/src/FALCON/falcon_planner/exploration_manager/launch/exploration.launch http://localhost:11311
+[1msetting /run_id to 6fed96e6-8bd8-11f1-b591-423ce5bf1c58[0m
+[1mprocess[rosout-1]: started with pid [87][0m
+started core service [/rosout]
+[1mprocess[exploration_node-2]: started with pid [94][0m
+[1mprocess[traj_server-3]: started with pid [95][0m
+[0m[ INFO] [1785389715.259773318]: [MapRender] Using relative path: /workspace/src/FALCON/uav_simulator/map_render/resource/duplex_office.stl[0m
+[0m[ INFO] [1785389715.265957526]: [MeshRender] Using relative path: /workspace/src/FALCON/uav_simulator/map_render/resource/duplex_office.stl[0m
+[Open3D INFO] EGL headless mode enabled.
+eglInitialize failed
+[33m[ WARN] [1785389718.387738579]: [FSM] Receive odom from topic /uav_simulator/odometry[0m
+[33m[ WARN] [1785389718.389921351]: [FSM] Transit state from INIT to WAIT_TRIGGER by FSM[0m
+[0m[ INFO] [1785389714.992276416]: [TrajServer] Initializing[0m
+[0m[ INFO] [1785389719.034045536]: [TrajServer] Initilization finished[0m
+|---------------------------------- System Info ----------------------------------|
+CPU Name: 12th Gen Intel(R) Core(TM) i7-12700
+CPU Cores: 10
+CPU Threads: 20
+CPU Frequency: 2111.998 MHz
+Memory Total: 15.4738 GB
+Memory Free: 13.7351 GB
+GPU Name: NVIDIA GeForce RTX 4090
+GPU Memory Total: 23.9883 GB
+GPU Memory Free: 22.4053 GB
+|---------------------------------------------------------------------------------|
+[0m[ INFO] [1785389715.373806653]: [UniformGrid] Uniforma grid level 0 initialization finished[0m
+[0m[ INFO] [1785389715.375418560]: [HierarchicalGrid] Hierarchical grid initialization finished[0m
+[0m[ INFO] [1785389716.386211136]: [FSM] No odom[0m
+[0m[ INFO] [1785389716.388264865]: [FSM] Initializing[0m
+[0m[ INFO] [1785389717.396485554]: [FSM] Initializing[0m
+[31m[map_render_node-4] process has died [pid 96, exit code -11, cmd /workspace/devel/lib/map_render/map_render_node __name:=map_render_node __log:=/root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/map_render_node-4.log].
+log file: /root/.ros/log/6fed96e6-8bd8-11f1-b591-423ce5bf1c58/map_render_node-4*.log[0m
+[1mprocess[map_render_node-4]: started with pid [96][0m
+[1mprocess[poscmd_2_odom-5]: started with pid [97][0m
+[1mprocess[odom_visualization-6]: started with pid [114][0m
+[odom_visualization-6] killing on exit
+[poscmd_2_odom-5] killing on exit
+[traj_server-3] killing on exit
+[exploration_node-2] killing on exit
+[rosout-1] killing on exit
+[master] killing on exit
+shutting down processing monitor...
+... shutting down processing monitor complete
+[1mdone[0m

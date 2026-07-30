@@ -1,0 +1,120 @@
+{
+  "artifacts": [
+    {
+      "bytes": 267960,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/roslaunch.log",
+      "sha256": "35cbd732d12b06e7f323dbf8850a28a85e7163e6a438eed86e22ff6af1d072ea"
+    },
+    {
+      "bytes": 91,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/nodes.txt",
+      "sha256": "23516aa988659b3c1445c58555dd66a907ee31e4ed26506e5387b75e35a30100"
+    },
+    {
+      "bytes": 91,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/nodes-final.txt",
+      "sha256": "23516aa988659b3c1445c58555dd66a907ee31e4ed26506e5387b75e35a30100"
+    },
+    {
+      "bytes": 1550,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/topics.txt",
+      "sha256": "c071c658579ec2b32318fea42d24be55f7bdf6ff78453e9693185f3908ec6036"
+    },
+    {
+      "bytes": 1550,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/topics-final.txt",
+      "sha256": "c071c658579ec2b32318fea42d24be55f7bdf6ff78453e9693185f3908ec6036"
+    },
+    {
+      "bytes": 78,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/depth-sample.txt",
+      "sha256": "94f3117ca64deaa1468976de6b95901a2a944571f13b0c23ebb83fdd5ec4ac0e"
+    },
+    {
+      "bytes": 69,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/odometry-sample.txt",
+      "sha256": "98aa6bb5a7e83cdde2853a8f144e1b846f884288b693a8df95ba771feac023fd"
+    },
+    {
+      "bytes": 69,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/position-command-sample.txt",
+      "sha256": "21a5d33f7c2750b1419bf2a054b1ce2648305460c45901626956aeab6dba1f24"
+    },
+    {
+      "bytes": 10226,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/container-inspect.json",
+      "sha256": "f4a0b7fd35882a602d0d4f59e7ada521364ce28d85a32cde7ecf6d0330e88281"
+    }
+  ],
+  "case_id": "runtime-power-plant-r2",
+  "checks": {
+    "container_exit_zero": true,
+    "coverage_increased": true,
+    "map_referenced": true,
+    "no_process_died": true,
+    "not_oom_killed": true,
+    "path_length_increased": true,
+    "required_nodes_alive": true,
+    "required_samples_present": true,
+    "required_topics_present": true
+  },
+  "claim_limit": "Single-UAV 3D FALCON runtime evidence only; it does not establish multi-UAV, fault, QD, RL, target-search, or licensing readiness.",
+  "container": "aerocity-falcon-runtime-power-plant-r2",
+  "container_id": "1916b934f49ca87cb895290e96e2ff45aea4214443cf050e8f4c9fe05a3e5428",
+  "coverage_delta": 739.368,
+  "coverage_initial": 64.048,
+  "coverage_max": 803.416,
+  "exit_code": 0,
+  "failures": [],
+  "final_nodes": [
+    "/exploration_node",
+    "/map_render_node",
+    "/odom_visualization",
+    "/poscmd_2_odom",
+    "/rosout",
+    "/traj_server"
+  ],
+  "fsm_deadline_overrun_count": 37,
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "image": "aerocity/falcon-noetic-cuda-open3d:20260730-r4",
+  "image_id": "sha256:01898967cdf36d75aa22e4e6078ade658e552c533089e9cc8b2277106d4cc31f",
+  "map_name": "power_plant",
+  "oom_killed": false,
+  "path_length_max_m": 44.89,
+  "renderer": "cuda-pointcloud",
+  "required_nodes": [
+    "/exploration_node",
+    "/map_render_node",
+    "/poscmd_2_odom",
+    "/traj_server"
+  ],
+  "required_topics": [
+    "/planning/pos_cmd",
+    "/uav_simulator/depth_image",
+    "/uav_simulator/odometry"
+  ],
+  "runtime_adaptations": [
+    "RTX 4090 sm_89 build flag",
+    "NVIDIA_DRIVER_CAPABILITIES=all"
+  ],
+  "samples": {
+    "depth": true,
+    "odometry": true,
+    "position_command": true
+  },
+  "schema_version": "falcon-runtime-qualification-v1",
+  "shutdown_lock_warning": true,
+  "source_commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+  "spatial_dimension": 3,
+  "status": "PASS",
+  "trajectory_lower_bound_warning_count": 2
+}

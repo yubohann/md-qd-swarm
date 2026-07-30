@@ -1,0 +1,15 @@
+[rospy.client][INFO] 2026-07-30 05:35:53,879: init_node, name[/rostopic_261_1785389753806], pid[261]
+[xmlrpc][INFO] 2026-07-30 05:35:53,880: XML-RPC server binding to 0.0.0.0:0
+[xmlrpc][INFO] 2026-07-30 05:35:53,880: Started XML-RPC server [http://eebd84d6923a:37907/]
+[rospy.impl.masterslave][INFO] 2026-07-30 05:35:53,880: _ready: http://eebd84d6923a:37907/
+[rospy.registration][INFO] 2026-07-30 05:35:53,880: Registering with master node http://localhost:11311
+[xmlrpc][INFO] 2026-07-30 05:35:53,881: xml rpc node: starting XML-RPC server
+[rospy.init][INFO] 2026-07-30 05:35:53,881: ROS Slave URI: [http://eebd84d6923a:37907/]
+[rospy.init][INFO] 2026-07-30 05:35:53,881: registered with master
+[rospy.rosout][INFO] 2026-07-30 05:35:53,881: initializing /rosout core topic
+[rospy.rosout][INFO] 2026-07-30 05:35:53,882: connected to core topic /rosout
+[rospy.simtime][INFO] 2026-07-30 05:35:53,883: /use_sim_time is not set, will not subscribe to simulated time [/clock] topic
+[rospy.internal][INFO] 2026-07-30 05:35:53,915: topic[/uav_simulator/odometry] adding connection to [http://eebd84d6923a:43453/], count 0
+[rospy.core][INFO] 2026-07-30 05:35:54,015: signal_shutdown [atexit]
+[rospy.internal][INFO] 2026-07-30 05:35:54,016: topic[/uav_simulator/odometry] removing connection to http://eebd84d6923a:43453/
+[rospy.impl.masterslave][INFO] 2026-07-30 05:35:54,016: atexit

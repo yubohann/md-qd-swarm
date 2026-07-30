@@ -1,0 +1,6 @@
+seq: 153
+stamp: 
+  secs: 1785389486
+  nsecs: 625631719
+frame_id: "camera"
+---
