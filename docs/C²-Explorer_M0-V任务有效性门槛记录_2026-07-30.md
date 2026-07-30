@@ -6,7 +6,7 @@
 
 ## 结论
 
-C²-Explorer/MARSIM 目前已经通过了三场景公开地图进度见证、公开传感接口见证、M0-H 历史防回归门槛，以及场景资产闭包和 A-B-A 冷启动 reset 审计；但还不能作为自有方法的正式算法对比 benchmark。原因不是 C² 失败，也不是 QD+RL/RFG 失败，而是任务有效性层仍缺少目标搜索语义、合法观测机会、oracle/bracket、overlay action schema、基线 bracket 和正式失败分母。
+C²-Explorer/MARSIM 目前已经通过了三场景公开地图进度见证、公开传感接口见证、M0-H 历史防回归门槛、场景资产闭包、A-B-A 冷启动 reset 审计，以及静态 overlay 动作合同审计；但还不能作为自有方法的正式算法对比 benchmark。原因不是 C² 失败，也不是 QD+RL/RFG 失败，而是任务有效性层仍缺少目标搜索语义、合法观测机会、oracle/bracket、运行时 overlay 准入、基线 bracket 和正式失败分母。
 
 2026-07-30 更新：`scene-reset-gate-v1.json` 已在 `open_plan_office`、`cubicle_office`、`octa_maze` 三个冻结场景上通过。它只证明上游场景资产与公开启动状态在 A-B-A 冷启动下可复现；不证明目标任务、真实可观测机会、overlay 安全或任何方法效果。
 
@@ -26,6 +26,14 @@ C²-Explorer/MARSIM 目前已经通过了三场景公开地图进度见证、公
 - 报告：reports/benchmark-qualification/c2/observation-schema-gate-v1.json
 - 测试：tests/unit/test_c2_observation_schema.py
 
+本轮新增的静态 overlay 动作合同门槛：
+
+- 合同：src/aerocity_method/adapters/c2_overlay.py
+- 配置：configs/external/c2_overlay_schema.json
+- 审计器：scripts/audit_c2_overlay_schema.py
+- 报告：reports/benchmark-qualification/c2/overlay-schema-audit-v1.json
+- 测试：tests/unit/test_c2_overlay.py、tests/unit/test_c2_overlay_schema_audit.py
+
 ## 已经满足的前置条件
 
 M0-V 报告确认以下前置条件为真：
@@ -35,6 +43,7 @@ M0-V 报告确认以下前置条件为真：
 - reports/benchmark-qualification/c2/m0-h-history-gate-v1.json 状态为 PASS。
 - reports/benchmark-qualification/c2/observation-schema-gate-v1.json 状态为 PASS：open_plan_office、cubicle_office、octa_maze 三场景中，每架无人机的公开 odometry、sensor pose 与 geometry cloud 都稳定存在；非空点云可产生唯一 source_observation_id。
 - reports/benchmark-qualification/c2/scene-reset-gate-v1.json 状态为 PASS；三场景的上游 PCD、launch 与地图 YAML 均已锁定哈希，并分别完成 `A → B → A` 的两机公开 odometry/sensor-pose 冷启动指纹一致性见证。
+- reports/benchmark-qualification/c2/overlay-schema-audit-v1.json 状态为 PASS：动作只能选择已有的合法 candidate ID，且 snapshot、legal mask、candidate manifest、单一 trajectory owner 和 applied-route receipt 都有哈希或 ID 回绑。
 - 三个 C² 场景都有公开地图进度 witness：open_plan_office、cubicle_office、octa_maze。
 - 三个 witness 都只读取公开 /sdf_map/occupancy_all_<agent_id>，没有读取目标真值或隐藏 evaluator 信息。
 - 每个 witness 都记录了 CPU、内存、swap、PID、warmup、observe 和速度上限。
@@ -54,7 +63,7 @@ M0-V 报告确认以下前置条件为真：
 1. TARGET_SEARCH_SEMANTICS_MISSING：还没有把 C² 公开地图进度转换成自有三维目标搜索任务的目标定义。
 2. TARGET_OPPORTUNITY_AUDIT_MISSING：还没有机器审计 range、FoV、LOS、表面朝向、dwell 和 source_observation_id。
 3. ORACLE_BRACKET_MISSING：还没有 oracle 可行性和上界分数，所以不知道任务是否太简单、太难或不可行。
-4. OVERLAY_ACTION_SCHEMA_MISSING：还没有安全 overlay，不能从外部 Python 直接抢发 C² 的 B-spline 轨迹。
+4. OVERLAY_RUNTIME_ADMISSION_MISSING：静态动作合同已就绪，但隔离 C++ overlay 还没有在运行时生成候选、验证路线并完成唯一轨迹所有权仲裁；仍绝不能从外部 Python 直接抢发 C² 的 B-spline 轨迹。
 5. BASELINE_BRACKET_MISSING：还没有在同一任务层上跑 random、frontier、greedy/auction 和学习基线。
 6. FORMAL_FAILURE_DENOMINATOR_MISSING：smoke 的失败和重试已有记录，但正式方法对比的失败分母还没有冻结。
 

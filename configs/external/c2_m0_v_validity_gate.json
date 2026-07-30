@@ -6,6 +6,7 @@
   "history_gate_path": "reports/benchmark-qualification/c2/m0-h-history-gate-v1.json",
   "observation_schema_gate_path": "reports/benchmark-qualification/c2/observation-schema-gate-v1.json",
   "scene_reset_audit_path": "reports/benchmark-qualification/c2/scene-reset-gate-v1.json",
+  "overlay_schema_gate_path": "reports/benchmark-qualification/c2/overlay-schema-audit-v1.json",
   "required_open_blockers": [
     {
       "blocker_id": "TARGET_SEARCH_SEMANTICS_MISSING",
@@ -23,9 +24,9 @@
       "required_evidence": ["oracle feasibility report", "oracle score", "infeasible-case accounting"]
     },
     {
-      "blocker_id": "OVERLAY_ACTION_SCHEMA_MISSING",
-      "reason": "The safe C2 overlay that maps method decisions to one trajectory owner has not been admitted.",
-      "required_evidence": ["DecisionSnapshot schema", "single trajectory owner proof", "applied route lineage"]
+      "blocker_id": "OVERLAY_RUNTIME_ADMISSION_MISSING",
+      "reason": "The static high-level action schema is audited, but no independently built C++ overlay has yet generated candidates, validated a route or arbitrated runtime ownership.",
+      "required_evidence": ["isolated overlay worktree", "native candidate generation and route validation", "single-owner runtime smoke", "paired native/overlay receipt lineage"]
     },
     {
       "blocker_id": "BASELINE_BRACKET_MISSING",

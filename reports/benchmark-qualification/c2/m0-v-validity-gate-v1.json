@@ -9,6 +9,7 @@
     "protocol_audit_passed": true,
     "history_gate_passed": true,
     "observation_schema_gate_passed": true,
+    "overlay_schema_gate_passed": true,
     "scene_reset_audit_passed": true,
     "task_progress_scene_count": 3,
     "task_progress_scenes": [
@@ -49,12 +50,13 @@
       ]
     },
     {
-      "blocker_id": "OVERLAY_ACTION_SCHEMA_MISSING",
-      "reason": "The safe C2 overlay that maps method decisions to one trajectory owner has not been admitted.",
+      "blocker_id": "OVERLAY_RUNTIME_ADMISSION_MISSING",
+      "reason": "The static high-level action schema is audited, but no independently built C++ overlay has yet generated candidates, validated a route or arbitrated runtime ownership.",
       "required_evidence": [
-        "DecisionSnapshot schema",
-        "single trajectory owner proof",
-        "applied route lineage"
+        "isolated overlay worktree",
+        "native candidate generation and route validation",
+        "single-owner runtime smoke",
+        "paired native/overlay receipt lineage"
       ]
     },
     {

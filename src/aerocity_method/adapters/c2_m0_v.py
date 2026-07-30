@@ -23,7 +23,7 @@ KNOWN_BLOCKER_IDS = frozenset(
         "SCENE_ASSET_RESET_AUDIT_MISSING",
         "TARGET_OPPORTUNITY_AUDIT_MISSING",
         "ORACLE_BRACKET_MISSING",
-        "OVERLAY_ACTION_SCHEMA_MISSING",
+        "OVERLAY_RUNTIME_ADMISSION_MISSING",
         "BASELINE_BRACKET_MISSING",
         "FORMAL_FAILURE_DENOMINATOR_MISSING",
     }
@@ -172,6 +172,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     history_path = str(config.get("history_gate_path", ""))
     observation_schema_path = str(config.get("observation_schema_gate_path", ""))
     scene_reset_path = str(config.get("scene_reset_audit_path", ""))
+    overlay_schema_path = str(config.get("overlay_schema_gate_path", ""))
     blockers = tuple(
         ValidityBlocker.from_dict(row) for row in config.get("required_open_blockers", ())
     )
@@ -196,6 +197,12 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors,
         "OBSERVATION_SCHEMA_GATE",
     )
+    overlay_schema_gate = _read_optional_json(
+        root,
+        overlay_schema_path,
+        errors,
+        "OVERLAY_SCHEMA_GATE",
+    )
     scene_reset_path_resolved = root / scene_reset_path
     scene_reset_gate = (
         read_json_object(scene_reset_path_resolved)
@@ -205,6 +212,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     protocol_audit_passed = protocol_audit.get("status") == "PASS"
     history_gate_passed = history_gate.get("status") == "PASS"
     observation_schema_passed = observation_schema_gate.get("status") == "PASS"
+    overlay_schema_passed = overlay_schema_gate.get("status") == "PASS"
     scene_reset_passed = scene_reset_gate.get("status") == "PASS"
     if not protocol_audit_passed:
         errors.append("PROTOCOL_AUDIT_NOT_PASS")
@@ -212,6 +220,8 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors.append("M0_H_HISTORY_GATE_NOT_PASS")
     if not observation_schema_passed:
         errors.append("OBSERVATION_SCHEMA_GATE_NOT_PASS")
+    if not overlay_schema_passed:
+        errors.append("OVERLAY_SCHEMA_GATE_NOT_PASS")
     expected_open_blockers = set(KNOWN_BLOCKER_IDS)
     if scene_reset_passed:
         expected_open_blockers.discard("SCENE_ASSET_RESET_AUDIT_MISSING")
@@ -265,6 +275,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
             "protocol_audit_passed": protocol_audit_passed,
             "history_gate_passed": history_gate_passed,
             "observation_schema_gate_passed": observation_schema_passed,
+            "overlay_schema_gate_passed": overlay_schema_passed,
             "scene_reset_audit_passed": scene_reset_passed,
             "task_progress_scene_count": len(progress_scenes),
             "task_progress_scenes": sorted(progress_scenes),

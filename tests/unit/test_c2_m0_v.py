@@ -22,6 +22,7 @@ def test_c2_m0_v_repository_gate_is_not_ready_but_preconditions_pass():
     assert report["precondition_errors"] == []
     assert len(report["open_blockers"]) == 6
     assert report["passed_preconditions"]["scene_reset_audit_passed"] is True
+    assert report["passed_preconditions"]["overlay_schema_gate_passed"] is True
     validity = report["validity_report"]
     assert validity["status"] == "VALIDITY_NOT_READY"
     assert "NO_TARGETS" in validity["reasons"]
