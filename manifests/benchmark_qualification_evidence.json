@@ -1,0 +1,151 @@
+{
+  "candidates": [
+    {
+      "adapter_status": "partial",
+      "anti_leakage_status": "passed",
+      "benchmark_id": "marvel",
+      "claim_limit": "Two-dimensional constrained-FoV development benchmark only; it cannot establish 3D aerial-search performance.",
+      "evidence_artifacts": [
+        "reports/benchmark-qualification/marvel/audit.json",
+        "reports/external-smoke/marvel.json",
+        "external/smoke/marvel/episode-0.json",
+        "external/smoke/marvel/native-baselines.json"
+      ],
+      "license_status": "clear",
+      "reproduction_attempted": true,
+      "reproduction_status": "passed",
+      "scenario_count": 99,
+      "score_justifications": {
+        "anti_leakage": "Training and upstream test directories are separate and the exact smoke map is excluded in the v2 protocol; a separate validation family is still required for final training.",
+        "license": "The repository carries an MIT license.",
+        "migration_cost": "Pure Python simulator, checkpoint and existing candidate adapter make iteration inexpensive compared with ROS simulators.",
+        "multi_agent_fault": "The policy supports multiple robots, but native agent deletion, health evidence and fault continuation are absent and require an adapter-level test.",
+        "reproducibility": "Dependency audit and CPU compatibility smoke pass; exact CUDA environment and the paper-scale 100-map table have not been reproduced.",
+        "scene_diversity": "The checkout contains 4000 training maps and 100 test maps; one smoke map is excluded, leaving 99 frozen test maps from the same planar generator family.",
+        "sensor_realism": "The simulator enforces range, heading and constrained FoV over occupancy geometry, but it does not provide a physics-grade depth or LiDAR sensor.",
+        "strong_baseline": "ICRA 2025 MARVEL code and checkpoint are locked and one official checkpoint episode plus four transparent selectors execute locally.",
+        "task_fit": "Native multi-robot exploration and waypoint-heading decisions fit the low-cost development interface, but the task is planar rather than 3D aerial search."
+      },
+      "scores": {
+        "anti_leakage": 4.0,
+        "license": 5.0,
+        "migration_cost": 4.5,
+        "multi_agent_fault": 2.5,
+        "reproducibility": 4.0,
+        "scene_diversity": 4.2,
+        "sensor_realism": 3.0,
+        "strong_baseline": 4.5,
+        "task_fit": 3.8
+      },
+      "source_locked": true,
+      "spatial_dimension": 2
+    },
+    {
+      "adapter_status": "partial",
+      "anti_leakage_status": "passed",
+      "benchmark_id": "c2-explorer-marsim",
+      "claim_limit": "CPU PCL runtime and public occupied-surface progress evidence only; frozen two-UAV CPU/PCL cases pass on cubicle_office and octa_maze, and public TaskProgress smokes pass on all three upstream scenes. Exact upstream OpenGL rendering, target-search semantics, method-scale comparison and a QD+RL adapter are not claimed.",
+      "evidence_artifacts": [
+        "reports/benchmark-qualification/c2/audit-v5.json",
+        "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff/case-summary.json",
+        "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff/runtime.json",
+        "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-task-progress-v1-r4/case-summary.json",
+        "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-task-progress-v1-r4/task-progress.json",
+        "reports/benchmark-qualification/c2/m0-h-history-gate-v1.json",
+        "reports/benchmark-qualification/c2/m0-v-validity-gate-v1.json",
+        "reports/benchmark-qualification/c2/observation-schema-gate-v1.json",
+        "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-diagnostic-v5-r10-hotlogoff/case-summary.json",
+        "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-diagnostic-v5-r10-hotlogoff/runtime.json",
+        "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-task-progress-v1-r4/case-summary.json",
+        "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-task-progress-v1-r4/task-progress.json",
+        "reports/benchmark-qualification/c2/open-plan-office-cpu-2uav-task-progress-v1-r4/case-summary.json",
+        "reports/benchmark-qualification/c2/open-plan-office-cpu-2uav-task-progress-v1-r4/task-progress.json",
+        "reports/benchmark-qualification/c2/scene-reset-gate-v1.json"
+      ],
+      "license_status": "clear",
+      "reproduction_attempted": true,
+      "reproduction_status": "passed",
+      "scenario_count": 3,
+      "score_justifications": {
+        "anti_leakage": "Development, frozen-test and diagnostic scenes are disjoint in the adapter contract, but the small scene count limits holdout strength.",
+        "license": "The repository carries an Apache-2.0 license.",
+        "migration_cost": "ROS Noetic, MARSIM, LKH, large CPU demand and renderer compatibility boundaries make integration expensive.",
+        "multi_agent_fault": "The source natively supports multiple UAVs and communication-aware allocation, but explicit agent-loss injection is not yet connected.",
+        "reproducibility": "ROS packages compile and the CPU PCL compatibility runner passes frozen two-UAV cases on cubicle_office and octa_maze with upstream scene-specific starts and 16 CPUs. A separate TaskProgress probe also passes on open_plan_office, cubicle_office and octa_maze using only public occupied-surface map streams. This establishes only CPU/PCL runtime and public progress smoke evidence: exact upstream OpenGL rendering, repeated performance reproduction and a method adapter remain pending.",
+        "scene_diversity": "Three structurally different MARSIM scenes exist and all now have public task-progress smoke evidence, but this is much smaller than MARVEL and independent generated holdouts remain necessary.",
+        "sensor_realism": "LiDAR point clouds, occlusion and quadrotor dynamics are present; local qualification uses the upstream CPU PCL renderer because the upstream OpenGL renderer crashes headlessly.",
+        "strong_baseline": "The 2026 C2-Explorer method and its task-native planner are available at a locked Apache-2.0 commit.",
+        "task_fit": "Native 3D multi-UAV exploration, task allocation and trajectory execution closely match the intended external task."
+      },
+      "scores": {
+        "anti_leakage": 3.5,
+        "license": 5.0,
+        "migration_cost": 1.8,
+        "multi_agent_fault": 4.0,
+        "reproducibility": 2.0,
+        "scene_diversity": 3.2,
+        "sensor_realism": 3.8,
+        "strong_baseline": 4.5,
+        "task_fit": 4.8
+      },
+      "source_locked": true,
+      "spatial_dimension": 3
+    },
+    {
+      "adapter_status": "partial",
+      "anti_leakage_status": "not_run",
+      "benchmark_id": "falcon",
+      "claim_limit": "Clean build and two single-UAV 3D runtime smokes pass. FALCON still lacks native multi-UAV allocation, faults, QD/RL and target-search metrics; root licensing is unresolved, so only isolated local execution is claimed.",
+      "evidence_artifacts": [
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/summary.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/build.log",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/container-inspect.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/compatibility.diff",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/summary.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/build.log",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/container-inspect.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/compatibility.diff",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/summary.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/build.log",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/container-inspect.json",
+        "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/compatibility.diff",
+        "reports/benchmark-qualification/falcon/runtime-power-plant-r2/summary.json",
+        "reports/benchmark-qualification/falcon/runtime-power-plant-r2/roslaunch.log",
+        "reports/benchmark-qualification/falcon/runtime-power-plant-r2/container-inspect.json",
+        "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/summary.json",
+        "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/roslaunch.log",
+        "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/container-inspect.json",
+        "reports/benchmark-qualification/falcon/audit.json"
+      ],
+      "license_status": "unresolved",
+      "reproduction_attempted": true,
+      "reproduction_status": "passed",
+      "scenario_count": 2,
+      "score_justifications": {
+        "anti_leakage": "Scene families can be separated, but no method adapter or frozen evaluator contract was completed before terminal screening.",
+        "license": "No root license file was found, so reuse rights remain unresolved.",
+        "migration_cost": "Open3D, CUDA, ROS Noetic, GPU/EGL settings and an RTX-specific compatibility patch create high build and maintenance cost.",
+        "multi_agent_fault": "No native multi-UAV allocation or agent-loss continuation interface is present.",
+        "reproducibility": "A clean Noetic workspace builds all 22 packages at the locked commit with one RTX 4090 architecture-line patch. Strict runtime gates pass on the 3D power_plant point cloud and 3D duplex_office mesh with depth, odometry, planning commands, motion and coverage growth.",
+        "scene_diversity": "The repository includes six provided maps, but only duplex_office and power_plant are configured as native 3D tasks; custom maps are supported but have not yet been admitted.",
+        "sensor_realism": "Mesh and CUDA point-cloud rendering provide relevant geometry and occlusion when the stack is runnable.",
+        "strong_baseline": "FALCON is a peer-reviewed IEEE Transactions on Robotics exploration planner with an official repository.",
+        "task_fit": "The task is 3D aerial exploration, but the released pipeline is single-UAV and lacks the multi-agent decision surface required by the method."
+      },
+      "scores": {
+        "anti_leakage": 2.5,
+        "license": 0.0,
+        "migration_cost": 1.0,
+        "multi_agent_fault": 0.5,
+        "reproducibility": 4.2,
+        "scene_diversity": 2.7,
+        "sensor_realism": 4.2,
+        "strong_baseline": 4.5,
+        "task_fit": 3.0
+      },
+      "source_locked": true,
+      "spatial_dimension": 3
+    }
+  ],
+  "schema_version": "benchmark-qualification-evidence-v2"
+}

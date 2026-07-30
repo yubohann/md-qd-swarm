@@ -1,0 +1,22 @@
+{
+  "schema_version": "aerocity-method-m0-v1",
+  "experiment_id": "toy-g0-v1",
+  "signal_metric": "CPE-LCA",
+  "signal_direction": "lower",
+  "signal_tolerance": 0.0,
+  "validity_thresholds": {
+    "minimum_legal_fraction": 0.95,
+    "minimum_reachable_fraction": 0.9,
+    "minimum_observable_fraction": 0.75,
+    "minimum_independent_units": 4,
+    "minimum_bracket_gap": 0.05,
+    "minimum_rich_dimensions": 2
+  },
+  "budget": {
+    "wall_clock_seconds": 30.0,
+    "memory_mb": 512.0,
+    "environment_interactions": 32.0,
+    "gradient_updates": 8.0
+  }
+}
+

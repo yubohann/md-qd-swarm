@@ -1,0 +1,21 @@
+{
+  "schema_version": "aerocity-method-m0-v1",
+  "source_repository": "experiments/md_qd_swarm",
+  "source_head": "7c4acbab87aed3f88e19113d987079e762bdca65",
+  "source_worktree_was_dirty": true,
+  "distribution_status": "local-owner-authorized-only",
+  "files": {
+    "src/md_qd_swarm/method/io_contract.py": "9f3bc818703dc28ec0fb187572287fded6377e696ea20cd9d3d0325d9ea4971f",
+    "src/md_qd_swarm/runtime/receipts.py": "dbbe032e05b2056ff08ff255590446a3dc9c750a8aa30484b23cf47d169e5c05",
+    "src/md_qd_swarm/method/rb_sf_sac.py": "657e553bcc0e90391a1adc83b3a9a9752abe3ed9cb6db96ca1fe97a3f21b3676",
+    "src/md_qd_swarm/method/policy_contract.py": "18fced83ec0f4b821b6a8eae5fff2cae6f6859c45182b68fb8400a5e66f28589",
+    "src/md_qd_swarm/method/process_boundary.py": "6600ea7de0c1c28f7309b0b42a3d967098131696118d2a4470cdc4113f650cd2",
+    "tests/test_receipts.py": "6544fbac1fab362193586e8fd95be5d5752e0c0391a9659ca199f4e314b258dc",
+    "tests/test_rb_sf_sac.py": "eb109685596fa53d053f0717269aa76f567e57cb19efe37f4c77aae5ed84eabd",
+    "tests/test_method_process_boundary.py": "1ebcf4d1be198e28ee8fd0632f4949179078347d2e19dfad5a6c9d2dcff65576",
+    "tests/test_neural_selector.py": "215fc8b94138e0e047211197456377ba110b7f17c4c24bef064d9057ca0850ef",
+    "tests/test_native_execution_receipt.py": "97c91529c54cac1bfedcd4289b181fa7bf006e1c091db13323deb870ad84e61f"
+  },
+  "reuse_mode": "semantic-rewrite-with-golden-test-migration"
+}
+

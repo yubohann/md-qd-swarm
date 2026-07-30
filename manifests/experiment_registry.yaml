@@ -1,0 +1,30 @@
+{
+  "schema_version": "aerocity-method-m0-v1",
+  "entries": [
+    {
+      "experiment_id": "toy-g0-v1",
+      "stage": "M0-G0",
+      "adapter": "internal-toy",
+      "status": "admitted",
+      "config": "configs/toy/g0.json",
+      "split": "toy-development-v1"
+    },
+    {
+      "experiment_id": "marvel-smoke-v1",
+      "stage": "M1",
+      "adapter": "MARVEL",
+      "status": "pending_admission",
+      "config": "pending",
+      "split": "pending"
+    },
+    {
+      "experiment_id": "aerocity-public-v1",
+      "stage": "M4",
+      "adapter": "AeroCityBench-public",
+      "status": "pending_admission",
+      "config": "pending",
+      "split": "pending"
+    }
+  ]
+}
+
