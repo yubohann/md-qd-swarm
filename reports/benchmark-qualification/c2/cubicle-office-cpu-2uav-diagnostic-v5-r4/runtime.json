@@ -1,0 +1,201 @@
+{
+  "agents": 2,
+  "agents_evidence": [
+    {
+      "agent_id": 1,
+      "cloud_messages": 132,
+      "command_messages": 2931,
+      "emergency_vector_limit_mps": 5.629165,
+      "emergency_vector_speed": false,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        0.0,
+        0.9999999655943669
+      ],
+      "hard_component_exceedance_count": 0,
+      "hard_component_exceedance_ratio": 0.0,
+      "hard_component_limit_mps": 3.25,
+      "last_position": [
+        7.205564907690691,
+        2.7533012769724543,
+        1.4460420822449525
+      ],
+      "longest_hard_component_exceedance_s": 0.0,
+      "max_cloud_points": 11360,
+      "max_displacement_m": 20.892583,
+      "maximum_absolute_component_mps": 2.296784,
+      "maximum_vector_speed_mps": 2.700302,
+      "maximum_z_m": 1.7412881794047683,
+      "minimum_z_m": 0.9999999651550953,
+      "odom_messages": 5762,
+      "p95_vector_speed_mps": 2.339953,
+      "p99_absolute_component_mps": 2.205563,
+      "p99_vector_speed_mps": 2.521685,
+      "sustained_component_overspeed": false,
+      "tracking_evidence": {
+        "command_velocity": {
+          "emergency_vector_limit_mps": 5.629165,
+          "emergency_vector_speed": false,
+          "hard_component_exceedance_count": 0,
+          "hard_component_exceedance_ratio": 0.0,
+          "hard_component_limit_mps": 3.25,
+          "longest_hard_component_exceedance_s": 0.0,
+          "maximum_absolute_component_mps": 2.187703,
+          "maximum_vector_speed_mps": 2.697574,
+          "p95_vector_speed_mps": 2.462613,
+          "p99_absolute_component_mps": 2.164225,
+          "p99_vector_speed_mps": 2.650762,
+          "sustained_component_overspeed": false,
+          "velocity_sample_count": 2931
+        },
+        "maximum_command_acceleration_component_mps2": 2.725797,
+        "maximum_position_tracking_error_m": 1.183432,
+        "maximum_velocity_tracking_error_mps": 1.360136,
+        "nonpositive_odom_interval_count": 0,
+        "odom_timestamp_intervals": {
+          "maximum_s": 0.029886007,
+          "minimum_s": 5.5075e-05,
+          "p50_s": 0.005004406,
+          "p99_s": 0.01826334
+        },
+        "overspeed_events": [],
+        "overspeed_events_truncated": false,
+        "pose_delta_velocity": {
+          "emergency_vector_limit_mps": 5.629165,
+          "emergency_vector_speed": false,
+          "hard_component_exceedance_count": 0,
+          "hard_component_exceedance_ratio": 0.0,
+          "hard_component_limit_mps": 3.25,
+          "longest_hard_component_exceedance_s": 0.0,
+          "maximum_absolute_component_mps": 2.296881,
+          "maximum_vector_speed_mps": 2.70033,
+          "p95_vector_speed_mps": 2.340015,
+          "p99_absolute_component_mps": 2.205543,
+          "p99_vector_speed_mps": 2.521675,
+          "sustained_component_overspeed": false,
+          "velocity_sample_count": 5761
+        },
+        "receive_intervals": {
+          "maximum_s": 0.064653406,
+          "minimum_s": 5.869e-06,
+          "p50_s": 2.1471e-05,
+          "p99_s": 0.048910615
+        }
+      },
+      "velocity_sample_count": 5762
+    },
+    {
+      "agent_id": 2,
+      "cloud_messages": 135,
+      "command_messages": 2960,
+      "emergency_vector_limit_mps": 5.629165,
+      "emergency_vector_speed": false,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        -1.0,
+        0.9999999667715495
+      ],
+      "hard_component_exceedance_count": 0,
+      "hard_component_exceedance_ratio": 0.0,
+      "hard_component_limit_mps": 3.25,
+      "last_position": [
+        -8.385979229251213,
+        -11.251331328719356,
+        1.5308296192093356
+      ],
+      "longest_hard_component_exceedance_s": 0.0,
+      "max_cloud_points": 11301,
+      "max_displacement_m": 17.518651,
+      "maximum_absolute_component_mps": 2.17938,
+      "maximum_vector_speed_mps": 2.851746,
+      "maximum_z_m": 1.995261484995046,
+      "minimum_z_m": 0.9687687387931485,
+      "odom_messages": 5733,
+      "p95_vector_speed_mps": 2.680225,
+      "p99_absolute_component_mps": 2.149827,
+      "p99_vector_speed_mps": 2.821037,
+      "sustained_component_overspeed": false,
+      "tracking_evidence": {
+        "command_velocity": {
+          "emergency_vector_limit_mps": 5.629165,
+          "emergency_vector_speed": false,
+          "hard_component_exceedance_count": 0,
+          "hard_component_exceedance_ratio": 0.0,
+          "hard_component_limit_mps": 3.25,
+          "longest_hard_component_exceedance_s": 0.0,
+          "maximum_absolute_component_mps": 2.201361,
+          "maximum_vector_speed_mps": 2.913433,
+          "p95_vector_speed_mps": 2.868206,
+          "p99_absolute_component_mps": 2.167012,
+          "p99_vector_speed_mps": 2.904142,
+          "sustained_component_overspeed": false,
+          "velocity_sample_count": 2960
+        },
+        "maximum_command_acceleration_component_mps2": 2.121696,
+        "maximum_position_tracking_error_m": 1.099536,
+        "maximum_velocity_tracking_error_mps": 1.724415,
+        "nonpositive_odom_interval_count": 0,
+        "odom_timestamp_intervals": {
+          "maximum_s": 0.03514266,
+          "minimum_s": 5.6505e-05,
+          "p50_s": 0.005003691,
+          "p99_s": 0.018377066
+        },
+        "overspeed_events": [],
+        "overspeed_events_truncated": false,
+        "pose_delta_velocity": {
+          "emergency_vector_limit_mps": 5.629165,
+          "emergency_vector_speed": false,
+          "hard_component_exceedance_count": 0,
+          "hard_component_exceedance_ratio": 0.0,
+          "hard_component_limit_mps": 3.25,
+          "longest_hard_component_exceedance_s": 0.0,
+          "maximum_absolute_component_mps": 2.180141,
+          "maximum_vector_speed_mps": 2.851825,
+          "p95_vector_speed_mps": 2.680289,
+          "p99_absolute_component_mps": 2.149927,
+          "p99_vector_speed_mps": 2.821019,
+          "sustained_component_overspeed": false,
+          "velocity_sample_count": 5732
+        },
+        "receive_intervals": {
+          "maximum_s": 0.060132385,
+          "minimum_s": 6.001e-06,
+          "p50_s": 2.1685e-05,
+          "p99_s": 0.049275636
+        }
+      },
+      "velocity_sample_count": 5733
+    }
+  ],
+  "case_id": "cubicle-office-cpu-2uav-diagnostic-v5-r4",
+  "claim_limit": "Headless CPU-renderer compatibility run; not an exact OpenGL upstream reproduction",
+  "configured_max_velocity_mps": 2.0,
+  "failures": [],
+  "initial_positions": {
+    "agent_1": [
+      -13.5,
+      0.0,
+      1.0
+    ],
+    "agent_2": [
+      -13.5,
+      -1.0,
+      1.0
+    ]
+  },
+  "map": "cubicle_office",
+  "maximum_reasonable_displacement_m": 65.0,
+  "observe_seconds": 30.0,
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-runtime-qualification-v4",
+  "speed_tolerance_ratio": 1.5,
+  "status": "PASS",
+  "trigger_time_s": 12.018485876,
+  "velocity_limit_semantics": "component_wise_upstream_bspline_limit",
+  "warmup_seconds": 12.0
+}

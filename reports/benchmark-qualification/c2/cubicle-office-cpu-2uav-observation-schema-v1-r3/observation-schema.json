@@ -1,0 +1,40 @@
+{
+  "agents": 2,
+  "case_id": "cubicle-office-cpu-2uav-observation-schema-v1-r3",
+  "claim_limit": "Public stream-schema witness only. It proves neither target visibility, line-of-sight, dwell, detector accuracy, task validity nor method performance.",
+  "failures": [],
+  "invalid_messages": {},
+  "map": "cubicle_office",
+  "observe_seconds": 30.0,
+  "public_topics": {
+    "geometry_cloud": "/quad_<agent_id>/pcl_render_node/cloud",
+    "odometry": "/lidar_slam/odom_<agent_id>",
+    "sensor_pose": "/quad_<agent_id>/pcl_render_node/sensor_pose"
+  },
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-observation-schema-v1",
+  "source_observation_id_scheme": "c2-cloud-a{agent}-{stamp_secs}-{stamp_nsecs}-{header_seq}-{local_ordinal}",
+  "status": "PASS",
+  "stream_summary": {
+    "agents": {
+      "1": {
+        "geometry_cloud_messages": 183,
+        "nonempty_geometry_cloud_messages": 183,
+        "odometry_messages": 8218,
+        "ready": true,
+        "sensor_pose_messages": 199,
+        "unique_source_observation_ids": 183
+      },
+      "2": {
+        "geometry_cloud_messages": 187,
+        "nonempty_geometry_cloud_messages": 187,
+        "odometry_messages": 8190,
+        "ready": true,
+        "sensor_pose_messages": 201,
+        "unique_source_observation_ids": 187
+      }
+    },
+    "all_agents_ready": true
+  },
+  "warmup_seconds": 12.0
+}

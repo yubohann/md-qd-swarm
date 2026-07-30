@@ -1,0 +1,2140 @@
+... logging to /root/.ros/log/21ec1402-8bb7-11f1-8a63-5a7ffd6f8fdf/roslaunch-6eee5a23fcfe-1.log
+Checking log directory for disk usage. This may take a while.
+Press Ctrl-C to interrupt
+Done checking log file disk usage. Usage is <1GB.
+]2;/qualification/c2_cpu.launch
+[1mstarted roslaunch server http://6eee5a23fcfe:33669/[0m
+
+SUMMARY
+========
+
+PARAMETERS
+ * /map_pub/add_boundary: 1
+ * /map_pub/downsample_res: 0.1
+ * /map_pub/is_bridge: 0
+ * /map_pub/map_offset_x: 0.0
+ * /map_pub/map_offset_y: 0.0
+ * /map_pub/map_offset_z: 0.0
+ * /quad_1/acvrp_solver_1/exploration/drone_id: 1
+ * /quad_1/acvrp_solver_1/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_1/acvrp_solver_1/exploration/problem_id: 2
+ * /quad_1/cascadePID_node/angle_stable_time: 0.5
+ * /quad_1/cascadePID_node/controller_rate: 200
+ * /quad_1/cascadePID_node/damping_ratio: 1.0
+ * /quad_1/cascadePID_node/drone_id: 1
+ * /quad_1/cascadePID_node/init_state_x: -13.5
+ * /quad_1/cascadePID_node/init_state_y: 0
+ * /quad_1/cascadePID_node/init_state_yaw: 0.0
+ * /quad_1/cascadePID_node/init_state_z: 1
+ * /quad_1/cascadePID_node/quadrotor_name: quad_1
+ * /quad_1/exploration_node_1/astar/allocate_num: 1000000
+ * /quad_1/exploration_node_1/astar/lambda_heu: 10.0
+ * /quad_1/exploration_node_1/astar/max_search_time: 0.003
+ * /quad_1/exploration_node_1/astar/resolution_astar: 0.3
+ * /quad_1/exploration_node_1/bspline/limit_acc: 2.0
+ * /quad_1/exploration_node_1/bspline/limit_ratio: 1.1
+ * /quad_1/exploration_node_1/bspline/limit_vel: 2.0
+ * /quad_1/exploration_node_1/color_a: 1.0
+ * /quad_1/exploration_node_1/color_b: 0.0
+ * /quad_1/exploration_node_1/color_g: 0.0
+ * /quad_1/exploration_node_1/color_r: 1.0
+ * /quad_1/exploration_node_1/communication/connection_threshold: 5.0
+ * /quad_1/exploration_node_1/communication/heartbeat_interval: 0.04
+ * /quad_1/exploration_node_1/communication/neighbor_timeout: 2.0
+ * /quad_1/exploration_node_1/exploration/am: 2.0
+ * /quad_1/exploration_node_1/exploration/center_stay_bonus: 8.0
+ * /quad_1/exploration_node_1/exploration/center_switch_penalty: 8.0
+ * /quad_1/exploration_node_1/exploration/drone_id: 1
+ * /quad_1/exploration_node_1/exploration/drone_num: 2.0
+ * /quad_1/exploration_node_1/exploration/init_plan_num: 2
+ * /quad_1/exploration_node_1/exploration/max_decay: 0.8
+ * /quad_1/exploration_node_1/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_1/exploration_node_1/exploration/prob_type: 2
+ * /quad_1/exploration_node_1/exploration/refine_local: True
+ * /quad_1/exploration_node_1/exploration/refined_num: 7
+ * /quad_1/exploration_node_1/exploration/refined_radius: 5.0
+ * /quad_1/exploration_node_1/exploration/top_view_num: 15
+ * /quad_1/exploration_node_1/exploration/tsp_dir: /workspace/src/sw...
+ * /quad_1/exploration_node_1/exploration/vm: 2.0
+ * /quad_1/exploration_node_1/exploration/vz: 2.0
+ * /quad_1/exploration_node_1/exploration/w_dir: 1.5
+ * /quad_1/exploration_node_1/exploration/yd: 1.0471975333333332
+ * /quad_1/exploration_node_1/exploration/ydd: 1.5707963
+ * /quad_1/exploration_node_1/frontier/candidate_dphi: 0.2617993833333333
+ * /quad_1/exploration_node_1/frontier/candidate_rmax: 1.0
+ * /quad_1/exploration_node_1/frontier/candidate_rmin: 0.5
+ * /quad_1/exploration_node_1/frontier/candidate_rnum: 3
+ * /quad_1/exploration_node_1/frontier/cluster_min: 60
+ * /quad_1/exploration_node_1/frontier/cluster_size_xy: 3.0
+ * /quad_1/exploration_node_1/frontier/cluster_size_z: 3.0
+ * /quad_1/exploration_node_1/frontier/down_sample: 1
+ * /quad_1/exploration_node_1/frontier/min_candidate_clearance: 0.11
+ * /quad_1/exploration_node_1/frontier/min_candidate_dist: 0.5
+ * /quad_1/exploration_node_1/frontier/min_view_finish_fraction: 0.2
+ * /quad_1/exploration_node_1/frontier/min_visib_num: 10
+ * /quad_1/exploration_node_1/fsm/attempt_interval: 0.5
+ * /quad_1/exploration_node_1/fsm/debug_opt_output: False
+ * /quad_1/exploration_node_1/fsm/meeting_opt_interval: 2.5
+ * /quad_1/exploration_node_1/fsm/opt_reject_backoff: 0.8
+ * /quad_1/exploration_node_1/fsm/opt_reject_backoff_max: 2.5
+ * /quad_1/exploration_node_1/fsm/opt_retry_interval: 0.35
+ * /quad_1/exploration_node_1/fsm/opt_retry_max: 4
+ * /quad_1/exploration_node_1/fsm/opt_wait_timeout: 2.5
+ * /quad_1/exploration_node_1/fsm/repeat_send_num: 1
+ * /quad_1/exploration_node_1/fsm/replan_time: 0.2
+ * /quad_1/exploration_node_1/fsm/state_fresh_timeout: 1.2
+ * /quad_1/exploration_node_1/fsm/thresh_replan1: 0.2
+ * /quad_1/exploration_node_1/fsm/thresh_replan2: 0.2
+ * /quad_1/exploration_node_1/fsm/thresh_replan3: 1.5
+ * /quad_1/exploration_node_1/manager/control_points_distance: 0.5
+ * /quad_1/exploration_node_1/manager/local_segment_length: 6.0
+ * /quad_1/exploration_node_1/manager/max_acc: 2.0
+ * /quad_1/exploration_node_1/manager/max_vel: 2.0
+ * /quad_1/exploration_node_1/manager/max_yawdot: 2.0943950666666664
+ * /quad_1/exploration_node_1/manager/min_time: True
+ * /quad_1/exploration_node_1/manager/relax_time1: 0.3
+ * /quad_1/exploration_node_1/manager/relax_time2: 1.5
+ * /quad_1/exploration_node_1/manager/use_active_perception: True
+ * /quad_1/exploration_node_1/manager/use_geometric_path: True
+ * /quad_1/exploration_node_1/manager/use_kinodynamic_path: True
+ * /quad_1/exploration_node_1/manager/use_optimization: True
+ * /quad_1/exploration_node_1/map_ros/depth_filter_margin: 2
+ * /quad_1/exploration_node_1/map_ros/depth_filter_maxdist: 10
+ * /quad_1/exploration_node_1/map_ros/depth_filter_mindist: 0.2
+ * /quad_1/exploration_node_1/map_ros/esdf_slice_height: 0.5
+ * /quad_1/exploration_node_1/map_ros/frame_id: world
+ * /quad_1/exploration_node_1/map_ros/k_depth_scaling_factor: 1000.0
+ * /quad_1/exploration_node_1/map_ros/show_all_map: True
+ * /quad_1/exploration_node_1/map_ros/show_esdf_time: False
+ * /quad_1/exploration_node_1/map_ros/show_occ_time: False
+ * /quad_1/exploration_node_1/map_ros/skip_pixel: 2
+ * /quad_1/exploration_node_1/map_ros/virtual_ground_enable: True
+ * /quad_1/exploration_node_1/map_ros/virtual_ground_stride: 1.3
+ * /quad_1/exploration_node_1/map_ros/virtual_ground_z: 0.0
+ * /quad_1/exploration_node_1/map_ros/visualization_truncate_height: 16.0
+ * /quad_1/exploration_node_1/map_ros/visualization_truncate_low: -2.0
+ * /quad_1/exploration_node_1/optimization/algorithm1: 15
+ * /quad_1/exploration_node_1/optimization/algorithm2: 11
+ * /quad_1/exploration_node_1/optimization/dist0: 0.7
+ * /quad_1/exploration_node_1/optimization/ld_dist: 10.0
+ * /quad_1/exploration_node_1/optimization/ld_end: 0.5
+ * /quad_1/exploration_node_1/optimization/ld_feasi: 2.0
+ * /quad_1/exploration_node_1/optimization/ld_guide: 1.5
+ * /quad_1/exploration_node_1/optimization/ld_smooth: 5.0
+ * /quad_1/exploration_node_1/optimization/ld_start: 100.0
+ * /quad_1/exploration_node_1/optimization/ld_swarm: 5.0
+ * /quad_1/exploration_node_1/optimization/ld_time: 1.5
+ * /quad_1/exploration_node_1/optimization/ld_view: 0.0
+ * /quad_1/exploration_node_1/optimization/ld_waypt: 7.0
+ * /quad_1/exploration_node_1/optimization/max_acc: 2.0
+ * /quad_1/exploration_node_1/optimization/max_iteration_num1: 2
+ * /quad_1/exploration_node_1/optimization/max_iteration_num2: 2000
+ * /quad_1/exploration_node_1/optimization/max_iteration_num3: 200
+ * /quad_1/exploration_node_1/optimization/max_iteration_num4: 200
+ * /quad_1/exploration_node_1/optimization/max_iteration_time1: 0.0001
+ * /quad_1/exploration_node_1/optimization/max_iteration_time2: 0.005
+ * /quad_1/exploration_node_1/optimization/max_iteration_time3: 0.003
+ * /quad_1/exploration_node_1/optimization/max_iteration_time4: 0.003
+ * /quad_1/exploration_node_1/optimization/max_vel: 2.0
+ * /quad_1/exploration_node_1/optimization/swarm_safe_dist: 1.0
+ * /quad_1/exploration_node_1/partitioning/alpha_consistency: 1.15
+ * /quad_1/exploration_node_1/partitioning/ccl_step: 1
+ * /quad_1/exploration_node_1/partitioning/grid_size: 7.5
+ * /quad_1/exploration_node_1/partitioning/use_swarm_tf: True
+ * /quad_1/exploration_node_1/partitioning/w_distance: 1.0
+ * /quad_1/exploration_node_1/partitioning/w_global_dist_time: 1.0
+ * /quad_1/exploration_node_1/partitioning/w_global_turn_time: 1.0
+ * /quad_1/exploration_node_1/partitioning/w_global_z_change: 1.0
+ * /quad_1/exploration_node_1/perception_utils/lidar_bottom_angle: 0.08726646111111111
+ * /quad_1/exploration_node_1/perception_utils/lidar_left_angle: 1.0471975333333332
+ * /quad_1/exploration_node_1/perception_utils/lidar_max_dist: 22.0
+ * /quad_1/exploration_node_1/perception_utils/lidar_pitch: 0.0
+ * /quad_1/exploration_node_1/perception_utils/lidar_right_angle: 1.0471975333333332
+ * /quad_1/exploration_node_1/perception_utils/lidar_top_angle: 0.8726646111111112
+ * /quad_1/exploration_node_1/perception_utils/lidar_vis_dist: 1.0
+ * /quad_1/exploration_node_1/sdf_map/box_max_x: 15.6
+ * /quad_1/exploration_node_1/sdf_map/box_max_y: 15.1
+ * /quad_1/exploration_node_1/sdf_map/box_max_z: 2.0
+ * /quad_1/exploration_node_1/sdf_map/box_min_x: -14.7
+ * /quad_1/exploration_node_1/sdf_map/box_min_y: -15.7
+ * /quad_1/exploration_node_1/sdf_map/box_min_z: 0.5
+ * /quad_1/exploration_node_1/sdf_map/default_dist: 0.5
+ * /quad_1/exploration_node_1/sdf_map/ground_height: -1.0
+ * /quad_1/exploration_node_1/sdf_map/local_bound_inflate: 0.5
+ * /quad_1/exploration_node_1/sdf_map/local_map_margin: 50
+ * /quad_1/exploration_node_1/sdf_map/map_size_x: 31.0
+ * /quad_1/exploration_node_1/sdf_map/map_size_y: 31.0
+ * /quad_1/exploration_node_1/sdf_map/map_size_z: 4.0
+ * /quad_1/exploration_node_1/sdf_map/max_ray_length: 10.0
+ * /quad_1/exploration_node_1/sdf_map/no_drone_1: False
+ * /quad_1/exploration_node_1/sdf_map/obstacles_inflation: 0.199
+ * /quad_1/exploration_node_1/sdf_map/optimistic: False
+ * /quad_1/exploration_node_1/sdf_map/p_hit: 0.9
+ * /quad_1/exploration_node_1/sdf_map/p_max: 0.98
+ * /quad_1/exploration_node_1/sdf_map/p_min: 0.1
+ * /quad_1/exploration_node_1/sdf_map/p_miss: 0.48
+ * /quad_1/exploration_node_1/sdf_map/p_occ: 0.8
+ * /quad_1/exploration_node_1/sdf_map/resolution: 0.1
+ * /quad_1/exploration_node_1/sdf_map/signed_dist: True
+ * /quad_1/exploration_node_1/sdf_map/virtual_ceil_height: -10
+ * /quad_1/exploration_node_1/search/allocate_num: 100000
+ * /quad_1/exploration_node_1/search/check_num: 10
+ * /quad_1/exploration_node_1/search/horizon: 5.0
+ * /quad_1/exploration_node_1/search/init_max_tau: 1.0
+ * /quad_1/exploration_node_1/search/lambda_heu: 10.0
+ * /quad_1/exploration_node_1/search/max_acc: 2.0
+ * /quad_1/exploration_node_1/search/max_tau: 0.8
+ * /quad_1/exploration_node_1/search/max_vel: 2.0
+ * /quad_1/exploration_node_1/search/optimistic: False
+ * /quad_1/exploration_node_1/search/resolution_astar: 0.025
+ * /quad_1/exploration_node_1/search/time_resolution: 0.8
+ * /quad_1/exploration_node_1/search/vel_margin: 0.25
+ * /quad_1/exploration_node_1/search/w_time: 10.0
+ * /quad_1/odom_visualization/color/a: 1.0
+ * /quad_1/odom_visualization/color/b: 0.0
+ * /quad_1/odom_visualization/color/g: 0.0
+ * /quad_1/odom_visualization/color/r: 1.0
+ * /quad_1/odom_visualization/covariance_scale: 100.0
+ * /quad_1/odom_visualization/drone_id: 1
+ * /quad_1/odom_visualization/init_x: -13.5
+ * /quad_1/odom_visualization/init_y: 0
+ * /quad_1/odom_visualization/init_z: 1
+ * /quad_1/odom_visualization/mesh_resource: package://odom_vi...
+ * /quad_1/odom_visualization/quadrotor_name: quad1
+ * /quad_1/odom_visualization/robot_scale: 1.0
+ * /quad_1/pcl_render_node/collision_range: 0.3
+ * /quad_1/pcl_render_node/collisioncheck_enable: 0
+ * /quad_1/pcl_render_node/curvature_limit: 100.0
+ * /quad_1/pcl_render_node/downsample_res: 0.1
+ * /quad_1/pcl_render_node/drone_id: 1
+ * /quad_1/pcl_render_node/drone_num: 1
+ * /quad_1/pcl_render_node/dyn_mode: 2
+ * /quad_1/pcl_render_node/dyn_velocity: 3.0
+ * /quad_1/pcl_render_node/dynobj_enable: 0
+ * /quad_1/pcl_render_node/dynobject_num: 30
+ * /quad_1/pcl_render_node/dynobject_size: 0.6
+ * /quad_1/pcl_render_node/estimation_rate: 10.0
+ * /quad_1/pcl_render_node/hash_cubesize: 5.0
+ * /quad_1/pcl_render_node/is_360lidar: 1
+ * /quad_1/pcl_render_node/lidar_pitch: 0.0
+ * /quad_1/pcl_render_node/livox_linestep: 1.4
+ * /quad_1/pcl_render_node/min_raylength: 1.0
+ * /quad_1/pcl_render_node/output_pcd: 0
+ * /quad_1/pcl_render_node/polar_resolution: 0.2
+ * /quad_1/pcl_render_node/quadrotor_name: quad_1
+ * /quad_1/pcl_render_node/sensing_horizon: 55.0
+ * /quad_1/pcl_render_node/sensing_rate: 10.0
+ * /quad_1/pcl_render_node/use_avia_pattern: 0
+ * /quad_1/pcl_render_node/use_minicf_pattern: 1
+ * /quad_1/pcl_render_node/use_uav_extra_model: 1
+ * /quad_1/pcl_render_node/use_vlp32_pattern: 0
+ * /quad_1/pcl_render_node/vertical_fov: 90.0
+ * /quad_1/pcl_render_node/yaw_fov: 360.0
+ * /quad_1/quadrotor_dynamics/init_state_x: -13.5
+ * /quad_1/quadrotor_dynamics/init_state_y: 0
+ * /quad_1/quadrotor_dynamics/init_state_z: 1
+ * /quad_1/quadrotor_dynamics/mass: 1.9
+ * /quad_1/quadrotor_dynamics/quadrotor_name: quad_1
+ * /quad_1/quadrotor_dynamics/simulation_rate: 200
+ * /quad_1/traj_server_1/color_a: 1.0
+ * /quad_1/traj_server_1/color_b: 0.0
+ * /quad_1/traj_server_1/color_g: 0.0
+ * /quad_1/traj_server_1/color_r: 1.0
+ * /quad_1/traj_server_1/perception_utils/lidar_bottom_angle: 0.13962633777777778
+ * /quad_1/traj_server_1/perception_utils/lidar_left_angle: 1.0471975333333332
+ * /quad_1/traj_server_1/perception_utils/lidar_max_dist: 22.0
+ * /quad_1/traj_server_1/perception_utils/lidar_pitch: 0.0
+ * /quad_1/traj_server_1/perception_utils/lidar_right_angle: 1.0471975333333332
+ * /quad_1/traj_server_1/perception_utils/lidar_top_angle: 0.6632251044444445
+ * /quad_1/traj_server_1/perception_utils/lidar_vis_dist: 1.0
+ * /quad_1/traj_server_1/traj_server/drone_id: 1
+ * /quad_1/traj_server_1/traj_server/drone_num: 2
+ * /quad_1/traj_server_1/traj_server/max_vel: 2.0
+ * /quad_1/traj_server_1/traj_server/pub_traj_id: 4
+ * /quad_1/traj_server_1/traj_server/pub_traj_vel_id: 4
+ * /quad_1/traj_server_1/traj_server/time_forward: 1.5
+ * /quad_1/tsp_solver_1/exploration/drone_id: 1
+ * /quad_1/tsp_solver_1/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_1/tsp_solver_1/exploration/problem_id: 1
+ * /quad_2/acvrp_solver_2/exploration/drone_id: 2
+ * /quad_2/acvrp_solver_2/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_2/acvrp_solver_2/exploration/problem_id: 2
+ * /quad_2/cascadePID_node/angle_stable_time: 0.5
+ * /quad_2/cascadePID_node/controller_rate: 200
+ * /quad_2/cascadePID_node/damping_ratio: 1.0
+ * /quad_2/cascadePID_node/drone_id: 2
+ * /quad_2/cascadePID_node/init_state_x: -13.5
+ * /quad_2/cascadePID_node/init_state_y: -1
+ * /quad_2/cascadePID_node/init_state_yaw: 0.0
+ * /quad_2/cascadePID_node/init_state_z: 1
+ * /quad_2/cascadePID_node/quadrotor_name: quad_2
+ * /quad_2/exploration_node_2/astar/allocate_num: 1000000
+ * /quad_2/exploration_node_2/astar/lambda_heu: 10.0
+ * /quad_2/exploration_node_2/astar/max_search_time: 0.003
+ * /quad_2/exploration_node_2/astar/resolution_astar: 0.3
+ * /quad_2/exploration_node_2/bspline/limit_acc: 2.0
+ * /quad_2/exploration_node_2/bspline/limit_ratio: 1.1
+ * /quad_2/exploration_node_2/bspline/limit_vel: 2.0
+ * /quad_2/exploration_node_2/color_a: 1.0
+ * /quad_2/exploration_node_2/color_b: 0.007
+ * /quad_2/exploration_node_2/color_g: 0.27
+ * /quad_2/exploration_node_2/color_r: 0.55
+ * /quad_2/exploration_node_2/communication/connection_threshold: 5.0
+ * /quad_2/exploration_node_2/communication/heartbeat_interval: 0.04
+ * /quad_2/exploration_node_2/communication/neighbor_timeout: 2.0
+ * /quad_2/exploration_node_2/exploration/am: 2.0
+ * /quad_2/exploration_node_2/exploration/center_stay_bonus: 8.0
+ * /quad_2/exploration_node_2/exploration/center_switch_penalty: 8.0
+ * /quad_2/exploration_node_2/exploration/drone_id: 2
+ * /quad_2/exploration_node_2/exploration/drone_num: 2.0
+ * /quad_2/exploration_node_2/exploration/init_plan_num: 2
+ * /quad_2/exploration_node_2/exploration/max_decay: 0.8
+ * /quad_2/exploration_node_2/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_2/exploration_node_2/exploration/prob_type: 2
+ * /quad_2/exploration_node_2/exploration/refine_local: True
+ * /quad_2/exploration_node_2/exploration/refined_num: 7
+ * /quad_2/exploration_node_2/exploration/refined_radius: 5.0
+ * /quad_2/exploration_node_2/exploration/top_view_num: 15
+ * /quad_2/exploration_node_2/exploration/tsp_dir: /workspace/src/sw...
+ * /quad_2/exploration_node_2/exploration/vm: 2.0
+ * /quad_2/exploration_node_2/exploration/vz: 2.0
+ * /quad_2/exploration_node_2/exploration/w_dir: 1.5
+ * /quad_2/exploration_node_2/exploration/yd: 1.0471975333333332
+ * /quad_2/exploration_node_2/exploration/ydd: 1.5707963
+ * /quad_2/exploration_node_2/frontier/candidate_dphi: 0.2617993833333333
+ * /quad_2/exploration_node_2/frontier/candidate_rmax: 1.0
+ * /quad_2/exploration_node_2/frontier/candidate_rmin: 0.5
+ * /quad_2/exploration_node_2/frontier/candidate_rnum: 3
+ * /quad_2/exploration_node_2/frontier/cluster_min: 60
+ * /quad_2/exploration_node_2/frontier/cluster_size_xy: 3.0
+ * /quad_2/exploration_node_2/frontier/cluster_size_z: 3.0
+ * /quad_2/exploration_node_2/frontier/down_sample: 1
+ * /quad_2/exploration_node_2/frontier/min_candidate_clearance: 0.11
+ * /quad_2/exploration_node_2/frontier/min_candidate_dist: 0.5
+ * /quad_2/exploration_node_2/frontier/min_view_finish_fraction: 0.2
+ * /quad_2/exploration_node_2/frontier/min_visib_num: 10
+ * /quad_2/exploration_node_2/fsm/attempt_interval: 0.5
+ * /quad_2/exploration_node_2/fsm/debug_opt_output: False
+ * /quad_2/exploration_node_2/fsm/meeting_opt_interval: 2.5
+ * /quad_2/exploration_node_2/fsm/opt_reject_backoff: 0.8
+ * /quad_2/exploration_node_2/fsm/opt_reject_backoff_max: 2.5
+ * /quad_2/exploration_node_2/fsm/opt_retry_interval: 0.35
+ * /quad_2/exploration_node_2/fsm/opt_retry_max: 4
+ * /quad_2/exploration_node_2/fsm/opt_wait_timeout: 2.5
+ * /quad_2/exploration_node_2/fsm/repeat_send_num: 1
+ * /quad_2/exploration_node_2/fsm/replan_time: 0.2
+ * /quad_2/exploration_node_2/fsm/state_fresh_timeout: 1.2
+ * /quad_2/exploration_node_2/fsm/thresh_replan1: 0.2
+ * /quad_2/exploration_node_2/fsm/thresh_replan2: 0.2
+ * /quad_2/exploration_node_2/fsm/thresh_replan3: 1.5
+ * /quad_2/exploration_node_2/manager/control_points_distance: 0.5
+ * /quad_2/exploration_node_2/manager/local_segment_length: 6.0
+ * /quad_2/exploration_node_2/manager/max_acc: 2.0
+ * /quad_2/exploration_node_2/manager/max_vel: 2.0
+ * /quad_2/exploration_node_2/manager/max_yawdot: 2.0943950666666664
+ * /quad_2/exploration_node_2/manager/min_time: True
+ * /quad_2/exploration_node_2/manager/relax_time1: 0.3
+ * /quad_2/exploration_node_2/manager/relax_time2: 1.5
+ * /quad_2/exploration_node_2/manager/use_active_perception: True
+ * /quad_2/exploration_node_2/manager/use_geometric_path: True
+ * /quad_2/exploration_node_2/manager/use_kinodynamic_path: True
+ * /quad_2/exploration_node_2/manager/use_optimization: True
+ * /quad_2/exploration_node_2/map_ros/depth_filter_margin: 2
+ * /quad_2/exploration_node_2/map_ros/depth_filter_maxdist: 10
+ * /quad_2/exploration_node_2/map_ros/depth_filter_mindist: 0.2
+ * /quad_2/exploration_node_2/map_ros/esdf_slice_height: 0.5
+ * /quad_2/exploration_node_2/map_ros/frame_id: world
+ * /quad_2/exploration_node_2/map_ros/k_depth_scaling_factor: 1000.0
+ * /quad_2/exploration_node_2/map_ros/show_all_map: True
+ * /quad_2/exploration_node_2/map_ros/show_esdf_time: False
+ * /quad_2/exploration_node_2/map_ros/show_occ_time: False
+ * /quad_2/exploration_node_2/map_ros/skip_pixel: 2
+ * /quad_2/exploration_node_2/map_ros/virtual_ground_enable: True
+ * /quad_2/exploration_node_2/map_ros/virtual_ground_stride: 1.3
+ * /quad_2/exploration_node_2/map_ros/virtual_ground_z: 0.0
+ * /quad_2/exploration_node_2/map_ros/visualization_truncate_height: 16.0
+ * /quad_2/exploration_node_2/map_ros/visualization_truncate_low: -2.0
+ * /quad_2/exploration_node_2/optimization/algorithm1: 15
+ * /quad_2/exploration_node_2/optimization/algorithm2: 11
+ * /quad_2/exploration_node_2/optimization/dist0: 0.7
+ * /quad_2/exploration_node_2/optimization/ld_dist: 10.0
+ * /quad_2/exploration_node_2/optimization/ld_end: 0.5
+ * /quad_2/exploration_node_2/optimization/ld_feasi: 2.0
+ * /quad_2/exploration_node_2/optimization/ld_guide: 1.5
+ * /quad_2/exploration_node_2/optimization/ld_smooth: 5.0
+ * /quad_2/exploration_node_2/optimization/ld_start: 100.0
+ * /quad_2/exploration_node_2/optimization/ld_swarm: 5.0
+ * /quad_2/exploration_node_2/optimization/ld_time: 1.5
+ * /quad_2/exploration_node_2/optimization/ld_view: 0.0
+ * /quad_2/exploration_node_2/optimization/ld_waypt: 7.0
+ * /quad_2/exploration_node_2/optimization/max_acc: 2.0
+ * /quad_2/exploration_node_2/optimization/max_iteration_num1: 2
+ * /quad_2/exploration_node_2/optimization/max_iteration_num2: 2000
+ * /quad_2/exploration_node_2/optimization/max_iteration_num3: 200
+ * /quad_2/exploration_node_2/optimization/max_iteration_num4: 200
+ * /quad_2/exploration_node_2/optimization/max_iteration_time1: 0.0001
+ * /quad_2/exploration_node_2/optimization/max_iteration_time2: 0.005
+ * /quad_2/exploration_node_2/optimization/max_iteration_time3: 0.003
+ * /quad_2/exploration_node_2/optimization/max_iteration_time4: 0.003
+ * /quad_2/exploration_node_2/optimization/max_vel: 2.0
+ * /quad_2/exploration_node_2/optimization/swarm_safe_dist: 1.0
+ * /quad_2/exploration_node_2/partitioning/alpha_consistency: 1.15
+ * /quad_2/exploration_node_2/partitioning/ccl_step: 1
+ * /quad_2/exploration_node_2/partitioning/grid_size: 7.5
+ * /quad_2/exploration_node_2/partitioning/use_swarm_tf: True
+ * /quad_2/exploration_node_2/partitioning/w_distance: 1.0
+ * /quad_2/exploration_node_2/partitioning/w_global_dist_time: 1.0
+ * /quad_2/exploration_node_2/partitioning/w_global_turn_time: 1.0
+ * /quad_2/exploration_node_2/partitioning/w_global_z_change: 1.0
+ * /quad_2/exploration_node_2/perception_utils/lidar_bottom_angle: 0.08726646111111111
+ * /quad_2/exploration_node_2/perception_utils/lidar_left_angle: 1.0471975333333332
+ * /quad_2/exploration_node_2/perception_utils/lidar_max_dist: 22.0
+ * /quad_2/exploration_node_2/perception_utils/lidar_pitch: 0.0
+ * /quad_2/exploration_node_2/perception_utils/lidar_right_angle: 1.0471975333333332
+ * /quad_2/exploration_node_2/perception_utils/lidar_top_angle: 0.8726646111111112
+ * /quad_2/exploration_node_2/perception_utils/lidar_vis_dist: 1.0
+ * /quad_2/exploration_node_2/sdf_map/box_max_x: 15.6
+ * /quad_2/exploration_node_2/sdf_map/box_max_y: 15.1
+ * /quad_2/exploration_node_2/sdf_map/box_max_z: 2.0
+ * /quad_2/exploration_node_2/sdf_map/box_min_x: -14.7
+ * /quad_2/exploration_node_2/sdf_map/box_min_y: -15.7
+ * /quad_2/exploration_node_2/sdf_map/box_min_z: 0.5
+ * /quad_2/exploration_node_2/sdf_map/default_dist: 0.5
+ * /quad_2/exploration_node_2/sdf_map/ground_height: -1.0
+ * /quad_2/exploration_node_2/sdf_map/local_bound_inflate: 0.5
+ * /quad_2/exploration_node_2/sdf_map/local_map_margin: 50
+ * /quad_2/exploration_node_2/sdf_map/map_size_x: 31.0
+ * /quad_2/exploration_node_2/sdf_map/map_size_y: 31.0
+ * /quad_2/exploration_node_2/sdf_map/map_size_z: 4.0
+ * /quad_2/exploration_node_2/sdf_map/max_ray_length: 10.0
+ * /quad_2/exploration_node_2/sdf_map/no_drone_1: False
+ * /quad_2/exploration_node_2/sdf_map/obstacles_inflation: 0.199
+ * /quad_2/exploration_node_2/sdf_map/optimistic: False
+ * /quad_2/exploration_node_2/sdf_map/p_hit: 0.9
+ * /quad_2/exploration_node_2/sdf_map/p_max: 0.98
+ * /quad_2/exploration_node_2/sdf_map/p_min: 0.1
+ * /quad_2/exploration_node_2/sdf_map/p_miss: 0.48
+ * /quad_2/exploration_node_2/sdf_map/p_occ: 0.8
+ * /quad_2/exploration_node_2/sdf_map/resolution: 0.1
+ * /quad_2/exploration_node_2/sdf_map/signed_dist: True
+ * /quad_2/exploration_node_2/sdf_map/virtual_ceil_height: -10
+ * /quad_2/exploration_node_2/search/allocate_num: 100000
+ * /quad_2/exploration_node_2/search/check_num: 10
+ * /quad_2/exploration_node_2/search/horizon: 5.0
+ * /quad_2/exploration_node_2/search/init_max_tau: 1.0
+ * /quad_2/exploration_node_2/search/lambda_heu: 10.0
+ * /quad_2/exploration_node_2/search/max_acc: 2.0
+ * /quad_2/exploration_node_2/search/max_tau: 0.8
+ * /quad_2/exploration_node_2/search/max_vel: 2.0
+ * /quad_2/exploration_node_2/search/optimistic: False
+ * /quad_2/exploration_node_2/search/resolution_astar: 0.025
+ * /quad_2/exploration_node_2/search/time_resolution: 0.8
+ * /quad_2/exploration_node_2/search/vel_margin: 0.25
+ * /quad_2/exploration_node_2/search/w_time: 10.0
+ * /quad_2/odom_visualization/color/a: 1.0
+ * /quad_2/odom_visualization/color/b: 0.007
+ * /quad_2/odom_visualization/color/g: 0.27
+ * /quad_2/odom_visualization/color/r: 0.55
+ * /quad_2/odom_visualization/covariance_scale: 100.0
+ * /quad_2/odom_visualization/drone_id: 2
+ * /quad_2/odom_visualization/init_x: -13.5
+ * /quad_2/odom_visualization/init_y: -1
+ * /quad_2/odom_visualization/init_z: 1
+ * /quad_2/odom_visualization/mesh_resource: package://odom_vi...
+ * /quad_2/odom_visualization/quadrotor_name: quad2
+ * /quad_2/odom_visualization/robot_scale: 1.0
+ * /quad_2/pcl_render_node/collision_range: 0.3
+ * /quad_2/pcl_render_node/collisioncheck_enable: 0
+ * /quad_2/pcl_render_node/curvature_limit: 100.0
+ * /quad_2/pcl_render_node/downsample_res: 0.1
+ * /quad_2/pcl_render_node/drone_id: 2
+ * /quad_2/pcl_render_node/drone_num: 1
+ * /quad_2/pcl_render_node/dyn_mode: 2
+ * /quad_2/pcl_render_node/dyn_velocity: 3.0
+ * /quad_2/pcl_render_node/dynobj_enable: 0
+ * /quad_2/pcl_render_node/dynobject_num: 30
+ * /quad_2/pcl_render_node/dynobject_size: 0.6
+ * /quad_2/pcl_render_node/estimation_rate: 10.0
+ * /quad_2/pcl_render_node/hash_cubesize: 5.0
+ * /quad_2/pcl_render_node/is_360lidar: 1
+ * /quad_2/pcl_render_node/lidar_pitch: 0.0
+ * /quad_2/pcl_render_node/livox_linestep: 1.4
+ * /quad_2/pcl_render_node/min_raylength: 1.0
+ * /quad_2/pcl_render_node/output_pcd: 0
+ * /quad_2/pcl_render_node/polar_resolution: 0.2
+ * /quad_2/pcl_render_node/quadrotor_name: quad_2
+ * /quad_2/pcl_render_node/sensing_horizon: 55.0
+ * /quad_2/pcl_render_node/sensing_rate: 10.0
+ * /quad_2/pcl_render_node/use_avia_pattern: 0
+ * /quad_2/pcl_render_node/use_minicf_pattern: 1
+ * /quad_2/pcl_render_node/use_uav_extra_model: 1
+ * /quad_2/pcl_render_node/use_vlp32_pattern: 0
+ * /quad_2/pcl_render_node/vertical_fov: 90.0
+ * /quad_2/pcl_render_node/yaw_fov: 360.0
+ * /quad_2/quadrotor_dynamics/init_state_x: -13.5
+ * /quad_2/quadrotor_dynamics/init_state_y: -1
+ * /quad_2/quadrotor_dynamics/init_state_z: 1
+ * /quad_2/quadrotor_dynamics/mass: 1.9
+ * /quad_2/quadrotor_dynamics/quadrotor_name: quad_2
+ * /quad_2/quadrotor_dynamics/simulation_rate: 200
+ * /quad_2/traj_server_2/color_a: 1.0
+ * /quad_2/traj_server_2/color_b: 0.007
+ * /quad_2/traj_server_2/color_g: 0.27
+ * /quad_2/traj_server_2/color_r: 0.55
+ * /quad_2/traj_server_2/perception_utils/lidar_bottom_angle: 0.13962633777777778
+ * /quad_2/traj_server_2/perception_utils/lidar_left_angle: 1.0471975333333332
+ * /quad_2/traj_server_2/perception_utils/lidar_max_dist: 22.0
+ * /quad_2/traj_server_2/perception_utils/lidar_pitch: 0.0
+ * /quad_2/traj_server_2/perception_utils/lidar_right_angle: 1.0471975333333332
+ * /quad_2/traj_server_2/perception_utils/lidar_top_angle: 0.6632251044444445
+ * /quad_2/traj_server_2/perception_utils/lidar_vis_dist: 1.0
+ * /quad_2/traj_server_2/traj_server/drone_id: 2
+ * /quad_2/traj_server_2/traj_server/drone_num: 2
+ * /quad_2/traj_server_2/traj_server/max_vel: 2.0
+ * /quad_2/traj_server_2/traj_server/pub_traj_id: 4
+ * /quad_2/traj_server_2/traj_server/pub_traj_vel_id: 4
+ * /quad_2/traj_server_2/traj_server/time_forward: 1.5
+ * /quad_2/tsp_solver_2/exploration/drone_id: 2
+ * /quad_2/tsp_solver_2/exploration/mtsp_dir: /workspace/src/sw...
+ * /quad_2/tsp_solver_2/exploration/problem_id: 1
+ * /rosdistro: noetic
+ * /rosversion: 1.17.0
+
+NODES
+  /
+    map_pub (map_generator/map_pub)
+  /quad_1/
+    acvrp_solver_1 (lkh_mtsp_solver/mtsp_node)
+    cascadePID_node (cascade_pid/cascade_pid_node)
+    exploration_node_1 (exploration_manager/exploration_node)
+    odom_visualization (odom_visualization/odom_visualization)
+    pcl_render_node (local_sensing_node/pcl_render_node)
+    quadrotor_dynamics (mars_drone_sim/quadrotor_dynamics_node)
+    traj_server_1 (plan_manage/traj_server)
+    tsp_solver_1 (lkh_mtsp_solver/mtsp_node)
+  /quad_2/
+    acvrp_solver_2 (lkh_mtsp_solver/mtsp_node)
+    cascadePID_node (cascade_pid/cascade_pid_node)
+    exploration_node_2 (exploration_manager/exploration_node)
+    odom_visualization (odom_visualization/odom_visualization)
+    pcl_render_node (local_sensing_node/pcl_render_node)
+    quadrotor_dynamics (mars_drone_sim/quadrotor_dynamics_node)
+    traj_server_2 (plan_manage/traj_server)
+    tsp_solver_2 (lkh_mtsp_solver/mtsp_node)
+[33m[ WARN] [1785375411.395267394]: MTSP server 1 is ready.[0m
+[33m[ WARN] [1785375411.465178830]: MTSP server 1 is ready.[0m
+hit: 2.19722, miss: -0.0800427, min: -2.19722, max: 3.89182, thresh: 1.38629
+[33m[ WARN] [1785375411.548795683]: [Traj server]: init...[0m
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+[33m[ WARN] [1785375411.913305121]: MTSP server 2 is ready.[0m
+hit: 2.19722, miss: -0.0800427, min: -2.19722, max: 3.89182, thresh: 1.38629
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+[33m[ WARN] [1785375411.987565383]: MTSP server 2 is ready.[0m
+data size: 25
+grid num: 5 5 1
+resolution: 6.06 6.16  1.5
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+[33m[ WARN] [1785375412.094059875]: [Traj server]: init...[0m
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+Failed to find match for field 'intensity'.
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+data size: 25
+grid num: 5 5 1
+resolution: 6.06 6.16  1.5
+0
+0
+[33m[ WARN] [1785375412.554360270]: [Traj server]: ready.[0m
+origin_: -15.5 -15.5    -1
+map size: 31 31  4
+[33m[ WARN] [1785375412.564506917]: Map bound: x=-15.155573,15.844427, y=-15.689135,15.310865, z=-0.100000,2.315683[0m
+[33m[ WARN] [1785375412.567595362]: Map bound: x=16,-16, y=16,-16, z=8,0[0m
+Failed to find match for field 'intensity'.
+0
+0
+[33m[ WARN] [1785375413.098510396]: [Traj server]: ready.[0m
+[33m[ WARN] [1785375413.166890546]: wait for init[0m
+[33m[ WARN] [1785375413.649979199]: wait for init[0m
+[33m[ WARN] [1785375413.716717613]: Global Pointcloud received..[0m
+[33m[ WARN] [1785375413.718700011]: Global Pointcloud received..[0m
+Failed to find match for field 'intensity'.
+Failed to find match for field 'intensity'.
+[33m[ WARN] [1785375414.167772492]: wait for init[0m
+[33m[ WARN] [1785375414.651219197]: wait for init[0m
+[33m[ WARN] [1785375415.177842859]: wait for trigger.[0m
+[33m[ WARN] [1785375415.655420110]: No coverable frontier.[0m
+[0m[ INFO] [1785375413.650146349]: [CommGraph] Drone 1 detected new neighbor 2[0m
+[0m[ INFO] [1785375415.167815884]: [FSM]: Drone 1 from INIT to WAIT_TRIGGER[0m
+[0m[ INFO] [1785375415.655548648]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: [0m
+[33m[ WARN] [1785375415.661332664]: wait for trigger.[0m
+[33m[ WARN] [1785375415.663155197]: [UniformGrid] All cells are disconnected, no need to update[0m
+[33m[ WARN] [1785375415.663236297]: Init grid allocation.[0m
+[33m[ WARN] [1785375415.678308242]: Normal compute finished.., mapsize = 591240[0m
+[33m[ WARN] [1785375415.687817537]: Normal compute finished.., mapsize = 591240[0m
+[0m[ INFO] [1785375415.663216354]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.000 s[0m[0m
+[0m[ INFO] [1785375415.663265848]: [HGrid] Grid 0: total_unknown=1, active_unknown=1, total_free=0, active_free=0 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 2 7 12 11 6 1 0 5 10 15 20 21 16 17 22 23 18 13 8 3 4 9 14 19 24 [0m
+[33m[ WARN] [1785375415.733055789]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=0 rewarded_edges=0[0m
+[33m[ WARN] [1785375415.733120930]: ACVRP total_demand=139915, cap=76954, drones=2[0m
+[0m[ INFO] [1785375413.651186702]: [CommGraph] Drone 2 detected new neighbor 1[0m
+[0m[ INFO] [1785375415.651160758]: [FSM]: Drone 2 from INIT to WAIT_TRIGGER[0m
+[0m[ INFO] [1785375416.217329580]: [1m[38;5;214m[Drone 2] frontier t: 0.058924, viewpoint t: 0.009480, mat t: 0.000018, total t: 0.068421[0m[0m
+[0m[ INFO] [1785375416.217376079]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[0m[ INFO] [1785375416.251537462]: [1m[38;5;214m[Drone 1] frontier t: 0.056447, viewpoint t: 0.040007, mat t: 0.000456, total t: 0.096910[0m[0m
+[0m[ INFO] [1785375416.251579401]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[33m[ WARN] [1785375416.320694879]: [CenterFilter] Drone 1 split_tasks=0 split_matched=0 split_finished=0 split_locked_grids=0[0m
+[33m[ WARN] [1785375416.320823521]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[33m[ WARN] [1785375416.352210487]: Init grid allocation.[0m
+[33m[ WARN] [1785375416.368554868]: [CenterFilter] Drone 2 split_tasks=1 split_matched=1 split_finished=0 split_locked_grids=1[0m
+[33m[ WARN] [1785375416.368650022]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375416.352143804]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.097 s[0m[0m
+[0m[ INFO] [1785375416.352624723]: [HGrid] Grid 1: total_unknown=1, active_unknown=1, total_free=2, active_free=2 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 1 6 7 12 11 16 21 20 15 10 5 0 [0m
+[0m[ INFO] [1785375416.302138408]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.035 s[0m[0m
+[1;32mGrid tour: 2 13 18 17 22 23 24 19 14 9 4 8 3 [0m
+[33m[ WARN] [1785375416.487528172]: wait for trigger.[0m
+[0m[ INFO] [1785375416.771212178]: [1m[38;5;214m[Drone 2] frontier t: 0.040484, viewpoint t: 0.080023, mat t: 0.001606, total t: 0.122113[0m[0m
+[0m[ INFO] [1785375416.771257492]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[0m[ INFO] [1785375416.781984374]: [1m[38;5;214m[Drone 1] frontier t: 0.033939, viewpoint t: 0.091391, mat t: 0.001112, total t: 0.126442[0m[0m
+[0m[ INFO] [1785375416.782058129]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[0m[ INFO] [1785375416.833448621]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.033 s[0m[0m
+[1;32mGrid tour: 3 8 4 9 14 19 24 23 22 17 18 13 2 [0m
+[0m[ INFO] [1785375416.816672799]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.030 s[0m[0m
+[1;32mGrid tour: 0 5 10 15 20 21 16 11 12 7 6 1 [0m
+[33m[ WARN] [1785375416.954300361]: wait for trigger.[0m
+[0m[ INFO] [1785375417.267463470]: [1m[38;5;214m[Drone 2] frontier t: 0.024666, viewpoint t: 0.091102, mat t: 0.002499, total t: 0.118267[0m[0m
+[0m[ INFO] [1785375417.267508869]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[0m[ INFO] [1785375417.284905860]: [1m[38;5;214m[Drone 1] frontier t: 0.017641, viewpoint t: 0.101082, mat t: 0.009207, total t: 0.127931[0m[0m
+[0m[ INFO] [1785375417.284982965]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[33m[ WARN] [1785375417.356960082]: [CenterFilter] Drone 1 split_tasks=5 split_matched=5 split_finished=0 split_locked_grids=5[0m
+[33m[ WARN] [1785375417.357045474]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375417.320903038]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.034 s[0m[0m
+[1;32mGrid tour: 0 5 10 15 20 21 16 11 12 7 6 1 [0m
+[0m[ INFO] [1785375417.336098609]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.032 s[0m[0m
+[1;32mGrid tour: 3 8 4 9 14 19 24 23 22 17 18 13 2 [0m
+[33m[ WARN] [1785375417.505887888]: wait for trigger.[0m
+[0m[ INFO] [1785375417.776811433]: [1m[38;5;214m[Drone 1] frontier t: 0.020113, viewpoint t: 0.095303, mat t: 0.006756, total t: 0.122172[0m[0m
+[0m[ INFO] [1785375417.776840679]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[0m[ INFO] [1785375417.788514258]: [1m[38;5;214m[Drone 2] frontier t: 0.008503, viewpoint t: 0.087834, mat t: 0.002739, total t: 0.099076[0m[0m
+[0m[ INFO] [1785375417.788547103]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[33m[ WARN] [1785375417.888986789]: [CenterFilter] Drone 2 split_tasks=6 split_matched=6 split_finished=0 split_locked_grids=6[0m
+[33m[ WARN] [1785375417.889062188]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375417.875488754]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.064 s[0m[0m
+[1;32mGrid tour: 0 5 10 15 20 21 16 11 12 7 6 1 [0m
+[0m[ INFO] [1785375417.898386651]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.096 s[0m[0m
+[1;32mGrid tour: 8 3 4 9 14 19 24 23 22 17 18 13 2 [0m
+[33m[ WARN] [1785375418.000551566]: wait for trigger.[0m
+[0m[ INFO] [1785375418.206048622]: [1m[38;5;214m[Drone 2] frontier t: 0.017561, viewpoint t: 0.033320, mat t: 0.001806, total t: 0.052687[0m[0m
+[0m[ INFO] [1785375418.206095512]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[0m[ INFO] [1785375418.240561410]: [1m[38;5;214m[Drone 1] frontier t: 0.008777, viewpoint t: 0.050692, mat t: 0.004420, total t: 0.063889[0m[0m
+[0m[ INFO] [1785375418.240637063]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[33m[ WARN] [1785375418.388697266]: [CenterFilter] Drone 1 split_tasks=5 split_matched=5 split_finished=0 split_locked_grids=5[0m
+[33m[ WARN] [1785375418.388772695]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375418.308732943]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.067 s[0m[0m
+[1;32mGrid tour: 1 6 7 12 11 16 21 20 15 10 5 0 [0m
+[0m[ INFO] [1785375418.369662983]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.108 s[0m[0m
+[1;32mGrid tour: 8 3 4 9 14 19 24 23 22 17 18 13 2 [0m
+[33m[ WARN] [1785375418.519032800]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=14 rewarded_edges=14[0m
+[33m[ WARN] [1785375418.519164937]: ACVRP total_demand=127283, cap=70006, drones=2[0m
+[33m[ WARN] [1785375418.672742821]: wait for trigger.[0m
+[0m[ INFO] [1785375418.694745069]: [1m[38;5;214m[Drone 2] frontier t: 0.011327, viewpoint t: 0.027741, mat t: 0.004569, total t: 0.043637[0m[0m
+[0m[ INFO] [1785375418.694784809]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 1 0 5 10 15 20 21 16 11 6 7 12 [0m
+[0m[ INFO] [1785375418.766251968]: [1m[38;5;214m[Drone 1] frontier t: 0.024117, viewpoint t: 0.043698, mat t: 0.002065, total t: 0.069881[0m[0m
+[0m[ INFO] [1785375418.766307690]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 2 3 8 13 18 17 22 23 24 19 14 9 4 [0m
+[0m[ INFO] [1785375418.779077461]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.062 s[0m[0m
+[1;32mGrid tour: 1 6 7 12 11 16 21 20 15 10 5 0 [0m
+[0m[ INFO] [1785375418.883121122]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.091 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 17 18 13 8 2 [0m
+[33m[ WARN] [1785375419.009129084]: wait for trigger.[0m
+[0m[ INFO] [1785375419.198931119]: [1m[38;5;214m[Drone 2] frontier t: 0.010976, viewpoint t: 0.038184, mat t: 0.000952, total t: 0.050112[0m[0m
+[0m[ INFO] [1785375419.198958400]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375419.276136052]: [1m[38;5;214m[Drone 1] frontier t: 0.032759, viewpoint t: 0.087775, mat t: 0.000961, total t: 0.121495[0m[0m
+[0m[ INFO] [1785375419.276183471]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375419.318502888]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375419.318563147]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375419.309109602]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375419.394422791]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375419.394585051]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375419.352681720]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.062 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375419.685943845]: [1m[38;5;214m[Drone 1] frontier t: 0.005259, viewpoint t: 0.012788, mat t: 0.000927, total t: 0.018974[0m[0m
+[0m[ INFO] [1785375419.686091858]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375419.690144319]: [1m[38;5;214m[Drone 2] frontier t: 0.009386, viewpoint t: 0.024049, mat t: 0.000442, total t: 0.033877[0m[0m
+[0m[ INFO] [1785375419.690168562]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375419.801195551]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.087 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375419.788316328]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.080 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375419.864346793]: wait for trigger.[0m
+[33m[ WARN] [1785375420.053868676]: wait for trigger.[0m
+[0m[ INFO] [1785375420.152259817]: [1m[38;5;214m[Drone 2] frontier t: 0.006287, viewpoint t: 0.000075, mat t: 0.000001, total t: 0.006362[0m[0m
+[0m[ INFO] [1785375420.152300640]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375420.181910297]: [1m[38;5;214m[Drone 1] frontier t: 0.017203, viewpoint t: 0.003540, mat t: 0.000598, total t: 0.021341[0m[0m
+[0m[ INFO] [1785375420.181992897]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375420.265583308]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.085 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375420.310364893]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.061 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375420.717534147]: [1m[38;5;214m[Drone 2] frontier t: 0.012493, viewpoint t: 0.062468, mat t: 0.004829, total t: 0.079790[0m[0m
+[0m[ INFO] [1785375420.717778116]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375420.763316150]: [1m[38;5;214m[Drone 1] frontier t: 0.035976, viewpoint t: 0.071776, mat t: 0.000904, total t: 0.108656[0m[0m
+[0m[ INFO] [1785375420.763349133]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375420.874690957]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375420.874802796]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375420.862047874]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.095 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375420.916877707]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375420.916958480]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375420.880776683]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.091 s[0m[0m
+[0m[ INFO] [1785375420.881301683]: [HGrid] Grid 8: total_unknown=1, active_unknown=1, total_free=1, active_free=1 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375420.971693005]: wait for trigger.[0m
+[33m[ WARN] [1785375421.061995326]: wait for trigger.[0m
+[33m[ WARN] [1785375421.159784416]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=14 rewarded_edges=14[0m
+[33m[ WARN] [1785375421.159886541]: ACVRP total_demand=126255, cap=69441, drones=2[0m
+[0m[ INFO] [1785375421.163195621]: [1m[38;5;214m[Drone 2] frontier t: 0.010348, viewpoint t: 0.000044, mat t: 0.000001, total t: 0.010392[0m[0m
+[0m[ INFO] [1785375421.163307297]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375421.299242618]: [1m[38;5;214m[Drone 1] frontier t: 0.006689, viewpoint t: 0.000064, mat t: 0.000001, total t: 0.006754[0m[0m
+[0m[ INFO] [1785375421.299296853]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375421.232977521]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375421.403785514]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.053 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375421.658695063]: [1m[38;5;214m[Drone 2] frontier t: 0.006516, viewpoint t: 0.000063, mat t: 0.000001, total t: 0.006580[0m[0m
+[0m[ INFO] [1785375421.658766859]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375421.710449565]: [1m[38;5;214m[Drone 1] frontier t: 0.014524, viewpoint t: 0.000034, mat t: 0.000001, total t: 0.014559[0m[0m
+[0m[ INFO] [1785375421.710549549]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375421.771658722]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.089 s[0m[0m
+[0m[ INFO] [1785375421.771979370]: [HGrid] Grid 3: total_unknown=1, active_unknown=1, total_free=2, active_free=2 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375421.835051309]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375422.073961636]: wait for trigger.[0m
+[33m[ WARN] [1785375422.079931448]: wait for trigger.[0m
+[0m[ INFO] [1785375422.147923903]: [1m[38;5;214m[Drone 2] frontier t: 0.010108, viewpoint t: 0.000068, mat t: 0.000001, total t: 0.010178[0m[0m
+[0m[ INFO] [1785375422.148013227]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375422.213446219]: [1m[38;5;214m[Drone 1] frontier t: 0.020214, viewpoint t: 0.000066, mat t: 0.000001, total t: 0.020282[0m[0m
+[0m[ INFO] [1785375422.248753505]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375422.271733592]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375422.271798165]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375422.257043645]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.081 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375422.408454303]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375422.408523885]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375422.370414650]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.096 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375422.669535516]: [1m[38;5;214m[Drone 1] frontier t: 0.011581, viewpoint t: 0.000044, mat t: 0.000001, total t: 0.011626[0m[0m
+[0m[ INFO] [1785375422.669621747]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375422.672181951]: [1m[38;5;214m[Drone 2] frontier t: 0.007409, viewpoint t: 0.015260, mat t: 0.000406, total t: 0.023075[0m[0m
+[0m[ INFO] [1785375422.672239224]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375422.741790319]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375422.744121620]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375423.083594571]: wait for trigger.[0m
+[33m[ WARN] [1785375423.083963528]: wait for trigger.[0m
+[0m[ INFO] [1785375423.171821961]: [1m[38;5;214m[Drone 2] frontier t: 0.022331, viewpoint t: 0.000068, mat t: 0.000001, total t: 0.022401[0m[0m
+[0m[ INFO] [1785375423.171901264]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375423.173290237]: [1m[38;5;214m[Drone 1] frontier t: 0.018529, viewpoint t: 0.000060, mat t: 0.000001, total t: 0.018590[0m[0m
+[0m[ INFO] [1785375423.173370751]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375423.245263603]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.051 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375423.250612729]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.052 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375423.654767306]: [1m[38;5;214m[Drone 2] frontier t: 0.005669, viewpoint t: 0.000036, mat t: 0.000001, total t: 0.005706[0m[0m
+[0m[ INFO] [1785375423.656879943]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375423.699250947]: [1m[38;5;214m[Drone 1] frontier t: 0.016650, viewpoint t: 0.024084, mat t: 0.003829, total t: 0.044563[0m[0m
+[0m[ INFO] [1785375423.699300949]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375423.763555255]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375423.763617979]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375412.563219173]: SUCCESS LOAD PCD FILE[0m
+[0m[ INFO] [1785375412.600843600]: ADD BOUNDARY!!![0m
+[0m[ INFO] [1785375412.659822543]: Map point size = 591240[0m
+[0m[ INFO] [1785375412.685376758]: Map point size (no boundary) = 234296[0m
+finish publish map.
+[0m[ INFO] [1785375423.753647548]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.066 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375423.849694825]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375423.849791098]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375423.800721567]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.051 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375424.066499676]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=14 rewarded_edges=14[0m
+[33m[ WARN] [1785375424.066576091]: ACVRP total_demand=126255, cap=69441, drones=2[0m
+[33m[ WARN] [1785375424.098052001]: wait for trigger.[0m
+[0m[ INFO] [1785375424.172547190]: [1m[38;5;214m[Drone 2] frontier t: 0.015337, viewpoint t: 0.000112, mat t: 0.000002, total t: 0.015451[0m[0m
+[0m[ INFO] [1785375424.173160151]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375424.203858194]: wait for trigger.[0m
+[0m[ INFO] [1785375424.258363357]: [1m[38;5;214m[Drone 1] frontier t: 0.030397, viewpoint t: 0.000236, mat t: 0.000012, total t: 0.030646[0m[0m
+[0m[ INFO] [1785375424.258474042]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375424.284822185]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.072 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375424.331385942]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.056 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375424.620638485]: Start expl pos: -13.5     0     1[0m
+Triggered!
+[0m[ INFO] [1785375424.631295099]: [1m[38;5;214m[Drone 1] frontier t: 0.010063, viewpoint t: 0.000503, mat t: 0.000001, total t: 0.010566[0m[0m
+[0m[ INFO] [1785375424.631334160]: [triggerCallback]: Drone 1 from WAIT_TRIGGER to PLAN_TRAJ[0m
+[0m[ INFO] [1785375424.638021083]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375424.638082877]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+Triggered!
+[33m[ WARN] [1785375424.664764922]: Start expl pos: -13.5    -1     1[0m
+[0m[ INFO] [1785375424.671456837]: [1m[38;5;214m[Drone 2] frontier t: 0.006414, viewpoint t: 0.000170, mat t: 0.000001, total t: 0.006585[0m[0m
+[0m[ INFO] [1785375424.671644668]: [triggerCallback]: Drone 2 from WAIT_TRIGGER to PLAN_TRAJ[0m
+[0m[ INFO] [1785375424.675124377]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375424.675162387]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375424.778884858]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375424.778971377]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375424.767343932]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.073 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375424.721467129]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.053 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375424.867678189]: init plan.[0m
+[33m[ WARN] [1785375424.871745933]: init plan.[0m
+[33m[ WARN] [1785375424.882169024]: start flight[0m
+[33m[ WARN] [1785375424.883785573]: start flight[0m
+[31m[ERROR] [1785375424.883800215]: Drone 2 collide with drone 1.[0m
+[33m[ WARN] [1785375424.888831918]: init plan.[0m
+[33m[ WARN] [1785375424.888987527]: [1;33mDrone 2 [-1785375424.883821,0.000000,-0.000000,0.000000], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375424.890054111]: [1;33mDrone 1 [-1785375424.882206,0.000000,-0.000000,0.000000], [time, length, vel, energy] [1;33m[0m
+[31m[ERROR] [1785375424.915246787]: Drone 1 collide with drone 2.[0m
+[33m[ WARN] [1785375424.938941027]: init plan.[0m
+[31m[ERROR] [1785375425.152308486]: Drone 2 collide with drone 1.[0m
+[0m[ INFO] [1785375424.852541710]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375424.852580333]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375424.866111803]: Grid tour t: 0.214442, frontier tour t: 0.013570.[0m
+[0m[ INFO] [1785375424.872016769]: [1m[38;5;214mTraj plan time: 0.005663, yaw plan time: 0.000187[0m[0m
+[0m[ INFO] [1785375424.872056757]: Total time: 0.233973[0m
+[0m[ INFO] [1785375424.872072558]: Exploration planning time: 0.234 s[0m
+[0m[ INFO] [1785375424.872083159]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375424.882166946]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375424.925475298]: [swarmTrajCallback]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375424.941237005]: [1m[38;5;214mTraj plan time: 0.015108, yaw plan time: 0.000431[0m[0m
+[0m[ INFO] [1785375424.941434757]: Exploration planning time: 0.016 s[0m
+[0m[ INFO] [1785375424.941470210]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375425.127664855]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375425.411143199]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375425.477322338]: [1m[38;5;214m[Drone 1] frontier t: 0.013112, viewpoint t: 0.050914, mat t: 0.002070, total t: 0.066096[0m[0m
+[0m[ INFO] [1785375425.477446582]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375425.566867924]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375425.566892828]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375425.723518612]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375425.723618565]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375424.819702521]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375424.819731415]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375424.862002787]: Grid tour t: 0.144518, frontier tour t: 0.042303.[0m
+[0m[ INFO] [1785375424.867861095]: [1m[38;5;214mTraj plan time: 0.005607, yaw plan time: 0.000127[0m[0m
+[0m[ INFO] [1785375424.867882937]: Total time: 0.192721[0m
+[0m[ INFO] [1785375424.867897138]: Exploration planning time: 0.193 s[0m
+[0m[ INFO] [1785375424.867918330]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375424.883712220]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375424.883819654]: [swarmTrajCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375424.889143821]: [1m[38;5;214mTraj plan time: 0.000848, yaw plan time: 0.000217[0m[0m
+[0m[ INFO] [1785375424.889192939]: Exploration planning time: 0.001 s[0m
+[0m[ INFO] [1785375424.889207991]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375425.089359428]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375425.152573051]: [swarmTrajCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375425.169243192]: [1m[38;5;214mTraj plan time: 0.006929, yaw plan time: 0.000139[0m[0m
+[0m[ INFO] [1785375425.169292822]: Exploration planning time: 0.007 s[0m
+[0m[ INFO] [1785375425.169310159]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375425.364579343]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375425.568188775]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375425.657575839]: [1m[38;5;214m[Drone 2] frontier t: 0.013921, viewpoint t: 0.073889, mat t: 0.001403, total t: 0.089213[0m[0m
+[0m[ INFO] [1785375425.657717648]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375425.729131732]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375425.729162878]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375425.678969670]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.089 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375425.867104780]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375425.867207235]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[33m[ WARN] [1785375425.889107706]: [1;33mDrone 2 [0.997456,0.903966,0.906272,39.752695], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375425.891526293]: [1;33mDrone 1 [1.007305,1.047769,1.040170,46.436786], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375425.853196629]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.086 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375425.862961873]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375425.862997213]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375425.901011954]: Grid tour t: 0.296050, frontier tour t: 0.038047.[0m
+[0m[ INFO] [1785375425.903866231]: [1m[38;5;214mTraj plan time: 0.002667, yaw plan time: 0.000120[0m[0m
+[0m[ INFO] [1785375425.903914154]: Total time: 0.337019[0m
+[0m[ INFO] [1785375425.903931178]: Exploration planning time: 0.337 s[0m
+[0m[ INFO] [1785375425.903942019]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375425.920760060]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375426.105761276]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375426.201256478]: [1m[38;5;214m[Drone 1] frontier t: 0.014443, viewpoint t: 0.078120, mat t: 0.002878, total t: 0.095442[0m[0m
+[0m[ INFO] [1785375426.201406092]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375426.206162395]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375426.206206593]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375425.912959000]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375425.912993254]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375425.942935851]: Grid tour t: 0.183782, frontier tour t: 0.029974.[0m
+[0m[ INFO] [1785375425.953473412]: [1m[38;5;214mTraj plan time: 0.010187, yaw plan time: 0.000257[0m[0m
+[0m[ INFO] [1785375425.953516153]: Total time: 0.224351[0m
+[0m[ INFO] [1785375425.953537756]: Exploration planning time: 0.224 s[0m
+[0m[ INFO] [1785375425.953555566]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375425.978473847]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375426.158957073]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375426.260220643]: [1m[38;5;214m[Drone 2] frontier t: 0.016156, viewpoint t: 0.082416, mat t: 0.002640, total t: 0.101212[0m[0m
+[0m[ INFO] [1785375426.260358323]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375426.272313213]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375426.272360670]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375426.331587084]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.041 s[0m[0m
+[33m[ WARN] [1785375426.397044189]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375426.310961828]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.046 s[0m[0m
+[0m[ INFO] [1785375426.311529248]: [HGrid] Grid 8: total_unknown=1, active_unknown=1, total_free=1, active_free=1 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[31m[ERROR] [1785375426.595817785]: Drone 2 collide with drone 1.[0m
+[33m[ WARN] [1785375426.818000899]: [MeetingOpt] participant-task center filter: pooled=25 blocked_filtered=25 owned=25[0m
+[33m[ WARN] [1785375426.818152476]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=14 rewarded_edges=14[0m
+[33m[ WARN] [1785375426.818185100]: ACVRP total_demand=125969, cap=69283, drones=2[0m
+[33m[ WARN] [1785375426.889302558]: [1;33mDrone 2 [1.996151,3.203193,1.604685,51.863344], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375426.899592708]: [1;33mDrone 1 [2.007444,3.986104,1.985661,53.310620], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375426.396897843]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375426.396986188]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375426.397019394]: Grid tour t: 0.124511, frontier tour t: 0.000142.[0m
+[0m[ INFO] [1785375426.402999483]: [1m[38;5;214mTraj plan time: 0.002544, yaw plan time: 0.000281[0m[0m
+[0m[ INFO] [1785375426.403044295]: Total time: 0.130682[0m
+[0m[ INFO] [1785375426.403064175]: Exploration planning time: 0.131 s[0m
+[0m[ INFO] [1785375426.403082297]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375426.511526221]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375426.595879722]: [swarmTrajCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375426.605544718]: [1m[38;5;214mTraj plan time: 0.000499, yaw plan time: 0.000180[0m[0m
+[0m[ INFO] [1785375426.605597304]: Exploration planning time: 0.001 s[0m
+[0m[ INFO] [1785375426.605613783]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375426.812977519]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375427.049376288]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375427.100572691]: [1m[38;5;214m[Drone 2] frontier t: 0.019355, viewpoint t: 0.027081, mat t: 0.004696, total t: 0.051133[0m[0m
+[0m[ INFO] [1785375427.100772321]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375427.200891805]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375427.201034523]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[0m[ INFO] [1785375426.495664503]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375426.495716006]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375426.582706521]: Grid tour t: 0.289435, frontier tour t: 0.087048.[0m
+[0m[ INFO] [1785375426.584194403]: [1m[38;5;214mTraj plan time: 0.001293, yaw plan time: 0.000139[0m[0m
+[0m[ INFO] [1785375426.584239561]: Total time: 0.378033[0m
+[0m[ INFO] [1785375426.584256509]: Exploration planning time: 0.378 s[0m
+[0m[ INFO] [1785375426.584268188]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375426.595601394]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375427.103453520]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375427.194669927]: [1m[38;5;214m[Drone 1] frontier t: 0.025072, viewpoint t: 0.062007, mat t: 0.004064, total t: 0.091143[0m[0m
+[0m[ INFO] [1785375427.194920461]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375427.313365143]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375427.313487675]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[33m[ WARN] [1785375427.420948565]: [CenterFilter] Drone 2 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375427.421033473]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[33m[ WARN] [1785375427.493860381]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375427.495021951]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=14[0m
+[0m[ INFO] [1785375427.423999976]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.047 s[0m[0m
+[1;32mGrid tour: 8 13 18 17 16 11 12 7 2 1 6 5 0 [0m
+[0m[ INFO] [1785375427.406751763]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.133 s[0m[0m
+[0m[ INFO] [1785375427.407115248]: [HGrid] Grid 3: total_unknown=1, active_unknown=1, total_free=2, active_free=2 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 20 15 10 [0m
+[33m[ WARN] [1785375427.578845526]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[33m[ WARN] [1785375427.891745778]: [1;33mDrone 2 [2.995034,6.460839,2.157184,95.120648], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375427.909316320]: [1;33mDrone 1 [3.017101,6.927339,2.296025,67.056933], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375427.578666334]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375427.578795708]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375427.578827246]: Grid tour t: 0.377613, frontier tour t: 0.000176.[0m
+[0m[ INFO] [1785375427.586382861]: [1m[38;5;214mTraj plan time: 0.005268, yaw plan time: 0.000240[0m[0m
+[0m[ INFO] [1785375427.586427154]: Total time: 0.385394[0m
+[0m[ INFO] [1785375427.586443114]: Exploration planning time: 0.386 s[0m
+[0m[ INFO] [1785375427.586456887]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375427.609557633]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375427.788205969]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375427.951594895]: [1m[38;5;214m[Drone 2] frontier t: 0.066205, viewpoint t: 0.044914, mat t: 0.052199, total t: 0.163318[0m[0m
+[0m[ INFO] [1785375427.951722889]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375427.952048902]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375427.952071341]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375427.577054238]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375427.577681943]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375427.664692142]: Grid tour t: 0.263613, frontier tour t: 0.087655.[0m
+[0m[ INFO] [1785375427.668506924]: [1m[38;5;214mTraj plan time: 0.003294, yaw plan time: 0.000307[0m[0m
+[0m[ INFO] [1785375427.668709499]: Total time: 0.355286[0m
+[0m[ INFO] [1785375427.668762417]: Exploration planning time: 0.355 s[0m
+[0m[ INFO] [1785375427.668794464]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375427.710527116]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375427.869873892]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375427.969110463]: [1m[38;5;214m[Drone 1] frontier t: 0.082005, viewpoint t: 0.013152, mat t: 0.004028, total t: 0.099185[0m[0m
+[0m[ INFO] [1785375427.969265573]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375427.981583775]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375427.981649803]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375428.043358437]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.064 s[0m[0m
+[1;32mGrid tour: 8 13 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375428.174401657]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.164 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 18 17 22 21 20 [0m
+[31m[ERROR] [1785375428.377004739]: Drone 1 collide with drone 2.[0m
+[0m[ INFO] [1785375428.251253899]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375428.251291901]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375428.270627176]: Grid tour t: 0.299168, frontier tour t: 0.019370.[0m
+[0m[ INFO] [1785375428.276259765]: [1m[38;5;214mTraj plan time: 0.005354, yaw plan time: 0.000180[0m[0m
+[0m[ INFO] [1785375428.276393585]: Total time: 0.324315[0m
+[0m[ INFO] [1785375428.276427973]: Exploration planning time: 0.324 s[0m
+[0m[ INFO] [1785375428.276449406]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375428.303325895]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375428.483031606]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375428.567566830]: [1m[38;5;214m[Drone 2] frontier t: 0.027363, viewpoint t: 0.048149, mat t: 0.008945, total t: 0.084457[0m[0m
+[0m[ INFO] [1785375428.567762169]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375428.568099132]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375428.568126076]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375428.765116127]: [CenterFilter] Drone 2 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375428.765186631]: [CenterFilter] Drone 2 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375428.696133612]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.105 s[0m[0m
+[1;32mGrid tour: 8 13 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375428.893905618]: [1;33mDrone 2 [3.997024,8.619165,2.156396,127.244550], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375428.912913932]: [1;33mDrone 1 [4.020672,9.381508,2.333319,84.759766], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375428.258959318]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375428.259052475]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375428.283075649]: Grid tour t: 0.277278, frontier tour t: 0.024124.[0m
+[0m[ INFO] [1785375428.284828241]: [1m[38;5;214mTraj plan time: 0.001499, yaw plan time: 0.000185[0m[0m
+[0m[ INFO] [1785375428.284872774]: Total time: 0.303227[0m
+[0m[ INFO] [1785375428.284886172]: Exploration planning time: 0.303 s[0m
+[0m[ INFO] [1785375428.284897365]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375428.376901969]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375428.377051091]: [swarmTrajCallback]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375428.479779165]: [1m[38;5;214mTraj plan time: 0.004326, yaw plan time: 0.000433[0m[0m
+[0m[ INFO] [1785375428.480015956]: Exploration planning time: 0.005 s[0m
+[0m[ INFO] [1785375428.480078579]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375428.689951189]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375428.904325591]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375429.003694526]: [1m[38;5;214m[Drone 1] frontier t: 0.049543, viewpoint t: 0.043581, mat t: 0.006170, total t: 0.099295[0m[0m
+[0m[ INFO] [1785375429.003850294]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375429.004964190]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375429.005014678]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375429.277770663]: [CenterFilter] Drone 1 split_tasks=4 split_matched=4 split_finished=0 split_locked_grids=4[0m
+[33m[ WARN] [1785375429.277867781]: [CenterFilter] Drone 1 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375428.817661193]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375428.817736808]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375428.896434838]: Grid tour t: 0.249512, frontier tour t: 0.078779.[0m
+[0m[ INFO] [1785375428.897619853]: [1m[38;5;214mTraj plan time: 0.000956, yaw plan time: 0.000170[0m[0m
+[0m[ INFO] [1785375428.897659387]: Total time: 0.329531[0m
+[0m[ INFO] [1785375428.897675171]: Exploration planning time: 0.330 s[0m
+[0m[ INFO] [1785375428.897686332]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375428.948859097]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375429.114809072]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375429.277279498]: [1m[38;5;214m[Drone 2] frontier t: 0.053653, viewpoint t: 0.084590, mat t: 0.024131, total t: 0.162374[0m[0m
+[0m[ INFO] [1785375429.277416880]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375429.281905828]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375429.281952980]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 13 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375429.264270881]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.232 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375429.568070302]: [MeetingOpt] participant-task center filter: pooled=25 blocked_filtered=25 owned=25[0m
+[33m[ WARN] [1785375429.568174144]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=10 rewarded_edges=10[0m
+[33m[ WARN] [1785375429.568203677]: ACVRP total_demand=119635, cap=65800, drones=2[0m
+[33m[ WARN] [1785375429.671000412]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375429.503822597]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.198 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[31m[ERROR] [1785375429.858254973]: Drone 2 collide with drone 1.[0m
+[33m[ WARN] [1785375429.898072882]: [1;33mDrone 2 [5.005486,10.974854,2.192565,185.477561], [time, length, vel, energy] [1;33m[0m
+[31m[ERROR] [1785375429.898173629]: Drone 1 collide with drone 2.[0m
+[33m[ WARN] [1785375429.914282708]: [1;33mDrone 1 [5.017005,10.086460,2.010454,86.316835], [time, length, vel, energy] [1;33m[0m
+[31m[ERROR] [1785375430.266485543]: Drone 1 collide with drone 2.[0m
+[0m[ INFO] [1785375429.670767560]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375429.670881988]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375429.670973413]: Grid tour t: 0.388794, frontier tour t: 0.000165.[0m
+[0m[ INFO] [1785375429.694836345]: [1m[38;5;214mTraj plan time: 0.007038, yaw plan time: 0.000171[0m[0m
+[0m[ INFO] [1785375429.694880421]: Total time: 0.412929[0m
+[0m[ INFO] [1785375429.694898252]: Exploration planning time: 0.413 s[0m
+[0m[ INFO] [1785375429.694909643]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375429.719575088]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375429.860415942]: [swarmTrajCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375429.960798292]: [1m[38;5;214mTraj plan time: 0.005708, yaw plan time: 0.000271[0m[0m
+[0m[ INFO] [1785375429.960853888]: Exploration planning time: 0.006 s[0m
+[0m[ INFO] [1785375429.960877374]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375430.264501397]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375430.358105317]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375430.471979452]: [1m[38;5;214m[Drone 2] frontier t: 0.033765, viewpoint t: 0.040746, mat t: 0.039307, total t: 0.113817[0m[0m
+[0m[ INFO] [1785375430.472159534]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375430.495030185]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375430.495073666]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375430.807021469]: [CenterFilter] Drone 2 split_tasks=4 split_matched=4 split_finished=0 split_locked_grids=4[0m
+[33m[ WARN] [1785375430.807124956]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375429.308745842]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375429.308788984]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375429.336157779]: Grid tour t: 0.303704, frontier tour t: 0.027425.[0m
+[0m[ INFO] [1785375429.341584925]: [1m[38;5;214mTraj plan time: 0.005246, yaw plan time: 0.000112[0m[0m
+[0m[ INFO] [1785375429.341637745]: Total time: 0.336625[0m
+[0m[ INFO] [1785375429.341651913]: Exploration planning time: 0.337 s[0m
+[0m[ INFO] [1785375429.341663035]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375429.764437188]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375429.898247014]: [swarmTrajCallback]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375429.903583779]: [1m[38;5;214mTraj plan time: 0.000623, yaw plan time: 0.000121[0m[0m
+[0m[ INFO] [1785375429.903636374]: Exploration planning time: 0.001 s[0m
+[0m[ INFO] [1785375429.903651114]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375430.112242902]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375430.266651040]: [swarmTrajCallback]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375430.273914066]: [1m[38;5;214mTraj plan time: 0.003573, yaw plan time: 0.003433[0m[0m
+[0m[ INFO] [1785375430.273948239]: Exploration planning time: 0.007 s[0m
+[0m[ INFO] [1785375430.273964342]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375430.549471587]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375430.672561358]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375430.790363836]: [1m[38;5;214m[Drone 1] frontier t: 0.031817, viewpoint t: 0.074752, mat t: 0.011137, total t: 0.117706[0m[0m
+[0m[ INFO] [1785375430.790534709]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375430.810124020]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375430.810185840]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375430.898922144]: [1;33mDrone 2 [6.010317,12.831249,2.134871,203.542593], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375430.787712183]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.205 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375430.948936751]: [1;33mDrone 1 [6.027278,10.869456,1.803377,105.524819], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375431.089456020]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375431.089605436]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[33m[ WARN] [1785375431.206318796]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375431.049068125]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.173 s[0m[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[0m[ INFO] [1785375430.906344320]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375430.906370622]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375430.987423020]: Grid tour t: 0.411257, frontier tour t: 0.081075.[0m
+[0m[ INFO] [1785375430.993333741]: [1m[38;5;214mTraj plan time: 0.005697, yaw plan time: 0.000103[0m[0m
+[0m[ INFO] [1785375430.993369651]: Total time: 0.498299[0m
+[0m[ INFO] [1785375430.993383262]: Exploration planning time: 0.498 s[0m
+[0m[ INFO] [1785375430.993394392]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375431.107247879]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375431.262599599]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375431.321947085]: [1m[38;5;214m[Drone 2] frontier t: 0.022367, viewpoint t: 0.024954, mat t: 0.011956, total t: 0.059277[0m[0m
+[0m[ INFO] [1785375431.322084888]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375431.327416522]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375431.327455751]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[0m[ INFO] [1785375431.500214358]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.144 s[0m[0m
+[1;32mGrid tour: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[0m[ INFO] [1785375431.206257308]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375431.206286205]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375431.206300550]: Grid tour t: 0.396057, frontier tour t: 0.000060.[0m
+[0m[ INFO] [1785375431.258147806]: [1m[38;5;214mTraj plan time: 0.007304, yaw plan time: 0.000204[0m[0m
+[0m[ INFO] [1785375431.258200156]: Total time: 0.448018[0m
+[0m[ INFO] [1785375431.258224532]: Exploration planning time: 0.448 s[0m
+[0m[ INFO] [1785375431.258244706]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375431.336404378]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375431.459709393]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375431.585051730]: [1m[38;5;214m[Drone 1] frontier t: 0.024548, viewpoint t: 0.090928, mat t: 0.009275, total t: 0.124752[0m[0m
+[0m[ INFO] [1785375431.585209802]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375431.595780267]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375431.595825941]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375431.899157220]: [1;33mDrone 2 [7.005233,15.032099,2.145839,231.539466], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375431.925776998]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375431.821740494]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.191 s[0m[0m
+[0m[ INFO] [1785375431.849666838]: [HGrid] Grid 13: total_unknown=1, active_unknown=1, total_free=1, active_free=1 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 12 17 18 13 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375431.961354212]: [1;33mDrone 1 [7.041884,12.484144,1.772842,150.067161], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375431.584320920]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375431.584440929]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375431.635618608]: Grid tour t: 0.256810, frontier tour t: 0.051331.[0m
+[0m[ INFO] [1785375431.648972108]: [1m[38;5;214mTraj plan time: 0.013037, yaw plan time: 0.000244[0m[0m
+[0m[ INFO] [1785375431.649115779]: Total time: 0.321657[0m
+[0m[ INFO] [1785375431.649134778]: Exploration planning time: 0.322 s[0m
+[0m[ INFO] [1785375431.649163856]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375431.686663742]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375431.859050956]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375431.950319152]: [1m[38;5;214m[Drone 2] frontier t: 0.031927, viewpoint t: 0.034941, mat t: 0.024333, total t: 0.091201[0m[0m
+[0m[ INFO] [1785375431.950453023]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375432.050831903]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375432.050880206]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375432.214153031]: [MeetingOpt] participant-task center filter: pooled=25 blocked_filtered=25 owned=25[0m
+[33m[ WARN] [1785375432.214200406]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=10 rewarded_edges=10[0m
+[33m[ WARN] [1785375432.214218045]: ACVRP total_demand=116724, cap=64199, drones=2[0m
+[33m[ WARN] [1785375432.216416301]: [CenterFilter] Drone 2 split_tasks=4 split_matched=4 split_finished=0 split_locked_grids=4[0m
+[33m[ WARN] [1785375432.216530903]: [CenterFilter] Drone 2 assigned_grids=12 assigned_hulls=12 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375432.202024098]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.121 s[0m[0m
+[1;32mGrid tour: 3 9 4 14 19 24 23 22 21 16 15 20 [0m
+[0m[ INFO] [1785375432.300774912]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375432.300813265]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375432.390889454]: Grid tour t: 0.249881, frontier tour t: 0.090115.[0m
+[0m[ INFO] [1785375432.395749786]: [1m[38;5;214mTraj plan time: 0.004308, yaw plan time: 0.000271[0m[0m
+[0m[ INFO] [1785375432.395780530]: Total time: 0.344904[0m
+[0m[ INFO] [1785375432.395796512]: Exploration planning time: 0.345 s[0m
+[0m[ INFO] [1785375432.395812097]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375432.418905008]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375432.614567902]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375432.750738996]: [1m[38;5;214m[Drone 2] frontier t: 0.056787, viewpoint t: 0.040705, mat t: 0.038625, total t: 0.136117[0m[0m
+[0m[ INFO] [1785375432.750891410]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375432.756858412]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375432.757006222]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[0m[ INFO] [1785375431.925716812]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375431.925751830]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375431.925766051]: Grid tour t: 0.329875, frontier tour t: 0.000067.[0m
+[0m[ INFO] [1785375431.959160881]: [1m[38;5;214mTraj plan time: 0.001376, yaw plan time: 0.000183[0m[0m
+[0m[ INFO] [1785375431.959191215]: Total time: 0.363368[0m
+[0m[ INFO] [1785375431.959203909]: Exploration planning time: 0.363 s[0m
+[0m[ INFO] [1785375431.959214350]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375432.355975696]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375432.513556092]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375432.608957817]: [1m[38;5;214m[Drone 1] frontier t: 0.045468, viewpoint t: 0.017003, mat t: 0.032850, total t: 0.095321[0m[0m
+[0m[ INFO] [1785375432.609142081]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375432.790663322]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375432.790722009]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375432.910531261]: [1;33mDrone 2 [8.006773,15.849855,1.979556,242.759772], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375432.971962336]: [1;33mDrone 1 [8.076998,13.842310,1.713794,162.931111], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375432.989131450]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375432.989300439]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375432.914380311]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.136 s[0m[0m
+[0m[ INFO] [1785375432.915119439]: [HGrid] Grid 13: total_unknown=1, active_unknown=1, total_free=1, active_free=0 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375433.053792822]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375432.949266329]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.137 s[0m[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375433.063289587]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375433.063237373]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375433.063263649]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375433.063278309]: Grid tour t: 0.272501, frontier tour t: 0.000057.[0m
+start yaw: 1.52482, -1.79954
+[0m[ INFO] [1785375433.053734780]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375433.053766169]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375433.053781918]: Grid tour t: 0.296713, frontier tour t: 0.000066.[0m
+[0m[ INFO] [1785375433.076326679]: [1m[38;5;214mTraj plan time: 0.005767, yaw plan time: 0.000215[0m[0m
+[0m[ INFO] [1785375433.076390620]: Total time: 0.319389[0m
+[0m[ INFO] [1785375433.076408426]: Exploration planning time: 0.320 s[0m
+[0m[ INFO] [1785375433.076422807]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375433.095811884]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375433.357263650]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375433.458344060]: [1m[38;5;214m[Drone 2] frontier t: 0.034975, viewpoint t: 0.063343, mat t: 0.002698, total t: 0.101016[0m[0m
+[0m[ INFO] [1785375433.458482544]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375433.458717658]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375433.458742392]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[0m[ INFO] [1785375433.087847154]: [1m[38;5;214mTraj plan time: 0.005362, yaw plan time: 0.000233[0m[0m
+[0m[ INFO] [1785375433.087904382]: Total time: 0.297184[0m
+[0m[ INFO] [1785375433.087923851]: Exploration planning time: 0.297 s[0m
+[0m[ INFO] [1785375433.087937647]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375433.192046700]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375433.395951193]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375433.537508672]: [1m[38;5;214m[Drone 1] frontier t: 0.073861, viewpoint t: 0.025391, mat t: 0.042147, total t: 0.141399[0m[0m
+[0m[ INFO] [1785375433.538296902]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375433.570766620]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375433.570819123]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 3 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375433.670552688]: [CenterFilter] Drone 2 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375433.684224112]: [CenterFilter] Drone 2 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375433.597107817]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.119 s[0m[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375433.792486658]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375433.788832578]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.180 s[0m[0m
+[1;32mGrid tour: 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375433.953872271]: [1;33mDrone 2 [9.025732,17.108334,1.895507,304.441307], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375433.976987718]: [1;33mDrone 1 [9.081442,15.642542,1.722473,207.160418], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375433.792271331]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375433.792349273]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375433.792417653]: Grid tour t: 0.333502, frontier tour t: 0.000161.[0m
+[0m[ INFO] [1785375433.814745677]: [1m[38;5;214mTraj plan time: 0.005625, yaw plan time: 0.000160[0m[0m
+[0m[ INFO] [1785375433.814805939]: Total time: 0.356063[0m
+[0m[ INFO] [1785375433.814825827]: Exploration planning time: 0.356 s[0m
+[0m[ INFO] [1785375433.814841934]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375433.853765357]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375434.152742334]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375434.241211552]: [1m[38;5;214m[Drone 2] frontier t: 0.026532, viewpoint t: 0.032103, mat t: 0.029762, total t: 0.088397[0m[0m
+[0m[ INFO] [1785375434.242229819]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375434.270028711]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375434.270077529]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[0m[ INFO] [1785375433.832977328]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375433.833101351]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375433.911820109]: Grid tour t: 0.262087, frontier tour t: 0.078859.[0m
+[0m[ INFO] [1785375434.057399857]: [1m[38;5;214mTraj plan time: 0.145244, yaw plan time: 0.000212[0m[0m
+[0m[ INFO] [1785375434.057431390]: Total time: 0.486615[0m
+[0m[ INFO] [1785375434.057445614]: Exploration planning time: 0.487 s[0m
+[0m[ INFO] [1785375434.057456532]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375434.199787292]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375434.319846339]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375434.457804018]: [1m[38;5;214m[Drone 1] frontier t: 0.046629, viewpoint t: 0.022622, mat t: 0.068639, total t: 0.137890[0m[0m
+[0m[ INFO] [1785375434.458373542]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375434.526893940]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375434.531230710]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 22 21 16 15 20 [0m
+[0m[ INFO] [1785375434.476186887]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.165 s[0m[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375434.606627448]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[33m[ WARN] [1785375434.701475741]: [CenterFilter] Drone 1 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375434.701551286]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375434.683557687]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.122 s[0m[0m
+[1;32mGrid tour: 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375434.954035536]: [1;33mDrone 2 [10.025387,18.702704,1.865534,310.457678], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375434.982046532]: [1;33mDrone 1 [10.090377,18.424937,1.825991,272.037658], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375434.606509640]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375434.606581520]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375434.606607604]: Grid tour t: 0.336409, frontier tour t: 0.000116.[0m
+[0m[ INFO] [1785375434.649322048]: [1m[38;5;214mTraj plan time: 0.027347, yaw plan time: 0.000426[0m[0m
+[0m[ INFO] [1785375434.649376101]: Total time: 0.379294[0m
+[0m[ INFO] [1785375434.649406532]: Exploration planning time: 0.379 s[0m
+[0m[ INFO] [1785375434.649431702]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375434.808838293]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375434.963269488]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375435.072679306]: [1m[38;5;214m[Drone 2] frontier t: 0.015902, viewpoint t: 0.029776, mat t: 0.063617, total t: 0.109295[0m[0m
+[0m[ INFO] [1785375435.072773962]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375435.084235844]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375435.084405345]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[33m[ WARN] [1785375435.133078662]: [MeetingOpt] participant-task center filter: pooled=24 blocked_filtered=24 owned=24[0m
+[33m[ WARN] [1785375435.133156734]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=10 rewarded_edges=10[0m
+[33m[ WARN] [1785375435.133177692]: ACVRP total_demand=114307, cap=62869, drones=2[0m
+[33m[ WARN] [1785375435.296399886]: [CenterFilter] Drone 2 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375435.296462311]: [CenterFilter] Drone 2 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375435.253705666]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.143 s[0m[0m
+[1;32mGrid tour: 13 18 17 12 8 7 2 1 6 11 10 5 0 [0m
+[0m[ INFO] [1785375434.758521620]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375434.758554498]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375434.836762514]: Grid tour t: 0.227302, frontier tour t: 0.078236.[0m
+[0m[ INFO] [1785375434.854310008]: [1m[38;5;214mTraj plan time: 0.017287, yaw plan time: 0.000194[0m[0m
+[0m[ INFO] [1785375434.854339083]: Total time: 0.323137[0m
+[0m[ INFO] [1785375434.854354678]: Exploration planning time: 0.327 s[0m
+[0m[ INFO] [1785375434.854368411]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375435.305023577]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375435.423814187]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375435.554756394]: [1m[38;5;214m[Drone 1] frontier t: 0.044948, viewpoint t: 0.016601, mat t: 0.069337, total t: 0.130886[0m[0m
+[0m[ INFO] [1785375435.557018707]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375435.663661475]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375435.663690934]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 22 21 16 15 20 [0m
+[0m[ INFO] [1785375435.323845472]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375435.323928025]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375435.382202979]: Grid tour t: 0.239415, frontier tour t: 0.058363.[0m
+[0m[ INFO] [1785375435.385924583]: [1m[38;5;214mTraj plan time: 0.003420, yaw plan time: 0.000191[0m[0m
+[0m[ INFO] [1785375435.385954847]: Total time: 0.301560[0m
+[0m[ INFO] [1785375435.385970666]: Exploration planning time: 0.302 s[0m
+[0m[ INFO] [1785375435.385985385]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375435.501881702]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375435.598673912]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375435.710038568]: [1m[38;5;214m[Drone 2] frontier t: 0.018379, viewpoint t: 0.058126, mat t: 0.034721, total t: 0.111226[0m[0m
+[0m[ INFO] [1785375435.711563603]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375435.770270080]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375435.770300644]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375435.862469266]: [CenterFilter] Drone 1 split_tasks=3 split_matched=3 split_finished=0 split_locked_grids=3[0m
+[33m[ WARN] [1785375435.862557532]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375435.825998895]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.138 s[0m[0m
+[1;32mGrid tour: 4 9 14 19 24 23 22 21 16 15 20 [0m
+[33m[ WARN] [1785375435.959812908]: [1;33mDrone 2 [11.066204,21.672358,1.958428,325.818102], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375435.982156903]: [1;33mDrone 1 [11.089977,19.416037,1.750773,277.080837], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375435.917078086]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.121 s[0m[0m
+[1;32mGrid tour: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375435.996649844]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375435.996687169]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375436.091054824]: Grid tour t: 0.226332, frontier tour t: 0.094401.[0m
+[0m[ INFO] [1785375436.100899140]: [1m[38;5;214mTraj plan time: 0.009628, yaw plan time: 0.000166[0m[0m
+[0m[ INFO] [1785375436.100982864]: Total time: 0.330681[0m
+[0m[ INFO] [1785375436.100998942]: Exploration planning time: 0.331 s[0m
+[0m[ INFO] [1785375436.101010316]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375436.267216207]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375436.335935335]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375436.502097291]: [1m[38;5;214m[Drone 2] frontier t: 0.035696, viewpoint t: 0.039467, mat t: 0.090931, total t: 0.166094[0m[0m
+[0m[ INFO] [1785375436.502214988]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375436.592478586]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375436.592505278]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375435.894150883]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375435.894184892]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375435.964069238]: Grid tour t: 0.230443, frontier tour t: 0.069916.[0m
+[0m[ INFO] [1785375435.972215223]: [1m[38;5;214mTraj plan time: 0.007852, yaw plan time: 0.000231[0m[0m
+[0m[ INFO] [1785375435.972256927]: Total time: 0.308564[0m
+[0m[ INFO] [1785375435.972283836]: Exploration planning time: 0.309 s[0m
+[0m[ INFO] [1785375435.972305234]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375436.099583578]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375436.562167922]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375436.624501314]: [1m[38;5;214m[Drone 1] frontier t: 0.021614, viewpoint t: 0.018901, mat t: 0.021749, total t: 0.062264[0m[0m
+[0m[ INFO] [1785375436.624625745]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375436.703929968]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375436.703959661]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375436.829376653]: [CenterFilter] Drone 2 split_tasks=6 split_matched=6 split_finished=0 split_locked_grids=6[0m
+[33m[ WARN] [1785375436.829442021]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=13[0m
+[0m[ INFO] [1785375436.814478072]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.190 s[0m[0m
+[1;32mGrid tour: 14 4 9 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375436.966409144]: [1;33mDrone 2 [12.035576,24.184953,2.009455,337.617289], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375436.989358018]: [1;33mDrone 1 [12.097016,21.489754,1.776451,288.845125], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375436.903888993]: [1m[38;5;117mFind frontier tour, 5 involved------------[0m[0m
+[0m[ INFO] [1785375436.903942790]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375436.989719014]: Grid tour t: 0.311357, frontier tour t: 0.085838.[0m
+nlopt failure
+[33m[ WARN] [1785375437.018942953]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375437.019016387]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375436.922844654]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.147 s[0m[0m
+[0m[ INFO] [1785375436.923782937]: [HGrid] Grid 13: total_unknown=1, active_unknown=1, total_free=1, active_free=0 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375437.106582678]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375437.106614742]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375437.171279375]: Grid tour t: 0.402604, frontier tour t: 0.064698.[0m
+reach horizon
+[0m[ INFO] [1785375436.993977331]: [1m[38;5;214mTraj plan time: 0.003910, yaw plan time: 0.000297[0m[0m
+[0m[ INFO] [1785375436.994034017]: Total time: 0.401522[0m
+[0m[ INFO] [1785375436.994060674]: Exploration planning time: 0.402 s[0m
+[0m[ INFO] [1785375436.994082846]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375437.121500355]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375437.200082085]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375437.313007911]: [1m[38;5;214m[Drone 2] frontier t: 0.025519, viewpoint t: 0.039784, mat t: 0.047558, total t: 0.112861[0m[0m
+[0m[ INFO] [1785375437.313148698]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375437.368655673]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375437.368692293]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375437.175651647]: [1m[38;5;214mTraj plan time: 0.003567, yaw plan time: 0.000246[0m[0m
+[0m[ INFO] [1785375437.175706173]: Total time: 0.471742[0m
+[0m[ INFO] [1785375437.175723903]: Exploration planning time: 0.472 s[0m
+[0m[ INFO] [1785375437.175738056]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375437.222605526]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375437.381712100]: [CommGraph] Drone 1 neighbor 2 link type changed: CONNECTED --> NO_CONNECTION[0m
+[0m[ INFO] [1785375437.491001931]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375437.560421553]: [1m[38;5;214m[Drone 1] frontier t: 0.016975, viewpoint t: 0.019379, mat t: 0.033007, total t: 0.069361[0m[0m
+[0m[ INFO] [1785375437.560538006]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375437.603187610]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375437.603237064]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375437.577069763]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.180 s[0m[0m
+[1;32mGrid tour: 14 4 9 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375437.811969065]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.151 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375437.974018846]: [1;33mDrone 2 [13.075659,25.629511,1.960093,363.701919], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375437.989407580]: [1;33mDrone 1 [13.099699,23.792735,1.816281,304.179453], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375437.695288205]: [1m[38;5;117mFind frontier tour, 5 involved------------[0m[0m
+[0m[ INFO] [1785375437.695321668]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375437.778289692]: Grid tour t: 0.326566, frontier tour t: 0.083004.[0m
+[0m[ INFO] [1785375437.783502479]: [1m[38;5;214mTraj plan time: 0.005025, yaw plan time: 0.000113[0m[0m
+[0m[ INFO] [1785375437.783542989]: Total time: 0.414851[0m
+[0m[ INFO] [1785375437.783558107]: Exploration planning time: 0.415 s[0m
+[0m[ INFO] [1785375437.783569199]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375437.833498472]: [CommGraph] Drone 2 neighbor 1 link type changed: CONNECTED --> NO_CONNECTION[0m
+[0m[ INFO] [1785375437.868620502]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375437.992718210]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375438.132746404]: [1m[38;5;214m[Drone 2] frontier t: 0.059551, viewpoint t: 0.031093, mat t: 0.049328, total t: 0.139973[0m[0m
+[0m[ INFO] [1785375438.132868251]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375438.152647216]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375438.152702306]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375438.427656851]: [CenterFilter] Drone 2 split_tasks=6 split_matched=6 split_finished=0 split_locked_grids=6[0m
+[33m[ WARN] [1785375438.427715758]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375438.415510906]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.217 s[0m[0m
+[0m[ INFO] [1785375438.416145341]: [HGrid] Grid 4: total_unknown=1, active_unknown=1, total_free=3, active_free=3 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 9 4 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375438.985906345]: [1;33mDrone 2 [14.085349,28.756537,2.041592,419.940653], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375438.992214486]: [1;33mDrone 1 [14.103663,24.552410,1.740853,305.078336], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375438.501403846]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375438.501431347]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375438.603369384]: Grid tour t: 0.348688, frontier tour t: 0.101963.[0m
+[0m[ INFO] [1785375438.657743139]: [1m[38;5;214mTraj plan time: 0.045028, yaw plan time: 0.000139[0m[0m
+[0m[ INFO] [1785375438.657786491]: Total time: 0.505088[0m
+[0m[ INFO] [1785375438.657816576]: Exploration planning time: 0.505 s[0m
+[0m[ INFO] [1785375438.657830712]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375438.766235934]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375438.870322631]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375439.020919647]: [1m[38;5;214m[Drone 2] frontier t: 0.029554, viewpoint t: 0.058782, mat t: 0.062215, total t: 0.150550[0m[0m
+[0m[ INFO] [1785375439.021056431]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375439.021354508]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375439.021382205]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375439.220556775]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.150 s[0m[0m
+[1;32mGrid tour: 9 4 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375437.958013706]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[31m[ERROR] [1785375439.508983212]: Drone 1 collide with drone 2.[0m
+[0m[ INFO] [1785375437.958084733]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375438.005797369]: Grid tour t: 0.354757, frontier tour t: 0.047786.[0m
+[0m[ INFO] [1785375438.014130615]: [1m[38;5;214mTraj plan time: 0.007556, yaw plan time: 0.000247[0m[0m
+[0m[ INFO] [1785375438.014167012]: Total time: 0.410932[0m
+[0m[ INFO] [1785375438.014184149]: Exploration planning time: 0.411 s[0m
+[0m[ INFO] [1785375438.014197082]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375438.130418871]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375439.509104759]: [swarmTrajCallback]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+reach horizon
+[33m[ WARN] [1785375439.990367029]: [1;33mDrone 2 [15.096091,30.282368,2.005974,424.068566], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375439.992920357]: [1;33mDrone 1 [15.100657,26.427144,1.750066,313.155864], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375439.360608047]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375439.360636864]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375439.407305826]: Grid tour t: 0.339212, frontier tour t: 0.046675.[0m
+[0m[ INFO] [1785375439.456828353]: [1m[38;5;214mTraj plan time: 0.034802, yaw plan time: 0.000146[0m[0m
+[0m[ INFO] [1785375439.456880800]: Total time: 0.435496[0m
+[0m[ INFO] [1785375439.456896482]: Exploration planning time: 0.436 s[0m
+[0m[ INFO] [1785375439.456907297]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375439.502255702]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375439.760047656]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375439.993489192]: [1m[38;5;214m[Drone 2] frontier t: 0.052199, viewpoint t: 0.078559, mat t: 0.102600, total t: 0.233358[0m[0m
+[0m[ INFO] [1785375439.993636888]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375440.050245040]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375440.050271905]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375439.515080194]: [1m[38;5;214mTraj plan time: 0.005604, yaw plan time: 0.000251[0m[0m
+[0m[ INFO] [1785375439.515158275]: Exploration planning time: 0.006 s[0m
+[0m[ INFO] [1785375439.515300542]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375439.778126336]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375439.962699768]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375440.086713490]: [1m[38;5;214m[Drone 1] frontier t: 0.032761, viewpoint t: 0.053448, mat t: 0.037737, total t: 0.123946[0m[0m
+[0m[ INFO] [1785375440.086873138]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375440.172023047]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375440.172063199]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375440.318871141]: [CenterFilter] Drone 2 split_tasks=6 split_matched=6 split_finished=0 split_locked_grids=6[0m
+[33m[ WARN] [1785375440.318917293]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[33m[ WARN] [1785375440.374251116]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375440.374383497]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375440.295213736]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.218 s[0m[0m
+[1;32mGrid tour: 14 4 9 19 24 23 18 17 22 21 20 [0m
+[0m[ INFO] [1785375440.309933470]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.120 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375440.406353363]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375440.406384997]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375440.476504260]: Grid tour t: 0.356062, frontier tour t: 0.070145.[0m
+start yaw: 3.14154, -0.595763
+[33m[ WARN] [1785375440.750858071]: [MeetingOpt] participant-task center filter: pooled=25 blocked_filtered=24 owned=24[0m
+[33m[ WARN] [1785375440.750955357]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=7 rewarded_edges=7[0m
+[33m[ WARN] [1785375440.750982345]: ACVRP total_demand=113311, cap=62322, drones=2[0m
+[0m[ INFO] [1785375440.482460948]: [1m[38;5;214mTraj plan time: 0.005724, yaw plan time: 0.000168[0m[0m
+[0m[ INFO] [1785375440.482500844]: Total time: 0.432228[0m
+[0m[ INFO] [1785375440.482519194]: Exploration planning time: 0.432 s[0m
+[0m[ INFO] [1785375440.482529861]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375440.595552528]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375440.692930411]: [CommGraph] Drone 2 neighbor 1 link type changed: NO_CONNECTION --> CONNECTED[0m
+[0m[ INFO] [1785375440.693059630]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375440.883827826]: [1m[38;5;214m[Drone 2] frontier t: 0.018856, viewpoint t: 0.065375, mat t: 0.106489, total t: 0.190720[0m[0m
+[0m[ INFO] [1785375440.883944377]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375440.914491754]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375440.914548892]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375440.991251521]: [1;33mDrone 2 [16.097447,31.298548,1.944318,464.014241], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375440.994235249]: [1;33mDrone 1 [16.101791,29.124201,1.808755,315.175963], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375440.457635885]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375440.457673480]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375440.481542962]: Grid tour t: 0.285557, frontier tour t: 0.023902.[0m
+[0m[ INFO] [1785375440.486684342]: [1m[38;5;214mTraj plan time: 0.004651, yaw plan time: 0.000168[0m[0m
+[0m[ INFO] [1785375440.486737743]: Total time: 0.314675[0m
+[0m[ INFO] [1785375440.486760340]: Exploration planning time: 0.315 s[0m
+[0m[ INFO] [1785375440.486772237]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375440.549451972]: [CommGraph] Drone 1 neighbor 2 link type changed: NO_CONNECTION --> CONNECTED[0m
+[0m[ INFO] [1785375440.550022742]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375440.910399331]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375441.064768417]: [1m[38;5;214m[Drone 1] frontier t: 0.063245, viewpoint t: 0.028756, mat t: 0.062134, total t: 0.154136[0m[0m
+[0m[ INFO] [1785375441.064943732]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375441.158988926]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375441.159031704]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[0m[ INFO] [1785375441.153198482]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.182 s[0m[0m
+[1;32mGrid tour: 9 4 14 19 24 23 18 17 22 21 20 [0m
+[33m[ WARN] [1785375441.401091520]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375441.401192365]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375441.366290365]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.181 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 6 11 16 15 10 5 0 [0m
+[33m[ WARN] [1785375441.469460441]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375441.469315236]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375441.469378581]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375441.469404273]: Grid tour t: 0.310267, frontier tour t: 0.000103.[0m
+near end
+[0m[ INFO] [1785375441.283323779]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375441.283353138]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375441.386823826]: Grid tour t: 0.368758, frontier tour t: 0.103504.[0m
+[0m[ INFO] [1785375441.390291994]: [1m[38;5;214mTraj plan time: 0.003326, yaw plan time: 0.000095[0m[0m
+[0m[ INFO] [1785375441.390322890]: Total time: 0.475775[0m
+[0m[ INFO] [1785375441.390335670]: Exploration planning time: 0.476 s[0m
+[0m[ INFO] [1785375441.390360378]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375441.505498329]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375441.607166671]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375441.827461420]: [1m[38;5;214m[Drone 2] frontier t: 0.061938, viewpoint t: 0.088088, mat t: 0.070033, total t: 0.220059[0m[0m
+[0m[ INFO] [1785375441.827623975]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375441.868562968]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375441.868710824]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 18 17 16 21 22 23 24 19 14 9 4 [0m
+[33m[ WARN] [1785375441.998842032]: [1;33mDrone 2 [17.105041,32.182164,1.881443,473.805721], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375442.000693436]: [1;33mDrone 1 [17.107041,32.124276,1.877839,321.728204], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375441.488927688]: [1m[38;5;214mTraj plan time: 0.005491, yaw plan time: 0.000182[0m[0m
+[0m[ INFO] [1785375441.489056433]: Total time: 0.330026[0m
+[0m[ INFO] [1785375441.489101158]: Exploration planning time: 0.330 s[0m
+[0m[ INFO] [1785375441.489137871]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375441.667814853]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375441.785724180]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375442.071999568]: [1m[38;5;214m[Drone 1] frontier t: 0.058850, viewpoint t: 0.108372, mat t: 0.118999, total t: 0.286221[0m[0m
+[0m[ INFO] [1785375442.072105739]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375442.082607536]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375442.082664859]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[33m[ WARN] [1785375442.156286468]: [CenterFilter] Drone 2 split_tasks=6 split_matched=5 split_finished=1 split_locked_grids=5[0m
+[33m[ WARN] [1785375442.156356667]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=10 full_centers=11[0m
+[0m[ INFO] [1785375442.137934549]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.227 s[0m[0m
+[1;32mGrid tour: 9 4 19 24 23 18 17 16 21 22 [0m
+[0m[ INFO] [1785375442.352335108]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.249 s[0m[0m
+[0m[ INFO] [1785375442.352469708]: [HGrid] Grid 13: total_unknown=1, active_unknown=1, total_free=1, active_free=1 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[0m[ INFO] [1785375442.199949296]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375442.199981237]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375442.295207403]: Grid tour t: 0.331218, frontier tour t: 0.095260.[0m
+[0m[ INFO] [1785375442.301567987]: [1m[38;5;214mTraj plan time: 0.006128, yaw plan time: 0.000158[0m[0m
+[0m[ INFO] [1785375442.301606978]: Total time: 0.432898[0m
+[0m[ INFO] [1785375442.301623884]: Exploration planning time: 0.433 s[0m
+[0m[ INFO] [1785375442.301638311]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375442.459001729]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375442.525469055]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375442.682540081]: [1m[38;5;214m[Drone 2] frontier t: 0.034749, viewpoint t: 0.030681, mat t: 0.091566, total t: 0.156997[0m[0m
+[0m[ INFO] [1785375442.682700229]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375442.749941505]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375442.749975062]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 18 17 16 21 22 23 24 19 14 9 4 [0m
+[0m[ INFO] [1785375442.456800692]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375442.456919860]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375442.519824607]: Grid tour t: 0.374086, frontier tour t: 0.063058.[0m
+[0m[ INFO] [1785375442.550516107]: [1m[38;5;214mTraj plan time: 0.030433, yaw plan time: 0.000189[0m[0m
+[0m[ INFO] [1785375442.550550764]: Total time: 0.467887[0m
+[0m[ INFO] [1785375442.550569623]: Exploration planning time: 0.468 s[0m
+[0m[ INFO] [1785375442.550585961]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375442.665025281]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375442.784978906]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375442.964574233]: [1m[38;5;214m[Drone 1] frontier t: 0.064962, viewpoint t: 0.051457, mat t: 0.063113, total t: 0.179532[0m[0m
+[0m[ INFO] [1785375442.964679613]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375442.996371667]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375442.996473155]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[33m[ WARN] [1785375442.999076229]: [1;33mDrone 2 [18.110094,34.471454,1.903439,495.196193], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375442.999304303]: [1;33mDrone 1 [18.111832,34.914938,1.927742,349.575513], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375442.988671161]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.210 s[0m[0m
+[1;32mGrid tour: 4 9 19 24 23 18 17 16 21 22 [0m
+[33m[ WARN] [1785375443.298649345]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375443.298853396]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375443.262795810]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.193 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[33m[ WARN] [1785375443.502164125]: Replan: collision detected==================================[0m
+[0m[ INFO] [1785375443.158581425]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375443.158613287]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375443.203061466]: Grid tour t: 0.408588, frontier tour t: 0.044464.[0m
+[0m[ INFO] [1785375443.221099954]: [1m[38;5;214mTraj plan time: 0.017808, yaw plan time: 0.000135[0m[0m
+[0m[ INFO] [1785375443.221171170]: Total time: 0.471198[0m
+[0m[ INFO] [1785375443.221185945]: Exploration planning time: 0.471 s[0m
+[0m[ INFO] [1785375443.221199575]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375443.370428895]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+collision at: -5.61673  12.1429   1.0811
+[33m[ WARN] [1785375443.789934220]: [MeetingOpt] participant-task center filter: pooled=24 blocked_filtered=24 owned=24[0m
+[33m[ WARN] [1785375443.790036081]: [MeetingOpt] ownership hysteresis applied: switch_penalty=8 stay_bonus=8 penalized_edges=7 rewarded_edges=7[0m
+[33m[ WARN] [1785375443.790066740]: ACVRP total_demand=100310, cap=55171, drones=2[0m
+[33m[ WARN] [1785375443.999885303]: [1;33mDrone 2 [19.107826,36.980899,1.935380,504.855645], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375444.008902547]: [1;33mDrone 1 [19.116683,35.483877,1.856173,375.230459], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375443.502216464]: [safetyCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375443.515901031]: [1m[38;5;214mTraj plan time: 0.013265, yaw plan time: 0.000142[0m[0m
+[0m[ INFO] [1785375443.515976653]: Exploration planning time: 0.014 s[0m
+[0m[ INFO] [1785375443.515993926]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375443.763418492]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375443.924277551]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375444.194700440]: [1m[38;5;214m[Drone 2] frontier t: 0.084589, viewpoint t: 0.066878, mat t: 0.118862, total t: 0.270329[0m[0m
+[0m[ INFO] [1785375444.194843915]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375444.292920230]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375444.292974533]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 18 17 16 21 22 23 24 19 14 9 4 [0m
+[0m[ INFO] [1785375443.465697923]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375443.466019301]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375443.513883024]: Grid tour t: 0.469198, frontier tour t: 0.048197.[0m
+[0m[ INFO] [1785375443.519055273]: [1m[38;5;214mTraj plan time: 0.004962, yaw plan time: 0.000128[0m[0m
+[0m[ INFO] [1785375443.519110915]: Total time: 0.522643[0m
+[0m[ INFO] [1785375443.519130294]: Exploration planning time: 0.523 s[0m
+[0m[ INFO] [1785375443.519145187]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375444.016405408]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375444.191898445]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375444.399787407]: [1m[38;5;214m[Drone 1] frontier t: 0.069117, viewpoint t: 0.046496, mat t: 0.092202, total t: 0.207816[0m[0m
+[0m[ INFO] [1785375444.399958883]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375444.583031893]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375444.583089976]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[33m[ WARN] [1785375444.678725089]: [CenterFilter] Drone 2 split_tasks=5 split_matched=5 split_finished=0 split_locked_grids=5[0m
+[33m[ WARN] [1785375444.678877412]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=10 selected_centers=10 full_centers=18[0m
+[0m[ INFO] [1785375444.620530604]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.299 s[0m[0m
+[0m[ INFO] [1785375444.620901540]: [HGrid] Grid 18: total_unknown=1, active_unknown=1, total_free=1, active_free=0 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 4 9 19 18 17 16 21 22 23 24 [0m
+[33m[ WARN] [1785375444.811910142]: [CenterFilter] Drone 1 split_tasks=11 split_matched=11 split_finished=0 split_locked_grids=11[0m
+[33m[ WARN] [1785375444.811973962]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375444.779802108]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.174 s[0m[0m
+[1;32mGrid tour: 13 8 12 7 2 1 0 5 6 11 10 15 20 [0m
+[33m[ WARN] [1785375445.000049151]: [1;33mDrone 2 [20.106099,38.877611,1.933623,508.544865], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375445.008924062]: [1;33mDrone 1 [20.116679,36.837998,1.831217,407.228336], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375444.758326472]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375444.758355094]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375444.879842742]: Grid tour t: 0.465330, frontier tour t: 0.121524.[0m
+[0m[ INFO] [1785375444.890243512]: [1m[38;5;214mTraj plan time: 0.010194, yaw plan time: 0.000137[0m[0m
+[0m[ INFO] [1785375444.890307442]: Total time: 0.597331[0m
+[0m[ INFO] [1785375444.890340507]: Exploration planning time: 0.597 s[0m
+[0m[ INFO] [1785375444.890358676]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375445.048560758]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375445.175139822]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375445.299108357]: [1m[38;5;214m[Drone 2] frontier t: 0.015918, viewpoint t: 0.016218, mat t: 0.091781, total t: 0.123917[0m[0m
+[0m[ INFO] [1785375445.299241696]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375445.353893362]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375445.353923583]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[0m[ INFO] [1785375444.897535102]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375444.897572819]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375444.979459519]: Grid tour t: 0.314429, frontier tour t: 0.081910.[0m
+[0m[ INFO] [1785375444.989332799]: [1m[38;5;214mTraj plan time: 0.005519, yaw plan time: 0.000215[0m[0m
+[0m[ INFO] [1785375444.989398808]: Total time: 0.406309[0m
+[0m[ INFO] [1785375444.989420891]: Exploration planning time: 0.406 s[0m
+[0m[ INFO] [1785375444.989442958]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375445.167083022]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375445.233929343]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375445.376010513]: [1m[38;5;214m[Drone 1] frontier t: 0.037411, viewpoint t: 0.032558, mat t: 0.072054, total t: 0.142023[0m[0m
+[0m[ INFO] [1785375445.376116318]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375445.377094890]: [CommGraph] Drone 1 neighbor 2 link type changed: CONNECTED --> NO_CONNECTION[0m
+[0m[ INFO] [1785375445.377178249]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375445.377189634]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 7 2 6 1 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375445.689198756]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375445.689284145]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=16[0m
+[0m[ INFO] [1785375445.623403739]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.219 s[0m[0m
+[1;32mGrid tour: 13 8 7 2 1 6 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375445.649766583]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.270 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375446.009125946]: [1;33mDrone 2 [21.115385,42.362057,2.006218,518.638890], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375446.049290329]: [1;33mDrone 1 [21.116889,38.457160,1.821156,423.019630], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375445.726581051]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375445.726613289]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375445.806625898]: Grid tour t: 0.372635, frontier tour t: 0.080028.[0m
+[0m[ INFO] [1785375445.883235397]: [1m[38;5;214mTraj plan time: 0.067320, yaw plan time: 0.000131[0m[0m
+[0m[ INFO] [1785375445.883276092]: Total time: 0.529351[0m
+[0m[ INFO] [1785375445.883292813]: Exploration planning time: 0.529 s[0m
+[0m[ INFO] [1785375445.883303136]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375445.930267121]: [CommGraph] Drone 2 neighbor 1 link type changed: CONNECTED --> NO_CONNECTION[0m
+[0m[ INFO] [1785375445.997661221]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375446.085422522]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375446.197028726]: [1m[38;5;214m[Drone 2] frontier t: 0.017419, viewpoint t: 0.048843, mat t: 0.045181, total t: 0.111443[0m[0m
+[0m[ INFO] [1785375446.197282294]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375446.208548683]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375446.208604790]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[0m[ INFO] [1785375445.695551986]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375445.695722588]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375445.766663166]: Grid tour t: 0.318338, frontier tour t: 0.071113.[0m
+[0m[ INFO] [1785375445.774472595]: [1m[38;5;214mTraj plan time: 0.005809, yaw plan time: 0.000244[0m[0m
+[0m[ INFO] [1785375445.774512386]: Total time: 0.397319[0m
+[0m[ INFO] [1785375445.774533037]: Exploration planning time: 0.397 s[0m
+[0m[ INFO] [1785375445.774552117]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375445.881894757]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375446.162992954]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375446.397861911]: [1m[38;5;214m[Drone 1] frontier t: 0.052958, viewpoint t: 0.072592, mat t: 0.109248, total t: 0.234798[0m[0m
+[0m[ INFO] [1785375446.398028026]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375446.467166100]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375446.467296033]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375446.366314141]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.141 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375446.853149349]: [CenterFilter] Drone 1 split_tasks=9 split_matched=9 split_finished=0 split_locked_grids=9[0m
+[33m[ WARN] [1785375446.853210418]: [CenterFilter] Drone 1 assigned_grids=13 assigned_hulls=13 selected_centers=13 full_centers=13[0m
+[0m[ INFO] [1785375446.485670415]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375446.485708386]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375446.536877254]: Grid tour t: 0.277053, frontier tour t: 0.051159.[0m
+[0m[ INFO] [1785375446.588643450]: [1m[38;5;214mTraj plan time: 0.033740, yaw plan time: 0.000171[0m[0m
+[0m[ INFO] [1785375446.588705925]: Total time: 0.380103[0m
+[0m[ INFO] [1785375446.588729090]: Exploration planning time: 0.380 s[0m
+[0m[ INFO] [1785375446.588747355]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375446.616827650]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375446.793006712]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375446.862665362]: [1m[38;5;214m[Drone 2] frontier t: 0.010081, viewpoint t: 0.005298, mat t: 0.054203, total t: 0.069582[0m[0m
+[0m[ INFO] [1785375446.862820735]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375446.909526308]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375446.909581899]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[0m[ INFO] [1785375446.835417903]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.346 s[0m[0m
+[1;32mGrid tour: 13 8 7 2 1 6 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375447.017975376]: [1;33mDrone 2 [22.115565,43.471361,1.965646,532.690373], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375447.053972349]: [1;33mDrone 1 [22.166647,40.468395,1.825644,442.064159], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375447.102760060]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375447.102800403]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=15[0m
+[0m[ INFO] [1785375447.068238171]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.118 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375447.182258579]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375447.182309652]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375447.249208263]: Grid tour t: 0.272640, frontier tour t: 0.066968.[0m
+[0m[ INFO] [1785375447.280741175]: [1m[38;5;214mTraj plan time: 0.022209, yaw plan time: 0.000148[0m[0m
+[0m[ INFO] [1785375447.281439456]: Total time: 0.371838[0m
+[0m[ INFO] [1785375447.281856443]: Exploration planning time: 0.372 s[0m
+[0m[ INFO] [1785375447.282110056]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375447.303762735]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375447.497611104]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375447.566340544]: [1m[38;5;214m[Drone 2] frontier t: 0.009506, viewpoint t: 0.010068, mat t: 0.049090, total t: 0.068664[0m[0m
+[0m[ INFO] [1785375447.566637496]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375447.567297484]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375447.567313454]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[0m[ INFO] [1785375446.950330450]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375446.950364913]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375446.998805885]: Grid tour t: 0.483021, frontier tour t: 0.048467.[0m
+[0m[ INFO] [1785375447.004326073]: [1m[38;5;214mTraj plan time: 0.005262, yaw plan time: 0.000157[0m[0m
+[0m[ INFO] [1785375447.004362622]: Total time: 0.537069[0m
+[0m[ INFO] [1785375447.004379400]: Exploration planning time: 0.537 s[0m
+[0m[ INFO] [1785375447.004394063]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375447.191130324]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375447.274171388]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375447.679945168]: [1m[38;5;214m[Drone 1] frontier t: 0.054425, viewpoint t: 0.083268, mat t: 0.268011, total t: 0.405703[0m[0m
+[0m[ INFO] [1785375447.680064141]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375447.814141795]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375447.814187052]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 13 8 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375447.740320266]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.164 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375447.898823665]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375447.898858919]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375447.936408479]: Grid tour t: 0.331495, frontier tour t: 0.037586.[0m
+nlopt failure
+[33m[ WARN] [1785375448.019910322]: [1;33mDrone 2 [23.126078,44.093249,1.906646,570.410627], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375448.059637860]: [1;33mDrone 1 [23.167387,42.848712,1.849527,455.763937], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375448.172312980]: [CenterFilter] Drone 1 split_tasks=9 split_matched=8 split_finished=1 split_locked_grids=8[0m
+[33m[ WARN] [1785375448.172370856]: [CenterFilter] Drone 1 assigned_grids=12 assigned_hulls=13 selected_centers=12 full_centers=12[0m
+[0m[ INFO] [1785375448.160164673]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.294 s[0m[0m
+[0m[ INFO] [1785375448.160223985]: [HGrid] Grid 8: total_unknown=0, active_unknown=0, total_free=2, active_free=2 -> added centers unknown=0 free=1[0m
+[1;32mGrid tour: 8 7 2 1 6 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375447.968375526]: [1m[38;5;214mTraj plan time: 0.022685, yaw plan time: 0.000141[0m[0m
+[0m[ INFO] [1785375447.968418555]: Total time: 0.401104[0m
+[0m[ INFO] [1785375447.968436913]: Exploration planning time: 0.401 s[0m
+[0m[ INFO] [1785375447.968451105]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375448.008361268]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375448.176162369]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375448.263512079]: [1m[38;5;214m[Drone 2] frontier t: 0.011757, viewpoint t: 0.014162, mat t: 0.061367, total t: 0.087286[0m[0m
+[0m[ INFO] [1785375448.263631168]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375448.263821429]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375448.263850733]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375448.461193141]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375448.461264052]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=17[0m
+[0m[ INFO] [1785375448.415729986]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.141 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375448.481696398]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375448.481730841]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375448.525524689]: Grid tour t: 0.217831, frontier tour t: 0.043821.[0m
+nlopt failure
+[0m[ INFO] [1785375448.200970241]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375448.201011832]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375448.267898348]: Grid tour t: 0.386770, frontier tour t: 0.066913.[0m
+[0m[ INFO] [1785375448.273633957]: [1m[38;5;214mTraj plan time: 0.005410, yaw plan time: 0.000195[0m[0m
+[0m[ INFO] [1785375448.273677017]: Total time: 0.459491[0m
+[0m[ INFO] [1785375448.273726763]: Exploration planning time: 0.460 s[0m
+[0m[ INFO] [1785375448.273750723]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375448.344485134]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375448.476399506]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375448.600198864]: [1m[38;5;214m[Drone 1] frontier t: 0.014431, viewpoint t: 0.017207, mat t: 0.092110, total t: 0.123748[0m[0m
+[0m[ INFO] [1785375448.600373905]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375448.680601490]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375448.680649738]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 8 7 2 6 1 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375449.048922866]: [1;33mDrone 2 [24.135204,44.652336,1.850092,624.493586], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375449.069925040]: [1;33mDrone 1 [24.175789,44.290750,1.832029,479.682419], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375449.066176860]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.358 s[0m[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375448.561399809]: [1m[38;5;214mTraj plan time: 0.026527, yaw plan time: 0.000170[0m[0m
+[0m[ INFO] [1785375448.561432583]: Total time: 0.297582[0m
+[0m[ INFO] [1785375448.561449863]: Exploration planning time: 0.298 s[0m
+[0m[ INFO] [1785375448.561461357]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375448.592959256]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375449.138142985]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375449.230596195]: [1m[38;5;214m[Drone 2] frontier t: 0.022106, viewpoint t: 0.018302, mat t: 0.051940, total t: 0.092347[0m[0m
+[0m[ INFO] [1785375449.230743976]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375449.282150220]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375449.282184978]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375449.568425961]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375449.568490431]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=20[0m
+[0m[ INFO] [1785375449.109075780]: [1m[38;5;117mFind frontier tour, 3 involved------------[0m[0m
+[0m[ INFO] [1785375449.109120870]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375449.162171058]: Grid tour t: 0.428411, frontier tour t: 0.053085.[0m
+[0m[ INFO] [1785375449.166182055]: [1m[38;5;214mTraj plan time: 0.003816, yaw plan time: 0.000136[0m[0m
+[0m[ INFO] [1785375449.166284820]: Total time: 0.485610[0m
+[0m[ INFO] [1785375449.166335059]: Exploration planning time: 0.486 s[0m
+[0m[ INFO] [1785375449.166371359]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375449.187826840]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375449.371886815]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375449.596567416]: [1m[38;5;214m[Drone 1] frontier t: 0.015342, viewpoint t: 0.029095, mat t: 0.180180, total t: 0.224617[0m[0m
+[0m[ INFO] [1785375449.596702642]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375449.596971123]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375449.597005576]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375449.518030717]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.217 s[0m[0m
+[1;32mGrid tour: 4 9 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375449.900418165]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375449.900491092]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=12[0m
+[0m[ INFO] [1785375449.882639914]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.261 s[0m[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375449.612917276]: [1m[38;5;117mFind frontier tour, 5 involved------------[0m[0m
+[0m[ INFO] [1785375449.612957207]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375449.690177868]: Grid tour t: 0.330714, frontier tour t: 0.077257.[0m
+[0m[ INFO] [1785375449.696470470]: [1m[38;5;214mTraj plan time: 0.006073, yaw plan time: 0.000136[0m[0m
+[0m[ INFO] [1785375449.696512347]: Total time: 0.414327[0m
+[0m[ INFO] [1785375449.696530043]: Exploration planning time: 0.414 s[0m
+[0m[ INFO] [1785375449.696543664]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375449.764631423]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375449.902604323]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375449.953742962]: [1m[38;5;214m[Drone 2] frontier t: 0.008911, viewpoint t: 0.006426, mat t: 0.035738, total t: 0.051074[0m[0m
+[0m[ INFO] [1785375449.953865867]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375449.988912439]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375449.988943526]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375450.050261659]: [1;33mDrone 2 [25.155625,45.751759,1.818749,628.018096], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375450.078886783]: [1;33mDrone 1 [25.186639,47.440910,1.883574,511.809642], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375450.179856246]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.175 s[0m[0m
+[0m[ INFO] [1785375450.180047740]: [HGrid] Grid 4: total_unknown=3, active_unknown=2, total_free=4, active_free=4 -> added centers unknown=2 free=0[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375449.917857165]: [1m[38;5;117mFind frontier tour, 4 involved------------[0m[0m
+[0m[ INFO] [1785375449.917893300]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375449.955271708]: Grid tour t: 0.320837, frontier tour t: 0.037417.[0m
+[0m[ INFO] [1785375449.960011203]: [1m[38;5;214mTraj plan time: 0.004509, yaw plan time: 0.000174[0m[0m
+[0m[ INFO] [1785375449.960065729]: Total time: 0.363059[0m
+[0m[ INFO] [1785375449.960088602]: Exploration planning time: 0.363 s[0m
+[0m[ INFO] [1785375449.960104364]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375449.968202849]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375450.441559629]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375450.656498611]: [1m[38;5;214m[Drone 1] frontier t: 0.042985, viewpoint t: 0.013580, mat t: 0.158305, total t: 0.214870[0m[0m
+[0m[ INFO] [1785375450.656567274]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375450.801710228]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375450.801871806]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375450.361870644]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375450.361979305]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375450.404861926]: Grid tour t: 0.372912, frontier tour t: 0.042958.[0m
+[0m[ INFO] [1785375450.469837429]: [1m[38;5;214mTraj plan time: 0.052705, yaw plan time: 0.000197[0m[0m
+[0m[ INFO] [1785375450.469885232]: Total time: 0.480941[0m
+[0m[ INFO] [1785375450.469908164]: Exploration planning time: 0.481 s[0m
+[0m[ INFO] [1785375450.469927755]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375450.502304990]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375450.674201312]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375450.861375005]: [1m[38;5;214m[Drone 2] frontier t: 0.012573, viewpoint t: 0.016544, mat t: 0.157982, total t: 0.187099[0m[0m
+[0m[ INFO] [1785375450.861460702]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375450.861893079]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375450.861956083]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375451.061903639]: [1;33mDrone 2 [26.165189,47.841189,1.828429,648.009899], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375451.076220039]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375451.076338718]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=15[0m
+[33m[ WARN] [1785375451.079831170]: [1;33mDrone 1 [26.187333,50.128441,1.914225,530.665474], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375451.006980515]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.135 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375451.373940961]: Replan: collision detected==================================[0m
+[0m[ INFO] [1785375451.154275520]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375451.154310226]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375451.219844264]: Grid tour t: 0.292303, frontier tour t: 0.065568.[0m
+[0m[ INFO] [1785375451.270971023]: [1m[38;5;214mTraj plan time: 0.041860, yaw plan time: 0.000122[0m[0m
+[0m[ INFO] [1785375451.271013647]: Total time: 0.409057[0m
+[0m[ INFO] [1785375451.271025489]: Exploration planning time: 0.409 s[0m
+[0m[ INFO] [1785375451.271034955]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375451.348756515]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+collision at: -8.51314   12.169  1.22218
+[33m[ WARN] [1785375451.408987388]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375451.409056550]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375451.389598367]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.522 s[0m[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375451.374249166]: [safetyCallback]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375451.409999381]: [1m[38;5;214mTraj plan time: 0.034846, yaw plan time: 0.000199[0m[0m
+[0m[ INFO] [1785375451.410057975]: Exploration planning time: 0.035 s[0m
+[0m[ INFO] [1785375451.410084090]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375451.578515054]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375451.779138913]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375451.860389497]: [1m[38;5;214m[Drone 2] frontier t: 0.007044, viewpoint t: 0.011190, mat t: 0.062899, total t: 0.081133[0m[0m
+[0m[ INFO] [1785375451.860623475]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375451.897062559]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375451.897107305]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375452.069087138]: [1;33mDrone 2 [27.175527,48.712487,1.792513,655.962719], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375452.082008871]: [1;33mDrone 1 [27.189857,52.143146,1.917743,535.781559], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375452.115987495]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375452.116060588]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=15[0m
+[0m[ INFO] [1785375451.484830249]: [1m[38;5;117mFind frontier tour, 2 involved------------[0m[0m
+[0m[ INFO] [1785375451.484862158]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375451.587118049]: Grid tour t: 0.682951, frontier tour t: 0.102288.[0m
+[0m[ INFO] [1785375451.589210457]: [1m[38;5;214mTraj plan time: 0.001865, yaw plan time: 0.000173[0m[0m
+[0m[ INFO] [1785375451.589256376]: Total time: 0.787388[0m
+[0m[ INFO] [1785375451.589275912]: Exploration planning time: 0.788 s[0m
+[0m[ INFO] [1785375451.589290778]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375451.771526133]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375451.840511015]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375452.109304989]: [1m[38;5;214m[Drone 1] frontier t: 0.043110, viewpoint t: 0.041626, mat t: 0.183991, total t: 0.268728[0m[0m
+[0m[ INFO] [1785375452.109436341]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375452.136170248]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375452.136219936]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375452.079985152]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.175 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375452.655835989]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375452.655929396]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375452.636297278]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.465 s[0m[0m
+[1;32mGrid tour: 6 7 2 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375452.179999351]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375452.180069119]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375452.288115777]: Grid tour t: 0.282873, frontier tour t: 0.108119.[0m
+[0m[ INFO] [1785375452.318335646]: [1m[38;5;214mTraj plan time: 0.020008, yaw plan time: 0.000122[0m[0m
+[0m[ INFO] [1785375452.318376366]: Total time: 0.421271[0m
+[0m[ INFO] [1785375452.318392239]: Exploration planning time: 0.421 s[0m
+[0m[ INFO] [1785375452.318403236]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375452.343599222]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375452.821022956]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375452.910110503]: [1m[38;5;214m[Drone 2] frontier t: 0.005069, viewpoint t: 0.007811, mat t: 0.076125, total t: 0.089005[0m[0m
+[0m[ INFO] [1785375452.910248792]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375452.964790389]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375452.964837797]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375453.078938082]: [1;33mDrone 2 [28.185164,49.316456,1.749731,700.971216], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375453.088879211]: [1;33mDrone 1 [28.196660,53.937501,1.912904,557.151081], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375453.177147613]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375453.177293457]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=15[0m
+[0m[ INFO] [1785375452.710022352]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375452.710067823]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375452.780011526]: Grid tour t: 0.573786, frontier tour t: 0.069986.[0m
+[0m[ INFO] [1785375452.786171436]: [1m[38;5;214mTraj plan time: 0.005793, yaw plan time: 0.000146[0m[0m
+[0m[ INFO] [1785375452.786220405]: Total time: 0.650001[0m
+[0m[ INFO] [1785375452.786236238]: Exploration planning time: 0.650 s[0m
+[0m[ INFO] [1785375452.786251138]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375452.896045379]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375453.003402374]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375453.196448401]: [1m[38;5;214m[Drone 1] frontier t: 0.053032, viewpoint t: 0.028861, mat t: 0.111095, total t: 0.192988[0m[0m
+[0m[ INFO] [1785375453.196547848]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375453.249886380]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375453.249928300]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[0m[ INFO] [1785375453.128135444]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.155 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375453.250353661]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375453.250396380]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375453.311075614]: Grid tour t: 0.285495, frontier tour t: 0.060729.[0m
+nlopt failure
+[0m[ INFO] [1785375453.620288188]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.343 s[0m[0m
+[0m[ INFO] [1785375453.620606700]: [HGrid] Grid 7: total_unknown=1, active_unknown=1, total_free=2, active_free=0 -> added centers unknown=1 free=0[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375453.694090697]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375453.350788857]: [1m[38;5;214mTraj plan time: 0.030197, yaw plan time: 0.000280[0m[0m
+[0m[ INFO] [1785375453.350862708]: Total time: 0.386020[0m
+[0m[ INFO] [1785375453.350887406]: Exploration planning time: 0.386 s[0m
+[0m[ INFO] [1785375453.350903968]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375453.389862705]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375453.679358507]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375453.766490624]: [1m[38;5;214m[Drone 2] frontier t: 0.007334, viewpoint t: 0.010951, mat t: 0.068788, total t: 0.087074[0m[0m
+[0m[ INFO] [1785375453.766595067]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375453.791101755]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375453.791138227]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[0m[ INFO] [1785375453.929619276]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.127 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375454.088957220]: [1;33mDrone 2 [29.195064,50.477119,1.728961,737.207603], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375454.094120823]: [1;33mDrone 1 [29.201929,55.473901,1.899666,561.405733], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375453.694008058]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375453.694049709]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375453.694072063]: Grid tour t: 0.444050, frontier tour t: 0.000091.[0m
+[0m[ INFO] [1785375453.726169899]: [1m[38;5;214mTraj plan time: 0.006023, yaw plan time: 0.000173[0m[0m
+[0m[ INFO] [1785375453.726217135]: Total time: 0.476289[0m
+[0m[ INFO] [1785375453.726236894]: Exploration planning time: 0.476 s[0m
+[0m[ INFO] [1785375453.726255879]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375453.828383896]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375453.949275578]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375454.177176053]: [1m[38;5;214m[Drone 1] frontier t: 0.022977, viewpoint t: 0.046236, mat t: 0.158596, total t: 0.227810[0m[0m
+[0m[ INFO] [1785375454.177445621]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375454.218853679]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375454.218915611]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375454.607714230]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375454.607790502]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375454.589802541]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.350 s[0m[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375454.698202439]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375454.066263138]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375454.066300575]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375454.170305764]: Grid tour t: 0.275100, frontier tour t: 0.104052.[0m
+[0m[ INFO] [1785375454.220112013]: [1m[38;5;214mTraj plan time: 0.038455, yaw plan time: 0.000124[0m[0m
+[0m[ INFO] [1785375454.220166113]: Total time: 0.429028[0m
+[0m[ INFO] [1785375454.220179263]: Exploration planning time: 0.429 s[0m
+[0m[ INFO] [1785375454.220189014]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375454.246346683]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375454.717013307]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375454.801364267]: [1m[38;5;214m[Drone 2] frontier t: 0.004132, viewpoint t: 0.004746, mat t: 0.075393, total t: 0.084271[0m[0m
+[0m[ INFO] [1785375454.801644318]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375454.855850383]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375454.855893050]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375455.065858334]: [CenterFilter] Drone 2 split_tasks=7 split_matched=7 split_finished=0 split_locked_grids=7[0m
+[33m[ WARN] [1785375455.065976068]: [CenterFilter] Drone 2 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=16[0m
+[33m[ WARN] [1785375455.091090977]: [1;33mDrone 2 [30.196650,51.492367,1.705234,739.341507], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375454.698118267]: [1m[38;5;117mFind frontier tour, 0 involved------------[0m[0m
+[0m[ INFO] [1785375454.698167602]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375454.698185796]: Grid tour t: 0.479185, frontier tour t: 0.000088.[0m
+[0m[ INFO] [1785375454.729027976]: [1m[38;5;214mTraj plan time: 0.005687, yaw plan time: 0.000112[0m[0m
+[0m[ INFO] [1785375454.729111533]: Total time: 0.510196[0m
+[0m[ INFO] [1785375454.729141696]: Exploration planning time: 0.510 s[0m
+[0m[ INFO] [1785375454.729185550]: [FSM]: Drone 1 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375454.862970989]: [FSM]: Drone 1 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375454.964749559]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375455.071374587]: [1m[38;5;214m[Drone 1] frontier t: 0.013365, viewpoint t: 0.018176, mat t: 0.074942, total t: 0.106484[0m[0m
+[0m[ INFO] [1785375455.071531741]: [FSM]: Drone 1 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375455.093449983]: [1;32mDrone 1 =========================[0m[0m
+[0m[ INFO] [1785375455.093502920]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 7 2 6 1 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375455.099165442]: [1;33mDrone 1 [30.207543,58.202917,1.926768,575.606088], [time, length, vel, energy] [1;33m[0m
+[0m[ INFO] [1785375455.006916973]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.143 s[0m[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[0m[ INFO] [1785375455.167719974]: [1m[38;5;117mFind frontier tour, 1 involved------------[0m[0m
+[0m[ INFO] [1785375455.167749740]: [Hull->Frontier] hull-aligned frontier extraction enabled[0m
+[0m[ INFO] [1785375455.261831543]: Grid tour t: 0.311810, frontier tour t: 0.094103.[0m
+nlopt failure
+start yaw: -1.83047, -9.52132
+[0m[ INFO] [1785375455.286210029]: [1m[38;5;214mTraj plan time: 0.014947, yaw plan time: 0.000250[0m[0m
+[0m[ INFO] [1785375455.286280714]: Total time: 0.430388[0m
+[0m[ INFO] [1785375455.286298337]: Exploration planning time: 0.430 s[0m
+[0m[ INFO] [1785375455.286312905]: [FSM]: Drone 2 from PLAN_TRAJ to PUB_TRAJ[0m
+[0m[ INFO] [1785375455.325212350]: [FSM]: Drone 2 from PUB_TRAJ to EXEC_TRAJ[0m
+[0m[ INFO] [1785375455.488965410]: Replan: cluster covered=====================================[0m
+[0m[ INFO] [1785375455.560478003]: [1m[38;5;214m[Drone 2] frontier t: 0.005873, viewpoint t: 0.006527, mat t: 0.059025, total t: 0.071425[0m[0m
+[0m[ INFO] [1785375455.560592504]: [FSM]: Drone 2 from EXEC_TRAJ to PLAN_TRAJ[0m
+[0m[ INFO] [1785375455.560744699]: [1;32mDrone 2 =========================[0m[0m
+[0m[ INFO] [1785375455.560788336]: [32mFind grid tour---------------[0m[0m
+[1;96mgrid_ids: 4 9 14 19 24 23 18 17 16 11 12 [0m
+[33m[ WARN] [1785375455.675263641]: [CenterFilter] Drone 1 split_tasks=8 split_matched=8 split_finished=0 split_locked_grids=8[0m
+[33m[ WARN] [1785375455.675468099]: [CenterFilter] Drone 1 assigned_grids=11 assigned_hulls=11 selected_centers=11 full_centers=11[0m
+[0m[ INFO] [1785375455.650460511]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.488 s[0m[0m
+[1;32mGrid tour: 7 2 1 6 0 5 10 15 20 21 22 [0m
+[33m[ WARN] [1785375455.711869769]: [Hull->Frontier] No frontier in current hull task, fallback to nearest frontier around task center[0m
+[0m[ INFO] [1785375455.696049226]: [1;38;2;255;182;193m[ConnectivityGraph L1] construction time: 0.128 s[0m[0m
+[0m[ INFO] [1785375455.696278507]: [HGrid] Grid 4: total_unknown=3, active_unknown=3, total_free=4, active_free=4 -> added centers unknown=3 free=0[0m
+[1;32mGrid tour: 9 4 14 24 23 19 18 17 12 11 16 [0m
+[33m[ WARN] [1785375456.095948749]: [1;33mDrone 2 [31.200418,53.705232,1.721298,753.415839], [time, length, vel, energy] [1;33m[0m
+[33m[ WARN] [1785375456.099223645]: [1;33mDrone 1 [31.209853,61.809946,1.980463,589.793082], [time, length, vel, energy] [1;33m[0m

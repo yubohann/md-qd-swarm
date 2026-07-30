@@ -1,0 +1,47 @@
+{
+    "schema_version":  "c2-qualification-case-v4",
+    "case_id":  "cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff",
+    "map":  "cubicle_office",
+    "agents":  2,
+    "container":  "aerocity-c2-cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff",
+    "container_id":  "f3ce5417b0f3fd863e8d0d33974fed2872f34fc4741ce54709d577b0dff9c2c6",
+    "image":  "aerocity/c2-noetic-deps:20260729",
+    "resource_limits":  {
+                            "pids":  2048,
+                            "cpus":  16,
+                            "memory_gb":  12,
+                            "memory_swap_gb":  14
+                        },
+    "initial_positions":  {
+                              "agent_1":  [
+                                              -13.5,
+                                              0,
+                                              1
+                                          ],
+                              "agent_2":  [
+                                              -13.5,
+                                              -1,
+                                              1
+                                          ]
+                          },
+    "initial_positions_source":  "upstream_scene_launch",
+    "runtime_gate":  {
+                         "speed_tolerance_ratio":  1.5,
+                         "observe_seconds":  30,
+                         "max_velocity_mps":  2,
+                         "warmup_seconds":  12
+                     },
+    "launch_wrapper":  "configs/external/c2_container/open_plan_office_cpu_2uav.launch",
+    "planner_source_modified":  false,
+    "controller_equations_modified":  false,
+    "dynamics_equations_modified":  false,
+    "renderer_compatibility_change":  "upstream OpenGL renderer replaced by upstream CPU PCL renderer",
+    "runtime_compatibility_change":  "200 Hz simulator/controller hot-path logging disabled",
+    "probe_exit_code":  0,
+    "launch_alive_after_probe":  true,
+    "container_exit_code_before_cleanup":  0,
+    "oom_killed":  false,
+    "runtime_artifact":  "runtime.json",
+    "runtime_artifact_exists":  true,
+    "status":  "PASS"
+}

@@ -1,0 +1,54 @@
+{
+  "adapter_verdict": {
+    "admission_prerequisites": [
+      "M0-H/M0-V task and metric validity",
+      "public observation/action schema",
+      "candidate legality and trajectory validation",
+      "one-owner command arbitration",
+      "paired native-baseline and overlay smoke cases"
+    ],
+    "direct_external_bspline_publish": "REJECTED: competes with the native FSM and bypasses required trajectory validation",
+    "native_c2_baseline": "keep the pinned source and its launch path unchanged for baseline runs",
+    "recommended_boundary": "an isolated, separately built C2 overlay must expose a decision snapshot, a bounded candidate-selection request and a receipt; it must retain C2 map updates, generation, safety checks and all upstream baseline runs unchanged",
+    "status": "REQUIRES_ISOLATED_OVERLAY"
+  },
+  "claim_limit": "This static source audit neither implements an overlay nor demonstrates QD+RL performance, target-search semantics, or a safe external controller.",
+  "decision_interface": {
+    "external_selector_endpoint_found": false,
+    "internal_candidate_set_scope": "C2ExplorationManager private AllocationCandidateSet",
+    "native_planning_owner": "C2ExplorationFSM -> C2ExplorationManager.planExploreMotion",
+    "native_trajectory_output": "/planning/bspline_<drone_id>",
+    "native_trigger": "/move_base_simple/goal",
+    "periodic_internal_replanning": true,
+    "trajectory_fields": [
+      "order",
+      "traj_id",
+      "start_time",
+      "knots",
+      "pos_pts",
+      "yaw_pts",
+      "yaw_dt"
+    ],
+    "trajectory_message": "bspline/Bspline"
+  },
+  "errors": [],
+  "schema_version": "c2-decision-interface-audit-v1",
+  "status": "PASS",
+  "trajectory_server_boundary": {
+    "collision_validation_in_callback_found": false,
+    "finite_value_validation_found": false,
+    "requires_strictly_increasing_traj_id": true,
+    "safe_for_unvalidated_external_bsplines": false
+  },
+  "upstream": {
+    "checkout": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\c2-explorer",
+    "expected_commit": "fd1c76a49a4453f91da4984e123b56932c5382f3",
+    "observed_commit": "fd1c76a49a4453f91da4984e123b56932c5382f3",
+    "source_sha256": {
+      "src/swarm_exploration/bspline/msg/Bspline.msg": "08ab59c600038eaff054bab381c48f3bf16c693a34007c64b8ba98b8a44ee706",
+      "src/swarm_exploration/exploration_manager/include/exploration_manager/c2_exploration_manager.h": "55d069788dbd7313401df9c4d797947582c4d7182bcd4e524f12ae2f97882011",
+      "src/swarm_exploration/exploration_manager/src/c2_exploration_fsm.cpp": "41584e6eac94509ed557c0e2e5047298d7cd53ba322db8476281f61fc8b19131",
+      "src/swarm_exploration/plan_manage/src/traj_server.cpp": "34bbd166f45955d78505052f7e4df8ee081b454fdbbb34bafbb315b70075a509"
+    }
+  }
+}

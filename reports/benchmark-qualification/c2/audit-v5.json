@@ -1,0 +1,97 @@
+{
+  "claim_limit": "CPU PCL runtime plus public occupied-surface progress evidence only; exact upstream OpenGL rendering, task performance and method-scale comparison are not claimed",
+  "diagnostic_cases": [
+    {
+      "agents": 1,
+      "case_id": "open-plan-office-cpu-1uav-v3-r1",
+      "errors": [
+        "AGENTS_MISMATCH",
+        "CASE_ID_MISMATCH",
+        "CASE_NOT_PASSED",
+        "CASE_SCHEMA_NOT_V4",
+        "CASE_SUMMARY_MISSING",
+        "INITIAL_POSITIONS_MISMATCH",
+        "INITIAL_POSITIONS_SOURCE_MISMATCH",
+        "MAP_MISMATCH",
+        "PLANNER_SOURCE_BOUNDARY_VIOLATION",
+        "RENDERER_BOUNDARY_MISMATCH",
+        "RUNTIME_EVIDENCE_MISSING",
+        "RUNTIME_SCHEMA_NOT_V4"
+      ],
+      "runtime_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-1uav-v3-r1/runtime.json",
+      "scene": "open_plan_office",
+      "status": "FAIL",
+      "summary_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-1uav-v3-r1/case-summary.json"
+    }
+  ],
+  "failed_required_cases": [],
+  "failed_task_progress_cases": [],
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "required_cases": [
+    {
+      "agents": 2,
+      "case_id": "cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff",
+      "errors": [],
+      "runtime_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff/runtime.json",
+      "scene": "cubicle_office",
+      "status": "PASS",
+      "summary_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-diagnostic-v5-r9-hotlogoff/case-summary.json"
+    },
+    {
+      "agents": 2,
+      "case_id": "octa-maze-cpu-2uav-diagnostic-v5-r10-hotlogoff",
+      "errors": [],
+      "runtime_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-diagnostic-v5-r10-hotlogoff/runtime.json",
+      "scene": "octa_maze",
+      "status": "PASS",
+      "summary_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-diagnostic-v5-r10-hotlogoff/case-summary.json"
+    }
+  ],
+  "scene_splits": {
+    "development": [
+      "cubicle_office"
+    ],
+    "diagnostic_only": [
+      "open_plan_office"
+    ],
+    "frozen_test": [
+      "octa_maze"
+    ]
+  },
+  "schema_version": "c2-adapter-contract-v3",
+  "status": "PASS",
+  "task_progress_cases": [
+    {
+      "agents": 2,
+      "case_id": "open-plan-office-cpu-2uav-task-progress-v1-r4",
+      "errors": [],
+      "minimum_growth_voxels": 1000,
+      "scene": "open_plan_office",
+      "status": "PASS",
+      "summary_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-2uav-task-progress-v1-r4/case-summary.json",
+      "task_progress_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-2uav-task-progress-v1-r4/task-progress.json"
+    },
+    {
+      "agents": 2,
+      "case_id": "cubicle-office-cpu-2uav-task-progress-v1-r4",
+      "errors": [],
+      "minimum_growth_voxels": 1000,
+      "scene": "cubicle_office",
+      "status": "PASS",
+      "summary_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-task-progress-v1-r4/case-summary.json",
+      "task_progress_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-task-progress-v1-r4/task-progress.json"
+    },
+    {
+      "agents": 2,
+      "case_id": "octa-maze-cpu-2uav-task-progress-v1-r4",
+      "errors": [],
+      "minimum_growth_voxels": 1000,
+      "scene": "octa_maze",
+      "status": "PASS",
+      "summary_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-task-progress-v1-r4/case-summary.json",
+      "task_progress_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-task-progress-v1-r4/task-progress.json"
+    }
+  ],
+  "terminal_failure_cases": [],
+  "terminally_screened_out": false
+}

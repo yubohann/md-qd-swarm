@@ -1,0 +1,69 @@
+{
+  "agents": 2,
+  "agents_evidence": [
+    {
+      "agent_id": 1,
+      "cloud_messages": 85,
+      "command_messages": 1837,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        0.0,
+        0.9999999655343812
+      ],
+      "last_position": [
+        -4.084835409362831,
+        -1.7376755157646766,
+        1.4587668416137558
+      ],
+      "max_cloud_points": 11327,
+      "max_displacement_m": 19.015417,
+      "maximum_speed_mps": 3.84326,
+      "maximum_z_m": 2.002520756729018,
+      "minimum_z_m": 0.9128172573867125,
+      "odom_messages": 3575
+    },
+    {
+      "agent_id": 2,
+      "cloud_messages": 81,
+      "command_messages": 1866,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        -1.0,
+        0.9999999733981731
+      ],
+      "last_position": [
+        -8.267344749349943,
+        12.10639871395776,
+        1.6519845747486082
+      ],
+      "max_cloud_points": 11277,
+      "max_displacement_m": 17.907609,
+      "maximum_speed_mps": 7.954451,
+      "maximum_z_m": 1.9628358556275212,
+      "minimum_z_m": -0.5741198014803964,
+      "odom_messages": 3622
+    }
+  ],
+  "case_id": "cubicle-office-cpu-2uav-v2-r1",
+  "claim_limit": "Headless CPU-renderer compatibility run; not an exact OpenGL upstream reproduction",
+  "configured_max_velocity_mps": 2.0,
+  "failures": [
+    "AGENT_1_IMPLAUSIBLE_SPEED",
+    "AGENT_2_BELOW_SCENE_FLOOR",
+    "AGENT_2_IMPLAUSIBLE_SPEED"
+  ],
+  "map": "cubicle_office",
+  "maximum_allowed_speed_mps": 3.25,
+  "maximum_reasonable_displacement_m": 65.0,
+  "observe_seconds": 30.0,
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-runtime-qualification-v2",
+  "speed_tolerance_ratio": 1.5,
+  "status": "FAIL",
+  "trigger_time_s": 12.011227083000001,
+  "warmup_seconds": 12.0
+}

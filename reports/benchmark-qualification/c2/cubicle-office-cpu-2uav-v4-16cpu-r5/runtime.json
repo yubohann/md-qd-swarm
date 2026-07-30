@@ -1,0 +1,103 @@
+{
+  "agents": 2,
+  "agents_evidence": [
+    {
+      "agent_id": 1,
+      "cloud_messages": 141,
+      "command_messages": 2958,
+      "emergency_vector_limit_mps": 5.629165,
+      "emergency_vector_speed": false,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        0.0,
+        0.9999999652971232
+      ],
+      "hard_component_exceedance_count": 296,
+      "hard_component_exceedance_ratio": 0.051184506,
+      "hard_component_limit_mps": 3.25,
+      "last_position": [
+        1.224262067104404,
+        -3.3509565457964774,
+        1.52328800991716
+      ],
+      "longest_hard_component_exceedance_s": 0.785043,
+      "max_cloud_points": 11327,
+      "max_displacement_m": 17.208518,
+      "maximum_absolute_component_mps": 5.157967,
+      "maximum_vector_speed_mps": 5.194932,
+      "maximum_z_m": 2.00024553325589,
+      "minimum_z_m": 0.30929018989650736,
+      "odom_messages": 5783,
+      "p95_vector_speed_mps": 3.649552,
+      "p99_absolute_component_mps": 4.748218,
+      "p99_vector_speed_mps": 4.876272,
+      "sustained_component_overspeed": true,
+      "velocity_sample_count": 5783
+    },
+    {
+      "agent_id": 2,
+      "cloud_messages": 138,
+      "command_messages": 2970,
+      "emergency_vector_limit_mps": 5.629165,
+      "emergency_vector_speed": false,
+      "first_nonfinite_command_s": null,
+      "first_nonfinite_odom_s": null,
+      "first_position": [
+        -13.5,
+        -1.0,
+        0.999999967212904
+      ],
+      "hard_component_exceedance_count": 0,
+      "hard_component_exceedance_ratio": 0.0,
+      "hard_component_limit_mps": 3.25,
+      "last_position": [
+        -11.234299015011382,
+        13.812125243938139,
+        1.7499765295958496
+      ],
+      "longest_hard_component_exceedance_s": 0.0,
+      "max_cloud_points": 11275,
+      "max_displacement_m": 15.003164,
+      "maximum_absolute_component_mps": 2.224952,
+      "maximum_vector_speed_mps": 2.805054,
+      "maximum_z_m": 1.9962500630469504,
+      "minimum_z_m": 0.9654927237304324,
+      "odom_messages": 5738,
+      "p95_vector_speed_mps": 2.492664,
+      "p99_absolute_component_mps": 2.183181,
+      "p99_vector_speed_mps": 2.720346,
+      "sustained_component_overspeed": false,
+      "velocity_sample_count": 5738
+    }
+  ],
+  "case_id": "cubicle-office-cpu-2uav-v4-16cpu-r5",
+  "claim_limit": "Headless CPU-renderer compatibility run; not an exact OpenGL upstream reproduction",
+  "configured_max_velocity_mps": 2.0,
+  "failures": [
+    "AGENT_1_SUSTAINED_COMPONENT_OVERSPEED"
+  ],
+  "initial_positions": {
+    "agent_1": [
+      -13.5,
+      0.0,
+      1.0
+    ],
+    "agent_2": [
+      -13.5,
+      -1.0,
+      1.0
+    ]
+  },
+  "map": "cubicle_office",
+  "maximum_reasonable_displacement_m": 65.0,
+  "observe_seconds": 30.0,
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-runtime-qualification-v4",
+  "speed_tolerance_ratio": 1.5,
+  "status": "FAIL",
+  "trigger_time_s": 12.008494396000003,
+  "velocity_limit_semantics": "component_wise_upstream_bspline_limit",
+  "warmup_seconds": 12.0
+}

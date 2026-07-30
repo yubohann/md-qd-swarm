@@ -1,0 +1,82 @@
+{
+  "claim_limit": "CPU PCL renderer compatibility evidence only; exact upstream OpenGL rendering and method-scale comparison are not claimed",
+  "diagnostic_cases": [
+    {
+      "agents": 1,
+      "case_id": "open-plan-office-cpu-1uav-v2-r1",
+      "errors": [
+        "AGENTS_MISMATCH",
+        "CASE_ID_MISMATCH",
+        "CASE_NOT_PASSED",
+        "CASE_SUMMARY_MISSING",
+        "MAP_MISMATCH",
+        "PLANNER_SOURCE_BOUNDARY_VIOLATION",
+        "RENDERER_BOUNDARY_MISMATCH",
+        "RUNTIME_EVIDENCE_MISSING",
+        "RUNTIME_SCHEMA_NOT_V2"
+      ],
+      "runtime_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-1uav-v2-r1/runtime.json",
+      "scene": "open_plan_office",
+      "status": "FAIL",
+      "summary_path": "reports/benchmark-qualification/c2/open-plan-office-cpu-1uav-v2-r1/case-summary.json"
+    }
+  ],
+  "failed_required_cases": [
+    "cubicle-office-cpu-2uav-v2-r1",
+    "octa-maze-cpu-2uav-v2-r1"
+  ],
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "required_cases": [
+    {
+      "agents": 2,
+      "case_id": "cubicle-office-cpu-2uav-v2-r1",
+      "errors": [
+        "AGENTS_MISMATCH",
+        "CASE_ID_MISMATCH",
+        "CASE_NOT_PASSED",
+        "CASE_SUMMARY_MISSING",
+        "MAP_MISMATCH",
+        "PLANNER_SOURCE_BOUNDARY_VIOLATION",
+        "RENDERER_BOUNDARY_MISMATCH",
+        "RUNTIME_EVIDENCE_MISSING",
+        "RUNTIME_SCHEMA_NOT_V2"
+      ],
+      "runtime_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-v2-r1/runtime.json",
+      "scene": "cubicle_office",
+      "status": "FAIL",
+      "summary_path": "reports/benchmark-qualification/c2/cubicle-office-cpu-2uav-v2-r1/case-summary.json"
+    },
+    {
+      "agents": 2,
+      "case_id": "octa-maze-cpu-2uav-v2-r1",
+      "errors": [
+        "AGENTS_MISMATCH",
+        "CASE_ID_MISMATCH",
+        "CASE_NOT_PASSED",
+        "CASE_SUMMARY_MISSING",
+        "MAP_MISMATCH",
+        "PLANNER_SOURCE_BOUNDARY_VIOLATION",
+        "RENDERER_BOUNDARY_MISMATCH",
+        "RUNTIME_EVIDENCE_MISSING",
+        "RUNTIME_SCHEMA_NOT_V2"
+      ],
+      "runtime_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-v2-r1/runtime.json",
+      "scene": "octa_maze",
+      "status": "FAIL",
+      "summary_path": "reports/benchmark-qualification/c2/octa-maze-cpu-2uav-v2-r1/case-summary.json"
+    }
+  ],
+  "scene_splits": {
+    "development": [
+      "cubicle_office"
+    ],
+    "diagnostic_only": [
+      "open_plan_office"
+    ],
+    "frozen_test": [
+      "octa_maze"
+    ]
+  },
+  "schema_version": "c2-adapter-contract-v1",
+  "status": "NOT_READY"
+}

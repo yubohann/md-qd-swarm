@@ -1,0 +1,80 @@
+{
+  "agents": 2,
+  "case_id": "cubicle-office-reset-v3-b",
+  "claim_limit": "Cold-start public-state witness only. It does not control C2, prove target-search validity, establish physical-contact collider semantics or evaluate a method.",
+  "failures": [],
+  "initial_positions": {
+    "agent_1": [
+      -13.5,
+      0.0,
+      1.0
+    ],
+    "agent_2": [
+      -13.5,
+      -1.0,
+      1.0
+    ]
+  },
+  "invalid_messages": {},
+  "map": "cubicle_office",
+  "observe_seconds": 8.0,
+  "position_tolerance_m": 0.5,
+  "public_topics": {
+    "odometry": "/lidar_slam/odom_<agent_id>",
+    "sensor_pose": "/quad_<agent_id>/pcl_render_node/sensor_pose"
+  },
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-reset-fingerprint-v1",
+  "status": "PASS",
+  "stream_summary": {
+    "agents": {
+      "1": {
+        "expected_position": [
+          -13.5,
+          0.0,
+          1.0
+        ],
+        "nearest_odometry_distance_m": 6.448690470506335e-10,
+        "nearest_sensor_pose_distance_m": 3.558323824481846e-08,
+        "odometry_messages": 1560,
+        "odometry_position_grid": [
+          -135,
+          0,
+          10
+        ],
+        "ready": true,
+        "sensor_pose_messages": 23,
+        "sensor_pose_position_grid": [
+          -135,
+          0,
+          10
+        ]
+      },
+      "2": {
+        "expected_position": [
+          -13.5,
+          -1.0,
+          1.0
+        ],
+        "nearest_odometry_distance_m": 1.5128454045054696e-10,
+        "nearest_sensor_pose_distance_m": 3.1184163806763365e-08,
+        "odometry_messages": 1563,
+        "odometry_position_grid": [
+          -135,
+          -10,
+          10
+        ],
+        "ready": true,
+        "sensor_pose_messages": 24,
+        "sensor_pose_position_grid": [
+          -135,
+          -10,
+          10
+        ]
+      }
+    },
+    "all_agents_ready": true,
+    "quantization_m": 0.1,
+    "reset_fingerprint": "b077936e7ca285ff1d71056c4c24806ec924ccb671dfbe1a3f2068c5d3270c56"
+  }
+}
