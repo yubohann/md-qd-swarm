@@ -1,0 +1,46 @@
+{
+  "queried_date": "2026-07-29",
+  "databases": [
+    {
+      "name": "Crossref",
+      "endpoint": "https://api.crossref.org/works/{doi}",
+      "raw_selected_response": [
+        {"DOI":"10.1109/lra.2021.3067275","title":["Failure-Resilient Coverage Maximization With Multiple Robots"],"container-title":["IEEE Robotics and Automation Letters"],"type":"journal-article","published":{"date-parts":[[2021,4]]}},
+        {"DOI":"10.1109/lra.2024.3355730","title":["Online Path Repair: Adapting to Robot Failures in Multi-Robot Aerial Surveys"],"container-title":["IEEE Robotics and Automation Letters"],"type":"journal-article","published":{"date-parts":[[2024,3]]}},
+        {"DOI":"10.1007/978-981-96-4207-6_47","title":["UAV Swarm Collaborative Target Assignment Problem: A Deletion Robust Submodular Maximization Approach"],"container-title":["Lecture Notes in Computer Science","Parallel and Distributed Computing, Applications and Technologies"],"type":"book-chapter","published":{"date-parts":[[2025]]}},
+        {"DOI":"10.1109/tac.2026.3693158","title":["Distributed Task Allocation for Multi-Agent Systems: A Submodular Optimization Approach"],"container-title":["IEEE Transactions on Automatic Control"],"type":"journal-article","published":{"date-parts":[[2026]]}}
+      ]
+    },
+    {
+      "name": "Semantic Scholar",
+      "endpoint": "https://api.semanticscholar.org/graph/v1/paper/batch",
+      "raw_selected_response": [
+        {"paperId":"81472b33e18a5091f8de87bd8b641da773a36c64","externalIds":{"DOI":"10.1109/LRA.2021.3067275"},"title":"Failure-Resilient Coverage Maximization With Multiple Robots","venue":"IEEE Robotics and Automation Letters","year":2020,"citationCount":16},
+        {"paperId":"28c17e875e13f86f23692db3c496bd83b9de5d04","externalIds":{"DOI":"10.1109/LRA.2024.3355730"},"title":"Online Path Repair: Adapting to Robot Failures in Multi-Robot Aerial Surveys","venue":"IEEE Robotics and Automation Letters","year":2024,"citationCount":4},
+        {"paperId":"a76c6df691e1d48bf5a48db6e4f33bedc845d07f","externalIds":{"DOI":"10.1007/978-981-96-4207-6_47"},"title":"UAV Swarm Collaborative Target Assignment Problem: A Deletion Robust Submodular Maximization Approach","venue":"International Conference on Parallel and Distributed Computing: Applications and Technologies","year":2024,"citationCount":0},
+        null
+      ]
+    },
+    {
+      "name": "Semantic Scholar",
+      "endpoint": "https://api.semanticscholar.org/graph/v1/paper/DOI:10.65109/SLJK5791",
+      "raw_selected_response": {"paperId":"d7eacf20c29c8efe519ca5f403e8242f0fe3084b","externalIds":{"DOI":"10.65109/SLJK5791"},"title":"Quality-Diversity for Multi-Agent Reinforcement Learning","venue":"Proceedings of the 25th International Conference on Autonomous Agents and Multiagent Systems","year":2026,"citationCount":0}
+    },
+    {
+      "name": "arXiv",
+      "endpoint": "https://export.arxiv.org/api/query?search_query=all:%22Belief-Conditioned%20Responsibility%20Repertoire%22&start=0&max_results=5",
+      "raw_parsed_response": {"totalResults":0,"entries":[]}
+    },
+    {
+      "name": "OpenAlex",
+      "endpoint": "https://api.openalex.org/works?search.exact=Belief-Conditioned%20Responsibility%20Repertoire&per_page=5",
+      "raw_error": {"error":"Rate limit exceeded","message":"Insufficient daily budget; search response unavailable in this pass"}
+    },
+    {
+      "name": "GitHub",
+      "endpoint": "https://api.github.com/search/repositories?q=Quality-Diversity%20Multi-Agent%20Reinforcement%20Learning&per_page=10",
+      "raw_selected_response": {"total_count":2,"items":[{"full_name":"DIOL-UniTN/Coach-QD-MARL","html_url":"https://github.com/DIOL-UniTN/Coach-QD-MARL","license":null},{"full_name":"kai9987kai/Multi-Agent-Ontoverse","html_url":"https://github.com/kai9987kai/Multi-Agent-Ontoverse","license":"MIT"}]},
+      "interpretation_boundary": "This title query did not return a verifiable official MIQD repository; absence from one query is not proof that no code exists."
+    }
+  ]
+}
