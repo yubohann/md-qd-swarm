@@ -306,6 +306,7 @@ def artifact_from_evaluator_private_dict(payload: dict[str, Any]) -> C2RuntimeOb
         "evaluation_timestamp_semantics",
         "evaluation_window_start_timestamp_seconds",
         "public_sweep_summary",
+        "evaluator_oracle_summary",
         "public_topics",
         "source_observation_id_scheme",
     }
