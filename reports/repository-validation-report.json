@@ -1,0 +1,30 @@
+{
+  "decode_errors": [],
+  "json_errors": [],
+  "link_errors": [],
+  "markdown_files_checked": 265,
+  "reuse_mismatches": [],
+  "schema_version": "aerocity-method-m0-v1",
+  "scope": {
+    "external_tree_validator": "scripts/audit_external_baselines.py",
+    "owned_directories": [
+      "src",
+      "scripts",
+      "configs",
+      "manifests",
+      "docs",
+      "reason",
+      "tests"
+    ],
+    "owned_root_files": [
+      "README.md",
+      "LOCAL_ONLY.md",
+      "pyproject.toml"
+    ]
+  },
+  "source_snapshot_files": 106,
+  "source_snapshot_hash": "0f73d9a24f16b967aadbce349a9a4712a7b9e4c2fb13dc2d5ccfc39ed0aac494",
+  "status": "PASS",
+  "structured_files_checked": 52,
+  "utf8_files_checked": 423
+}

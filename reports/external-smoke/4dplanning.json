@@ -1,0 +1,141 @@
+{
+  "artifacts": [
+    {
+      "bytes": 557,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/dtapp-iicr-initLNS.csv",
+      "sha256": "6d8d82e2ec4d12e2dc2c4076d7efece9635e384a7c6ca550eca4433c11232c11"
+    },
+    {
+      "bytes": 662,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/dtapp-iicr-LNS.csv",
+      "sha256": "96f95826f884d227eb8ad26a864b260dc1f492811639bea71967326d2d222953"
+    },
+    {
+      "bytes": 1468,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/dtapp-iicr-paths",
+      "sha256": "b212cf1a246a536cb23c812fa6564c215c8ef5152df9a38dcdfe0a5def910e78"
+    },
+    {
+      "bytes": 1468,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/dtapp-pp-paths",
+      "sha256": "b212cf1a246a536cb23c812fa6564c215c8ef5152df9a38dcdfe0a5def910e78"
+    },
+    {
+      "bytes": 662,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/dtapp-pp-PP.csv",
+      "sha256": "e36b226e32e3a21d9ad8c36798678fda69dc86199c2a522d2f1b5f1ecc8d8fc1"
+    },
+    {
+      "bytes": 694,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/uav-cbs-UAV-CBS-results.csv",
+      "sha256": "44569415f29b63e968ac77bea7deeae55e7ab2e6bec9ebb1e3c362301caac8c1"
+    },
+    {
+      "bytes": 76,
+      "exists": true,
+      "path": "external/smoke/4dplanning-runner/uav-cbs-UAV-CBS.csv",
+      "sha256": "63cdbdce0506fb89d365fca7b99408e39d4035e28ca09c872a5c01a4c43b24e0"
+    }
+  ],
+  "baseline_id": "4dplanning",
+  "claim_limits": {
+    "environment_claim": "WSL2 Ubuntu 22.04 Release-build upstream-map smoke",
+    "license_guard": "run-only because the checkout has no root LICENSE file",
+    "not_claimed": "Exploration quality, large-fleet scalability or code-reuse permission"
+  },
+  "schema_version": "external-smoke-report-v1",
+  "source_commit": "dd3cb7df458714a9e1f3ac4e54ad6e7287b32702",
+  "status": "FAIL",
+  "steps": [
+    {
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu-22.04",
+        "--",
+        "bash",
+        "-lc",
+        "cd /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/4dplanning-wsl && ./preflight_plan -m /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/NfzToUse.3dmap -a /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/ScenarioToLoad.3dscen -k 1 -t 45 -o /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/dtapp-iicr --outputPaths /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/dtapp-iicr-paths --roundTrip 0 --deliveryWaitTime 0 --screen 1 --seed 0 --initLNS 1 --enablePruning 1"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 18.250641700054985,
+      "exit_code": 0,
+      "name": "dtapp-iicr",
+      "status": "PASS",
+      "stderr": "w\u0000s\u0000l\u0000:\u0000 \u0000�hKm0R \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006tM�n\f�FO*g\\��P0R \u0000W\u0000S\u0000L\u0000\u00020N\u0000A\u0000T\u0000 \u0000!j\u000f_\u000bN�v \u0000W\u0000S\u0000L\u0000 \u0000\rN/e\u0001c \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006t\u00020\r\u0000\n\u0000",
+      "stderr_sha256": "b280c454d6f559e56eb3f5ed39f3ba084b8d1744a3ff7fe016b21ff86dea1aca",
+      "stdout": "num_of_rows (width):400\nnum_of_cols (height):400\nnum_of_depth:25\nSuccessfully loaded 65558 permanent obstacles.\nNumber of NFZs: 2\nNFZ 0 from t=10 to t=120 with 4800 voxels\nNFZ 1 from t=5 to t=50 with 7514 voxels\nFinished loading NFZs. Total NFZ constraints added: 12314\nnumber of agents = 1 agents\nInitLNS::getInitialSolution() started\nIteration 1, group size = 1, colliding pairs = 0, solution cost = 106, remaining time = 32.7667\n\tInitLNS(PP): runtime = 12.2333, iterations = 1, colliding pairs = 0, initial colliding pairs = 0, solution cost = 29, initial solution cost = 106, failed iterations = 0\nInitial solution cost = 29, runtime = 12.3239\n",
+      "stdout_sha256": "3fd316b6cacec5b15a49d5f37726aafff58b443126c8eed60e98a70a3ace7589",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu-22.04",
+        "--",
+        "bash",
+        "-lc",
+        "cd /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/4dplanning-wsl && ./preflight_plan -m /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/NfzToUse.3dmap -a /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/ScenarioToLoad.3dscen -k 1 -t 45 -o /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/dtapp-pp --outputPaths /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/dtapp-pp-paths --roundTrip 0 --deliveryWaitTime 0 --screen 1 --seed 0 --initLNS 0 --enablePruning 1"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 13.956947899947409,
+      "exit_code": 0,
+      "name": "dtapp-pp",
+      "status": "PASS",
+      "stderr": "w\u0000s\u0000l\u0000:\u0000 \u0000�hKm0R \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006tM�n\f�FO*g\\��P0R \u0000W\u0000S\u0000L\u0000\u00020N\u0000A\u0000T\u0000 \u0000!j\u000f_\u000bN�v \u0000W\u0000S\u0000L\u0000 \u0000\rN/e\u0001c \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006t\u00020\r\u0000\n\u0000",
+      "stderr_sha256": "b280c454d6f559e56eb3f5ed39f3ba084b8d1744a3ff7fe016b21ff86dea1aca",
+      "stdout": "num_of_rows (width):400\nnum_of_cols (height):400\nnum_of_depth:25\nSuccessfully loaded 65558 permanent obstacles.\nNumber of NFZs: 2\nNFZ 0 from t=10 to t=120 with 4800 voxels\nNFZ 1 from t=5 to t=50 with 7514 voxels\nFinished loading NFZs. Total NFZ constraints added: 12314\nnumber of agents = 1 agents\nPlanning result: 1/1 agents planned successfully (success rate: 100%)\nInitial solution cost = 29, runtime = 12.3128\n",
+      "stdout_sha256": "5623f3cd77757ac5edd37c00c1d5bf2d62c857f8149f4bbfb77ca301d4ad45c4",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu-22.04",
+        "--",
+        "bash",
+        "-lc",
+        "cd /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/4dplanning-wsl && ./preflight_plan -m /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/NfzToUse.3dmap -a /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/ScenarioToLoad.3dscen -k 1 -t 45 -o /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/uav-cbs --outputPaths /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/uav-cbs-paths --roundTrip 0 --deliveryWaitTime 0 --screen 1 --seed 0 --solver UAV-CBS"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 1.3211952000274323,
+      "exit_code": 0,
+      "name": "uav-cbs",
+      "status": "PASS",
+      "stderr": "w\u0000s\u0000l\u0000:\u0000 \u0000�hKm0R \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006tM�n\f�FO*g\\��P0R \u0000W\u0000S\u0000L\u0000\u00020N\u0000A\u0000T\u0000 \u0000!j\u000f_\u000bN�v \u0000W\u0000S\u0000L\u0000 \u0000\rN/e\u0001c \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006t\u00020\r\u0000\n\u0000",
+      "stderr_sha256": "b280c454d6f559e56eb3f5ed39f3ba084b8d1744a3ff7fe016b21ff86dea1aca",
+      "stdout": "num_of_rows (width):400\nnum_of_cols (height):400\nnum_of_depth:25\nSuccessfully loaded 65558 permanent obstacles.\nNumber of NFZs: 2\nNFZ 0 from t=10 to t=120 with 4800 voxels\nNFZ 1 from t=5 to t=50 with 7514 voxels\nFinished loading NFZs. Total NFZ constraints added: 12314\nStarting UAV CBS with 1 agents\nMin separation distance: 0.5\nSequential batching: enabled\nSpatio-temporal pruning: enabled\nInitial solution is conflict-free!\nUAV-CBS found solution!\n=== UAV CBS Solution ===\nTotal cost: 28.9617\nRuntime: 0.00125361s\nNodes expanded: 0\nNodes generated: 0\nAgents planned: 1/1 (success rate: 100%)\nAgent 0 (r=2.37, s=3.66): Path length = 107\nSolution written to: /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/uav-cbs-UAV-CBS.csv\n",
+      "stdout_sha256": "cf0060b3edce4b2a5c905cddc4d228d02bda5f1662fb3e7a5eb73e07a4a51e8e",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu-22.04",
+        "--",
+        "bash",
+        "-lc",
+        "cd /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/4dplanning-wsl && ./preflight_plan -m /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/NfzToUse.3dmap -a /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/4dplanning/demo/LiUSmall_Data/StreamingAssets/ScenarioToLoad.3dscen -k 1 -t 45 -o /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/uav-ecbs --outputPaths /mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/smoke/4dplanning-runner/uav-ecbs-paths --roundTrip 0 --deliveryWaitTime 0 --screen 1 --seed 0 --solver UAV-ECBS --suboptimalityBound 1.5 --focalSearch 1"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 60.008360799984075,
+      "exit_code": null,
+      "name": "uav-ecbs",
+      "status": "TIMEOUT",
+      "stderr": "w\u0000s\u0000l\u0000:\u0000 \u0000�hKm0R \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006tM�n\f�FO*g\\��P0R \u0000W\u0000S\u0000L\u0000\u00020N\u0000A\u0000T\u0000 \u0000!j\u000f_\u000bN�v \u0000W\u0000S\u0000L\u0000 \u0000\rN/e\u0001c \u0000l\u0000o\u0000c\u0000a\u0000l\u0000h\u0000o\u0000s\u0000t\u0000 \u0000�N\u0006t\u00020\r\u0000\n\u0000",
+      "stderr_sha256": "b280c454d6f559e56eb3f5ed39f3ba084b8d1744a3ff7fe016b21ff86dea1aca",
+      "stdout": "num_of_rows (width):400\nnum_of_cols (height):400\nnum_of_depth:25\nSuccessfully loaded 65558 permanent obstacles.\nNumber of NFZs: 2\nNFZ 0 from t=10 to t=120 with 4800 voxels\nNFZ 1 from t=5 to t=50 with 7514 voxels\nFinished loading NFZs. Total NFZ constraints added: 12314\nStarting UAV ECBS with 1 agents\nSuboptimality bound: 1.5\nFocal search: enabled\nMin separation distance: 0.5\nSequential batching: enabled\nSpatio-temporal pruning: enabled\n",
+      "stdout_sha256": "a23f0fc566fa8eacfc57078ad35eab23215b1dd4b15f4f2ec24942b2d952dab2",
+      "timeout_seconds": 60
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "archive": {
+    "archive_bytes_estimate": 1256.0,
+    "coverage": 0.125,
+    "duplicate_ratio": 0.0,
+    "effective_cells": 2.0,
+    "feasible_elite_fraction": 1.0,
+    "max_quality": 0.9,
+    "median_quality": 0.8500000000000001,
+    "qd_score": 1.7000000000000002,
+    "worst_cell_quality": 0.8
+  },
+  "archive_revision": 2,
+  "formal_project_gate_status": "NOT_EVALUATED",
+  "fragment_replay_records": 4,
+  "history_gate": {
+    "reasons": [
+      "ALL_RELEVANT_CONTROLS_FALSIFIED"
+    ],
+    "status": "PASS"
+  },
+  "next_archive_aware_candidate": "candidate-C",
+  "report_kind": "DETERMINISTIC_TOY_CODE_GATE",
+  "rfg_toy": {
+    "exact_rfg": {
+      "checkpoints": [
+        0.0,
+        1.0,
+        2.0,
+        3.0
+      ],
+      "cpe_lca": 1.7222222222222223,
+      "mse": [
+        6.333333333333333,
+        1.6666666666666667,
+        0.3333333333333333,
+        0.0
+      ]
+    },
+    "graph_no_reuse": {
+      "checkpoints": [
+        0.0,
+        1.0,
+        2.0,
+        3.0
+      ],
+      "cpe_lca": 2.2777777777777777,
+      "mse": [
+        6.333333333333333,
+        3.3333333333333335,
+        0.3333333333333333,
+        0.0
+      ]
+    },
+    "oracle": {
+      "checkpoints": [
+        0.0,
+        1.0,
+        2.0,
+        3.0
+      ],
+      "cpe_lca": 0.0,
+      "mse": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "similarity": {
+      "checkpoints": [
+        0.0,
+        1.0,
+        2.0,
+        3.0
+      ],
+      "cpe_lca": 5.916666666666667,
+      "mse": [
+        6.333333333333333,
+        5.333333333333333,
+        6.916666666666667,
+        4.666666666666667
+      ]
+    },
+    "whole_candidate": {
+      "checkpoints": [
+        0.0,
+        1.0,
+        2.0,
+        3.0
+      ],
+      "cpe_lca": 2.2777777777777777,
+      "mse": [
+        6.333333333333333,
+        3.3333333333333335,
+        0.3333333333333333,
+        0.0
+      ]
+    }
+  },
+  "rl_diagnostics": {
+    "actor_loss": -0.07791441679000854,
+    "alpha": 0.19993999600410461,
+    "alpha_loss": -0.33180853724479675,
+    "cost_loss": 0.09546805173158646,
+    "critic_loss": 1.8084063529968262,
+    "entropy": 0.6913672685623169,
+    "sf_loss": 0.0,
+    "task_target_mean": 1.058910608291626
+  },
+  "rl_ready": true,
+  "schema_version": "aerocity-method-m0-v1",
+  "scientific_eligibility": false,
+  "tell_reports": [
+    {
+      "allowed": [
+        true,
+        true
+      ],
+      "archive_reason": "ADMITTED",
+      "revision_after": 1
+    },
+    {
+      "allowed": [
+        true,
+        true
+      ],
+      "archive_reason": "ADMITTED",
+      "revision_after": 2
+    }
+  ],
+  "toy_gate": {
+    "reasons": [
+      "ALL_M0_G0_GATES_PASSED"
+    ],
+    "status": "GO_TO_M1",
+    "summary": {
+      "baseline_signal": 2.2777777777777777,
+      "correctness_errors": 0,
+      "duplicate_ratio": 0.0,
+      "feasible_cells": 2,
+      "history_status": "PASS",
+      "illegal_probability_mass": 0.0,
+      "leakage_errors": 0,
+      "method_signal": 1.7222222222222223,
+      "provenance_errors": 0,
+      "signal_direction": "lower",
+      "signal_metric": "CPE-LCA",
+      "signal_tolerance": 0.0,
+      "validity_status": "PASS"
+    }
+  },
+  "validity_gate": {
+    "aggregates": {
+      "asset_closure_passed": true,
+      "budget_registered": true,
+      "difficulty_bracket": {
+        "oracle_score": 0.9,
+        "random_score": 0.1,
+        "score_ceiling": 1.0,
+        "score_floor": 0.0,
+        "strong_baseline_score": 0.5
+      },
+      "failure_denominator_complete": true,
+      "independent_units": 4,
+      "metric_monotonic": true,
+      "oracle_audit": {
+        "feasible_instances": 4,
+        "total_instances": 4
+      },
+      "privileges_equal": true,
+      "reset_stable": true,
+      "richness_ranges": {
+        "occlusion": 1.0,
+        "overlap": 1.0,
+        "topology": 1.0
+      },
+      "scene_validator_passed": true,
+      "schema_version": "aerocity-method-m0-v1",
+      "split_registered": true,
+      "target_audit": {
+        "legal_targets": 8,
+        "observable_targets": 8,
+        "opportunities_total": 16,
+        "reachable_targets": 8,
+        "targets_total": 8
+      },
+      "unresolved_contradictions": []
+    },
+    "reasons": [],
+    "status": "PASS"
+  }
+}

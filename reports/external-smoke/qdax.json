@@ -1,0 +1,96 @@
+{
+  "artifacts": [
+    {
+      "bytes": 399,
+      "exists": true,
+      "path": "external/smoke/qdax/environment.json",
+      "sha256": "53bf67eb21d5ea289ad3dd73968637ed3f13c91a1c97ea9e83a9ee25ad82db0d"
+    }
+  ],
+  "baseline_id": "qdax",
+  "claim_limits": {
+    "dependency_note": "JAX pinned to upstream-lock 0.8.0 after 0.11.0 broke DCRL-ME clip API",
+    "environment_claim": "Windows Python 3.12 CPU official unit-smoke",
+    "not_claimed": "Paper-scale QD score or an AeroCity/MARVEL task adapter"
+  },
+  "schema_version": "external-smoke-report-v1",
+  "source_commit": "46b8feecae26d79414ce7a1ce731e5cfbeb9837d",
+  "status": "PASS",
+  "steps": [
+    {
+      "command": [
+        "uv",
+        "pip",
+        "check",
+        "--python",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Scripts\\python.exe"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 0.03148119995603338,
+      "exit_code": 0,
+      "name": "dependency-check",
+      "status": "PASS",
+      "stderr": "Using Python 3.12.11 environment at: external\\envs\\qdax\nChecked 70 packages in 2ms\nAll installed packages are compatible\n",
+      "stderr_sha256": "a9d26e7f0980d4579daabaef0c9c5615daa95ff19a7ddecd1ae1ffeb982a5635",
+      "stdout": "",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Scripts\\python.exe",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\scripts\\external_smoke_helpers\\record_qdax_environment.py",
+        "--output",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\smoke\\qdax\\environment.json"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 1.6131616000202484,
+      "exit_code": 0,
+      "name": "environment-record",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "Failed to import warp: No module named 'warp'\r\nFailed to import mujoco_warp: No module named 'warp'\r\n{\"brax_version\": \"0.14.2\", \"devices\": [\"TFRT_CPU_0\"], \"jax_version\": \"0.8.0\", \"lock_exception\": \"tfp-nightly wheel installed from the exact URL and hash recorded in upstream uv.lock\", \"python_version\": \"3.12.11 (main, Jul  1 2025, 18:33:58) [MSC v.1944 64 bit (AMD64)]\", \"qdax_version\": \"0.5.1\", \"schema_version\": \"qdax-environment-smoke-v1\", \"status\": \"PASS\"}\r\n",
+      "stdout_sha256": "6cde9e72ae7222b563484bb7f169b11f5f980e33cc9b4edd0ff3f233e9e96f76",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/core_test/map_elites_test.py",
+        "-q"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\qdax",
+      "elapsed_seconds": 69.77800679998472,
+      "exit_code": 0,
+      "name": "map-elites-tests",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "......                                                                   [100%]\r\n============================== warnings summary ===============================\r\n..\\..\\envs\\qdax\\Lib\\site-packages\\jaxopt\\__init__.py:59\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\jaxopt\\__init__.py:59: DeprecationWarning: JAXopt is no longer maintained. See https://docs.jax.dev/en/latest/ for alternatives.\r\n    warnings.warn(\r\n\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites[walker2d_uni-1]\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites[walker2d_uni-10]\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites[hopper_uni-10]\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites_ask_tell[walker2d_uni-1]\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites_ask_tell[walker2d_uni-10]\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py::test_map_elites_ask_tell[hopper_uni-10]\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\io\\mjcf.py:480: UserWarning: Brax System, piplines and environments are not actively being maintained. Please see MJX for a well maintained JAX-based physics engine: https://github.com/google-deepmind/mujoco/tree/main/mjx. For a host of environments that use MJX, see: https://github.com/google-deepmind/mujoco_playground.\r\n    warnings.warn(\r\n\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py: 24 warnings\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\contact.py:39: DeprecationWarning: Accessing `ncon` directly from `Data` is deprecated. Access it via `data._impl.ncon` instead.\r\n    if d.ncon == 0:\r\n\r\nexternal/baselines/qdax/tests/core_test/map_elites_test.py: 24 warnings\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\contact.py:60: DeprecationWarning: Accessing `contact` directly from `Data` is deprecated. Access it via `data._impl.contact` instead.\r\n    c = d.contact\r\n\r\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\r\n",
+      "stdout_sha256": "7cadab9d72173694d993c625275a4597be2b3bc417a845280091a3b5d74ae998",
+      "timeout_seconds": 300
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/baselines_test/dcrlme_test.py",
+        "-q"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\qdax",
+      "elapsed_seconds": 50.46117150003556,
+      "exit_code": 0,
+      "name": "dcrl-me-test",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": ".                                                                        [100%]\r\n============================== warnings summary ===============================\r\n..\\..\\envs\\qdax\\Lib\\site-packages\\jaxopt\\__init__.py:59\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\jaxopt\\__init__.py:59: DeprecationWarning: JAXopt is no longer maintained. See https://docs.jax.dev/en/latest/ for alternatives.\r\n    warnings.warn(\r\n\r\nexternal/baselines/qdax/tests/baselines_test/dcrlme_test.py::test_dcrlme\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\io\\mjcf.py:480: UserWarning: Brax System, piplines and environments are not actively being maintained. Please see MJX for a well maintained JAX-based physics engine: https://github.com/google-deepmind/mujoco/tree/main/mjx. For a host of environments that use MJX, see: https://github.com/google-deepmind/mujoco_playground.\r\n    warnings.warn(\r\n\r\nexternal/baselines/qdax/tests/baselines_test/dcrlme_test.py::test_dcrlme\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\jax\\_src\\linear_util.py:421: DeprecationWarning: Passing arguments 'a', 'a_min' or 'a_max' to jax.numpy.clip is deprecated. Please use 'arr', 'min' or 'max' respectively instead.\r\n    ans = _fun(*args, **kwargs)\r\n\r\nexternal/baselines/qdax/tests/baselines_test/dcrlme_test.py::test_dcrlme\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\contact.py:39: DeprecationWarning: Accessing `ncon` directly from `Data` is deprecated. Access it via `data._impl.ncon` instead.\r\n    if d.ncon == 0:\r\n\r\nexternal/baselines/qdax/tests/baselines_test/dcrlme_test.py::test_dcrlme\r\n  C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\qdax\\Lib\\site-packages\\brax\\contact.py:60: DeprecationWarning: Accessing `contact` directly from `Data` is deprecated. Access it via `data._impl.contact` instead.\r\n    c = d.contact\r\n\r\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\r\n",
+      "stdout_sha256": "d628aa2f3aabb4d531f85c399b7fdc711c8e85c07a52a387c8278c0b6ad30efe",
+      "timeout_seconds": 300
+    }
+  ]
+}

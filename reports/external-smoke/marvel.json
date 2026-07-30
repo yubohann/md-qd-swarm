@@ -1,0 +1,117 @@
+{
+  "artifacts": [
+    {
+      "bytes": 6143,
+      "exists": true,
+      "path": "external/smoke/marvel/episode-0.json",
+      "sha256": "00bb726c63a946ce391ae34c9d3a11b2931f9123599f007f563f8f7016b83bab"
+    },
+    {
+      "bytes": 47848,
+      "exists": true,
+      "path": "external/smoke/marvel/native-baselines.json",
+      "sha256": "a262ecdd78f8c6ca99d4ef19f732160c7db5326b5cd9992f8b3419b59aa88754"
+    }
+  ],
+  "baseline_id": "marvel",
+  "claim_limits": {
+    "benchmark_role": "Primary low-cost 2D constrained-FoV development benchmark",
+    "claim_boundary": "Cannot establish 3D aerial-search performance",
+    "environment_claim": "Windows Python 3.12 CPU compatibility smoke",
+    "not_claimed": "Exact Linux Python 3.11/CUDA environment or 100-map paper reproduction"
+  },
+  "schema_version": "external-smoke-report-v1",
+  "source_commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
+  "status": "PASS",
+  "steps": [
+    {
+      "command": [
+        "uv",
+        "pip",
+        "check",
+        "--python",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\marvel\\Scripts\\python.exe"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+      "elapsed_seconds": 0.029010500002186745,
+      "exit_code": 0,
+      "name": "dependency-check",
+      "status": "PASS",
+      "stderr": "Using Python 3.12.11 environment at: external\\envs\\marvel\nChecked 71 packages in 2ms\nAll installed packages are compatible\n",
+      "stderr_sha256": "c2dc08a3a32e0207ab9f8c70855bcb35b5b0bf2072f9b83e39449c7d743718e6",
+      "stdout": "",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\marvel\\Scripts\\python.exe",
+        "-B",
+        "-c",
+        "import torch,ray,skimage,shapely; from utils.model import PolicyNet; print(torch.__version__, ray.__version__)"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\marvel",
+      "elapsed_seconds": 1.76697429997148,
+      "exit_code": 0,
+      "name": "checkpoint-and-environment-import",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "2.5.1+cpu 2.44.0\r\n",
+      "stdout_sha256": "66e67d41af9565f7bb2c380c6379badd2e8fc33187855218a19eea728216136f",
+      "timeout_seconds": 60
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\marvel\\Scripts\\python.exe",
+        "-B",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\scripts\\external_smoke_helpers\\marvel_one_episode.py",
+        "--checkout",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\marvel",
+        "--output",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\smoke\\marvel\\episode-0.json",
+        "--agents",
+        "2",
+        "--episode",
+        "0"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\marvel",
+      "elapsed_seconds": 11.097088899987284,
+      "exit_code": 0,
+      "name": "one-checkpoint-episode",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "{\"status\": \"PASS\", \"metrics\": {\"travel_dist\": 418.49215436390256, \"explored_rate\": 0.9991072225694134, \"success_rate\": true, \"dist_to_0_90\": 372.88788179136617, \"length_history\": [0, 4.0, 8.0, 13.65685424949238, 17.65685424949238, 28.970562748477143, 34.627416997969526, 38.627416997969526, 42.627416997969526, 46.627416997969526, 50.627416997969526, 56.28427124746191, 61.94112549695429, 69.9411254969543, 73.9411254969543, 79.59797974644668, 88.54225165644584, 97.486523566445, 103.14337781593738, 108.80023206542977, 114.45708631492215, 120.11394056441453, 129.0582124744137, 134.71506672390606, 142.71506672390606, 151.65933863390524, 159.65933863390524, 167.65933863390524, 175.65933863390524, 184.60361054390438, 190.26046479339675, 198.26046479339675, 202.26046479339675, 210.26046479339675, 219.2047367033959, 228.14900861339504, 232.14900861339504, 237.8058628628874, 241.8058628628874, 245.8058628628874, 251.46271711237978, 259.4627171123798, 268.4069890223789, 276.4069890223789, 282.0638432718713, 290.0638432718713, 298.0638432718713, 302.0638432718713, 306.0638432718713, 311.72069752136366, 315.72069752136366, 323.72069752136366, 327.72069752136366, 335.72069752136366, 341.37755177085603, 349.37755177085603, 353.37755177085603, 357.37755177085603, 363.0344060203484, 368.69126026984077, 372.69126026984077, 381.6355321798399, 385.6355321798399, 393.6355321798399, 402.57980408983906, 406.57980408983906, 414.57980408983906, 422.57980408983906, 430.57980408983906, 439.5240759998382, 445.1809302493306, 453.1809302493306, 458.83778449882294, 462.83778449882294, 468.4946387483153, 476.4946387483153, 480.4946387483153, 488.4946387483153, 494.1514929978077], \"explored_rate_history\": [0, 0.08534952236407464, 0.0922239085795911, 0.10387465404874564, 0.12092670297294884, 0.146415498616195, 0.1565931613248817, 0.1732880992768503, 0.2032407820730292, 0.22216766360146414, 0.23707704669225962, 0.2489509865190608, 0.260557093116686, 0.26836889563431837, 0.2715382555129006, 0.2766717257387733, 0.2858226944022855, 0.3010445495937863, 0.3190786536916347, 0.3358628693866619, 0.34447817159182215, 0.3447013659494688, 0.3516203910365146, 0.36501205249531293, 0.37210963306847605, 0.3792964913846978, 0.3888492098919739, 0.3967056512811356, 0.3976430675832515, 0.40014284438889386, 0.4055441478439425, 0.4132666726185162, 0.4271047227926078, 0.43906794036246766, 0.45375412909561647, 0.4733952325685207, 0.4925006695830729, 0.5089724131773948, 0.5198196589590215, 0.5385233461298098, 0.5437460940987412, 0.5502187304704937, 0.5564235336130703, 0.5704847781448085, 0.5943219355414695, 0.6003481831979287, 0.6278010891884653, 0.6546290509775913, 0.6640032139987501, 0.6749397375234354, 0.6818587626104812, 0.7006070886527989, 0.723372913132756, 0.7411838228729578, 0.744487099366128, 0.7609588429604499, 0.7832782787251138, 0.8034996875278992, 0.8200160699937505, 0.8341665922685475, 0.8440317828765289, 0.8593875546826176, 0.8687617177037764, 0.8753682706901169, 0.8829568788501027, 0.8977323453263102, 0.89840192839925, 0.899205428086778, 0.899205428086778, 0.899205428086778, 0.9101419516114633, 0.9206320864208553, 0.931345415587894, 0.9404517453798767, 0.9473261315953933, 0.9534416569949111, 0.9638425140612445, 0.9865636996696724, 0.9991072225694134], \"overlap_ratio_history\": [0.02575107296137339, 0.5447647951441578, 0.6, 0.34974533106960953, 0.4325032765399738, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22636484687083888, 0.6343792633015006, 0.3597938144329897, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0111731843575419, 0.056338028169014086, 0.0, 0.3573717948717949, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22370617696160267, 0.0, 0.16444444444444445, 0.015312131919905771, 0.39855072463768115, 0.3620689655172414, 0.38181818181818183, 0.3450087565674256, 0.6804123711340206, 0.3754863813229572, 0.49759229534510435, 0.3526093088857546]}}\r\n",
+      "stdout_sha256": "c07b0ec52bfbee0d632b3b1231e874356d266d41c2a0e1a3bee25a645747f1a0",
+      "timeout_seconds": 600
+    },
+    {
+      "command": [
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\envs\\marvel\\Scripts\\python.exe",
+        "-B",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\scripts\\external_smoke_helpers\\marvel_native_baselines.py",
+        "--project-root",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method",
+        "--checkout",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\marvel",
+        "--output",
+        "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\smoke\\marvel\\native-baselines.json",
+        "--agents",
+        "2",
+        "--episode",
+        "0"
+      ],
+      "cwd": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\external\\baselines\\marvel",
+      "elapsed_seconds": 41.33264750003582,
+      "exit_code": 0,
+      "name": "task-native-diagnostic-baselines",
+      "status": "PASS",
+      "stderr": "",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout": "{\"status\": \"PASS\", \"strategies\": [\"random\", \"frontier\", \"greedy\", \"sweep\"]}\r\n",
+      "stdout_sha256": "ca342eb9c626f3b07012e0e5966c2f02caccda4cefc3b5b3b7ce804887d99abc",
+      "timeout_seconds": 600
+    }
+  ]
+}

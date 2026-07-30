@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "actual_exit": 0,
+      "case": "go",
+      "expected_exit": 0,
+      "passed": true,
+      "status": "GO_TO_M1"
+    },
+    {
+      "actual_exit": 3,
+      "case": "pause",
+      "expected_exit": 3,
+      "passed": true,
+      "status": "PAUSE_CURRENT_RUN"
+    },
+    {
+      "actual_exit": 4,
+      "case": "validity",
+      "expected_exit": 4,
+      "passed": true,
+      "status": "VALIDITY_NOT_READY"
+    },
+    {
+      "actual_exit": 5,
+      "case": "attribution",
+      "expected_exit": 5,
+      "passed": true,
+      "status": "ATTRIBUTION_UNRESOLVED"
+    },
+    {
+      "actual_exit": 2,
+      "case": "schema",
+      "expected_exit": 2,
+      "passed": true,
+      "status": "CONFIG_OR_SCHEMA_ERROR"
+    },
+    {
+      "actual_exit": 0,
+      "case": "dry_run",
+      "expected_exit": 0,
+      "passed": true,
+      "status": "DRY_RUN_VALID"
+    }
+  ],
+  "schema_version": "aerocity-method-m0-v1",
+  "status": "PASS"
+}

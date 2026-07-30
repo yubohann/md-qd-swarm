@@ -1,0 +1,43 @@
+{
+  "checks": {
+    "archive_seconds": true,
+    "boundary_seconds": true,
+    "graph_seconds": true,
+    "replay_peak_mb": true,
+    "replay_seconds": true,
+    "rl_seconds": true
+  },
+  "dependency_ready": true,
+  "environment": {
+    "platform": "Windows-11-10.0.26100-SP0",
+    "python": "3.13.5 (main, Jul  1 2025, 18:31:42) [MSC v.1944 64 bit (AMD64)]",
+    "torch": "2.13.0+cpu"
+  },
+  "limits": {
+    "archive_seconds": 3.0,
+    "boundary_seconds": 3.0,
+    "graph_seconds": 3.0,
+    "replay_peak_mb": 32.0,
+    "replay_seconds": 3.0,
+    "rl_seconds": 15.0
+  },
+  "measurements": {
+    "archive_seconds": 0.02884099999209866,
+    "boundary_seconds": 0.5805613999837078,
+    "graph_seconds": 0.016471899987664074,
+    "replay_peak_mb": 2.587754249572754,
+    "replay_seconds": 1.0529469000175595,
+    "rl_seconds": 0.03501669998513535
+  },
+  "profile_id": "m0-pure-python-smoke-v1",
+  "schema_version": "aerocity-method-m0-v1",
+  "status": "PASS",
+  "workload": {
+    "archive_operations": 2000,
+    "boundary_round_trips": 200,
+    "graph_candidates": 128,
+    "replay_operations": 5000,
+    "rl_batch_size": 4,
+    "rl_updates": 8
+  }
+}
