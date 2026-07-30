@@ -1,8 +1,8 @@
 # AeroCity 自有方法研究工作区
 
-这是自有方法与外部 benchmark 实验的本地隔离工作区，暂不上传 GitHub，也不属于 `yubohann/AeroCityBench` 仓库。
+这是自有方法与外部 benchmark 实验工作区，不属于 `yubohann/AeroCityBench` 仓库。已审计的源码、合同、测试和聚合报告可在本仓库小步上传；私有目标/oracle、未审计 overlay、上游未许可源码和大体积原始 smoke 产物必须继续本地隔离。
 
-当前状态：`LOCAL ONLY / M0-G0 CODE COMPLETE / QD+RL FIXED BACKBONE / RFG IN-CHAIN / BCRR INACTIVE / FORMAL PROJECT G0 NOT EVALUATED`。
+当前状态：`GIT-TRACKED CORE / M0-G0 CODE COMPLETE / QD+RL FIXED BACKBONE / RFG IN-CHAIN / BCRR INACTIVE / LONG TRAINING NOT READY / FORMAL PROJECT G0 NOT EVALUATED`。
 
 ## 当前权威入口
 
@@ -18,6 +18,7 @@
 8. [MIQD 强化学习改进与开源近邻审计](docs/MIQD强化学习改进与开源近邻审计_2026-07-29.md)
 9. [QD 加 RL 主链文档一致性审查](reason/QD加RL主链文档一致性审查_20260729/verdict.md)
 10. [当前代码实现与全面测试状态](docs/当前代码实现与全面测试状态_2026-07-29.md)
+11. [C²兼容三维训练与泛化执行说明](docs/C²兼容三维训练与泛化执行说明.md)
 
 发生冲突时：AeroCityBench 的任务与权限以 `aerocity-bench/docs/权威科研执行计划.md` 为准；自有方法的路线、阶段和失败处理以本目录的权威执行计划为准。
 
@@ -80,11 +81,14 @@ python scripts/run_toy_g0.py --output reports/toy-g0-report.json
 python scripts/run_performance_smoke.py --config configs/toy/performance_limits.json --output reports/performance-smoke-report.json
 python scripts/run_cli_matrix.py --output-directory reports/cli-matrix
 python scripts/validate_repository.py --root . --output reports/repository-validation-report.json
+python scripts/audit_c2_training_suite.py --output reports/benchmark-qualification/c2/training-suite-audit-v1.json
 ```
 
 当前环境复用了 `md_qd_swarm/.venv` 的 Python 3.13.5 与 PyTorch 2.13.0 CPU。该环境未安装 NumPy，PyTorch 会发出初始化警告；现有代码不依赖 NumPy，所有学习测试和性能专项均实际运行，未被跳过。
 
 no-QD、random ensemble 和单一 robust policy 只用于诊断 QD 的边际贡献。一次相当、少量 seed 不显著或一个场景失败，不能删除 QD 或降级 RFG。必须先复现并完成多层归因，再对确认的载体或算法问题做首个 2--3 轮有明确假设的调整周期和冻结 holdout 复验；这只是首次审查节点，不是最多只能改三次。仍未解决时只暂停扩大实验并进入 `USER_REVIEW_REQUIRED`；冻结、取消或转向必须由用户确认。
+
+官方 C² 只有三张固定地图，不能单独充当深度 RL 训练集。`configs/external/c2_training_suite.json` 已冻结后续训练结构：官方 `cubicle_office/open_plan_office` 只作 development 接入检查，官方 `octa_maze` 作冻结外部检查；另需经过许可、hash、结构多样性与逐图 runtime admission 的 C²-compatible 三维地图族，才允许长 QD/RL 训练。当前审计状态是 `TRAINING_NOT_READY`，因为 C²b/C²c 和新地图族还未完成，详见训练说明。
 
 “不成功”不等于“方法不行”。任何比较前先通过 `M0-V`：检查场景是否过易、过难或不够丰富，目标是否合法/可达/可观测，任务是否可解，指标是否有区分度，权限/预算是否公平，统计功效是否足够。只有这些层通过后才允许归因 QD、RL 或 RFG。也不能因为自有方法输了就宣布场景有问题；场景/任务问题必须由 validator、target/opportunity audit、oracle 和与方法身份无关的 baseline bracket 证明。
 

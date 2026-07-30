@@ -1,0 +1,26 @@
+{
+  "schema_version": "c2-compatible-scene-manifest-v1",
+  "family_id": "c2-compatible-3d-training-family-v1",
+  "status": "PLANNED",
+  "generation_contract": {
+    "runtime_chain": "Use the pinned C2-Explorer/MARSIM LiDAR, planning, trajectory and quadrotor execution chain after per-map admission.",
+    "allowed_geometry_sources": [
+      "procedural geometry owned by this project",
+      "public assets with a recorded redistributable license"
+    ],
+    "required_per_map_evidence": [
+      "relative PCD path and SHA-256",
+      "source license and source reference",
+      "distinct layout-family label",
+      "structural-axis characterization",
+      "runtime reset, target-opportunity and common-budget admission"
+    ],
+    "prohibited_shortcuts": [
+      "rotating or mirroring one official C2 map and calling it an independent map",
+      "using evaluator-private target truth to choose a map or split",
+      "bypassing C2 route validation with a Python-generated trajectory"
+    ]
+  },
+  "maps": [],
+  "claim_limit": "No C2-compatible training map is registered yet. This file is a future admission contract, not evidence of map diversity or training readiness."
+}
