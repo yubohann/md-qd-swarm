@@ -1,0 +1,25 @@
+{
+    "schema_version":  "c2-qualification-case-v1",
+    "case_id":  "octa-maze-cpu-2uav-8cpu-r2",
+    "map":  "octa_maze",
+    "agents":  2,
+    "container":  "aerocity-c2-octa-maze-cpu-2uav-8cpu-r2",
+    "container_id":  "d3a891c6bced6db3d66b6643434ab2953900350ec02f3eebe26016086f14af4b",
+    "image":  "aerocity/c2-noetic-deps:20260729",
+    "resource_limits":  {
+                            "pids":  2048,
+                            "cpus":  8,
+                            "memory_gb":  12,
+                            "memory_swap_gb":  14
+                        },
+    "launch_wrapper":  "configs/external/c2_container/open_plan_office_cpu_2uav.launch",
+    "planner_source_modified":  false,
+    "renderer_compatibility_change":  "upstream OpenGL renderer replaced by upstream CPU PCL renderer",
+    "probe_exit_code":  8,
+    "launch_alive_after_probe":  true,
+    "container_exit_code_before_cleanup":  0,
+    "oom_killed":  false,
+    "runtime_artifact":  "runtime.json",
+    "runtime_artifact_exists":  true,
+    "status":  "FAIL"
+}
