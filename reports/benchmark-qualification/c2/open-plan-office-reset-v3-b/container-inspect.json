@@ -1,0 +1,269 @@
+[
+    {
+        "Id": "4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80",
+        "Created": "2026-07-30T10:48:25.059173325Z",
+        "Path": "/ros_entrypoint.sh",
+        "Args": [
+            "bash",
+            "-lc",
+            "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch /qualification/c2_cpu.launch map_model:=open_plan_office drone_num:=2 init_1_x:=5 init_1_y:=1 init_1_z:=1 init_2_x:=3 init_2_y:=1 init_2_z:=1"
+        ],
+        "State": {
+            "Status": "running",
+            "Running": true,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 763,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2026-07-30T10:48:25.19309572Z",
+            "FinishedAt": "0001-01-01T00:00:00Z"
+        },
+        "Image": "sha256:ac2d1e4cd2c1f29cce0dff7da6d1a2efc2616ee7da6016ec44fb4bda4998696d",
+        "ResolvConfPath": "/var/lib/docker/containers/4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80/hostname",
+        "HostsPath": "/var/lib/docker/containers/4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80/hosts",
+        "LogPath": "/var/lib/docker/containers/4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80/4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80-json.log",
+        "Name": "/aerocity-c2-open-plan-office-reset-v3-b",
+        "RestartCount": 0,
+        "Driver": "overlay2",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "json-file",
+                "Config": {}
+            },
+            "NetworkMode": "bridge",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "no",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": null,
+            "DnsOptions": [],
+            "DnsSearch": [],
+            "ExtraHosts": null,
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 12884901888,
+            "NanoCpus": 16000000000,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": [],
+            "BlkioDeviceReadBps": [],
+            "BlkioDeviceWriteBps": [],
+            "BlkioDeviceReadIOps": [],
+            "BlkioDeviceWriteIOps": [],
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": [],
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 15032385536,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": 2048,
+            "Ulimits": [],
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "Mounts": [
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/c2-explorer-docker",
+                    "Target": "/workspace"
+                },
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/c2-explorer-docker/external-tools/LKH",
+                    "Target": "/usr/local/bin/LKH",
+                    "ReadOnly": true
+                },
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/configs/external/c2_container/open_plan_office_cpu_2uav.launch",
+                    "Target": "/qualification/c2_cpu.launch",
+                    "ReadOnly": true
+                },
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/scripts/external_smoke_helpers/c2_reset_fingerprint_probe.py",
+                    "Target": "/qualification/probe.py",
+                    "ReadOnly": true
+                },
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/reports/benchmark-qualification/c2/open-plan-office-reset-v3-b",
+                    "Target": "/evidence"
+                }
+            ],
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "GraphDriver": {
+            "Data": {
+                "ID": "4ab6d394745aa0ee06597d69d85913a856c8a59f9cb78feb19462bc8acb84c80",
+                "LowerDir": "/var/lib/docker/overlay2/321780ec2ff98f177a8c4a6c39e01cee26400aeadf11949f20b4f695aa921904-init/diff:/var/lib/docker/overlay2/0908ec1a3dc05aaf5018e0adcb8fd96e5dd460890b5520991ae14afc9f5bd53f/diff:/var/lib/docker/overlay2/1f0302c684afdf7cb215c554b6c182051c7b4f6f016c88fbb06733890f1f1172/diff:/var/lib/docker/overlay2/a3372b3e8162bc449b7bd935cc8e59fc839aa6913edd7968cdf25ad2ce1ed998/diff:/var/lib/docker/overlay2/a3d4c36cd08eacb35bc72f7ed1ec24d68b339209c41bd0f83f64ed6b8aea5195/diff:/var/lib/docker/overlay2/9ad5eb8f8dc4b6d116249d52a62dad836fa467a60cd3b16c34a2bdc9c0a492a4/diff:/var/lib/docker/overlay2/a8e20c40732267eb1dbd415623ee0296f8704e11089e1cec1f2b0d38c54f9084/diff:/var/lib/docker/overlay2/e38b1e4ade5f73711095096dc9fef04d4aea7962adf1768e1bdf7dfcfa649a93/diff:/var/lib/docker/overlay2/04e132649115912e198e890fc18043c17091275a4c9cbb402c74cf17326bde77/diff:/var/lib/docker/overlay2/5dea8fb25e0ca620ec392f17b089f2deb7ebc24bfe89b11f83aade2d23d90e8e/diff:/var/lib/docker/overlay2/ba4c90a51835e352291a5a6e14dda34e936b573e4e1e224611cd51d75b6dd52e/diff:/var/lib/docker/overlay2/e0b87eccbaaf26dc725f96c0b29281e869fa94809801d9c307bb91d4fb036e57/diff:/var/lib/docker/overlay2/b3b075837c61642f560d8524817551020909b152b4121a1a59ea45714cb289a0/diff",
+                "MergedDir": "/var/lib/docker/overlay2/321780ec2ff98f177a8c4a6c39e01cee26400aeadf11949f20b4f695aa921904/merged",
+                "UpperDir": "/var/lib/docker/overlay2/321780ec2ff98f177a8c4a6c39e01cee26400aeadf11949f20b4f695aa921904/diff",
+                "WorkDir": "/var/lib/docker/overlay2/321780ec2ff98f177a8c4a6c39e01cee26400aeadf11949f20b4f695aa921904/work"
+            },
+            "Name": "overlay2"
+        },
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/c2-explorer-docker",
+                "Destination": "/workspace",
+                "Mode": "",
+                "RW": true,
+                "Propagation": "rprivate"
+            },
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/c2-explorer-docker/external-tools/LKH",
+                "Destination": "/usr/local/bin/LKH",
+                "Mode": "",
+                "RW": false,
+                "Propagation": "rprivate"
+            },
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/configs/external/c2_container/open_plan_office_cpu_2uav.launch",
+                "Destination": "/qualification/c2_cpu.launch",
+                "Mode": "",
+                "RW": false,
+                "Propagation": "rprivate"
+            },
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/scripts/external_smoke_helpers/c2_reset_fingerprint_probe.py",
+                "Destination": "/qualification/probe.py",
+                "Mode": "",
+                "RW": false,
+                "Propagation": "rprivate"
+            },
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/reports/benchmark-qualification/c2/open-plan-office-reset-v3-b",
+                "Destination": "/evidence",
+                "Mode": "",
+                "RW": true,
+                "Propagation": "rprivate"
+            }
+        ],
+        "Config": {
+            "Hostname": "4ab6d394745a",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG=C.UTF-8",
+                "LC_ALL=C.UTF-8",
+                "ROS_DISTRO=noetic"
+            ],
+            "Cmd": [
+                "bash",
+                "-lc",
+                "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch /qualification/c2_cpu.launch map_model:=open_plan_office drone_num:=2 init_1_x:=5 init_1_y:=1 init_1_z:=1 init_2_x:=3 init_2_y:=1 init_2_z:=1"
+            ],
+            "Image": "aerocity/c2-noetic-deps:20260729",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": [
+                "/ros_entrypoint.sh"
+            ],
+            "Labels": {
+                "org.opencontainers.image.ref.name": "ubuntu",
+                "org.opencontainers.image.version": "20.04"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "b0d1617fa13c9d9327181e419c7e22208f69e19910dd8725d71b392bec4d7dba",
+            "SandboxKey": "/var/run/docker/netns/b0d1617fa13c",
+            "Ports": {},
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "369b8f3a1655092abf564dd305fdc407ddecc4936dba9bdbd267fdc2082450db",
+                    "EndpointID": "db22df252929e24f570f3cda3a7c36df8720cf721c0000f8a054c29bb8b25f6c",
+                    "Gateway": "172.17.0.1",
+                    "IPAddress": "172.17.0.2",
+                    "MacAddress": "be:2f:9a:41:6a:a5",
+                    "IPPrefixLen": 16,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        }
+    }
+]

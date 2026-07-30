@@ -1,0 +1,80 @@
+{
+  "agents": 2,
+  "case_id": "open-plan-office-reset-v3-a2",
+  "claim_limit": "Cold-start public-state witness only. It does not control C2, prove target-search validity, establish physical-contact collider semantics or evaluate a method.",
+  "failures": [],
+  "initial_positions": {
+    "agent_1": [
+      5.0,
+      1.0,
+      1.0
+    ],
+    "agent_2": [
+      3.0,
+      1.0,
+      1.0
+    ]
+  },
+  "invalid_messages": {},
+  "map": "open_plan_office",
+  "observe_seconds": 8.0,
+  "position_tolerance_m": 0.5,
+  "public_topics": {
+    "odometry": "/lidar_slam/odom_<agent_id>",
+    "sensor_pose": "/quad_<agent_id>/pcl_render_node/sensor_pose"
+  },
+  "renderer": "upstream-pcl-cpu-compatibility",
+  "schema_version": "c2-reset-fingerprint-v1",
+  "status": "PASS",
+  "stream_summary": {
+    "agents": {
+      "1": {
+        "expected_position": [
+          5.0,
+          1.0,
+          1.0
+        ],
+        "nearest_odometry_distance_m": 4.970838185514026e-10,
+        "nearest_sensor_pose_distance_m": 6.615823444633406e-09,
+        "odometry_messages": 1556,
+        "odometry_position_grid": [
+          50,
+          10,
+          10
+        ],
+        "ready": true,
+        "sensor_pose_messages": 43,
+        "sensor_pose_position_grid": [
+          50,
+          10,
+          10
+        ]
+      },
+      "2": {
+        "expected_position": [
+          3.0,
+          1.0,
+          1.0
+        ],
+        "nearest_odometry_distance_m": 7.098099885638476e-12,
+        "nearest_sensor_pose_distance_m": 2.4278358878859763e-08,
+        "odometry_messages": 1561,
+        "odometry_position_grid": [
+          30,
+          10,
+          10
+        ],
+        "ready": true,
+        "sensor_pose_messages": 43,
+        "sensor_pose_position_grid": [
+          30,
+          10,
+          10
+        ]
+      }
+    },
+    "all_agents_ready": true,
+    "quantization_m": 0.1,
+    "reset_fingerprint": "f96f267c7169afebc7ce1eef9be98a4c0d1c0e4d6135a6da5add41751350e79a"
+  }
+}

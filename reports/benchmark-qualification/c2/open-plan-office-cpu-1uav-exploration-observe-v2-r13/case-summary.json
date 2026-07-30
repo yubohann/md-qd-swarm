@@ -1,0 +1,42 @@
+{
+    "schema_version":  "c2-qualification-case-v4",
+    "case_id":  "open-plan-office-cpu-1uav-exploration-observe-v2-r13",
+    "map":  "open_plan_office",
+    "agents":  1,
+    "container":  "aerocity-c2-open-plan-office-cpu-1uav-exploration-observe-v2-r13",
+    "container_id":  "24fd3920ff8c13630cd20e86b5c185d4a42dbb58520133aae20d7651a73e35d3",
+    "image":  "aerocity/c2-noetic-deps:20260729",
+    "resource_limits":  {
+                            "pids":  2048,
+                            "cpus":  16,
+                            "memory_gb":  12,
+                            "memory_swap_gb":  14
+                        },
+    "initial_positions":  {
+                              "agent_1":  [
+                                              5,
+                                              1,
+                                              1
+                                          ]
+                          },
+    "initial_positions_source":  "upstream_scene_launch",
+    "runtime_gate":  {
+                         "speed_tolerance_ratio":  1.5,
+                         "observe_seconds":  30,
+                         "max_velocity_mps":  2,
+                         "warmup_seconds":  12
+                     },
+    "launch_wrapper":  "configs/external/c2_container/open_plan_office_cpu_2uav.launch",
+    "planner_source_modified":  false,
+    "controller_equations_modified":  false,
+    "dynamics_equations_modified":  false,
+    "renderer_compatibility_change":  "upstream OpenGL renderer replaced by upstream CPU PCL renderer",
+    "runtime_compatibility_change":  "200 Hz simulator/controller hot-path logging disabled",
+    "probe_exit_code":  0,
+    "launch_alive_after_probe":  true,
+    "container_exit_code_before_cleanup":  0,
+    "oom_killed":  false,
+    "runtime_artifact":  "runtime.json",
+    "runtime_artifact_exists":  true,
+    "status":  "PASS"
+}
