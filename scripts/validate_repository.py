@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -18,6 +17,7 @@ from aerocity_method.contracts.registry import (
 from aerocity_method.contracts.snapshot import build_source_snapshot
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 TEXT_SUFFIXES = {".json", ".md", ".mmd", ".py", ".toml", ".yaml"}
 OWNED_DIRECTORY_NAMES = ("src", "scripts", "configs", "manifests", "docs", "reason", "tests")
 OWNED_ROOT_FILES = ("README.md", "LOCAL_ONLY.md", "pyproject.toml")
@@ -33,6 +33,70 @@ def _local_link(document: Path, raw_target: str) -> Path | None:
     if re.match(r"^[A-Za-z]:[/\\]", target):
         return Path(target)
     return (document.parent / target).resolve()
+
+
+def validate_reuse_manifest(root: Path, payload: dict[str, object]) -> list[str]:
+    """Validate local successors while retaining dirty legacy hashes as evidence.
+
+    The original import came from an intentionally dirty, now-retired local
+    worktree.  Its hashes cannot be revalidated by requiring old paths to stay
+    in the active repository.  Instead, every preserved legacy hash must name
+    a present clean-room successor and at least one migrated verification test.
+    """
+
+    errors: list[str] = []
+    if payload.get("schema_version") != "aerocity-method-reuse-v2":
+        return ["schema_version"]
+    source = payload.get("legacy_source")
+    if not isinstance(source, dict) or set(source) != {
+        "repository",
+        "head",
+        "worktree_was_dirty",
+        "distribution_status",
+    }:
+        errors.append("legacy_source")
+    entries = payload.get("entries")
+    if not isinstance(entries, list) or not entries:
+        return [*errors, "entries"]
+    seen_legacy_paths: set[str] = set()
+    for index, entry in enumerate(entries):
+        prefix = f"entry[{index}]"
+        if not isinstance(entry, dict) or set(entry) != {
+            "legacy_path",
+            "legacy_sha256",
+            "decision",
+            "successor_paths",
+            "verification_tests",
+        }:
+            errors.append(f"{prefix}:fields")
+            continue
+        legacy_path = entry["legacy_path"]
+        legacy_sha256 = entry["legacy_sha256"]
+        successors = entry["successor_paths"]
+        tests = entry["verification_tests"]
+        if not isinstance(legacy_path, str) or not legacy_path or legacy_path in seen_legacy_paths:
+            errors.append(f"{prefix}:legacy_path")
+        else:
+            seen_legacy_paths.add(legacy_path)
+        if not isinstance(legacy_sha256, str) or SHA256_RE.fullmatch(legacy_sha256) is None:
+            errors.append(f"{prefix}:legacy_sha256")
+        if entry["decision"] not in {
+            "semantic_rewrite",
+            "golden_test_migration",
+            "rewrite_later",
+        }:
+            errors.append(f"{prefix}:decision")
+        for field_name, paths in (("successor", successors), ("test", tests)):
+            if not isinstance(paths, list) or not paths or any(
+                not isinstance(path, str) or not path for path in paths
+            ):
+                errors.append(f"{prefix}:{field_name}_paths")
+                continue
+            for relative in paths:
+                candidate = (root / relative).resolve()
+                if root not in candidate.parents or not candidate.is_file():
+                    errors.append(f"{prefix}:missing_{field_name}:{relative}")
+    return errors
 
 
 def validate_repository(root: Path) -> dict[str, object]:
@@ -92,14 +156,7 @@ def validate_repository(root: Path) -> dict[str, object]:
     ExperimentRegistry(load_json_yaml(root / "manifests" / "experiment_registry.yaml"), third)
     SplitRegistry(load_json_yaml(root / "manifests" / "split_registry.yaml"))
     reuse = read_json_object(root / "manifests" / "reuse_manifest.json")
-    source_root = root.parent / "md_qd_swarm"
-    reuse_mismatches: list[str] = []
-    for relative, expected in reuse["files"].items():
-        path = source_root / relative
-        if not path.is_file():
-            reuse_mismatches.append(f"missing:{relative}")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            reuse_mismatches.append(f"hash:{relative}")
+    reuse_mismatches = validate_reuse_manifest(root, reuse)
     snapshot_paths = [
         path.relative_to(root).as_posix()
         for base in ("src", "scripts", "configs", "manifests")
