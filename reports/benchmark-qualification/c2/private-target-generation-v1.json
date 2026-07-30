@@ -1,0 +1,77 @@
+{
+  "benchmark_id": "C2-Explorer-MARSIM",
+  "claim_limit": "Development-only private target bootstrap. Runtime target assets and opportunity validity remain open gates.",
+  "scenes": [
+    {
+      "candidate_pool_size": 93541,
+      "claim_limit": "Development-only private target instances. No runtime asset, collision, LOS, opportunity, oracle or method result is established.",
+      "evaluator_manifest_hash": "94f42af4316b782ffafcf6cc7e6091e4a4ea595ca28c9f9f7decaf9a6dec053f",
+      "method_view_keys": [
+        "episode_id",
+        "observation_contract",
+        "scene_id",
+        "schema_version",
+        "task_instance_id",
+        "task_interface"
+      ],
+      "minimum_pairwise_spacing_m": 4.084115571332427,
+      "normal_counts": {
+        "-1.0,0.0,0.0": 2,
+        "0.0,-1.0,0.0": 2,
+        "0.0,1.0,0.0": 2,
+        "1.0,0.0,0.0": 2
+      },
+      "scene_id": "cubicle_office",
+      "schema_version": "c2-private-target-generator-v1",
+      "target_count": 8
+    },
+    {
+      "candidate_pool_size": 158577,
+      "claim_limit": "Development-only private target instances. No runtime asset, collision, LOS, opportunity, oracle or method result is established.",
+      "evaluator_manifest_hash": "27f0402f739ad459354344745beb51ebd2e4241e9a2d0bd0f7c49e10824e853e",
+      "method_view_keys": [
+        "episode_id",
+        "observation_contract",
+        "scene_id",
+        "schema_version",
+        "task_instance_id",
+        "task_interface"
+      ],
+      "minimum_pairwise_spacing_m": 3.1575306807693884,
+      "normal_counts": {
+        "-1.0,0.0,0.0": 2,
+        "0.0,-1.0,0.0": 2,
+        "0.0,1.0,0.0": 2,
+        "1.0,0.0,0.0": 2
+      },
+      "scene_id": "octa_maze",
+      "schema_version": "c2-private-target-generator-v1",
+      "target_count": 8
+    },
+    {
+      "candidate_pool_size": 49130,
+      "claim_limit": "Development-only private target instances. No runtime asset, collision, LOS, opportunity, oracle or method result is established.",
+      "evaluator_manifest_hash": "3a3dc9f1fd47653c49c9e310e2b833c1a9b30bae4ccd4eb29b5eb937ad131481",
+      "method_view_keys": [
+        "episode_id",
+        "observation_contract",
+        "scene_id",
+        "schema_version",
+        "task_instance_id",
+        "task_interface"
+      ],
+      "minimum_pairwise_spacing_m": 3.389690251335659,
+      "normal_counts": {
+        "-1.0,0.0,0.0": 2,
+        "0.0,-1.0,0.0": 2,
+        "0.0,1.0,0.0": 2,
+        "1.0,0.0,0.0": 2
+      },
+      "scene_id": "open_plan_office",
+      "schema_version": "c2-private-target-generator-v1",
+      "target_count": 8
+    }
+  ],
+  "schema_version": "c2-private-target-generator-v1",
+  "status": "DEVELOPMENT_ONLY"
+}
