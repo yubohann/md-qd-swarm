@@ -16,4 +16,4 @@ private_eval/
 
 # Third-party checkouts, their build products, and tool-specific environments
 # are reproducible from the locked manifests but are not project source.
-external/
+/external/
