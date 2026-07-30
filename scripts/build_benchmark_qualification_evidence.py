@@ -51,7 +51,25 @@ def _base_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _not_deployed_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+    """Preserve historical artifact paths without treating them as a live run."""
+    candidate = _base_candidate(root, row)
+    candidate.update(
+        {
+            "reproduction_status": "not_deployed",
+            "reproduction_attempted": False,
+            "adapter_status": "not_deployed",
+            "anti_leakage_status": "not_run",
+            "scenario_count": 0,
+            "evidence_artifacts": [],
+        }
+    )
+    return candidate
+
+
 def _marvel(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+    if _git_head(root / str(row["checkout"])) != row["commit"]:
+        return _not_deployed_candidate(root, row)
     candidate = _base_candidate(root, row)
     protocol = MarvelProtocol.load(root / "configs" / "external" / "marvel_protocol.json")
     audit = protocol.audit_checkout(root / str(row["checkout"]))
@@ -150,6 +168,8 @@ def _c2(root: Path, row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _falcon(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+    if _git_head(root / str(row["checkout"])) != row["commit"]:
+        return _not_deployed_candidate(root, row)
     candidate = _base_candidate(root, row)
     build_cases = [
         "upstream-noetic-build-r3",

@@ -23,13 +23,13 @@
         "scene_diversity": "The checkout contains 4000 training maps and 100 test maps; one smoke map is excluded, leaving 99 frozen test maps from the same planar generator family.",
         "sensor_realism": "The simulator enforces range, heading and constrained FoV over occupancy geometry, but it does not provide a physics-grade depth or LiDAR sensor.",
         "multi_agent_fault": "The policy supports multiple robots, but native agent deletion, health evidence and fault continuation are absent and require an adapter-level test.",
-        "strong_baseline": "ICRA 2025 MARVEL code and checkpoint are locked and one official checkpoint episode plus four transparent selectors execute locally.",
-        "reproducibility": "Dependency audit and CPU compatibility smoke pass; exact CUDA environment and the paper-scale 100-map table have not been reproduced.",
+        "strong_baseline": "ICRA 2025 MARVEL paper and official MIT repository are verifiable, but the local checkout is currently absent; it is not a deployed baseline.",
+        "reproducibility": "Historical smoke evidence is retained, but the checkout is absent and must be restored and re-audited before any claim of local reproducibility.",
         "migration_cost": "Pure Python simulator, checkpoint and existing candidate adapter make iteration inexpensive compared with ROS simulators.",
         "license": "The repository carries an MIT license.",
         "anti_leakage": "Training and upstream test directories are separate and the exact smoke map is excluded in the v2 protocol; a separate validation family is still required for final training."
       },
-      "claim_limit": "Two-dimensional constrained-FoV development benchmark only; it cannot establish 3D aerial-search performance."
+      "claim_limit": "Optional two-dimensional constrained-FoV diagnostic only. It is not deployed and cannot establish 3D aerial-search performance."
     },
     {
       "benchmark_id": "c2-explorer-marsim",
@@ -54,12 +54,12 @@
         "sensor_realism": "LiDAR point clouds, occlusion and quadrotor dynamics are present; local qualification uses the upstream CPU PCL renderer because the upstream OpenGL renderer crashes headlessly.",
         "multi_agent_fault": "The source natively supports multiple UAVs and communication-aware allocation, but explicit agent-loss injection is not yet connected.",
         "strong_baseline": "The 2026 C2-Explorer method and its task-native planner are available at a locked Apache-2.0 commit.",
-        "reproducibility": "ROS packages compile and the CPU PCL compatibility runner passes frozen two-UAV cases on cubicle_office and octa_maze with upstream scene-specific starts and 16 CPUs. A separate TaskProgress probe also passes on open_plan_office, cubicle_office and octa_maze using only public occupied-surface map streams. This establishes only CPU/PCL runtime and public progress smoke evidence: exact upstream OpenGL rendering, repeated performance reproduction and a method adapter remain pending.",
+        "reproducibility": "ROS packages compile and the CPU PCL compatibility runner passes frozen two-UAV cases on cubicle_office and octa_maze with upstream scene-specific starts and 16 CPUs. C²a now also gives a single cubicle_office 8-target feasibility bracket. Exact upstream OpenGL rendering, C²b runtime opportunity closure, C²c baseline matrix and a method adapter remain pending.",
         "migration_cost": "ROS Noetic, MARSIM, LKH, large CPU demand and renderer compatibility boundaries make integration expensive.",
         "license": "The repository carries an Apache-2.0 license.",
         "anti_leakage": "Development, frozen-test and diagnostic scenes are disjoint in the adapter contract, but the small scene count limits holdout strength."
       },
-      "claim_limit": "CPU PCL runtime and public occupied-surface progress evidence only; frozen two-UAV CPU/PCL cases pass on cubicle_office and octa_maze, and public TaskProgress smokes pass on all three upstream scenes. Exact upstream OpenGL rendering, target-search semantics, method-scale comparison and a QD+RL adapter are not claimed."
+      "claim_limit": "CPU PCL runtime and public occupied-surface progress evidence exist, plus a single 2-UAV, 30-second, 8-target evaluator-only feasibility bracket on cubicle_office. Exact upstream OpenGL rendering, multi-scene target validity, runtime candidate closure, method-scale comparison and a QD+RL adapter are not claimed."
     },
     {
       "benchmark_id": "falcon",
@@ -84,12 +84,12 @@
         "sensor_realism": "Mesh and CUDA point-cloud rendering provide relevant geometry and occlusion when the stack is runnable.",
         "multi_agent_fault": "No native multi-UAV allocation or agent-loss continuation interface is present.",
         "strong_baseline": "FALCON is a peer-reviewed IEEE Transactions on Robotics exploration planner with an official repository.",
-        "reproducibility": "A clean Noetic workspace builds all 22 packages at the locked commit with one RTX 4090 architecture-line patch. Strict runtime gates pass on the 3D power_plant point cloud and 3D duplex_office mesh with depth, odometry, planning commands, motion and coverage growth.",
+        "reproducibility": "Historical build/smoke evidence is retained, but the local checkout is currently absent and must be restored and re-audited before any claim of local reproducibility.",
         "migration_cost": "Open3D, CUDA, ROS Noetic, GPU/EGL settings and an RTX-specific compatibility patch create high build and maintenance cost.",
         "license": "No root license file was found, so reuse rights remain unresolved.",
         "anti_leakage": "Scene families can be separated, but no method adapter or frozen evaluator contract was completed before terminal screening."
       },
-      "claim_limit": "Clean build and two single-UAV 3D runtime smokes pass. FALCON still lacks native multi-UAV allocation, faults, QD/RL and target-search metrics; root licensing is unresolved, so only isolated local execution is claimed."
+      "claim_limit": "Single-UAV 3D planning reference only. It is not locally deployed, lacks native multi-UAV allocation/fault continuation/QD-RL action selection, and root licensing remains unresolved."
     }
   ]
 }

@@ -2,28 +2,28 @@
   "schema_version": "external-benchmark-matrix-v1",
   "benchmark_order": [
     {
-      "benchmark": "MARVEL",
-      "stage": "M1",
-      "role": "primary-development",
-      "dimensionality": "2d-constrained-fov",
-      "scientific_claim_limit": "Validates QD+RL selection, archive and RFG sample reuse only; cannot establish 3D aerial-search performance.",
-      "status": "source_locked_environment_pending"
-    },
-    {
       "benchmark": "C2-Explorer-MARSIM",
-      "stage": "M2",
-      "role": "secondary-3d-development",
+      "stage": "M0-V-C2a-C2c",
+      "role": "primary-external-3d-development",
       "dimensionality": "3d-lidar-multi-uav",
-      "scientific_claim_limit": "Development evidence only until a frozen adapter and paired protocol pass.",
-      "status": "source_locked_ros_environment_blocked"
+      "scientific_claim_limit": "C2a shows one 2-UAV feasibility bracket only. QD+RL/RFG comparisons remain prohibited until C2b runtime opportunity closure and C2c common-budget baseline matrix pass.",
+      "status": "validity_not_ready_preconditions_pass"
     },
     {
       "benchmark": "4DPlanning",
-      "stage": "M2-structure",
-      "role": "route-conflict-pressure-test",
+      "stage": "M3-optional-structure",
+      "role": "optional-route-conflict-pressure-test",
       "dimensionality": "3d-plus-time",
       "scientific_claim_limit": "Tests joint route conflicts and temporal no-fly zones; it is not an exploration benchmark.",
-      "status": "run_only_smoke_passed"
+      "status": "not_deployed"
+    },
+    {
+      "benchmark": "MARVEL",
+      "stage": "optional-2d-diagnostic",
+      "role": "optional-low-cost-selector-diagnostic",
+      "dimensionality": "2d-constrained-fov",
+      "scientific_claim_limit": "May diagnose QD/archive/RFG implementation trends after a new explicit deployment; it cannot establish 3D aerial-search performance.",
+      "status": "not_deployed"
     },
     {
       "benchmark": "AeroCityBench-public",
@@ -36,17 +36,12 @@
   ],
   "baseline_groups": {
     "task_native": [
-      "MARVEL-official",
-      "SDLW-reactive-levy",
       "frontier",
       "sweep",
       "greedy",
       "random",
       "C2-Explorer-official",
-      "DTAPP-IICR",
-      "DTAPP-PP",
-      "UAV-CBS",
-      "UAV-ECBS"
+      "auction"
     ],
     "marl_and_selector": [
       "MAPPO",
@@ -67,6 +62,16 @@
       "QDax-MAP-Elites",
       "DCRL-MAP-Elites-compatible",
       "MIQD-compatible-clean-room"
+    ],
+    "optional_diagnostics_not_in_3d_main_table": [
+      "MARVEL-official",
+      "FALCON-official",
+      "SDLW-reactive-levy",
+      "DTAPP-IICR",
+      "DTAPP-PP",
+      "UAV-CBS",
+      "UAV-ECBS",
+      "4DPlanning-conflict-graph-LNS"
     ]
   },
   "status_meanings": {
