@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('open_plan_office', 'cubicle_office', 'octa_maze')][string]$Map,
     [Parameter(Mandatory = $true)][ValidateSet(1, 2)][int]$Agents,
     [Parameter(Mandatory = $true)][string]$CaseId,
-    [ValidateSet('Runtime', 'TaskProgress', 'ObservationSchema', 'ResetFingerprint')][string]$ProbeMode = 'Runtime',
+    [ValidateSet('Runtime', 'TaskProgress', 'ObservationSchema', 'ResetFingerprint', 'TargetSearchObservation')][string]$ProbeMode = 'Runtime',
     [double]$Init1X = 0.0,
     [double]$Init1Y = 0.0,
     [double]$Init1Z = 0.0,
@@ -30,17 +30,34 @@ if (-not $PSBoundParameters.ContainsKey('Init2X')) { $Init2X = $officialStarts[3
 if (-not $PSBoundParameters.ContainsKey('Init2Y')) { $Init2Y = $officialStarts[4] }
 if (-not $PSBoundParameters.ContainsKey('Init2Z')) { $Init2Z = $officialStarts[5] }
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root 'external\build\c2-explorer-docker'
+$localBuild = Join-Path $root 'external\build\c2-explorer-docker'
+$legacyBuild = Join-Path (Join-Path (Split-Path -Parent $root) 'aerocity-method') 'external\build\c2-explorer-docker'
+if (Test-Path -LiteralPath $localBuild) {
+    $build = $localBuild
+    $buildSource = 'md_qd_swarm_local_build'
+} elseif (Test-Path -LiteralPath $legacyBuild) {
+    # Reuse the existing locked C2 catkin workspace rather than copy a large build artifact.
+    $build = $legacyBuild
+    $buildSource = 'aerocity_method_locked_build_fallback'
+} else {
+    throw "C2 catkin workspace is unavailable at $localBuild or $legacyBuild"
+}
 $launch = Join-Path $root 'configs\external\c2_container\open_plan_office_cpu_2uav.launch'
 $runtimeProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_runtime_probe.py'
 $taskProgressProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_task_progress_probe.py'
 $observationSchemaProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_observation_schema_probe.py'
+$targetSearchObservationProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_target_search_observation_probe.py'
+$targetSearchObservationMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_target_search_observation_metrics.py'
 $resetFingerprintProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_reset_fingerprint_probe.py'
 $resetFingerprintMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_reset_fingerprint_metrics.py'
 $observationSchemaMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_observation_schema_metrics.py'
 $velocityEvidence = Join-Path $root 'scripts\external_smoke_helpers\c2_velocity_evidence.py'
 $progressMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_progress_metrics.py'
-$evidence = Join-Path $root ('reports\benchmark-qualification\c2\' + $CaseId)
+$evidence = if ($ProbeMode -eq 'TargetSearchObservation') {
+    Join-Path $root ('private_eval\c2\' + $CaseId)
+} else {
+    Join-Path $root ('reports\benchmark-qualification\c2\' + $CaseId)
+}
 New-Item -ItemType Directory -Force -Path $evidence | Out-Null
 
 if ($ProbeMode -eq 'Runtime') {
@@ -55,6 +72,10 @@ if ($ProbeMode -eq 'Runtime') {
     $probe = $observationSchemaProbe
     $probeArtifact = 'observation-schema.json'
     $probeExtraArgs = ""
+} elseif ($ProbeMode -eq 'TargetSearchObservation') {
+    $probe = $targetSearchObservationProbe
+    $probeArtifact = 'target-search-observations.private.json'
+    $probeExtraArgs = "--episode-id development-episode-000 --max-sync-delta-seconds 0.05 --trigger-native-planner"
 } else {
     $probe = $resetFingerprintProbe
     $probeArtifact = 'reset-fingerprint.json'
@@ -125,6 +146,10 @@ if ($ProbeMode -eq 'Runtime') {
 } elseif ($ProbeMode -eq 'ObservationSchema') {
     # The public observation probe derives source-observation IDs through this pure ledger.
     & wsl.exe -e docker cp $observationSchemaMetricsWsl "$($container):/qualification/c2_observation_schema_metrics.py" 2>$null
+} elseif ($ProbeMode -eq 'TargetSearchObservation') {
+    # ROS Noetic uses Python 3.8, so use the dependency-free schema-compatible helper.
+    $targetSearchObservationMetricsWsl = Convert-ToWslPath $targetSearchObservationMetrics
+    & wsl.exe -e docker cp $targetSearchObservationMetricsWsl "$($container):/qualification/c2_target_search_observation_metrics.py" 2>$null
 } elseif ($ProbeMode -eq 'ResetFingerprint') {
     $resetFingerprintMetricsWsl = Convert-ToWslPath $resetFingerprintMetrics
     & wsl.exe -e docker cp $resetFingerprintMetricsWsl "$($container):/qualification/c2_reset_fingerprint_metrics.py" 2>$null
@@ -167,6 +192,7 @@ $summary = [ordered]@{
     container = $container
     container_id = ($containerId -join '').Trim()
     image = 'aerocity/c2-noetic-deps:20260729'
+    workspace_build_source = $buildSource
     resource_limits = @{ cpus = $Cpus; memory_gb = $MemoryGb; memory_swap_gb = $MemorySwapGb; pids = $PidsLimit }
     initial_positions = $initialPositions
     initial_positions_source = $(if ($startWasOverridden) { 'explicit_override' } else { 'upstream_scene_launch' })
