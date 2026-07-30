@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('open_plan_office', 'cubicle_office', 'octa_maze')][string]$Map,
     [Parameter(Mandatory = $true)][ValidateSet(1, 2)][int]$Agents,
     [Parameter(Mandatory = $true)][string]$CaseId,
-    [ValidateSet('Runtime', 'TaskProgress', 'ObservationSchema', 'ResetFingerprint', 'TargetSearchObservation')][string]$ProbeMode = 'Runtime',
+    [ValidateSet('Runtime', 'TaskProgress', 'ObservationSchema', 'ResetFingerprint', 'TargetSearchObservation', 'PublicSweep')][string]$ProbeMode = 'Runtime',
     [double]$Init1X = 0.0,
     [double]$Init1Y = 0.0,
     [double]$Init1Z = 0.0,
@@ -48,12 +48,15 @@ $taskProgressProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_task_pro
 $observationSchemaProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_observation_schema_probe.py'
 $targetSearchObservationProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_target_search_observation_probe.py'
 $targetSearchObservationMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_target_search_observation_metrics.py'
+$publicSweepProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_public_sweep_probe.py'
+$publicSweepMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_public_sweep_metrics.py'
+$publicSweepConfig = Join-Path $root 'configs\external\c2_public_sweep.json'
 $resetFingerprintProbe = Join-Path $root 'scripts\external_smoke_helpers\c2_reset_fingerprint_probe.py'
 $resetFingerprintMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_reset_fingerprint_metrics.py'
 $observationSchemaMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_observation_schema_metrics.py'
 $velocityEvidence = Join-Path $root 'scripts\external_smoke_helpers\c2_velocity_evidence.py'
 $progressMetrics = Join-Path $root 'scripts\external_smoke_helpers\c2_progress_metrics.py'
-$evidence = if ($ProbeMode -eq 'TargetSearchObservation') {
+$evidence = if ($ProbeMode -in @('TargetSearchObservation', 'PublicSweep')) {
     Join-Path $root ('private_eval\c2\' + $CaseId)
 } else {
     Join-Path $root ('reports\benchmark-qualification\c2\' + $CaseId)
@@ -76,6 +79,10 @@ if ($ProbeMode -eq 'Runtime') {
     $probe = $targetSearchObservationProbe
     $probeArtifact = 'target-search-observations.private.json'
     $probeExtraArgs = "--episode-id development-episode-000 --max-sync-delta-seconds 0.05 --trigger-native-planner"
+} elseif ($ProbeMode -eq 'PublicSweep') {
+    $probe = $publicSweepProbe
+    $probeArtifact = 'target-search-observations.private.json'
+    $probeExtraArgs = "--episode-id development-episode-000 --max-sync-delta-seconds 0.05 --config '/qualification/c2_public_sweep.json' --pcd '/workspace/src/MARSIM/map_generator/resource/$Map.pcd'"
 } else {
     $probe = $resetFingerprintProbe
     $probeArtifact = 'reset-fingerprint.json'
@@ -110,6 +117,7 @@ $probeWsl = Convert-ToWslPath $probe
 $velocityEvidenceWsl = Convert-ToWslPath $velocityEvidence
 $progressMetricsWsl = Convert-ToWslPath $progressMetrics
 $observationSchemaMetricsWsl = Convert-ToWslPath $observationSchemaMetrics
+$publicSweepConfigWsl = Convert-ToWslPath $publicSweepConfig
 $evidenceWsl = Convert-ToWslPath $evidence
 $lkhWsl = "$buildWsl/external-tools/LKH"
 
@@ -131,6 +139,7 @@ $containerId = & wsl.exe -e docker run -d `
     --mount "type=bind,src=$lkhWsl,dst=/usr/local/bin/LKH,readonly" `
     --mount "type=bind,src=$launchWsl,dst=/qualification/c2_cpu.launch,readonly" `
     --mount "type=bind,src=$probeWsl,dst=/qualification/probe.py,readonly" `
+    --mount "type=bind,src=$publicSweepConfigWsl,dst=/qualification/c2_public_sweep.json,readonly" `
     --mount "type=bind,src=$evidenceWsl,dst=/evidence" `
     aerocity/c2-noetic-deps:20260729 `
     bash -lc $launchCommand
@@ -149,6 +158,12 @@ if ($ProbeMode -eq 'Runtime') {
 } elseif ($ProbeMode -eq 'TargetSearchObservation') {
     # ROS Noetic uses Python 3.8, so use the dependency-free schema-compatible helper.
     $targetSearchObservationMetricsWsl = Convert-ToWslPath $targetSearchObservationMetrics
+    & wsl.exe -e docker cp $targetSearchObservationMetricsWsl "$($container):/qualification/c2_target_search_observation_metrics.py" 2>$null
+} elseif ($ProbeMode -eq 'PublicSweep') {
+    $publicSweepMetricsWsl = Convert-ToWslPath $publicSweepMetrics
+    $targetSearchObservationMetricsWsl = Convert-ToWslPath $targetSearchObservationMetrics
+    & wsl.exe -e docker cp $publicSweepMetricsWsl "$($container):/qualification/c2_public_sweep_metrics.py" 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to copy the C2 public sweep metric helper into the container' }
     & wsl.exe -e docker cp $targetSearchObservationMetricsWsl "$($container):/qualification/c2_target_search_observation_metrics.py" 2>$null
 } elseif ($ProbeMode -eq 'ResetFingerprint') {
     $resetFingerprintMetricsWsl = Convert-ToWslPath $resetFingerprintMetrics
@@ -209,6 +224,7 @@ $summary = [ordered]@{
     dynamics_equations_modified = $false
     renderer_compatibility_change = 'upstream OpenGL renderer replaced by upstream CPU PCL renderer'
     runtime_compatibility_change = '200 Hz simulator/controller hot-path logging disabled'
+    execution_owner = $(if ($ProbeMode -eq 'PublicSweep') { 'external_public_geometry_sweep_over_upstream_marsim_pid_and_dynamics' } elseif ($ProbeMode -eq 'TargetSearchObservation') { 'upstream_c2_frontier_planner' } else { 'qualification_probe_only' })
     probe_exit_code = $probeExit
     launch_alive_after_probe = $launchAlive
     container_exit_code_before_cleanup = $containerExitCode
