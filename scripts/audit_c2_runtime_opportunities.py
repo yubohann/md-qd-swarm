@@ -96,6 +96,20 @@ def audit(
     evaluation_horizon_seconds: float,
 ) -> dict[str, Any]:
     raw_witness = read_json_object(private_witness_path)
+    if raw_witness.get("evaluation_timestamp_semantics") != (
+        "seconds_since_post_warmup_window_start"
+    ):
+        return {
+            "schema_version": "c2-runtime-opportunity-audit-v1",
+            "benchmark_id": "C2-Explorer-MARSIM",
+            "scene_id": raw_witness.get("map"),
+            "status": "NOT_READY",
+            "reason": "EVALUATION_TIMESTAMP_BASIS_MISSING",
+            "claim_limit": (
+                "No target opportunity or score is emitted unless witness timestamps are "
+                "relative to the frozen evaluation window."
+            ),
+        }
     artifact = artifact_from_evaluator_private_dict(raw_witness)
     scene_id = raw_witness.get("map")
     if not isinstance(scene_id, str):

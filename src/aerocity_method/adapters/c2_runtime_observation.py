@@ -303,6 +303,8 @@ def artifact_from_evaluator_private_dict(payload: dict[str, Any]) -> C2RuntimeOb
         "observe_seconds",
         "native_planner_triggered",
         "native_trigger_time_monotonic_s",
+        "evaluation_timestamp_semantics",
+        "evaluation_window_start_timestamp_seconds",
         "public_topics",
         "source_observation_id_scheme",
     }

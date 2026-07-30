@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import rospy
-from c2_target_search_observation_metrics import C2TargetSearchObservationLedger
+from c2_target_search_observation_metrics import C2EvaluationWindow, C2TargetSearchObservationLedger
 from geometry_msgs.msg import PoseStamped
 from sensor_msgs.msg import PointCloud2
 
@@ -38,14 +38,21 @@ def _stamp_seconds(message) -> float:
 
 
 class TargetSearchObservationProbe:
-    def __init__(self, agent_id: int, recorder: C2TargetSearchObservationLedger) -> None:
+    def __init__(
+        self,
+        agent_id: int,
+        recorder: C2TargetSearchObservationLedger,
+        evaluation_window: C2EvaluationWindow,
+    ) -> None:
         self.agent_id = agent_id
         self.recorder = recorder
+        self.evaluation_window = evaluation_window
         self._lock = threading.Lock()
 
     def on_sensor_pose(self, message: PoseStamped) -> None:
         position = message.pose.position
         orientation = message.pose.orientation
+        absolute_timestamp = _stamp_seconds(message)
         values = (
             position.x,
             position.y,
@@ -54,7 +61,7 @@ class TargetSearchObservationProbe:
             orientation.y,
             orientation.z,
             orientation.w,
-            _stamp_seconds(message),
+            absolute_timestamp,
         )
         if not all(math.isfinite(value) for value in values):
             with self._lock:
@@ -62,9 +69,12 @@ class TargetSearchObservationProbe:
             return
         try:
             with self._lock:
+                timestamp = self.evaluation_window.relative_timestamp(absolute_timestamp)
+                if timestamp is None:
+                    return
                 self.recorder.record_sensor_pose(
                     self.agent_id,
-                    _stamp_seconds(message),
+                    timestamp,
                     (position.x, position.y, position.z),
                     (
                         orientation.x,
@@ -89,11 +99,15 @@ class TargetSearchObservationProbe:
                 self.recorder.record_input_error("GEOMETRY_CLOUD_POINT_COUNT_INVALID")
             return
         stamp = message.header.stamp
+        absolute_timestamp = _stamp_seconds(message)
         try:
             with self._lock:
+                timestamp = self.evaluation_window.relative_timestamp(absolute_timestamp)
+                if timestamp is None:
+                    return
                 self.recorder.record_geometry_cloud(
                     self.agent_id,
-                    _stamp_seconds(message),
+                    timestamp,
                     int(stamp.secs),
                     int(stamp.nsecs),
                     int(message.header.seq),
@@ -134,8 +148,9 @@ def main() -> int:
         tuple(range(1, args.agents + 1)),
         args.max_sync_delta_seconds,
     )
+    evaluation_window = C2EvaluationWindow()
     probes = [
-        TargetSearchObservationProbe(agent_id, recorder)
+        TargetSearchObservationProbe(agent_id, recorder, evaluation_window)
         for agent_id in range(1, args.agents + 1)
     ]
     subscriptions = []
@@ -158,6 +173,7 @@ def main() -> int:
     warmup_deadline = time.monotonic() + args.warmup_seconds
     while not rospy.is_shutdown() and time.monotonic() < warmup_deadline:
         rate.sleep()
+    evaluation_window.begin(rospy.Time.now().to_sec())
     if args.trigger_native_planner and not rospy.is_shutdown():
         message = PoseStamped()
         message.header.stamp = rospy.Time.now()
@@ -180,6 +196,8 @@ def main() -> int:
             "observe_seconds": args.observe_seconds,
             "native_planner_triggered": args.trigger_native_planner,
             "native_trigger_time_monotonic_s": native_trigger_time_monotonic_s,
+            "evaluation_timestamp_semantics": "seconds_since_post_warmup_window_start",
+            "evaluation_window_start_timestamp_seconds": evaluation_window.start_timestamp_seconds,
             "public_topics": {
                 "sensor_pose": "/quad_<agent_id>/pcl_render_node/sensor_pose",
                 "geometry_cloud": "/quad_<agent_id>/pcl_render_node/cloud",

@@ -63,6 +63,27 @@ def _axes(orientation):
     )
 
 
+class C2EvaluationWindow:
+    """Convert ROS wall-clock stamps into evaluator-horizon-relative seconds."""
+
+    def __init__(self):
+        self.start_timestamp_seconds = None
+
+    def begin(self, timestamp_seconds):
+        timestamp = _finite(timestamp_seconds, "evaluation_window_start_timestamp_seconds")
+        if timestamp < 0.0:
+            raise ValueError("evaluation_window_start_timestamp_seconds must be non-negative")
+        if self.start_timestamp_seconds is not None:
+            raise ValueError("evaluation window may begin only once")
+        self.start_timestamp_seconds = timestamp
+
+    def relative_timestamp(self, timestamp_seconds):
+        timestamp = _finite(timestamp_seconds, "timestamp_seconds")
+        if self.start_timestamp_seconds is None or timestamp < self.start_timestamp_seconds:
+            return None
+        return timestamp - self.start_timestamp_seconds
+
+
 class C2TargetSearchObservationLedger:
     """Collect callbacks, then match clouds to nearest same-agent pose."""
 
