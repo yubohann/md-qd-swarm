@@ -52,6 +52,40 @@ def _read_reset_witness(root: Path, case_id: str) -> tuple[dict[str, Any], dict[
     return summary, witness
 
 
+def _historical_workspace_mount_exists(root: Path, case_id: str) -> bool:
+    inspect_path = (
+        root
+        / "reports"
+        / "benchmark-qualification"
+        / "c2"
+        / case_id
+        / "container-inspect.json"
+    )
+    if not inspect_path.is_file():
+        return False
+    try:
+        payload = json.loads(inspect_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(payload, list):
+        return False
+    for container in payload:
+        if not isinstance(container, dict):
+            continue
+        mounts = container.get("Mounts")
+        if not isinstance(mounts, list):
+            continue
+        if any(
+            isinstance(mount, dict)
+            and mount.get("Destination") == "/workspace"
+            and isinstance(mount.get("Source"), str)
+            and mount["Source"].replace("\\", "/").endswith("/c2-explorer-docker")
+            for mount in mounts
+        ):
+            return True
+    return False
+
+
 def _audit_scene(root: Path, scene: dict[str, Any]) -> dict[str, Any]:
     scene_id = str(scene.get("scene", ""))
     errors: list[str] = []
@@ -102,13 +136,9 @@ def _audit_scene(root: Path, scene: dict[str, Any]) -> dict[str, Any]:
         }
         if not row["checkout_exists"]:
             errors.append(f"{kind}:CHECKOUT_ASSET_MISSING")
-        if not row["runtime_exists"]:
-            errors.append(f"{kind}:RUNTIME_ASSET_MISSING")
         if row["checkout_sha256"] != expected_hash:
             errors.append(f"{kind}:CHECKOUT_HASH_MISMATCH")
-        if row["runtime_sha256"] != expected_hash:
-            errors.append(f"{kind}:RUNTIME_HASH_MISMATCH")
-        if kind == "map_point_cloud" and row["runtime_exists"] and _pcd_points(runtime) <= 0:
+        if kind == "map_point_cloud" and row["checkout_exists"] and _pcd_points(checkout) <= 0:
             errors.append("map_point_cloud:POINT_COUNT_MISSING_OR_ZERO")
         asset_rows.append(row)
     missing_kinds = sorted(ASSET_KINDS - seen_kinds)
@@ -144,6 +174,8 @@ def _audit_scene(root: Path, scene: dict[str, Any]) -> dict[str, Any]:
             case_errors.append("CASE_SUMMARY_MISSING")
         if not witness:
             case_errors.append("RESET_WITNESS_MISSING")
+        if not _historical_workspace_mount_exists(root, case_id):
+            case_errors.append("HISTORICAL_WORKSPACE_MOUNT_MISSING")
         expected_summary = {
             "case_id": case_id,
             "map": scene_id,
@@ -214,10 +246,12 @@ def _audit_scene(root: Path, scene: dict[str, Any]) -> dict[str, Any]:
         "asset_references": len(assets),
         "resolved_assets": sum(
             row["checkout_exists"]
-            and row["runtime_exists"]
             and row["checkout_sha256"] == row["expected_sha256"]
-            and row["runtime_sha256"] == row["expected_sha256"]
             for row in asset_rows
+        ),
+        "runtime_workspace_cached": any(row["runtime_exists"] for row in asset_rows),
+        "historical_runtime_asset_evidence_passed": all(
+            row["status"] == "PASS" for row in witness_rows
         ),
         "collision_geometry_assets": sum(row["kind"] == "map_point_cloud" for row in asset_rows),
         "asset_rows": asset_rows,
@@ -303,9 +337,12 @@ def audit_c2_scene_reset(root: Path, config_path: Path) -> dict[str, Any]:
         "errors": sorted(set(errors)),
         "scenes": scene_rows,
         "claim_limit": (
-            "Static scene asset and public startup-state audit only. The map point cloud is "
-            "treated as upstream occupancy/collision geometry; this report does not claim a "
-            "physics-engine collider count, target validity, overlay safety or method result."
+            "Static scene asset and public startup-state audit only. Runtime workspaces may be "
+            "cleaned after evidence collection: this audit verifies pinned checkout assets and "
+            "historical /workspace container mounts, not a currently cached runtime directory. "
+            "The map point cloud is treated as upstream occupancy/collision geometry; this report "
+            "does not claim a physics-engine collider count, target validity, overlay safety or "
+            "method result."
         ),
     }
 

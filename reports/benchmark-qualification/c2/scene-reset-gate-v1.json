@@ -15,6 +15,8 @@
       "errors": [],
       "asset_references": 3,
       "resolved_assets": 3,
+      "runtime_workspace_cached": false,
+      "historical_runtime_asset_evidence_passed": true,
       "collision_geometry_assets": 1,
       "asset_rows": [
         {
@@ -23,9 +25,9 @@
           "runtime_path": "src/MARSIM/map_generator/resource/open_plan_office.pcd",
           "expected_sha256": "5527d09a2e41ffa7afa5582930b1b2540066fe87b61ddd0dfdba2a202a4b2a59",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "5527d09a2e41ffa7afa5582930b1b2540066fe87b61ddd0dfdba2a202a4b2a59",
-          "runtime_sha256": "5527d09a2e41ffa7afa5582930b1b2540066fe87b61ddd0dfdba2a202a4b2a59"
+          "runtime_sha256": null
         },
         {
           "kind": "upstream_scene_launch",
@@ -33,9 +35,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/launch/open_plan_office.launch",
           "expected_sha256": "7189db18e5d6591616d84345f3efd738f91126547cd5bf5e4b8d974e0150dd6d",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "7189db18e5d6591616d84345f3efd738f91126547cd5bf5e4b8d974e0150dd6d",
-          "runtime_sha256": "7189db18e5d6591616d84345f3efd738f91126547cd5bf5e4b8d974e0150dd6d"
+          "runtime_sha256": null
         },
         {
           "kind": "map_parameters",
@@ -43,9 +45,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/config/maps/open_plan_office.yaml",
           "expected_sha256": "9ce738d0a3a1d236fe9ea2bf51a97fafd0457e8cef2d2ad3921bf462bd9bbd66",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "9ce738d0a3a1d236fe9ea2bf51a97fafd0457e8cef2d2ad3921bf462bd9bbd66",
-          "runtime_sha256": "9ce738d0a3a1d236fe9ea2bf51a97fafd0457e8cef2d2ad3921bf462bd9bbd66"
+          "runtime_sha256": null
         }
       ],
       "reset_witnesses": [
@@ -80,6 +82,8 @@
       "errors": [],
       "asset_references": 3,
       "resolved_assets": 3,
+      "runtime_workspace_cached": false,
+      "historical_runtime_asset_evidence_passed": true,
       "collision_geometry_assets": 1,
       "asset_rows": [
         {
@@ -88,9 +92,9 @@
           "runtime_path": "src/MARSIM/map_generator/resource/cubicle_office.pcd",
           "expected_sha256": "4345b9eaabf32a2ac857cdc0b62b836ba882bdc0f7b6770fd6954f8bfc9e061c",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "4345b9eaabf32a2ac857cdc0b62b836ba882bdc0f7b6770fd6954f8bfc9e061c",
-          "runtime_sha256": "4345b9eaabf32a2ac857cdc0b62b836ba882bdc0f7b6770fd6954f8bfc9e061c"
+          "runtime_sha256": null
         },
         {
           "kind": "upstream_scene_launch",
@@ -98,9 +102,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/launch/cubicle_office.launch",
           "expected_sha256": "95c620d9127fb9ca19e0d7ba4af58b5e8374ee5fea2263c54ce5aa6481995f65",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "95c620d9127fb9ca19e0d7ba4af58b5e8374ee5fea2263c54ce5aa6481995f65",
-          "runtime_sha256": "95c620d9127fb9ca19e0d7ba4af58b5e8374ee5fea2263c54ce5aa6481995f65"
+          "runtime_sha256": null
         },
         {
           "kind": "map_parameters",
@@ -108,9 +112,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/config/maps/cubicle_office.yaml",
           "expected_sha256": "b3af4bf66aad2ea33608d0db18bd48991a7aee72bd85118e543deb44c0681ffe",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "b3af4bf66aad2ea33608d0db18bd48991a7aee72bd85118e543deb44c0681ffe",
-          "runtime_sha256": "b3af4bf66aad2ea33608d0db18bd48991a7aee72bd85118e543deb44c0681ffe"
+          "runtime_sha256": null
         }
       ],
       "reset_witnesses": [
@@ -145,6 +149,8 @@
       "errors": [],
       "asset_references": 3,
       "resolved_assets": 3,
+      "runtime_workspace_cached": false,
+      "historical_runtime_asset_evidence_passed": true,
       "collision_geometry_assets": 1,
       "asset_rows": [
         {
@@ -153,9 +159,9 @@
           "runtime_path": "src/MARSIM/map_generator/resource/octa_maze.pcd",
           "expected_sha256": "58c76d34b0338734209bf03e201985005add0b039ba7afa7720abf4b5c64c345",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "58c76d34b0338734209bf03e201985005add0b039ba7afa7720abf4b5c64c345",
-          "runtime_sha256": "58c76d34b0338734209bf03e201985005add0b039ba7afa7720abf4b5c64c345"
+          "runtime_sha256": null
         },
         {
           "kind": "upstream_scene_launch",
@@ -163,9 +169,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/launch/octa_maze.launch",
           "expected_sha256": "9448f587501e26f0b358ab82e35a325657364170e9f58e1dc6fbc0e67f5065c9",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "9448f587501e26f0b358ab82e35a325657364170e9f58e1dc6fbc0e67f5065c9",
-          "runtime_sha256": "9448f587501e26f0b358ab82e35a325657364170e9f58e1dc6fbc0e67f5065c9"
+          "runtime_sha256": null
         },
         {
           "kind": "map_parameters",
@@ -173,9 +179,9 @@
           "runtime_path": "src/swarm_exploration/exploration_manager/config/maps/octa_maze.yaml",
           "expected_sha256": "181886eed0fa92810587bbee1e0fcaca7f58640a1972c627318ea5361cdf9540",
           "checkout_exists": true,
-          "runtime_exists": true,
+          "runtime_exists": false,
           "checkout_sha256": "181886eed0fa92810587bbee1e0fcaca7f58640a1972c627318ea5361cdf9540",
-          "runtime_sha256": "181886eed0fa92810587bbee1e0fcaca7f58640a1972c627318ea5361cdf9540"
+          "runtime_sha256": null
         }
       ],
       "reset_witnesses": [
@@ -204,5 +210,5 @@
       "reset_fingerprint": "a6d9636f92f6663e4e5ec13bdcabfe6901ff6bc5fc39636046e2e80505d12878"
     }
   ],
-  "claim_limit": "Static scene asset and public startup-state audit only. The map point cloud is treated as upstream occupancy/collision geometry; this report does not claim a physics-engine collider count, target validity, overlay safety or method result."
+  "claim_limit": "Static scene asset and public startup-state audit only. Runtime workspaces may be cleaned after evidence collection: this audit verifies pinned checkout assets and historical /workspace container mounts, not a currently cached runtime directory. The map point cloud is treated as upstream occupancy/collision geometry; this report does not claim a physics-engine collider count, target validity, overlay safety or method result."
 }

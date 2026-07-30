@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from aerocity_method.contracts.io import finite_number, require_identifier
-from aerocity_method.evaluation.target_search import Point3
+from aerocity_method.evaluation.target_search import Point3, SearchSensorContract
 
 C2_PRIVATE_TARGET_CANDIDATE_SCHEMA_VERSION = "c2-private-target-candidate-v1"
 GridCell = tuple[int, int, int]
@@ -74,6 +74,8 @@ class C2CandidateGenerationContract:
     boundary_margin_m: float
     minimum_candidate_pool: int
     vertical_surfaces_only: bool = True
+    observation_standoff_m: float | None = None
+    corridor_sample_step_m: float | None = None
     schema_version: str = C2_PRIVATE_TARGET_CANDIDATE_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -92,10 +94,33 @@ class C2CandidateGenerationContract:
             raise ValueError("boundary_margin_m must be non-negative")
         if not isinstance(self.minimum_candidate_pool, int) or self.minimum_candidate_pool < 1:
             raise ValueError("minimum_candidate_pool must be a positive integer")
+        if self.observation_standoff_m is None:
+            if self.corridor_sample_step_m is not None:
+                raise ValueError(
+                    "corridor_sample_step_m requires observation_standoff_m"
+                )
+        else:
+            standoff = finite_number(self.observation_standoff_m, "observation_standoff_m")
+            if standoff <= 0.0:
+                raise ValueError("observation_standoff_m must be positive")
+            object.__setattr__(self, "observation_standoff_m", standoff)
+            if self.corridor_sample_step_m is None:
+                object.__setattr__(self, "corridor_sample_step_m", self.resolution_m * 0.5)
+            else:
+                sample_step = finite_number(
+                    self.corridor_sample_step_m, "corridor_sample_step_m"
+                )
+                if sample_step <= 0.0:
+                    raise ValueError("corridor_sample_step_m must be positive")
+                object.__setattr__(self, "corridor_sample_step_m", sample_step)
 
     @property
     def clearance_steps(self) -> int:
         return int(round(self.outward_clearance_m / self.resolution_m))
+
+    @property
+    def visibility_corridor_enabled(self) -> bool:
+        return self.observation_standoff_m is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,14 +185,18 @@ class C2PrivateCandidateAudit:
             "candidate_pool_size": len(self.candidates),
             "minimum_candidate_pool": self.contract.minimum_candidate_pool,
             "candidate_pool_passed": len(self.candidates) >= self.contract.minimum_candidate_pool,
+            "visibility_corridor_enabled": self.contract.visibility_corridor_enabled,
+            "observation_standoff_m": self.contract.observation_standoff_m,
+            "corridor_sample_step_m": self.contract.corridor_sample_step_m,
             "normal_counts": {
                 ",".join(str(value) for value in normal): count
                 for normal, count in sorted(normals.items())
             },
             "claim_limit": (
-                "PCD occupancy-geometry candidate audit only. Candidate coordinates remain "
-                "evaluator-private; no target placement, runtime collider, LOS, dwell, "
-                "oracle, overlay or method result is established."
+                "PCD occupancy candidate audit only. Candidate coordinates remain evaluator-"
+                "private. A configured standoff corridor is an evaluator-side geometry "
+                "prefilter, not a runtime collider, sensor, LOS, dwell, oracle, overlay or "
+                "method result."
             ),
         }
 
@@ -284,15 +313,82 @@ class C2OccupancyGrid:
     def _position(self, cell: GridCell) -> Point3:
         return tuple(value * self.resolution_m for value in cell)  # type: ignore[return-value]
 
+    def _clear_line_of_sight(
+        self,
+        sensor_position: Point3,
+        target_position: Point3,
+        *,
+        sample_step_m: float,
+    ) -> bool:
+        """Conservative PCD ray check used only for private candidate prefiltering."""
+
+        distance = math.sqrt(
+            sum(
+                (sensor_position[index] - target_position[index]) ** 2
+                for index in range(3)
+            )
+        )
+        if distance <= 1e-12:
+            return False
+        steps = max(1, math.ceil(distance / sample_step_m))
+        for index in range(1, steps):
+            fraction = index / steps
+            point = tuple(
+                sensor_position[axis]
+                + fraction * (target_position[axis] - sensor_position[axis])
+                for axis in range(3)
+            )
+            cell = tuple(round(value / self.resolution_m) for value in point)
+            if cell in self.cells:
+                return False
+        return True
+
+    def _has_legal_standoff_corridor(
+        self,
+        *,
+        target_position: Point3,
+        outward_normal: GridCell,
+        bounds: C2MapBounds,
+        contract: C2CandidateGenerationContract,
+        sensor_contract: SearchSensorContract,
+    ) -> bool:
+        """Check one evaluator-only, normal-facing legal observation corridor."""
+
+        assert contract.observation_standoff_m is not None
+        assert contract.corridor_sample_step_m is not None
+        if not (
+            sensor_contract.min_range_m
+            <= contract.observation_standoff_m
+            <= sensor_contract.max_range_m
+        ):
+            raise ValueError(
+                "observation_standoff_m must lie within the target sensor range"
+            )
+        sensor_position = tuple(
+            target_position[index]
+            + outward_normal[index] * contract.observation_standoff_m
+            for index in range(3)
+        )
+        if not bounds.contains_with_margin(sensor_position, contract.boundary_margin_m):
+            return False
+        return self._clear_line_of_sight(
+            sensor_position, target_position, sample_step_m=contract.corridor_sample_step_m
+        )
+
     def generate_private_surface_candidates(
         self,
         *,
         scene_id: str,
         bounds: C2MapBounds,
         contract: C2CandidateGenerationContract,
+        sensor_contract: SearchSensorContract | None = None,
     ) -> C2PrivateCandidateAudit:
         if not math.isclose(self.resolution_m, contract.resolution_m, abs_tol=1e-12):
             raise ValueError("PCD and candidate contract resolutions differ")
+        if contract.visibility_corridor_enabled and sensor_contract is None:
+            raise ValueError(
+                "visibility-corridor candidate generation requires a sensor contract"
+            )
         candidates: list[C2PrivateSurfaceCandidate] = []
         for cell in sorted(self.cells):
             surface_position = self._position(cell)
@@ -312,6 +408,14 @@ class C2OccupancyGrid:
                     for index in range(3)
                 )
                 if not bounds.contains_with_margin(proposed, contract.boundary_margin_m):
+                    continue
+                if contract.visibility_corridor_enabled and not self._has_legal_standoff_corridor(
+                    target_position=proposed,  # type: ignore[arg-type]
+                    outward_normal=normal,
+                    bounds=bounds,
+                    contract=contract,
+                    sensor_contract=sensor_contract,  # type: ignore[arg-type]
+                ):
                     continue
                 candidates.append(
                     C2PrivateSurfaceCandidate(

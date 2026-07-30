@@ -4,60 +4,75 @@
   "scenes": [
     {
       "claim_limit": "Evaluator-side geometry audit only. It requires a separately admitted C² target generator and collision/LOS adapter before it can close a benchmark gate.",
-      "evaluator_manifest_hash": "94f42af4316b782ffafcf6cc7e6091e4a4ea595ca28c9f9f7decaf9a6dec053f",
+      "evaluator_manifest_hash": "8bc6d5a64e4187cbd870e870685852519421aeac9f687a9a0cd98ebb1d193fbe",
       "input_errors": [],
-      "observable_targets": 4,
-      "opportunities_total": 4,
+      "observable_targets": 8,
+      "opportunities_total": 8,
       "rejection_counts": {
-        "FOV_VIOLATION": 87,
-        "LOS_BLOCKED": 171,
+        "FOV_VIOLATION": 117,
+        "LOS_BLOCKED": 144,
         "RANGE_VIOLATION": 147,
-        "SURFACE_FACING_VIOLATION": 141
+        "SURFACE_FACING_VIOLATION": 102
       },
       "scene_id": "cubicle_office",
       "schema_version": "target-search-evaluator-v1",
-      "status": "NOT_READY",
+      "status": "PASS",
       "structurally_legal_targets": 8,
       "synthetic_samples_per_target": 3,
-      "targets_total": 8
+      "targets_total": 8,
+      "visibility_corridor": {
+        "corridor_sample_step_m": 0.05,
+        "enabled": true,
+        "observation_standoff_m": 2.0
+      }
     },
     {
       "claim_limit": "Evaluator-side geometry audit only. It requires a separately admitted C² target generator and collision/LOS adapter before it can close a benchmark gate.",
-      "evaluator_manifest_hash": "27f0402f739ad459354344745beb51ebd2e4241e9a2d0bd0f7c49e10824e853e",
+      "evaluator_manifest_hash": "0a8fd6c8f36b1056988a28c6e59c534c82d86c1273d86d2e1e9e3a467e92c0fb",
       "input_errors": [],
-      "observable_targets": 5,
-      "opportunities_total": 5,
+      "observable_targets": 8,
+      "opportunities_total": 8,
       "rejection_counts": {
-        "FOV_VIOLATION": 123,
-        "LOS_BLOCKED": 171,
+        "FOV_VIOLATION": 120,
+        "LOS_BLOCKED": 162,
         "RANGE_VIOLATION": 153,
-        "SURFACE_FACING_VIOLATION": 126
+        "SURFACE_FACING_VIOLATION": 117
       },
       "scene_id": "octa_maze",
       "schema_version": "target-search-evaluator-v1",
-      "status": "NOT_READY",
+      "status": "PASS",
       "structurally_legal_targets": 8,
       "synthetic_samples_per_target": 3,
-      "targets_total": 8
+      "targets_total": 8,
+      "visibility_corridor": {
+        "corridor_sample_step_m": 0.05,
+        "enabled": true,
+        "observation_standoff_m": 2.0
+      }
     },
     {
       "claim_limit": "Evaluator-side geometry audit only. It requires a separately admitted C² target generator and collision/LOS adapter before it can close a benchmark gate.",
-      "evaluator_manifest_hash": "3a3dc9f1fd47653c49c9e310e2b833c1a9b30bae4ccd4eb29b5eb937ad131481",
+      "evaluator_manifest_hash": "6aab7b8e6003b0a6d4707d31557b2f9f4869e60b0bc74c89a1726e31aa55b024",
       "input_errors": [],
-      "observable_targets": 6,
-      "opportunities_total": 6,
+      "observable_targets": 8,
+      "opportunities_total": 8,
       "rejection_counts": {
-        "FOV_VIOLATION": 126,
-        "LOS_BLOCKED": 165,
-        "RANGE_VIOLATION": 159,
-        "SURFACE_FACING_VIOLATION": 93
+        "FOV_VIOLATION": 150,
+        "LOS_BLOCKED": 141,
+        "RANGE_VIOLATION": 147,
+        "SURFACE_FACING_VIOLATION": 84
       },
       "scene_id": "open_plan_office",
       "schema_version": "target-search-evaluator-v1",
-      "status": "NOT_READY",
+      "status": "PASS",
       "structurally_legal_targets": 8,
       "synthetic_samples_per_target": 3,
-      "targets_total": 8
+      "targets_total": 8,
+      "visibility_corridor": {
+        "corridor_sample_step_m": 0.05,
+        "enabled": true,
+        "observation_standoff_m": 2.0
+      }
     }
   ],
   "schema_version": "c2-synthetic-opportunity-calibration-v1",

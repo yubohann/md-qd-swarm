@@ -5,6 +5,10 @@
   "sensor_contract_config": "configs/external/c2_target_search_contract.json",
   "target_count": 8,
   "minimum_pairwise_spacing_m": 2.0,
+  "visibility_corridor": {
+    "observation_standoff_m": 2.0,
+    "corridor_sample_step_m": 0.05
+  },
   "episode_id": "development-episode-000",
   "task_instance_prefix": "c2-development",
   "claim_limit": "Development-only private target bootstrap. Runtime target assets and opportunity validity remain open gates."

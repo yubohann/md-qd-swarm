@@ -54,6 +54,8 @@ def audit(root: Path, config_path: Path) -> dict[str, Any]:
         outward_clearance_m=float(pool_config["outward_clearance_m"]),
         boundary_margin_m=float(pool_config["boundary_margin_m"]),
         minimum_candidate_pool=1,
+        observation_standoff_m=float(config["visibility_corridor"]["observation_standoff_m"]),
+        corridor_sample_step_m=float(config["visibility_corridor"]["corridor_sample_step_m"]),
     )
     rows: list[dict[str, Any]] = []
     for scene in pool_config["scenes"]:
@@ -68,6 +70,7 @@ def audit(root: Path, config_path: Path) -> dict[str, Any]:
                 world_max=tuple(scene["world_max"]),
             ),
             contract=candidate_contract,
+            sensor_contract=sensor_contract,
         )
         task = generate_private_search_task(
             candidate_audit,
@@ -80,6 +83,11 @@ def audit(root: Path, config_path: Path) -> dict[str, Any]:
         )
         aggregate = private_task_aggregate(task)
         aggregate["candidate_pool_size"] = len(candidate_audit.candidates)
+        aggregate["visibility_corridor"] = {
+            "enabled": candidate_audit.contract.visibility_corridor_enabled,
+            "observation_standoff_m": candidate_audit.contract.observation_standoff_m,
+            "corridor_sample_step_m": candidate_audit.contract.corridor_sample_step_m,
+        }
         aggregate["method_view_keys"] = sorted(task.to_method_view())
         rows.append(aggregate)
     return {

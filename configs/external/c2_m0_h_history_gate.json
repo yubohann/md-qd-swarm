@@ -91,7 +91,7 @@
       "status": "PASS",
       "control": "Permit low-cost evidence collection while blocking method overlay, training and attribution until M0-H and M0-V pass.",
       "falsifier": "A pending overlay is treated as a reason to fabricate task results or to start long training.",
-      "evidence": ["docs/C²-Explorer决策接口与自有方法接入审查_2026-07-30.md", "reports/benchmark-qualification/qualification-report.json"]
+      "evidence": ["docs/C²-Explorer决策接口与自有方法接入审查_2026-07-30.md", "reports/benchmark-qualification/c2/m0-v-validity-gate-v1.json"]
     },
     {
       "pitfall_id": "P28_MATCHED_REPLAY_AS_CLONE",
