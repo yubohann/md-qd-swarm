@@ -341,6 +341,154 @@ class OpportunityAudit:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class ConfirmedRecallSummary:
+    """Evaluator-only target-search score for one fixed-horizon episode.
+
+    A target contributes only from its first legal confirmation onward.  The
+    private target identifiers are retained solely so the evaluator can audit
+    the calculation; they are deliberately omitted from the public aggregate.
+    """
+
+    evaluation_horizon_seconds: float
+    evaluator_manifest_hash: str
+    valid_target_count: int
+    confirmation_times: tuple[tuple[str, float], ...] = field(repr=False)
+    late_opportunity_count: int = 0
+    schema_version: str = TARGET_SEARCH_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        if self.schema_version != TARGET_SEARCH_SCHEMA_VERSION:
+            raise ValueError("confirmed recall schema version mismatch")
+        horizon = finite_number(self.evaluation_horizon_seconds, "evaluation_horizon_seconds")
+        if horizon <= 0.0:
+            raise ValueError("evaluation_horizon_seconds must be positive")
+        if not isinstance(self.valid_target_count, int) or isinstance(
+            self.valid_target_count, bool
+        ):
+            raise ValueError("valid_target_count must be an integer")
+        if self.valid_target_count < 1:
+            raise ValueError("valid_target_count must be positive")
+        if (
+            not isinstance(self.late_opportunity_count, int)
+            or isinstance(self.late_opportunity_count, bool)
+            or self.late_opportunity_count < 0
+        ):
+            raise ValueError("late_opportunity_count must be a non-negative integer")
+        require_identifier(self.evaluator_manifest_hash, "evaluator_manifest_hash")
+
+        confirmations = tuple(
+            (
+                require_identifier(target_id, "confirmed target_id"),
+                finite_number(time_s, "confirmation time"),
+            )
+            for target_id, time_s in self.confirmation_times
+        )
+        target_ids = [target_id for target_id, _ in confirmations]
+        if len(target_ids) != len(set(target_ids)):
+            raise ValueError("each target may be confirmed at most once")
+        if len(confirmations) > self.valid_target_count:
+            raise ValueError("confirmed targets cannot exceed valid targets")
+        if any(time_s < 0.0 or time_s > horizon for _, time_s in confirmations):
+            raise ValueError("confirmation time must lie within the evaluation horizon")
+        object.__setattr__(self, "evaluation_horizon_seconds", horizon)
+        object.__setattr__(self, "confirmation_times", tuple(sorted(confirmations)))
+
+    @property
+    def confirmed_target_count(self) -> int:
+        return len(self.confirmation_times)
+
+    @property
+    def final_confirmed_recall(self) -> float:
+        return self.confirmed_target_count / self.valid_target_count
+
+    @property
+    def confirmed_recall_auc(self) -> float:
+        """Normalized integral of confirmed recall over the fixed time budget."""
+
+        credited_seconds = sum(
+            self.evaluation_horizon_seconds - time_s for _, time_s in self.confirmation_times
+        )
+        return credited_seconds / (self.valid_target_count * self.evaluation_horizon_seconds)
+
+    @property
+    def first_confirmation_seconds(self) -> float | None:
+        if not self.confirmation_times:
+            return None
+        return min(time_s for _, time_s in self.confirmation_times)
+
+    @property
+    def all_targets_confirmation_seconds(self) -> float | None:
+        if self.confirmed_target_count != self.valid_target_count:
+            return None
+        return max(time_s for _, time_s in self.confirmation_times)
+
+    def to_evaluator_aggregate(self) -> dict[str, Any]:
+        """Return reportable task metrics without private target or observation IDs."""
+
+        return {
+            "schema_version": self.schema_version,
+            "metric": "confirmed-recall-auc",
+            "evaluator_manifest_hash": self.evaluator_manifest_hash,
+            "evaluation_horizon_seconds": self.evaluation_horizon_seconds,
+            "valid_target_count": self.valid_target_count,
+            "confirmed_target_count": self.confirmed_target_count,
+            "final_confirmed_recall": self.final_confirmed_recall,
+            "confirmed_recall_auc": self.confirmed_recall_auc,
+            "first_confirmation_seconds": self.first_confirmation_seconds,
+            "all_targets_confirmation_seconds": self.all_targets_confirmation_seconds,
+            "late_opportunity_count": self.late_opportunity_count,
+            "claim_limit": (
+                "Evaluator-side geometry-search metric. Every counted confirmation must "
+                "come from a separately validated range/FoV/LOS/surface-facing/dwell "
+                "opportunity with source-observation lineage."
+            ),
+        }
+
+
+def summarize_confirmed_recall(
+    task: PrivateSearchTask,
+    audit: OpportunityAudit,
+    *,
+    evaluation_horizon_seconds: float,
+) -> ConfirmedRecallSummary:
+    """Score first legal target confirmations from one evaluator-side audit.
+
+    An incomplete search is a valid low-scoring episode.  Invalid observation
+    lineage is different: it fails closed and must enter the experiment's
+    failure denominator rather than quietly becoming a zero-recall episode.
+    """
+
+    if audit.evaluator_manifest_hash != task.evaluator_manifest_hash:
+        raise ValueError("opportunity audit does not belong to the supplied private task")
+    if audit.input_errors:
+        raise ValueError("cannot score an opportunity audit with invalid observation lineage")
+    horizon = finite_number(evaluation_horizon_seconds, "evaluation_horizon_seconds")
+    if horizon <= 0.0:
+        raise ValueError("evaluation_horizon_seconds must be positive")
+
+    target_ids = {target.target_id for target in task.targets}
+    earliest_confirmation: dict[str, float] = {}
+    late_opportunity_count = 0
+    for opportunity in audit.opportunities:
+        if opportunity.target_id not in target_ids:
+            raise ValueError("opportunity references a target outside the private task")
+        if opportunity.end_seconds > horizon:
+            late_opportunity_count += 1
+            continue
+        current = earliest_confirmation.get(opportunity.target_id)
+        if current is None or opportunity.end_seconds < current:
+            earliest_confirmation[opportunity.target_id] = opportunity.end_seconds
+
+    return ConfirmedRecallSummary(
+        evaluation_horizon_seconds=horizon,
+        evaluator_manifest_hash=task.evaluator_manifest_hash,
+        valid_target_count=len(task.targets),
+        confirmation_times=tuple(earliest_confirmation.items()),
+        late_opportunity_count=late_opportunity_count,
+    )
+
+
 def _sample_reasons(
     target: PrivateTargetTruth,
     witness: ObservationWitness,
