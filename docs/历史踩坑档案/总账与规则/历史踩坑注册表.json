@@ -1,0 +1,170 @@
+{
+  "schema": "md_qd_swarm_t32_historical_pitfall_registry_v1",
+  "generated_from": [
+    "T32_SPLIT_PLANS_2026-07-07/08_PITFALLS_STOP_RULES_AND_DEBUG_PROTOCOL_2026-07-07.md",
+    "OPENING_AWARE_QD_RL_RECOVERY_PLAN_2026-07-04.md",
+    "OPENING_AWARE_QD_RL_RECOVERY_STRICT_PLAN_2026-07-05.md",
+    "OPENING_AWARE_QD_RL_RECOVERY_EXECUTABLE_PLAN_2026-07-06.md",
+    "OPENING_AWARE_QD_RL_T32_PRIMARY_PLAN_2026-07-07.md",
+    "paper_notes/T32_FORMAL_RL_TRAINING_REDESIGN_3D_QD_RL_SURVEY_2026-07-08.md",
+    "paper_notes/*FAILURE_AUDIT*.md",
+    "paper_notes/MARVEL_OPQ_FAILURE_BOUNDARY_DECISION_2026-06-27.md"
+  ],
+  "root_cause_classes": [
+    {
+      "id": "P01_STATUS_DRIFT",
+      "failure": "Narrative current status lags the newest artifact or handoff.",
+      "required_control": "CURRENT_STATUS source hash plus active-plan audit"
+    },
+    {
+      "id": "P02_PLAN_CODE_DEFAULT_DRIFT",
+      "failure": "Plans change while wrapper defaults retain an obsolete manifest, seed list, decision budget or descriptor mode.",
+      "required_control": "mandatory explicit formal arguments plus machine contract audit"
+    },
+    {
+      "id": "P03_ARTIFACT_ABSENCE_OVERCLAIM",
+      "failure": "Missing row_summary/gate_decision/batch_summary is discussed as an algorithm result.",
+      "required_control": "artifact completeness gate before algorithm classification"
+    },
+    {
+      "id": "P04_EXECUTION_FAILURE_AS_ALGORITHM_FAILURE",
+      "failure": "Timeout, PhysX crash, bad allocation, stale logs or parallel bridge failure is classified as method failure.",
+      "required_control": "execution_status distinct from scientific_gate_status"
+    },
+    {
+      "id": "P05_SMALL_N_OVERCLAIM",
+      "failure": "One, two or four attractive seeds are promoted to a paper conclusion.",
+      "required_control": "diagnostic/formal sample-size roles and confidence intervals"
+    },
+    {
+      "id": "P06_SPLIT_CONTAMINATION",
+      "failure": "Validation or blind outcomes tune rewards, profiles, checkpoints or candidate sources.",
+      "required_control": "train_innerdev split and one-shot validation/blind counters"
+    },
+    {
+      "id": "P07_PROXY_LABEL_OVERCLAIM",
+      "failure": "teacher_score, BC, DAgger or return ranking is called true RL.",
+      "required_control": "C1/C3/C4 curriculum naming and claim gate"
+    },
+    {
+      "id": "P08_DESCRIPTOR_NO_AUTHORITY",
+      "failure": "desc_prime is logged or used post hoc but does not alter high-level selection/execution.",
+      "required_control": "same-state descriptor intervention and decision/route trace"
+    },
+    {
+      "id": "P09_HEURISTIC_BYPASS",
+      "failure": "Legacy reseed, debt or sentinel logic directly selects the RL-on high-level action.",
+      "required_control": "heuristic candidate-only authority audit"
+    },
+    {
+      "id": "P10_NO_CANDIDATE_HEADROOM",
+      "failure": "The actor is retrained before the candidate pool contains a better-than-default action.",
+      "required_control": "C2 matched-public-state forced-candidate replay oracle; exact clone claim requires simulator/RNG/physics snapshot restore"
+    },
+    {
+      "id": "P11_CANDIDATE_PARITY_CONFUSION",
+      "failure": "Full-episode candidate hash equality is required after states diverge, or only the initial hash is logged.",
+      "required_control": "initial parity plus per-branch per-decision trace"
+    },
+    {
+      "id": "P12_ROUTE_EXECUTION_FLATTENING",
+      "failure": "Actor selection is overwritten by planner, guard or legacy scheduling downstream.",
+      "required_control": "actor action to route_hash to executed_route_hash lineage"
+    },
+    {
+      "id": "P13_POSTHOC_QD_OVERCLAIM",
+      "failure": "archive_cell_count or realized descriptors are called online QD without ask-rollout-tell-next-ask closure.",
+      "required_control": "C5 online archive/emitter and corrected repeated evaluation"
+    },
+    {
+      "id": "P14_FAMILY_PROXY_NAME_DRIFT",
+      "failure": "Correlated static proxies are described as independent implemented real-world families.",
+      "required_control": "axis registry with proxy/implemented/causal status"
+    },
+    {
+      "id": "P15_CIRCULAR_PROFILE_EVALUATION",
+      "failure": "The same component scores select targets and then declare the selected profile best.",
+      "required_control": "frozen control, fresh holdout seeds, control-relative effect and no static best-profile claim"
+    },
+    {
+      "id": "P16_UNBOUNDED_CODESIGN",
+      "failure": "Targets, candidates, rewards and descriptors are repeatedly adjusted until proposed wins.",
+      "required_control": "two-round preregistered co-design cap and downgrade rule"
+    },
+    {
+      "id": "P17_EXTERNAL_BASELINE_FIDELITY",
+      "failure": "Inspired modules or severe adaptations are presented as official external baselines.",
+      "required_control": "adapter provenance and fidelity classification"
+    },
+    {
+      "id": "P18_GEOMETRY_OR_HIDDEN_LEAKAGE",
+      "failure": "Target legality, reachability, LOS, route and hidden coordinates use inconsistent geometry or information.",
+      "required_control": "separate obstacle/LOS/route audits and evaluator-only coordinates"
+    },
+    {
+      "id": "P19_PARALLEL_OUTPUT_COLLISION",
+      "failure": "Multiple shards write the same output directory or resume namespace.",
+      "required_control": "isolated shard directories and merged completeness gate"
+    },
+    {
+      "id": "P20_FORCED_ACTION_ARGUMENT_BRIDGE",
+      "failure": "PowerShell argument flattening silently drops forced action IDs.",
+      "required_control": "JSON job config and expected/actual forced-run counts"
+    },
+    {
+      "id": "P21_DECISION_DEDUP_MISUNDERSTANDING",
+      "failure": "More forced branches are mistaken for more independent joined decisions.",
+      "required_control": "normalized decision key and separate decision/label counts"
+    },
+    {
+      "id": "P22_LEGACY_WRAPPER_DEFAULT",
+      "failure": "A legacy accepted-contract or v2b default is accidentally used as the new main line.",
+      "required_control": "mandatory explicit manifest/seeds and legacy diagnostic opt-in"
+    },
+    {
+      "id": "P23_RESOURCE_BUDGET_ABSENCE",
+      "failure": "Rows, retries, wall time and storage are not capped before formal scale.",
+      "required_control": "resource preregistration and pilot timing"
+    },
+    {
+      "id": "P24_DOCUMENT_AUTHORITY_SPRAWL",
+      "failure": "Several long append-only plans independently claim authority and contradict each other.",
+      "required_control": "CURRENT_STATUS, METHOD_CONTRACT and EXPERIMENT_PROTOCOL hierarchy"
+    },
+    {
+      "id": "P25_REALISM_STORY_WITHOUT_CALIBRATION",
+      "failure": "Operational stories and citations are treated as empirical evidence that the distribution is realistic.",
+      "required_control": "realism calibration registry and neutral SAREnv control"
+    },
+    {
+      "id": "P26_DOWNSTREAM_GATE_DEADLOCK",
+      "failure": "Actor-off evidence collection is blocked until a forced-oracle result that itself depends on actor-off rows already exists.",
+      "required_control": "separate bounded evidence-collection permission from mechanism, main-table and training permission"
+    },
+    {
+      "id": "P27_DETECTOR_AS_GENERATOR_OVERCLAIM",
+      "failure": "A post-build annotation/detector that neither changes candidate membership nor Actor features is described as candidate construction or a learned mechanism.",
+      "required_control": "explicit pool-membership and Actor-feature flags plus detector/annotation provenance"
+    },
+    {
+      "id": "P28_MATCHED_REPLAY_AS_CLONE",
+      "failure": "Same-seed deterministic replay with a candidate hash gate is described as a full simulator-state counterfactual clone.",
+      "required_control": "matched-replay naming and state/config/activation hashes; exact clone requires RNG/physics/route/safety snapshot restore"
+    },
+    {
+      "id": "P29_VALIDATION_VERSION_LAUNDERING",
+      "failure": "A validation failure is used to change the method, bump a version and repeatedly reuse the same validation split.",
+      "required_control": "one validation64 use per preregistered study/claim family and co-design freeze before first opening"
+    },
+    {
+      "id": "P30_SEARCH_QD_SCORE_AS_FORMAL",
+      "failure": "A QD-score over single-rollout search elites is exposed under the same field name as corrected repeated-evaluation paper QD-score.",
+      "required_control": "diagnostic search score name and corrected_qd_score only when the corrected archive is formally ready"
+    },
+    {
+      "id": "P31_BOOLEAN_REALISM_PROMOTION",
+      "failure": "Realism is promoted from loose booleans or file existence without schema, hash, split, metric, threshold and per-axis coverage checks.",
+      "required_control": "strict realism promotion artifact contract with per-axis direct/transferred/unsupported evidence"
+    }
+  ]
+}
