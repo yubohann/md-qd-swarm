@@ -12,8 +12,8 @@
   "observation_contract": {
     "min_range_m": 0.5,
     "max_range_m": 8.0,
-    "horizontal_fov_degrees": 90.0,
-    "vertical_fov_degrees": 60.0,
+    "horizontal_fov_degrees": 360.0,
+    "vertical_fov_degrees": 90.0,
     "min_surface_facing_cosine": 0.5,
     "dwell_seconds": 1.0,
     "max_sample_gap_seconds": 0.6

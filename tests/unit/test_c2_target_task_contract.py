@@ -21,6 +21,15 @@ def test_c2_target_search_contract_has_a_target_free_method_bootstrap():
     assert bootstrap["observation_contract"]["dwell_seconds"] == 1.0
 
 
+def test_c2_sensor_contract_matches_the_upstream_exploration_lidar():
+    root = Path(__file__).resolve().parents[2]
+    contract = C2TargetSearchContract.load(
+        root / "configs" / "external" / "c2_target_search_contract.json"
+    )
+    assert contract.sensor_contract.horizontal_fov_degrees == 360.0
+    assert contract.sensor_contract.vertical_fov_degrees == 90.0
+
+
 def test_c2_target_search_contract_fails_closed_on_private_boundary_change(tmp_path: Path):
     root = Path(__file__).resolve().parents[2]
     payload = json.loads(
