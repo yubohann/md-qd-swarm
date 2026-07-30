@@ -1,8 +1,8 @@
 """C2-specific M0-V task-validity readiness gate.
 
 This gate is intentionally conservative. Current C2 evidence proves public
-occupied-surface map progress in three scenes, not target-search validity or
-method performance.
+occupied-surface map progress in three scenes and a single-scene target
+feasibility bracket, but not runtime opportunity closure or method performance.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from aerocity_method.evaluation.validity import EvaluationValidityEvidence, eval
 C2_M0_V_SCHEMA_VERSION = "c2-m0-v-validity-gate-v1"
 KNOWN_BLOCKER_IDS = frozenset(
     {
-        "TARGET_SEARCH_SEMANTICS_MISSING",
         "SCENE_ASSET_RESET_AUDIT_MISSING",
-        "TARGET_OPPORTUNITY_AUDIT_MISSING",
-        "ORACLE_BRACKET_MISSING",
+        "RUNTIME_TARGET_OPPORTUNITY_CLOSURE_MISSING",
+        "MULTI_SCENE_TARGET_VALIDITY_MISSING",
         "OVERLAY_RUNTIME_ADMISSION_MISSING",
+        "RUNTIME_CANDIDATE_DIVERSITY_MISSING",
         "BASELINE_BRACKET_MISSING",
         "FORMAL_FAILURE_DENOMINATOR_MISSING",
     }
@@ -67,6 +67,67 @@ def _read_optional_json(root: Path, relative: str, errors: list[str], label: str
         errors.append(f"{label}_MISSING")
         return {}
     return read_json_object(path)
+
+
+def _read_feasibility_bracket(
+    root: Path, relative: str, errors: list[str]
+) -> dict[str, Any]:
+    """Read only aggregate bracket evidence; never expose target geometry."""
+    path = root / relative
+    if not path.is_file():
+        errors.append("FEASIBILITY_BRACKET_MISSING")
+        return {}
+    bracket = read_json_object(path)
+    if bracket.get("schema_version") != "c2-feasibility-bracket-v1":
+        errors.append("FEASIBILITY_BRACKET_SCHEMA_MISMATCH")
+    if bracket.get("status") != "PASS":
+        errors.append("FEASIBILITY_BRACKET_NOT_PASS")
+    runs = bracket.get("run_results")
+    if not isinstance(runs, list) or not runs:
+        errors.append("FEASIBILITY_BRACKET_RUNS_MISSING")
+    return bracket
+
+
+def _bracket_scores(bracket: dict[str, Any], errors: list[str]) -> dict[str, Any]:
+    """Convert C2a run summaries to aggregate-only validity evidence."""
+    runs = bracket.get("run_results", ())
+    by_kind = {
+        str(row.get("run_kind")): row
+        for row in runs
+        if isinstance(row, dict) and row.get("status") == "PASS"
+    }
+    required = ("public_sweep", "native_frontier", "evaluator_oracle")
+    missing = [kind for kind in required if kind not in by_kind]
+    if missing:
+        errors.append("FEASIBILITY_BRACKET_RUN_KIND_MISSING:" + ",".join(missing))
+        return {}
+    target_counts = {
+        int(row["valid_target_count"])
+        for row in by_kind.values()
+        if isinstance(row.get("valid_target_count"), int)
+    }
+    if len(target_counts) != 1:
+        errors.append("FEASIBILITY_BRACKET_TARGET_COUNT_INCONSISTENT")
+        return {}
+    oracle = by_kind["evaluator_oracle"]
+    baseline = by_kind["native_frontier"]
+    random = by_kind["public_sweep"]
+    target_count = next(iter(target_counts))
+    return {
+        "targets_total": target_count,
+        "legal_targets": target_count,
+        "oracle_feasible_instances": 1,
+        "oracle_total_instances": 1,
+        "random_score": float(random["final_confirmed_recall"]),
+        "strong_baseline_score": float(baseline["final_confirmed_recall"]),
+        "oracle_score": float(oracle["final_confirmed_recall"]),
+        "metric_monotonic": (
+            float(random["final_confirmed_recall"])
+            <= float(baseline["final_confirmed_recall"])
+            <= float(oracle["final_confirmed_recall"])
+        ),
+        "single_scene": str(bracket.get("public_context", {}).get("scene_id", "")),
+    }
 
 
 def _task_progress_summary(root: Path, audit: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
@@ -116,12 +177,13 @@ def _validity_evidence(
     observation_schema_passed: bool,
     scene_reset_passed: bool,
     scene_reset_report: dict[str, Any],
+    bracket: dict[str, Any],
     all_budgets_registered: bool,
     progress_rows: list[dict[str, Any]],
     blockers: tuple[ValidityBlocker, ...],
 ) -> EvaluationValidityEvidence:
-    # Public progress covers scene/topology variation only. The target-search
-    # fields remain zero until C2 has an admitted target/opportunity/oracle layer.
+    # C2a supplies one aggregate target/oracle witness. Runtime opportunity
+    # counts remain zero while the C2b receipt chain is not closed.
     split_count = len(protocol.scene_splits)
     progress_growths = [
         float(row["team_occupied_surface_voxel_union_growth"])
@@ -129,32 +191,33 @@ def _validity_evidence(
         if isinstance(row.get("team_occupied_surface_voxel_union_growth"), int)
     ]
     growth_range = max(progress_growths) - min(progress_growths) if progress_growths else 0.0
+    bracket_evidence = _bracket_scores(bracket, [])
     return EvaluationValidityEvidence(
         scene_validator_passed=scene_reset_passed,
         reset_stable=scene_reset_report.get("reset_stable") is True,
         asset_closure_passed=scene_reset_report.get("asset_closure_passed") is True,
-        targets_total=0,
-        legal_targets=0,
+        targets_total=int(bracket_evidence.get("targets_total", 0)),
+        legal_targets=int(bracket_evidence.get("legal_targets", 0)),
         reachable_targets=0,
         observable_targets=0,
         opportunities_total=0,
-        oracle_feasible_instances=0,
-        oracle_total_instances=0,
-        random_score=0.0,
-        strong_baseline_score=0.0,
-        oracle_score=0.0,
+        oracle_feasible_instances=int(bracket_evidence.get("oracle_feasible_instances", 0)),
+        oracle_total_instances=int(bracket_evidence.get("oracle_total_instances", 0)),
+        random_score=float(bracket_evidence.get("random_score", 0.0)),
+        strong_baseline_score=float(bracket_evidence.get("strong_baseline_score", 0.0)),
+        oracle_score=float(bracket_evidence.get("oracle_score", 0.0)),
         score_floor=0.0,
         score_ceiling=1.0,
         richness_ranges=(
             ("scene_split_count", float(split_count)),
             ("public_map_progress_growth_range", growth_range),
         ),
-        metric_monotonic=False,
+        metric_monotonic=bool(bracket_evidence.get("metric_monotonic", False)),
         split_registered=True,
         budget_registered=all_budgets_registered,
         privileges_equal=False,
         failure_denominator_complete=False,
-        independent_units=len(progress_rows),
+        independent_units=1 if bracket_evidence else 0,
         unresolved_contradictions=(),
     )
 
@@ -173,6 +236,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     observation_schema_path = str(config.get("observation_schema_gate_path", ""))
     scene_reset_path = str(config.get("scene_reset_audit_path", ""))
     overlay_schema_path = str(config.get("overlay_schema_gate_path", ""))
+    feasibility_bracket_path = str(config.get("feasibility_bracket_path", ""))
     blockers = tuple(
         ValidityBlocker.from_dict(row) for row in config.get("required_open_blockers", ())
     )
@@ -203,6 +267,8 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors,
         "OVERLAY_SCHEMA_GATE",
     )
+    feasibility_bracket = _read_feasibility_bracket(root, feasibility_bracket_path, errors)
+    _bracket_scores(feasibility_bracket, errors)
     scene_reset_path_resolved = root / scene_reset_path
     scene_reset_gate = (
         read_json_object(scene_reset_path_resolved)
@@ -257,6 +323,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
             observation_schema_passed=observation_schema_passed,
             scene_reset_passed=scene_reset_passed,
             scene_reset_report=scene_reset_gate,
+            bracket=feasibility_bracket,
             all_budgets_registered=all_budgets_registered,
             progress_rows=progress_rows,
             blockers=blockers,
@@ -296,7 +363,8 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         "claim_limit": (
             "M0-V readiness only. Current C2 evidence proves public occupied-surface "
             "progress in three scenes; it does not prove target-search validity, "
-            "adapter readiness, method performance, QD/RL/RFG benefit or overlay safety."
+            "runtime candidate diversity, adapter readiness, method performance, "
+            "QD/RL/RFG benefit or overlay safety."
         ),
     }
 

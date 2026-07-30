@@ -1,12 +1,14 @@
 # C²-Explorer M0-V 任务有效性门槛记录
 
-日期：2026-07-30
+日期：2026-07-31
 
-状态：VALIDITY_NOT_READY / PRECONDITIONS_PASS / LOCAL_ONLY
+状态：VALIDITY_NOT_READY / PRECONDITIONS_PASS / C²a FEASIBILITY BRACKET COMPLETE / LOCAL ONLY
 
 ## 结论
 
-C²-Explorer/MARSIM 目前已经通过了三场景公开地图进度见证、公开传感接口见证、M0-H 历史防回归门槛、场景资产闭包、A-B-A 冷启动 reset 审计，以及静态 overlay 动作合同审计；但还不能作为自有方法的正式算法对比 benchmark。原因不是 C² 失败，也不是 QD+RL/RFG 失败，而是任务有效性层仍缺少目标搜索语义、合法观测机会、oracle/bracket、运行时 overlay 准入、基线 bracket 和正式失败分母。
+C²-Explorer/MARSIM 已通过三场景公开地图进度见证、公开传感接口、M0-H 历史防回归、场景资产闭包、A-B-A 冷启动 reset 与静态 overlay 动作合同。`cubicle_office` 上也已完成 C²a 三路可行性 bracket：冻结 8 个 evaluator-private 目标、30 秒、2 架上游 MARSIM 四旋翼下，构造性 evaluator oracle 为 4/8，原生 frontier 为 1/8，公开 sweep 为 0/8。
+
+这仍不足以让 C² 成为自有方法正式算法对比 benchmark。可行性 bracket 不等于真实 runtime target-opportunity closure，也不等于运行时存在可供 QD/RL 选择的规范候选池。当前缺口不是 C² 或 QD+RL/RFG 失败，而是跨场景任务有效性、运行时候选/轨迹来源、overlay 准入、统一基线 bracket 和正式失败分母尚未闭合。
 
 2026-07-30 更新：`scene-reset-gate-v1.json` 已在 `open_plan_office`、`cubicle_office`、`octa_maze` 三个冻结场景上通过。它只证明上游场景资产与公开启动状态在 A-B-A 冷启动下可复现；不证明目标任务、真实可观测机会、overlay 安全或任何方法效果。
 
@@ -60,12 +62,14 @@ M0-V 报告确认以下前置条件为真：
 
 ## 仍然阻塞正式对比的六个问题
 
-1. TARGET_SEARCH_SEMANTICS_MISSING：还没有把 C² 公开地图进度转换成自有三维目标搜索任务的目标定义。
-2. TARGET_OPPORTUNITY_AUDIT_MISSING：还没有机器审计 range、FoV、LOS、表面朝向、dwell 和 source_observation_id。
-3. ORACLE_BRACKET_MISSING：还没有 oracle 可行性和上界分数，所以不知道任务是否太简单、太难或不可行。
-4. OVERLAY_RUNTIME_ADMISSION_MISSING：静态动作合同已就绪，但隔离 C++ overlay 还没有在运行时生成候选、验证路线并完成唯一轨迹所有权仲裁；仍绝不能从外部 Python 直接抢发 C² 的 B-spline 轨迹。
-5. BASELINE_BRACKET_MISSING：还没有在同一任务层上跑 random、frontier、greedy/auction 和学习基线。
-6. FORMAL_FAILURE_DENOMINATOR_MISSING：smoke 的失败和重试已有记录，但正式方法对比的失败分母还没有冻结。
+2026-07-31 状态对齐：C²a 已经提供了单场景的目标定义、8 个结构合法目标和 oracle 可行性 bracket。因此不能继续把“没有目标语义”或“没有 oracle”写成 blocker。它们仍不足以关闭 C²b/C²c，原因如下。
+
+1. RUNTIME_TARGET_OPPORTUNITY_CLOSURE_MISSING：C²a 的 evaluator-side audit 证明单场景存在合法目标和构造性可行路线，但它的 `opportunity_status=NOT_READY`。运行时 LiDAR pose/cloud、目标确认、range、FoV、LOS、表面朝向、dwell、`source_observation_id` 和同一碰撞几何尚未闭合；所以报告保守地保持 runtime `reachable/observable/opportunity=0`。
+2. MULTI_SCENE_TARGET_VALIDITY_MISSING：8 目标与 oracle bracket 只覆盖 `cubicle_office` 的一个独立场景单位，不能把三条策略路线误算为三份独立任务证据。`open_plan_office`、`octa_maze` 及冻结 holdout 都还没有同等 target/opportunity/difficulty 审计。
+3. OVERLAY_RUNTIME_ADMISSION_MISSING：静态动作合同已就绪，但隔离 C++ overlay 还没有在运行时生成候选、验证路线并完成唯一轨迹所有权仲裁；仍绝不能从外部 Python 直接抢发 C² 的 B-spline 轨迹。
+4. RUNTIME_CANDIDATE_DIVERSITY_MISSING：评估器私有侧的 PCD 几何候选数不能替代 C² 每个运行时决策窗的候选 manifest。只有每窗至少两个合法、非重复、同类、带路线/轨迹 lineage 的候选，并有 legal mask、重复拒绝与 applied receipt，QD/RL 才有真实选择空间。
+5. BASELINE_BRACKET_MISSING：C²a 仅是 `public sweep / native frontier / evaluator-only oracle` 三路可行性证据，不是方法矩阵。random、greedy/auction 和学习基线还没有在同一 runtime opportunity 层、同一预算和同一失败账本下比较。
+6. FORMAL_FAILURE_DENOMINATOR_MISSING：smoke 的失败和重试已有记录，但正式方法对比的 timeout、OOM、重试和排除运行分母还没有冻结。
 
 公开传感接口的通过只说明方法将来可以从公开上游 topic 读取状态和几何观测，并在 receipt 中绑定 source_observation_id。它不证明目标可见、视线无阻、停留时间足够，也不允许读取 evaluator-private target truth。
 
@@ -82,12 +86,11 @@ M0-V 报告确认以下前置条件为真：
 
 下一步应优先补任务层审计、C² overlay 和任务语义，而不是启动长训练：
 
-1. 定义 C² 目标搜索任务层：目标生成、公开/私有字段、合法确认条件。
-2. 实现 opportunity compiler：range、FoV、LOS、surface normal、dwell、source observation lineage。
-3. 做 oracle/bracket：先证明三场景任务既非无解，也不是 trivial。
-4. 设计隔离 overlay：DecisionSnapshot -> existing candidate ID -> single trajectory owner -> applied route receipt。
-5. 在 overlay 通过后，再接入旧方法链：QD 候选 archive、RFG 片段复用、RB-SF-SAC/RFG-SAC 选择器。
-6. 最后再跑 random/frontier/greedy/auction/learning baselines 的同预算对照。
+1. C²b：把已完成的 `cubicle_office` C²a bracket 接到真实 runtime target-opportunity closure；range、FoV、LOS、surface normal、dwell 与 source observation lineage 必须同 runtime LiDAR pose/cloud 和 C² 碰撞几何绑定。
+2. C²b：设计隔离 overlay：`DecisionSnapshot -> existing candidate ID -> single trajectory owner -> applied route receipt`。
+3. C²b：在该 overlay 内证明每个决策窗有至少两个合法、非重复且带 route lineage 的候选；评估侧 PCD 表面池不能用于解除这个 blocker。
+4. C²c：再接入 random/frontier/greedy/auction/learning 的同预算对照，并冻结 timeout/OOM/重试分母；此时仍不启动大规模 QD 训练。
+5. M1：只有 C²b/C²c 获得准入，才接入 realised-QD、RFG 片段复用和 RB-SF-SAC/RFG-SAC 选择器。
 
 补充进展：目标的公开/私有字段与机会编译器的纯 Python、fail-closed 合同已完成，见 [C²-Explorer私有目标与机会编译合同](C²-Explorer私有目标与机会编译合同_2026-07-30.md)。它尚未拥有真实 C² 目标、LOS 几何或运行时 witness，故第 1--2 步仍未完成，两个 blocker 保持开启。
 
@@ -95,7 +98,7 @@ M0-V 报告确认以下前置条件为真：
 
 本轮新增门槛通过以下验证：
 
-- uv run --frozen --extra rl --extra dev pytest tests/unit/test_c2_m0_v.py tests/unit/test_c2_scene_reset.py tests/unit/test_c2_m0_h.py tests/unit/test_c2_adapter.py
+- uv run --frozen --extra rl --extra dev pytest tests/unit/test_c2_m0_v.py tests/unit/test_c2_adapter.py tests/unit/test_c2_feasibility_bracket.py
 - uv run --frozen --extra rl python scripts/audit_c2_m0_v.py --root . --config configs/external/c2_m0_v_validity_gate.json --output reports/benchmark-qualification/c2/m0-v-validity-gate-v1.json
 
 针对性测试应包含 M0-V、场景/reset、M0-H 和 C² adapter；仅保留既有 PyTorch/NumPy 环境警告。

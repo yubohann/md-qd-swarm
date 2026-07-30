@@ -25,8 +25,15 @@ def test_c2_m0_v_repository_gate_is_not_ready_but_preconditions_pass():
     assert report["passed_preconditions"]["overlay_schema_gate_passed"] is True
     validity = report["validity_report"]
     assert validity["status"] == "VALIDITY_NOT_READY"
-    assert "NO_TARGETS" in validity["reasons"]
+    assert "NO_TARGETS" not in validity["reasons"]
+    assert "NO_FEASIBLE_ORACLE_WITNESS" not in validity["reasons"]
+    assert validity["aggregates"]["target_audit"]["targets_total"] == 8
+    assert validity["aggregates"]["oracle_audit"]["feasible_instances"] == 1
     assert "method performance" in report["claim_limit"]
+    blocker_ids = {row["blocker_id"] for row in report["open_blockers"]}
+    assert "RUNTIME_CANDIDATE_DIVERSITY_MISSING" in blocker_ids
+    assert "RUNTIME_TARGET_OPPORTUNITY_CLOSURE_MISSING" in blocker_ids
+    assert "MULTI_SCENE_TARGET_VALIDITY_MISSING" in blocker_ids
 
 
 def test_c2_m0_v_fails_closed_when_protocol_audit_is_missing(tmp_path: Path):
