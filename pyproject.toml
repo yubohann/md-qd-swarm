@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aerocity-method"
+version = "0.1.0"
+description = "Realised-QD plus receipt-grounded fragment-graph RL research core"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+authors = [{ name = "AeroCity method workspace owner" }]
+dependencies = []
+
+[project.optional-dependencies]
+rl = ["torch>=2.1"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+aerocity-method-g0 = "aerocity_method.cli:main"
+aerocity-method-toy = "aerocity_method.toy:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aerocity_method"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/LOCAL_ONLY.md",
+  "/README.md",
+  "/configs",
+  "/docs",
+  "/manifests",
+  "/pyproject.toml",
+  "/scripts",
+  "/src",
+  "/tests",
+]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
