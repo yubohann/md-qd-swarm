@@ -1,0 +1,134 @@
+{
+  "artifacts": [
+    {
+      "bytes": 1226,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/summary.json",
+      "sha256": "98df7e5481f84316ade9ea230a5e9eda3321dfb383a88fa099e76fd74cb57b83"
+    },
+    {
+      "bytes": 258521,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/build.log",
+      "sha256": "9d204a7673b43c97a22afec778ff7b8e08dbc76b41274896b53bd6a3577fa6f4"
+    },
+    {
+      "bytes": 9606,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/container-inspect.json",
+      "sha256": "3cc826ce4a0364550f61a9152dabae40cbfd64f3ad8cca0084590fdf8370eea6"
+    },
+    {
+      "bytes": 824,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r3/compatibility.diff",
+      "sha256": "d049d332a5de69731dc14e80ee20599aa1c74468dffa8b6087e2e0abba34bd8d"
+    },
+    {
+      "bytes": 1227,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/summary.json",
+      "sha256": "dc141eefae511675adf9b09b65b95f37986b77923490b9af0129123e9094fb91"
+    },
+    {
+      "bytes": 257275,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/build.log",
+      "sha256": "8142f53a9c75a8cf2d7b7b8567f23f613fdac0d3a00743e3e07a0043c42477f9"
+    },
+    {
+      "bytes": 9793,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/container-inspect.json",
+      "sha256": "879e740dea7a27370b9712541ac10bea081dc35a81f848e54c37355be33e7276"
+    },
+    {
+      "bytes": 824,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r4/compatibility.diff",
+      "sha256": "d049d332a5de69731dc14e80ee20599aa1c74468dffa8b6087e2e0abba34bd8d"
+    },
+    {
+      "bytes": 1287,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/summary.json",
+      "sha256": "948ad78908f7df796cb8e3e0d652dc84e16744c3d6150e28fa73e805ae860b8f"
+    },
+    {
+      "bytes": 278196,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/build.log",
+      "sha256": "a0745973400ef5b3506bd872ab938c7ec7623bff9f341fe32730347adc650fbb"
+    },
+    {
+      "bytes": 9793,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/container-inspect.json",
+      "sha256": "0010163eba4b8208938b5b2fe303cc275e5d70d6a178a4986bfab874e90bf06c"
+    },
+    {
+      "bytes": 824,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/upstream-noetic-build-r5/compatibility.diff",
+      "sha256": "d049d332a5de69731dc14e80ee20599aa1c74468dffa8b6087e2e0abba34bd8d"
+    },
+    {
+      "bytes": 4068,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/summary.json",
+      "sha256": "f827b7d15f37c1a4e8d625719537719c5b6b83378feeec646ed42d00ab4e4e8c"
+    },
+    {
+      "bytes": 267960,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/roslaunch.log",
+      "sha256": "35cbd732d12b06e7f323dbf8850a28a85e7163e6a438eed86e22ff6af1d072ea"
+    },
+    {
+      "bytes": 10226,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-power-plant-r2/container-inspect.json",
+      "sha256": "f4a0b7fd35882a602d0d4f59e7ada521364ce28d85a32cde7ecf6d0330e88281"
+    },
+    {
+      "bytes": 4168,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/summary.json",
+      "sha256": "81a343eb47e66df053d6560278c37bdbb8caddd07bf1ec4e52d666fe2f296613"
+    },
+    {
+      "bytes": 289373,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/roslaunch.log",
+      "sha256": "ad0eb38d06ad58afeceaec27070950b38d8d525641c91333bfa60fb1045f750d"
+    },
+    {
+      "bytes": 11009,
+      "exists": true,
+      "path": "reports/benchmark-qualification/falcon/runtime-duplex-office-r2/container-inspect.json",
+      "sha256": "d26d37ea1ae10697d83c3fbe6fe25c9abdf8093d31638ed85171664f5a808968"
+    }
+  ],
+  "claim_limit": "Clean build and two single-UAV 3D runtime smokes pass. FALCON still lacks native multi-UAV allocation, faults, QD/RL and target-search metrics; root licensing is unresolved, so only isolated local execution is claimed.",
+  "clean_build_passed": true,
+  "license_status": "unresolved",
+  "observed_adaptations": [
+    "compute_61/sm_61 changed to compute_89/sm_89 in an isolated build copy",
+    "tf_conversions installed in the dependency image",
+    "Open3D resource path mounted for the mesh renderer",
+    "NVIDIA graphics capabilities and surfaceless EGL enabled for mesh runtime"
+  ],
+  "observed_limitations": [
+    "single UAV only",
+    "no native fault continuation or multi-UAV allocation",
+    "no QD/RL or target-search evaluation surface",
+    "only two provided maps are configured as native 3D tasks",
+    "root license file remains absent"
+  ],
+  "passed_runtime_maps": [
+    "duplex_office",
+    "power_plant"
+  ],
+  "schema_version": "falcon-qualification-audit-v2",
+  "status": "PASSED_WITH_LIMITS"
+}

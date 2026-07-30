@@ -1,0 +1,231 @@
+[
+    {
+        "Id": "1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b",
+        "Created": "2026-07-30T00:06:00.01942034Z",
+        "Path": "/ros_entrypoint.sh",
+        "Args": [
+            "bash",
+            "-lc",
+            "source /opt/ros/noetic/setup.bash && cd /workspace && catkin_make -j2 -l2"
+        ],
+        "State": {
+            "Status": "exited",
+            "Running": false,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 0,
+            "ExitCode": 1,
+            "Error": "",
+            "StartedAt": "2026-07-30T00:06:00.17026364Z",
+            "FinishedAt": "2026-07-30T00:06:07.4364281Z"
+        },
+        "Image": "sha256:457a3431075d76f4967df5676df9f05fdfcc907785a832d51ccc08cb095cc28a",
+        "ResolvConfPath": "/var/lib/docker/containers/1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b/hostname",
+        "HostsPath": "/var/lib/docker/containers/1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b/hosts",
+        "LogPath": "/var/lib/docker/containers/1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b/1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b-json.log",
+        "Name": "/aerocity-falcon-upstream-build-r2",
+        "RestartCount": 0,
+        "Driver": "overlay2",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "json-file",
+                "Config": {}
+            },
+            "NetworkMode": "bridge",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "no",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": [],
+            "DnsOptions": [],
+            "DnsSearch": [],
+            "ExtraHosts": null,
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 8589934592,
+            "NanoCpus": 4000000000,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": [],
+            "BlkioDeviceReadBps": [],
+            "BlkioDeviceWriteBps": [],
+            "BlkioDeviceReadIOps": [],
+            "BlkioDeviceWriteIOps": [],
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": [],
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 10737418240,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": 2048,
+            "Ulimits": [],
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "Mounts": [
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/falcon-docker",
+                    "Target": "/workspace"
+                },
+                {
+                    "Type": "bind",
+                    "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/falcon-official",
+                    "Target": "/workspace/src/FALCON",
+                    "ReadOnly": true
+                }
+            ],
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "GraphDriver": {
+            "Data": {
+                "ID": "1528b239260554aa1d44b496455055a47e82cdfa32e57b7ddf41672c1822f75b",
+                "LowerDir": "/var/lib/docker/overlay2/45ea6761a6cfb027ce1694883c3f453b6b78d8d0d80b6b1802d0c170f097c7ee-init/diff:/var/lib/docker/overlay2/dde263aee5397e36ffbf14bb2bf4519ca34660c2f8bbb05fc5a843b3850484b0/diff:/var/lib/docker/overlay2/0908ec1a3dc05aaf5018e0adcb8fd96e5dd460890b5520991ae14afc9f5bd53f/diff:/var/lib/docker/overlay2/1f0302c684afdf7cb215c554b6c182051c7b4f6f016c88fbb06733890f1f1172/diff:/var/lib/docker/overlay2/a3372b3e8162bc449b7bd935cc8e59fc839aa6913edd7968cdf25ad2ce1ed998/diff:/var/lib/docker/overlay2/a3d4c36cd08eacb35bc72f7ed1ec24d68b339209c41bd0f83f64ed6b8aea5195/diff:/var/lib/docker/overlay2/9ad5eb8f8dc4b6d116249d52a62dad836fa467a60cd3b16c34a2bdc9c0a492a4/diff:/var/lib/docker/overlay2/a8e20c40732267eb1dbd415623ee0296f8704e11089e1cec1f2b0d38c54f9084/diff:/var/lib/docker/overlay2/e38b1e4ade5f73711095096dc9fef04d4aea7962adf1768e1bdf7dfcfa649a93/diff:/var/lib/docker/overlay2/04e132649115912e198e890fc18043c17091275a4c9cbb402c74cf17326bde77/diff:/var/lib/docker/overlay2/5dea8fb25e0ca620ec392f17b089f2deb7ebc24bfe89b11f83aade2d23d90e8e/diff:/var/lib/docker/overlay2/ba4c90a51835e352291a5a6e14dda34e936b573e4e1e224611cd51d75b6dd52e/diff:/var/lib/docker/overlay2/e0b87eccbaaf26dc725f96c0b29281e869fa94809801d9c307bb91d4fb036e57/diff:/var/lib/docker/overlay2/b3b075837c61642f560d8524817551020909b152b4121a1a59ea45714cb289a0/diff",
+                "MergedDir": "/var/lib/docker/overlay2/45ea6761a6cfb027ce1694883c3f453b6b78d8d0d80b6b1802d0c170f097c7ee/merged",
+                "UpperDir": "/var/lib/docker/overlay2/45ea6761a6cfb027ce1694883c3f453b6b78d8d0d80b6b1802d0c170f097c7ee/diff",
+                "WorkDir": "/var/lib/docker/overlay2/45ea6761a6cfb027ce1694883c3f453b6b78d8d0d80b6b1802d0c170f097c7ee/work"
+            },
+            "Name": "overlay2"
+        },
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/build/falcon-docker",
+                "Destination": "/workspace",
+                "Mode": "",
+                "RW": true,
+                "Propagation": "rprivate"
+            },
+            {
+                "Type": "bind",
+                "Source": "/mnt/c/Users/Administrator/IsaacLab/isaac_drone_racer/experiments/aerocity-method/external/baselines/falcon-official",
+                "Destination": "/workspace/src/FALCON",
+                "Mode": "",
+                "RW": false,
+                "Propagation": "rprivate"
+            }
+        ],
+        "Config": {
+            "Hostname": "1528b2392605",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG=C.UTF-8",
+                "LC_ALL=C.UTF-8",
+                "ROS_DISTRO=noetic"
+            ],
+            "Cmd": [
+                "bash",
+                "-lc",
+                "source /opt/ros/noetic/setup.bash && cd /workspace && catkin_make -j2 -l2"
+            ],
+            "Image": "aerocity/falcon-noetic-deps:20260730",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": [
+                "/ros_entrypoint.sh"
+            ],
+            "Labels": {
+                "org.aerocity.claim-limit": "Does not include CUDA or Open3D 0.18",
+                "org.aerocity.purpose": "FALCON qualification dependencies",
+                "org.aerocity.source-image": "aerocity/c2-noetic-deps:20260729",
+                "org.opencontainers.image.ref.name": "ubuntu",
+                "org.opencontainers.image.version": "20.04"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "",
+            "SandboxKey": "",
+            "Ports": {},
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "6e0833586388b18a50ef8ee246d257319ffedb706666893d45849bc08f835996",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        }
+    }
+]

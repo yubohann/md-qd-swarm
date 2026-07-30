@@ -1,0 +1,20 @@
+{
+  "build_copy_commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+  "build_log_sha256": "9d204a7673b43c97a22afec778ff7b8e08dbc76b41274896b53bd6a3577fa6f4",
+  "case_id": "upstream-noetic-build-r3",
+  "compatibility_diff_sha256": "627ee9fde44596dfb71384ccd2ac15f2eb240ad5fb9d7fa16fe3e1beda633039",
+  "compatibility_patch": "configs/external/falcon_container/rtx4090-sm89.patch",
+  "compatibility_patch_sha256": "c023038e1c499d2a0bf5069f5095c712dc8b2d1b263fcc719ced9d4812fea206",
+  "container": "aerocity-falcon-upstream-build-r3",
+  "container_id": "cd6f9b1ef3589ddcf910a0ccfd977d445d4ce44a2387442195fa58d1608ec62c",
+  "exit_code": 1,
+  "image": "aerocity/falcon-noetic-cuda-open3d:20260730-r3",
+  "image_id": "sha256:c1dde26a72c12ecc72a9e44da665c75c1052efb6aa7bbc5deea3f57a7e48ab5a",
+  "observed_tf_conversions_failure": true,
+  "oom_killed": false,
+  "schema_version": "falcon-build-qualification-v1",
+  "source_commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+  "source_locked": true,
+  "status": "FAIL",
+  "stderr_note": "wsl: \ufffdhKm0R localhost \ufffdN\u0006tM\ufffdn\u007f\f\ufffdFO*g\\\ufffd\ufffdP0R WSL\u00020NAT !j\u000f_\u000bN\ufffdv WSL \nN/e\u0001c localhost \ufffdN\u0006t\u00020"
+}
