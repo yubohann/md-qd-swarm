@@ -68,6 +68,32 @@ def test_pending_or_smoke_only_is_not_matrix_eligible():
     assert not row.matrix_eligible
 
 
+def test_declared_missing_checkout_is_honest_but_not_an_integrity_failure(tmp_path):
+    payload = entry(
+        source_status="missing",
+        build_status="blocked",
+        smoke_status="blocked",
+        admission_status="blocked",
+    )
+    report = audit_external_baselines(
+        tmp_path,
+        ExternalBaselineRegistry(
+            {"schema_version": "external-baseline-deployments-v1", "entries": [payload]}
+        ),
+    )
+    assert report["status"] == "PASS_WITH_BLOCKED_ENTRIES"
+    deployed = report["entries"][0]
+    assert deployed["deployment_status"] == "NOT_DEPLOYED"
+    assert deployed["integrity_status"] == "NOT_DEPLOYED"
+    assert not deployed["executable"]
+    assert not deployed["matrix_eligible"]
+
+
+def test_missing_source_requires_blocked_lifecycle_states():
+    with pytest.raises(ValueError, match="missing source"):
+        ExternalBaselineEntry.from_dict(entry(source_status="missing"))
+
+
 def test_path_traversal_is_rejected():
     with pytest.raises(ValueError, match="safe repository-relative"):
         ExternalBaselineEntry.from_dict(entry(local_path="../outside"))

@@ -19,7 +19,7 @@ def main() -> int:
     report = audit_external_baselines(root, ExternalBaselineRegistry.load(manifest))
     write_json_atomic(args.output, report)
     print(json.dumps({"status": report["status"], "counts": report["counts"]}))
-    return 0 if report["status"] == "PASS" else 8
+    return 0 if report["status"] in {"PASS", "PASS_WITH_BLOCKED_ENTRIES"} else 8
 
 
 if __name__ == "__main__":

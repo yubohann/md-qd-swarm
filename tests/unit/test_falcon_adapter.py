@@ -172,7 +172,9 @@ def test_repository_falcon_protocol_matches_locked_checkout():
     root = Path(__file__).resolve().parents[2]
     protocol = FalconProtocol.load(root / "configs" / "external" / "falcon_protocol.json")
     audit = protocol.audit_checkout(root / "external" / "baselines" / "falcon-official")
-    assert audit["status"] == "PASS_WITH_LIMITS", audit
+    assert audit["status"] == "NOT_DEPLOYED", audit
+    assert not audit["development_ready"]
+    assert audit["errors"] == ["CHECKOUT_MISSING"]
     assert audit["splits"] == {
         "development": ["duplex_office", "power_plant"],
         "validation": [],

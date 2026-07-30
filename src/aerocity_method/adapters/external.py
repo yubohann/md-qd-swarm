@@ -127,6 +127,11 @@ class ExternalBaselineEntry:
             raise ValueError(f"unsupported admission state {self.admission_status!r}")
         if self.source_status == "locked" and not COMMIT_RE.fullmatch(self.commit):
             raise ValueError("a locked source requires a full 40-character git commit")
+        if self.source_status == "missing":
+            if self.build_status != "blocked" or self.smoke_status != "blocked":
+                raise ValueError("a missing source must have blocked build and smoke states")
+            if self.admission_status != "blocked":
+                raise ValueError("a missing source cannot be admitted into the experiment matrix")
         if self.smoke_status == "passed" and not self.required_smoke_artifacts:
             raise ValueError("passed smoke requires at least one evidence artifact")
         if self.admission_status in {"admitted", "run_only", "smoke_passed_not_integrated"}:
@@ -219,8 +224,13 @@ def audit_external_baselines(root: Path, registry: ExternalBaselineRegistry) -> 
         dirty_paths: tuple[str, ...] = ()
         ignored_generated_paths: tuple[str, ...] = ()
         actual_remote = None
-        if not checkout.is_dir():
-            errors.append("CHECKOUT_MISSING")
+        checkout_exists = checkout.is_dir()
+        source_declared_missing = entry.source_status == "missing"
+        if not checkout_exists:
+            if not source_declared_missing:
+                errors.append("CHECKOUT_MISSING")
+        elif source_declared_missing:
+            errors.append("UNDECLARED_CHECKOUT_PRESENT")
         else:
             code, actual_commit = _run_git(checkout, "rev-parse", "HEAD")
             if code != 0:
@@ -251,7 +261,7 @@ def audit_external_baselines(root: Path, registry: ExternalBaselineRegistry) -> 
         for relative in entry.required_source_artifacts:
             path = checkout / relative
             exists = path.is_file()
-            if not exists:
+            if checkout_exists and not source_declared_missing and not exists:
                 errors.append(f"SOURCE_ARTIFACT_MISSING:{relative}")
             source_artifacts.append(
                 {"path": relative, "exists": exists, "sha256": _sha256(path) if exists else None}
@@ -260,7 +270,7 @@ def audit_external_baselines(root: Path, registry: ExternalBaselineRegistry) -> 
         for relative in entry.required_smoke_artifacts:
             path = root / relative
             exists = path.is_file()
-            if not exists:
+            if not source_declared_missing and not exists:
                 errors.append(f"SMOKE_ARTIFACT_MISSING:{relative}")
             smoke_artifacts.append(
                 {"path": relative, "exists": exists, "sha256": _sha256(path) if exists else None}
@@ -291,21 +301,37 @@ def audit_external_baselines(root: Path, registry: ExternalBaselineRegistry) -> 
                     "source_artifacts": source_artifacts,
                     "smoke_artifacts": smoke_artifacts,
                 },
-                "executable": entry.executable,
+                "deployment_status": (
+                    "NOT_DEPLOYED" if source_declared_missing else "DEPLOYED"
+                ),
+                "executable": entry.executable and status_consistent,
                 "matrix_eligible": entry.matrix_eligible and status_consistent,
                 "core_reuse_allowed": entry.core_reuse_allowed and status_consistent,
-                "integrity_status": "PASS" if status_consistent else "FAIL",
+                "integrity_status": (
+                    "NOT_DEPLOYED"
+                    if source_declared_missing and status_consistent
+                    else "PASS" if status_consistent else "FAIL"
+                ),
                 "errors": errors,
                 "notes": entry.notes,
             }
         )
     return {
         "schema_version": SCHEMA_VERSION,
-        "status": "PASS" if integrity_failures == 0 else "FAIL",
+        "status": (
+            "FAIL"
+            if integrity_failures
+            else "PASS_WITH_BLOCKED_ENTRIES"
+            if any(row["deployment_status"] == "NOT_DEPLOYED" for row in rows)
+            else "PASS"
+        ),
         "integrity_failures": integrity_failures,
         "counts": {
             "registered": len(rows),
             "source_locked": sum(row["declared"]["source_status"] == "locked" for row in rows),
+            "not_deployed": sum(
+                row["deployment_status"] == "NOT_DEPLOYED" for row in rows
+            ),
             "smoke_passed": sum(row["declared"]["smoke_status"] == "passed" for row in rows),
             "matrix_eligible": sum(bool(row["matrix_eligible"]) for row in rows),
             "core_reuse_allowed": sum(bool(row["core_reuse_allowed"]) for row in rows),

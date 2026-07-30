@@ -194,6 +194,24 @@ class FalconProtocol:
         raise KeyError(scene_id)
 
     def audit_checkout(self, checkout: Path) -> dict[str, object]:
+        if not checkout.is_dir():
+            return {
+                "schema_version": "falcon-development-audit-v1",
+                "status": "NOT_DEPLOYED",
+                "development_ready": False,
+                "confirmatory_ready": False,
+                "anti_leakage_status": "not_run",
+                "license_status": self.license_status,
+                "agent_count": self.agent_count,
+                "splits": {
+                    "development": list(self.development_scene_ids),
+                    "validation": list(self.validation_scene_ids),
+                    "frozen_test": list(self.frozen_test_scene_ids),
+                },
+                "scenes": [],
+                "errors": ["CHECKOUT_MISSING"],
+                "claim_limit": self.claim_limit,
+            }
         errors: list[str] = []
         rows: list[dict[str, object]] = []
         for scene in self.scenes:

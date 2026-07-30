@@ -11,7 +11,7 @@ def main() -> int:
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args()
     report = read_json_object(args.report)
-    print("baseline\tsource\tbuild\tsmoke\tadmission\tmatrix\treuse\tintegrity")
+    print("baseline\tsource\tbuild\tsmoke\tadmission\tdeployment\tmatrix\treuse\tintegrity")
     for row in report["entries"]:
         declared = row["declared"]
         print(
@@ -22,6 +22,7 @@ def main() -> int:
                     declared["build_status"],
                     declared["smoke_status"],
                     declared["admission_status"],
+                    row["deployment_status"],
                     str(row["matrix_eligible"]).lower(),
                     str(row["core_reuse_allowed"]).lower(),
                     row["integrity_status"],

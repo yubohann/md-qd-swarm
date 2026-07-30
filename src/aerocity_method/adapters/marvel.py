@@ -116,6 +116,15 @@ class MarvelProtocol:
             raise ValueError("sensor range and episode steps must be positive")
 
     def audit_checkout(self, checkout: Path) -> dict[str, object]:
+        if not checkout.is_dir():
+            return {
+                "status": "NOT_DEPLOYED",
+                "map_counts": {"development": 0, "upstream_test": 0},
+                "excluded_test_maps": list(self.excluded_test_maps),
+                "evaluable_test_map_count": 0,
+                "checkpoint_present": False,
+                "errors": ["CHECKOUT_MISSING"],
+            }
         counts = {}
         errors = []
         for split, relative, expected in (
