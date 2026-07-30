@@ -207,8 +207,13 @@ class C2OccupancyGrid:
         return cls(cells=cells, resolution_m=resolution, pcd_sha256=pcd_sha256)
 
     @classmethod
-    def from_binary_xyz_pcd(cls, path: Path, *, resolution_m: float) -> C2OccupancyGrid:
-        """Read the frozen upstream `FIELDS x y z`, `DATA binary` PCD format only."""
+    def from_xyz_pcd(cls, path: Path, *, resolution_m: float) -> C2OccupancyGrid:
+        """Read a frozen upstream XYZ PCD in binary or ASCII representation.
+
+        C2 ships both encodings across its maps.  The parser deliberately accepts
+        only three float XYZ fields and validates the declared point count, so a
+        malformed or richer point cloud cannot silently become a candidate source.
+        """
 
         path = path.resolve()
         header: dict[str, list[str]] = {}
@@ -227,24 +232,54 @@ class C2OccupancyGrid:
             if header.get("FIELDS") != ["x", "y", "z"]:
                 raise ValueError("C2 PCD must expose exactly x y z fields")
             if header.get("SIZE") != ["4", "4", "4"] or header.get("TYPE") != ["F", "F", "F"]:
-                raise ValueError("C2 PCD must use three binary float32 coordinates")
+                raise ValueError("C2 PCD must use three float32 coordinates")
             if header.get("COUNT", ["1", "1", "1"]) != ["1", "1", "1"]:
                 raise ValueError("C2 PCD coordinate count mismatch")
-            if header.get("DATA") != ["binary"]:
-                raise ValueError("C2 PCD must be binary")
+            data_format = header.get("DATA")
+            if data_format not in (["binary"], ["ascii"]):
+                raise ValueError("C2 PCD DATA must be binary or ascii")
             try:
                 point_count = int(header["POINTS"][0])
             except (KeyError, IndexError, ValueError) as exc:
                 raise ValueError("C2 PCD POINTS declaration is invalid") from exc
             payload = stream.read()
-        if len(payload) != point_count * 12:
-            raise ValueError("C2 PCD binary payload length mismatch")
-        points = [tuple(values) for values in struct.iter_unpack("<fff", payload)]
+        if data_format == ["binary"]:
+            if len(payload) != point_count * 12:
+                raise ValueError("C2 PCD binary payload length mismatch")
+            points = [tuple(values) for values in struct.iter_unpack("<fff", payload)]
+        else:
+            try:
+                rows = payload.decode("ascii").splitlines()
+            except UnicodeDecodeError as exc:
+                raise ValueError("C2 ASCII PCD payload is not ASCII") from exc
+            points = []
+            for row_number, row in enumerate(rows, start=1):
+                values = row.split()
+                if not values:
+                    continue
+                if len(values) != 3:
+                    raise ValueError(f"C2 ASCII PCD row {row_number} must contain exactly x y z")
+                try:
+                    points.append(tuple(float(value) for value in values))
+                except ValueError as exc:
+                    raise ValueError(f"C2 ASCII PCD row {row_number} has non-numeric data") from exc
+            if len(points) != point_count:
+                raise ValueError("C2 ASCII PCD point count mismatch")
         return cls.from_points(
             points,
             resolution_m=resolution_m,
             pcd_sha256=_sha256_file(path),
         )
+
+    @classmethod
+    def from_binary_xyz_pcd(cls, path: Path, *, resolution_m: float) -> C2OccupancyGrid:
+        """Backward-compatible binary-only entry point used by legacy tests."""
+
+        grid = cls.from_xyz_pcd(path, resolution_m=resolution_m)
+        with path.open("rb") as stream:
+            if b"DATA ascii" in stream.read():
+                raise ValueError("C2 PCD must be binary")
+        return grid
 
     def _position(self, cell: GridCell) -> Point3:
         return tuple(value * self.resolution_m for value in cell)  # type: ignore[return-value]
