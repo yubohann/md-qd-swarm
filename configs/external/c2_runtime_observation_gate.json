@@ -1,0 +1,31 @@
+{
+  "schema_version": "c2-runtime-observation-gate-v1",
+  "benchmark_id": "C2-Explorer-MARSIM",
+  "protocol_path": "configs/external/c2_protocol.json",
+  "max_sync_delta_seconds": 0.05,
+  "warmup_seconds": 12.0,
+  "observe_seconds": 30.0,
+  "cases": [
+    {
+      "case_id": "cubicle-office-cpu-2uav-target-observe-v2-r1",
+      "scene": "cubicle_office",
+      "agents": 2,
+      "private_witness_path": "private_eval/c2/cubicle-office-cpu-2uav-target-observe-v2-r1/target-search-observations.private.json",
+      "case_summary_path": "private_eval/c2/cubicle-office-cpu-2uav-target-observe-v2-r1/case-summary.json"
+    },
+    {
+      "case_id": "open-plan-office-cpu-2uav-target-observe-v1-r1",
+      "scene": "open_plan_office",
+      "agents": 2,
+      "private_witness_path": "private_eval/c2/open-plan-office-cpu-2uav-target-observe-v1-r1/target-search-observations.private.json",
+      "case_summary_path": "private_eval/c2/open-plan-office-cpu-2uav-target-observe-v1-r1/case-summary.json"
+    },
+    {
+      "case_id": "octa-maze-cpu-2uav-target-observe-v1-r1",
+      "scene": "octa_maze",
+      "agents": 2,
+      "private_witness_path": "private_eval/c2/octa-maze-cpu-2uav-target-observe-v1-r1/target-search-observations.private.json",
+      "case_summary_path": "private_eval/c2/octa-maze-cpu-2uav-target-observe-v1-r1/case-summary.json"
+    }
+  ]
+}

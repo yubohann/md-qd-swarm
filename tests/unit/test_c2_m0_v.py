@@ -23,6 +23,7 @@ def test_c2_m0_v_repository_gate_is_not_ready_but_preconditions_pass():
     assert len(report["open_blockers"]) == 6
     assert report["passed_preconditions"]["scene_reset_audit_passed"] is True
     assert report["passed_preconditions"]["overlay_schema_gate_passed"] is True
+    assert report["passed_preconditions"]["runtime_observation_gate_passed"] is True
     validity = report["validity_report"]
     assert validity["status"] == "VALIDITY_NOT_READY"
     assert "NO_TARGETS" not in validity["reasons"]
@@ -80,3 +81,17 @@ def test_c2_m0_v_never_reports_pass_for_current_targetless_c2():
         report["passed_preconditions"]["public_stream_rule"]
         == "/sdf_map/occupancy_all_<agent_id>"
     )
+
+
+def test_c2_m0_v_fails_closed_when_runtime_observation_gate_is_missing(tmp_path: Path):
+    root = Path(__file__).resolve().parents[2]
+    config = json.loads((root / "configs" / "external" / "c2_m0_v_validity_gate.json").read_text())
+    config["runtime_observation_gate_path"] = "missing-runtime-observation-gate.json"
+    config_path = tmp_path / "config.json"
+    _write(config_path, config)
+
+    report = audit_c2_m0_v(root, config_path)
+
+    assert report["precondition_status"] == "NOT_READY"
+    assert "RUNTIME_OBSERVATION_GATE_MISSING" in report["precondition_errors"]
+    assert "RUNTIME_OBSERVATION_GATE_NOT_PASS" in report["precondition_errors"]

@@ -9,6 +9,7 @@
     "protocol_audit_passed": true,
     "history_gate_passed": true,
     "observation_schema_gate_passed": true,
+    "runtime_observation_gate_passed": true,
     "overlay_schema_gate_passed": true,
     "scene_reset_audit_passed": true,
     "task_progress_scene_count": 3,
@@ -24,11 +25,11 @@
   "open_blockers": [
     {
       "blocker_id": "RUNTIME_TARGET_OPPORTUNITY_CLOSURE_MISSING",
-      "reason": "A single-scene evaluator bracket exists, but runtime C2 LiDAR pose/cloud, target confirmation, LOS, FoV, dwell and receipt lineage are not yet closed against the same collision geometry.",
+      "reason": "Three-scene timestamp-synchronized LiDAR pose/cloud evidence now exists, but it has not yet shown that the runtime sensor path and evaluator target geometry share an admitted collision/LOS model, nor that confirmed opportunities yield runtime receipts.",
       "required_evidence": [
-        "runtime opportunity compiler",
+        "admitted collision/LOS adapter",
         "FoV/LOS/dwell audit",
-        "source_observation_id lineage"
+        "source_observation_id receipt lineage"
       ]
     },
     {
@@ -159,5 +160,5 @@
       "unresolved_contradictions": []
     }
   },
-  "claim_limit": "M0-V readiness only. Current C2 evidence proves public occupied-surface progress in three scenes; it does not prove target-search validity, runtime candidate diversity, adapter readiness, method performance, QD/RL/RFG benefit or overlay safety."
+  "claim_limit": "M0-V readiness only. Current C2 evidence proves public occupied-surface progress and timestamp-synchronized public sensor witnesses in three scenes; it does not prove target-search validity, runtime candidate diversity, adapter readiness, method performance, QD/RL/RFG benefit or overlay safety."
 }

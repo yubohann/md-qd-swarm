@@ -234,6 +234,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     audit_path = str(config.get("protocol_audit_path", ""))
     history_path = str(config.get("history_gate_path", ""))
     observation_schema_path = str(config.get("observation_schema_gate_path", ""))
+    runtime_observation_path = str(config.get("runtime_observation_gate_path", ""))
     scene_reset_path = str(config.get("scene_reset_audit_path", ""))
     overlay_schema_path = str(config.get("overlay_schema_gate_path", ""))
     feasibility_bracket_path = str(config.get("feasibility_bracket_path", ""))
@@ -261,6 +262,12 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors,
         "OBSERVATION_SCHEMA_GATE",
     )
+    runtime_observation_gate = _read_optional_json(
+        root,
+        runtime_observation_path,
+        errors,
+        "RUNTIME_OBSERVATION_GATE",
+    )
     overlay_schema_gate = _read_optional_json(
         root,
         overlay_schema_path,
@@ -278,6 +285,11 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     protocol_audit_passed = protocol_audit.get("status") == "PASS"
     history_gate_passed = history_gate.get("status") == "PASS"
     observation_schema_passed = observation_schema_gate.get("status") == "PASS"
+    runtime_observation_passed = (
+        runtime_observation_gate.get("schema_version") == "c2-runtime-observation-gate-v1"
+        and runtime_observation_gate.get("status") == "PASS"
+        and runtime_observation_gate.get("case_count") == 3
+    )
     overlay_schema_passed = overlay_schema_gate.get("status") == "PASS"
     scene_reset_passed = scene_reset_gate.get("status") == "PASS"
     if not protocol_audit_passed:
@@ -286,6 +298,8 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors.append("M0_H_HISTORY_GATE_NOT_PASS")
     if not observation_schema_passed:
         errors.append("OBSERVATION_SCHEMA_GATE_NOT_PASS")
+    if not runtime_observation_passed:
+        errors.append("RUNTIME_OBSERVATION_GATE_NOT_PASS")
     if not overlay_schema_passed:
         errors.append("OVERLAY_SCHEMA_GATE_NOT_PASS")
     expected_open_blockers = set(KNOWN_BLOCKER_IDS)
@@ -342,6 +356,7 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
             "protocol_audit_passed": protocol_audit_passed,
             "history_gate_passed": history_gate_passed,
             "observation_schema_gate_passed": observation_schema_passed,
+            "runtime_observation_gate_passed": runtime_observation_passed,
             "overlay_schema_gate_passed": overlay_schema_passed,
             "scene_reset_audit_passed": scene_reset_passed,
             "task_progress_scene_count": len(progress_scenes),
@@ -361,10 +376,10 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         "task_progress_witnesses": progress_rows,
         "validity_report": validity_report,
         "claim_limit": (
-            "M0-V readiness only. Current C2 evidence proves public occupied-surface "
-            "progress in three scenes; it does not prove target-search validity, "
-            "runtime candidate diversity, adapter readiness, method performance, "
-            "QD/RL/RFG benefit or overlay safety."
+            "M0-V readiness only. Current C2 evidence proves public occupied-surface progress "
+            "and timestamp-synchronized public sensor witnesses in three scenes; it does not "
+            "prove target-search validity, runtime candidate diversity, adapter readiness, "
+            "method performance, QD/RL/RFG benefit or overlay safety."
         ),
     }
 

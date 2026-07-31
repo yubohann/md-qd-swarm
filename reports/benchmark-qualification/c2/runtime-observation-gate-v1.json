@@ -1,0 +1,91 @@
+{
+  "benchmark_id": "C2-Explorer-MARSIM",
+  "case_count": 3,
+  "cases": [
+    {
+      "agents": 2,
+      "case_id": "cubicle-office-cpu-2uav-target-observe-v2-r1",
+      "case_summary_sha256": "b3b274527145d2fd59499b704b396d57845f9e5f24ac2861331f18746999e47d",
+      "errors": [],
+      "private_witness_sha256": "659ff29f47b779d19c7c91086b23bd56abfc14338cbd883c82606181cd78e057",
+      "runtime_observation": {
+        "accepted_witness_count": 305,
+        "claim_limit": "Timestamp-synchronized public sensor evidence aggregate only. It exposes no target truth, pose, source-observation ID or target-search score.",
+        "episode_id": "development-episode-000",
+        "expected_agent_count": 2,
+        "input_errors": [],
+        "max_sync_delta_seconds": 0.05,
+        "per_agent_witness_counts": {
+          "1": 154,
+          "2": 151
+        },
+        "received_geometry_cloud_count": 305,
+        "received_sensor_pose_count": 305,
+        "rejected_empty_cloud_count": 0,
+        "rejection_counts": {},
+        "schema_version": "c2-runtime-observation-witness-v1",
+        "status": "PASS"
+      },
+      "scene": "cubicle_office",
+      "status": "PASS"
+    },
+    {
+      "agents": 2,
+      "case_id": "open-plan-office-cpu-2uav-target-observe-v1-r1",
+      "case_summary_sha256": "8340e1532028bcb8fefd10db08d96db16726887a752f0000e5f5ab451e55be0f",
+      "errors": [],
+      "private_witness_sha256": "b7988b944b93c0737fff30170002f581383cf409a1f87b915cc5788b7f0c8b05",
+      "runtime_observation": {
+        "accepted_witness_count": 152,
+        "claim_limit": "Timestamp-synchronized public sensor evidence aggregate only. It exposes no target truth, pose, source-observation ID or target-search score.",
+        "episode_id": "development-episode-000",
+        "expected_agent_count": 2,
+        "input_errors": [],
+        "max_sync_delta_seconds": 0.05,
+        "per_agent_witness_counts": {
+          "1": 80,
+          "2": 72
+        },
+        "received_geometry_cloud_count": 152,
+        "received_sensor_pose_count": 152,
+        "rejected_empty_cloud_count": 0,
+        "rejection_counts": {},
+        "schema_version": "c2-runtime-observation-witness-v1",
+        "status": "PASS"
+      },
+      "scene": "open_plan_office",
+      "status": "PASS"
+    },
+    {
+      "agents": 2,
+      "case_id": "octa-maze-cpu-2uav-target-observe-v1-r1",
+      "case_summary_sha256": "c79446aa0ea5c6e6af24ad87931128898c0ef88207e0971830aaef5fccfd46b8",
+      "errors": [],
+      "private_witness_sha256": "c38de375af37663c051d9d70c61190f4533c9e6b15f08c4c55db7e3202c7d9a4",
+      "runtime_observation": {
+        "accepted_witness_count": 281,
+        "claim_limit": "Timestamp-synchronized public sensor evidence aggregate only. It exposes no target truth, pose, source-observation ID or target-search score.",
+        "episode_id": "development-episode-000",
+        "expected_agent_count": 2,
+        "input_errors": [],
+        "max_sync_delta_seconds": 0.05,
+        "per_agent_witness_counts": {
+          "1": 139,
+          "2": 142
+        },
+        "received_geometry_cloud_count": 281,
+        "received_sensor_pose_count": 281,
+        "rejected_empty_cloud_count": 0,
+        "rejection_counts": {},
+        "schema_version": "c2-runtime-observation-witness-v1",
+        "status": "PASS"
+      },
+      "scene": "octa_maze",
+      "status": "PASS"
+    }
+  ],
+  "claim_limit": "C2b public-sensor runtime evidence only. The report contains no target truth, sensor pose, source-observation ID, legal opportunity, target-confirmation score, candidate, route, overlay or method result.",
+  "errors": [],
+  "schema_version": "c2-runtime-observation-gate-v1",
+  "status": "PASS"
+}

@@ -5,14 +5,15 @@
   "protocol_audit_path": "reports/benchmark-qualification/c2/audit-v5.json",
   "history_gate_path": "reports/benchmark-qualification/c2/m0-h-history-gate-v1.json",
   "observation_schema_gate_path": "reports/benchmark-qualification/c2/observation-schema-gate-v1.json",
+  "runtime_observation_gate_path": "reports/benchmark-qualification/c2/runtime-observation-gate-v1.json",
   "scene_reset_audit_path": "reports/benchmark-qualification/c2/scene-reset-gate-v1.json",
   "overlay_schema_gate_path": "reports/benchmark-qualification/c2/overlay-schema-audit-v1.json",
   "feasibility_bracket_path": "reports/benchmark-qualification/c2/feasibility-bracket-v1/bracket-audit.json",
   "required_open_blockers": [
     {
       "blocker_id": "RUNTIME_TARGET_OPPORTUNITY_CLOSURE_MISSING",
-      "reason": "A single-scene evaluator bracket exists, but runtime C2 LiDAR pose/cloud, target confirmation, LOS, FoV, dwell and receipt lineage are not yet closed against the same collision geometry.",
-      "required_evidence": ["runtime opportunity compiler", "FoV/LOS/dwell audit", "source_observation_id lineage"]
+      "reason": "Three-scene timestamp-synchronized LiDAR pose/cloud evidence now exists, but it has not yet shown that the runtime sensor path and evaluator target geometry share an admitted collision/LOS model, nor that confirmed opportunities yield runtime receipts.",
+      "required_evidence": ["admitted collision/LOS adapter", "FoV/LOS/dwell audit", "source_observation_id receipt lineage"]
     },
     {
       "blocker_id": "MULTI_SCENE_TARGET_VALIDITY_MISSING",
