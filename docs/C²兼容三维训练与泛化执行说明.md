@@ -125,3 +125,21 @@ uv run --frozen --extra rl --extra dev python scripts/audit_c2_training_suite.py
 ```
 
 当前该命令预期退出码为 `8`，状态为 `TRAINING_NOT_READY`。这不是失败，而是防止我们在三张固定地图、未闭合目标回执链的条件下浪费长时间训练。
+# 2026-07-31 运行时状态补充
+
+本文件中的训练顺序不变，但 C² 进入正式方法矩阵前增加一个很小的
+运行时稳定性判定：
+
+1. 先用锁定的上游 C²/MARSIM、无 overlay、无目标触发、无 GDB 跑
+   预触发控制，记录容器的真实退出时间、roslaunch shutdown 原因和每个
+   子进程退出码。
+2. 必须能区分“运行期主动 abort”和“清理期 SIGINT/SIGABRT”。仅看到
+   `boost::lock_error` 不能直接归因于 QD、RFG 或 RB-SF-SAC。
+3. C² 在该门槛通过前只作为三维载体/机会编译开发环境，不产生方法胜负
+   结论，不开始长时间 QD/RL 训练。
+4. 门槛通过后，训练顺序仍是：公开场景生成训练集 -> 固定验证场景调参
+   -> 冻结 holdout 测试；realised-QD、RFG 和 RB-SF-SAC 主链保持不变。
+
+截至本补充记录，C² 仍为 `VALIDITY_NOT_READY`。已有结果证明任务不是
+“扫一圈即可完成”，但尚未证明原生运行时在无触发、无 overlay 条件下能
+稳定存活到完整观测窗口。
