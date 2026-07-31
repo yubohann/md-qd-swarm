@@ -167,6 +167,36 @@ for more than 40 seconds with no OOM, shutdown, signal, `boost::lock_error`,
 or container exit. The older v1 early-stop observation is non-reproducible and
 cannot support a C2 runtime-stability claim.
 
+## H-15: A current host permission or competing environment blocks normal C2 startup. (Eliminated)
+
+The Windows PowerShell session cannot resolve `docker` directly, and WSL emits
+a localhost/NAT notice on stderr. Either observation could be mistaken for an
+environmental block. The falsifying control must run Docker from the Ubuntu
+WSL distribution where it is installed, inspect the live container and Docker
+event stream, and leave every C2 method component disabled.
+
+Test: start one upstream C2/MARSIM UAV with the renderer-lifetime-only
+compatibility build, direct `roslaunch` PID 1, 8 CPUs, 12 GiB memory and a
+35-second observation. If Docker reports a stop, OOM, invalid writable bind
+mount, or C2 mutex error before the observation ends, H-15 survives. If it is
+still running with only create/start events, permissions and background
+interference are not necessary causes.
+
+Eliminated on 2026-07-31 by `c2-environment-recheck-1uav-v1`: Docker was
+available as `/usr/bin/docker` inside `Ubuntu-22.04`; the container remained
+`Running: true` with `OOMKilled: false` after 35 seconds; the event stream
+contained only create/start; and its `/workspace` and `/evidence` mounts were
+present with read-write access. The test had no target, selector, QD, RL, RFG,
+or public navigation trigger. A stale 212 MiB `grep` diagnostic container was
+also removed and had no workspace mount, GPU request, or C2 process.
+
+The repaired GDB entrypoint was separately validated by
+`c2-wsl-helper-recheck-1uav-v1` in `StartOnly + NoGdb` mode. It returned the
+structured `DETACHED_CONTAINER_STARTED` summary under PowerShell's normal
+error policy, then the explicitly named diagnostic container was inspected as
+running and removed. This confirms the remaining direct WSL calls no longer
+turn the host's stderr notice into a false launch failure.
+
 ## Closure
 
 There is no remaining active hypothesis that C2 normal startup, its two-UAV

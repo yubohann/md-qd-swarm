@@ -301,11 +301,16 @@ $dockerArgs = @(
     $(if ($TraceRoslaunchShutdown) { @('--mount', "type=bind,src=$shutdownTraceHookWsl,dst=/diagnostic,readonly") }),
     $image, 'bash', '-lc', $launchCommand
 )
-$containerId = & wsl.exe @dockerArgs
-if ($LASTEXITCODE -ne 0) { throw 'Failed to start the native C2 GDB container' }
+$containerStart = Invoke-Wsl $dockerArgs
+$containerId = $containerStart.Output
+if ($containerStart.ExitCode -ne 0) { throw 'Failed to start the native C2 GDB container' }
+Write-Utf8NoBom (Join-Path $evidence 'container-start.stderr.log') ($containerStart.ErrorOutput -join "`n")
 
 try {
-    Write-Utf8NoBom (Join-Path $evidence 'container-inspect.json') ((& wsl.exe -e docker inspect $container) -join "`n")
+    $containerInspectResult = Invoke-Wsl @('-e', 'docker', 'inspect', $container)
+    if ($containerInspectResult.ExitCode -ne 0) { throw 'Unable to inspect the native C2 GDB container after start' }
+    Write-Utf8NoBom (Join-Path $evidence 'container-inspect.json') ($containerInspectResult.Output -join "`n")
+    Write-Utf8NoBom (Join-Path $evidence 'container-inspect.stderr.log') ($containerInspectResult.ErrorOutput -join "`n")
     $containerInspect = Get-Content -LiteralPath (Join-Path $evidence 'container-inspect.json') -Raw | ConvertFrom-Json
     $containerStartedAt = [DateTimeOffset]::Parse($containerInspect[0].State.StartedAt)
     $containerStateAfterStart = Save-ContainerState 'after-start'
@@ -378,8 +383,8 @@ try {
         $nodePid = $nodePids[$index]
         $agent = $index + 1
         $gdbShell = "gdb -q -p $nodePid -x /evidence/catch-event.gdb > /evidence/gdb-target-$agent.log 2>&1; status=`$?; echo `$status > /evidence/gdb-target-$agent.exit.txt; exit `$status"
-        $attached = & wsl.exe -e docker exec -d $container bash -lc $gdbShell
-        if ($LASTEXITCODE -ne 0) { throw "Failed to start gdb for $gdbTargetLabel PID $nodePid" }
+        $attached = Invoke-Wsl @('-e', 'docker', 'exec', '-d', $container, 'bash', '-lc', $gdbShell)
+        if ($attached.ExitCode -ne 0) { throw "Failed to start gdb for $gdbTargetLabel PID $nodePid" }
     }
 
     $attachDeadline = [DateTime]::UtcNow.AddSeconds(12)
@@ -403,7 +408,9 @@ try {
     $remainingWarmupMilliseconds = [int][Math]::Ceiling(($warmupDeadline - [DateTimeOffset]::UtcNow).TotalMilliseconds)
     if ($remainingWarmupMilliseconds -gt 0) { Start-Sleep -Milliseconds $remainingWarmupMilliseconds }
 
-    $preTriggerRunning = ((& wsl.exe -e docker inspect $container --format '{{.State.Running}}') -join '').Trim() -eq 'true'
+    $preTriggerState = Invoke-Wsl @('-e', 'docker', 'inspect', $container, '--format', '{{.State.Running}}')
+    if ($preTriggerState.ExitCode -ne 0) { throw 'Unable to inspect the native C2 container before the public trigger' }
+    $preTriggerRunning = ($preTriggerState.Output -join '').Trim() -eq 'true'
     if (-not $preTriggerRunning -and $PublishStartTrigger) { throw 'C2 container exited before the public trigger; inspect roslaunch.log.' }
     if ($PublishStartTrigger) {
         $triggerCommand = "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && python3 /qualification/c2_overlay_trigger.py --case-id '$CaseId' --wait-seconds 0 --subscriber-profile none --post-publish-observe-seconds 0 --output /evidence/native-trigger.json --completion-output /evidence/native-trigger-complete.json"

@@ -389,3 +389,41 @@ reproducible under both one-UAV and two-UAV controls. C2 remains
 runtime stability is no longer the blocking reason. The only retained runtime
 compatibility change is the narrow, source-audited renderer timer-lifetime
 patch, required for clean ROS teardown.
+
+## Iteration 18: Current host, permission, and interference recheck
+
+The host currently has 54.44 GiB free on `C:` and 12.43 GiB free physical
+memory. Docker is intentionally installed inside `Ubuntu-22.04` WSL rather
+than on the Windows PowerShell `PATH`; Docker Engine 29.1.3 was healthy. The
+only live Docker container before this check was an abandoned 212 MiB source
+`grep` process. It had no mounts, GPU request, C2 process, or restart policy,
+and was explicitly stopped.
+
+`c2-environment-recheck-1uav-v1` then used the normal WSL Docker path,
+one upstream MARSIM UAV, direct roslaunch PID 1, 8 CPUs, 12 GiB memory, 14 GiB
+memory+swap, and 35 seconds of observation. Its C2 container was still
+running at the observation boundary, `OOMKilled` was false, Docker recorded
+only create/start events, and its logs continued producing native frontier
+work. The workspace and evidence mounts were read-write in the live inspect;
+the deliberately immutable launch and LKH inputs remained read-only.
+
+This reproduces the previous environment conclusion on the current machine:
+there is no evidence of a permission block, competing runtime, Docker/WSL OOM,
+or a QD/RL/RFG interaction. The WSL stderr notice is a harness-interface risk,
+not a simulation fault. `run_c2_native_gdb_probe.ps1` now routes its remaining
+direct WSL calls through the stderr-safe `Invoke-Wsl` helper, preserving stderr
+as evidence and treating only a nonzero exit code as failure. Disk capacity is
+the remaining operational constraint: one high-fidelity C2 container at a time
+is appropriate, and the 28.63 GiB reclaimable images plus 3.132 GiB stopped
+containers must not be removed without a targeted pre-experiment cleanup plan.
+
+## Iteration 19: Verify the repaired diagnostic entrypoint
+
+`c2-wsl-helper-recheck-1uav-v1` ran the modified
+`run_c2_native_gdb_probe.ps1` in `StartOnly + NoGdb` mode. It returned the
+expected structured `DETACHED_CONTAINER_STARTED` result, with the newly
+started C2 container explicitly inspected as `Running: true` and
+`OOMKilled: false`. The container was then removed by its exact name because
+this start-only run is diagnostic-only. The result verifies the wrapper change
+on the actual WSL/Docker path; no QD, RL, RFG, target, selector, trajectory,
+controller, planner, map, or vehicle behavior was changed.

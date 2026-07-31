@@ -148,3 +148,22 @@ workspace, launch command, map, one vehicle, and resource limits. It remained
 running beyond 40 seconds with no OOM or shutdown/mutex text in Docker logs.
 The previous v1 early-exit record is not reproducible and is retired as causal
 evidence; it must not be used to reject C2 or blame any method component.
+
+## H-15: Current host permissions or another active environment block C2.
+
+Eliminated on 2026-07-31 by `c2-environment-recheck-1uav-v1`. Windows
+PowerShell lacks a Docker executable on `PATH`, but Docker is installed and
+healthy inside `Ubuntu-22.04` WSL, which is the actual execution boundary used
+by the runners. The WSL localhost/NAT stderr notice is non-fatal and must be
+recorded separately from its exit code. Under the standard 8 CPU / 12 GiB
+container limits, direct upstream C2/MARSIM roslaunch remained alive for the
+full 35-second observation, with `OOMKilled: false` and only Docker create and
+start events. The current workspace and evidence bind mounts were both
+read-write; the LKH and launch inputs were intentionally read-only. No target,
+selector, QD, RL, RFG, or public navigation trigger was present. Therefore a
+host permission failure, generic WSL/Docker interference, or the small stale
+diagnostic container is not a necessary explanation for the previous symptom.
+
+The remaining unwrapped calls in `run_c2_native_gdb_probe.ps1` were changed to
+the same stderr-safe WSL wrapper and validated by a `StartOnly + NoGdb` run.
+It reported a structured running state rather than a false PowerShell failure.
