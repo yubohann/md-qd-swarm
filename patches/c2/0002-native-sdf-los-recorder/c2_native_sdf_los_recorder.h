@@ -21,7 +21,7 @@ public:
       const std::string& private_target_csv, const std::string& private_output_json,
       int agent_id);
   void recordUpdatedCloud(const sensor_msgs::PointCloud2& message,
-      const Eigen::Vector3d* synchronized_sensor_position, const SDFMap& native_map);
+      const Eigen::Vector3d* synchronized_sensor_position, SDFMap& native_map);
   void recordUnavailableCloud(
       const sensor_msgs::PointCloud2& message, const std::string& input_error);
   void close();
@@ -45,7 +45,7 @@ private:
   static bool parseFinite(const std::string& value, double& output);
   bool loadTargets(const std::string& path);
   std::string queryLos(const Eigen::Vector3d& sensor, const Eigen::Vector3d& target,
-      const SDFMap& native_map, double& resolution);
+      SDFMap& native_map, double& resolution);
   void recordUnavailablePose(const std::string& source_key);
   void addInputError(const std::string& value);
   bool writeJson();

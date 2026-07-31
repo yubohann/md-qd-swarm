@@ -38,7 +38,7 @@ index 0000000..09c0ded
 +      const std::string& private_target_csv, const std::string& private_output_json,
 +      int agent_id);
 +  void recordUpdatedCloud(const sensor_msgs::PointCloud2& message,
-+      const Eigen::Vector3d* synchronized_sensor_position, const SDFMap& native_map);
++      const Eigen::Vector3d* synchronized_sensor_position, SDFMap& native_map);
 +  void recordUnavailableCloud(
 +      const sensor_msgs::PointCloud2& message, const std::string& input_error);
 +  void close();
@@ -62,7 +62,7 @@ index 0000000..09c0ded
 +  static bool parseFinite(const std::string& value, double& output);
 +  bool loadTargets(const std::string& path);
 +  std::string queryLos(const Eigen::Vector3d& sensor, const Eigen::Vector3d& target,
-+      const SDFMap& native_map, double& resolution);
++      SDFMap& native_map, double& resolution);
 +  void recordUnavailablePose(const std::string& source_key);
 +  void addInputError(const std::string& value);
 +  bool writeJson();
@@ -131,7 +131,7 @@ index 0000000..07fc63f
 --- /dev/null
 +++ b/src/swarm_exploration/plan_env/src/c2_native_sdf_los_recorder.cpp
 @@ -0,0 +1,262 @@
-+#include "c2_native_sdf_los_recorder.h"
++#include <plan_env/c2_native_sdf_los_recorder.h>
 +
 +#include <algorithm>
 +#include <cctype>
@@ -267,7 +267,7 @@ index 0000000..07fc63f
 +}
 +
 +std::string NativeSdfLosRecorder::queryLos(const Eigen::Vector3d& sensor,
-+    const Eigen::Vector3d& target, const SDFMap& native_map, double& resolution) {
++    const Eigen::Vector3d& target, SDFMap& native_map, double& resolution) {
 +  if (!finiteVector(sensor) || !finiteVector(target) || !native_map.isInMap(sensor) ||
 +      !native_map.isInMap(target)) return "OUT_OF_MAP";
 +  resolution = native_map.getResolution();
@@ -300,7 +300,7 @@ index 0000000..07fc63f
 +}
 +
 +void NativeSdfLosRecorder::recordUpdatedCloud(const sensor_msgs::PointCloud2& message,
-+    const Eigen::Vector3d* synchronized_sensor_position, const SDFMap& native_map) {
++    const Eigen::Vector3d* synchronized_sensor_position, SDFMap& native_map) {
 +  if (!enabled_ || closed_) return;
 +  const std::string key = sourceKey(message, agent_id_);
 +  if (std::any_of(verdicts_.begin(), verdicts_.end(), [&](const Verdict& row) {

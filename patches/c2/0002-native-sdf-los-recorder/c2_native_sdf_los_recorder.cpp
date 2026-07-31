@@ -1,4 +1,4 @@
-#include "c2_native_sdf_los_recorder.h"
+#include <plan_env/c2_native_sdf_los_recorder.h>
 
 #include <algorithm>
 #include <cctype>
@@ -134,7 +134,7 @@ bool NativeSdfLosRecorder::initialize(const std::string& scene_id,
 }
 
 std::string NativeSdfLosRecorder::queryLos(const Eigen::Vector3d& sensor,
-    const Eigen::Vector3d& target, const SDFMap& native_map, double& resolution) {
+    const Eigen::Vector3d& target, SDFMap& native_map, double& resolution) {
   if (!finiteVector(sensor) || !finiteVector(target) || !native_map.isInMap(sensor) ||
       !native_map.isInMap(target)) return "OUT_OF_MAP";
   resolution = native_map.getResolution();
@@ -167,7 +167,7 @@ void NativeSdfLosRecorder::recordUnavailablePose(const std::string& source_key) 
 }
 
 void NativeSdfLosRecorder::recordUpdatedCloud(const sensor_msgs::PointCloud2& message,
-    const Eigen::Vector3d* synchronized_sensor_position, const SDFMap& native_map) {
+    const Eigen::Vector3d* synchronized_sensor_position, SDFMap& native_map) {
   if (!enabled_ || closed_) return;
   const std::string key = sourceKey(message, agent_id_);
   if (std::any_of(verdicts_.begin(), verdicts_.end(), [&](const Verdict& row) {
