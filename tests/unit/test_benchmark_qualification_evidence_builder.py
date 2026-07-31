@@ -14,40 +14,40 @@ def _load_builder():
     return module
 
 
-def test_missing_marvel_checkout_is_not_reported_as_a_historical_reproduction():
+def test_missing_caric_checkout_is_not_reported_as_a_historical_reproduction():
     root = Path(__file__).resolve().parents[2]
     builder = _load_builder()
     row = {
-        "benchmark_id": "marvel",
-        "spatial_dimension": 2,
-        "checkout": "external/baselines/marvel",
-        "commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
-        "license_status": "clear",
+        "benchmark_id": "caric",
+        "spatial_dimension": 3,
+        "checkout": "external/baselines/caric-mission",
+        "commit": "f051ae630c5dda1b750bdc717fa467650e2b30e7",
+        "license_status": "unresolved",
         "claim_limit": "test",
         "scores": {},
         "score_justifications": {},
     }
-    report = builder._marvel(root, row)
+    report = builder._static_repository_candidate(root, row)
     assert report["source_locked"] is False
     assert report["reproduction_status"] == "not_deployed"
     assert report["reproduction_attempted"] is False
     assert report["evidence_artifacts"] == []
 
 
-def test_missing_falcon_checkout_is_not_reported_as_a_historical_reproduction():
+def test_missing_aerial_gym_checkout_is_not_reported_as_a_historical_reproduction():
     root = Path(__file__).resolve().parents[2]
     builder = _load_builder()
     row = {
-        "benchmark_id": "falcon",
+        "benchmark_id": "aerial-gym-simulator",
         "spatial_dimension": 3,
-        "checkout": "external/baselines/falcon-official",
-        "commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
-        "license_status": "unresolved",
+        "checkout": "external/baselines/aerial-gym-simulator",
+        "commit": "f0d0f05283f7897bab5a1bcc7b19b91cebbab218",
+        "license_status": "clear",
         "claim_limit": "test",
         "scores": {},
         "score_justifications": {},
     }
-    report = builder._falcon(root, row)
+    report = builder._static_repository_candidate(root, row)
     assert report["source_locked"] is False
     assert report["reproduction_status"] == "not_deployed"
     assert report["reproduction_attempted"] is False

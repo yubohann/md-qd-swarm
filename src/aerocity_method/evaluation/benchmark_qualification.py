@@ -7,9 +7,9 @@ from typing import Any
 
 from aerocity_method.contracts.io import finite_number, require_identifier
 
-QUALIFICATION_SCHEMA_VERSION = "benchmark-qualification-v2"
-REPRODUCTION_STATES = frozenset({"passed", "failed", "not_run"})
-ADAPTER_STATES = frozenset({"passed", "partial", "not_run"})
+QUALIFICATION_SCHEMA_VERSION = "benchmark-qualification-v3"
+REPRODUCTION_STATES = frozenset({"passed", "failed", "not_run", "not_deployed"})
+ADAPTER_STATES = frozenset({"passed", "partial", "not_run", "not_deployed"})
 LEAKAGE_STATES = frozenset({"passed", "failed", "not_run"})
 LICENSE_STATES = frozenset({"clear", "restricted", "unresolved"})
 
@@ -107,7 +107,10 @@ class BenchmarkCandidateEvidence:
         for name in ("source_locked", "reproduction_attempted"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be boolean")
-        if self.reproduction_status != "not_run" and not self.reproduction_attempted:
+        if (
+            self.reproduction_status not in {"not_run", "not_deployed"}
+            and not self.reproduction_attempted
+        ):
             raise ValueError("a reproduction result requires an attempted run")
         if not isinstance(self.scenario_count, int) or self.scenario_count < 0:
             raise ValueError("scenario_count must be a non-negative integer")
@@ -196,14 +199,14 @@ def _evaluate_candidate(
         hard_failures.append("EVIDENCE_ARTIFACTS_MISSING")
     if candidate.reproduction_status == "failed":
         hard_failures.append("REPRODUCTION_FAILED")
-    elif candidate.reproduction_status == "not_run":
+    elif candidate.reproduction_status in {"not_run", "not_deployed"}:
         pending.append("REPRODUCTION_NOT_RUN")
     if candidate.anti_leakage_status == "failed":
         hard_failures.append("ANTI_LEAKAGE_FAILED")
     elif candidate.anti_leakage_status == "not_run":
         pending.append("ANTI_LEAKAGE_NOT_RUN")
-    if candidate.adapter_status == "not_run":
-        pending.append("ADAPTER_NOT_RUN")
+    if candidate.adapter_status != "passed":
+        pending.append("ADAPTER_NOT_READY")
 
     # A terminal hard failure is sufficient to screen a candidate out. Requiring
     # an adapter or leakage experiment after a failed build/license audit would

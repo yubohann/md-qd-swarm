@@ -61,6 +61,42 @@ def test_not_run_candidate_prevents_premature_elimination():
     assert report["eliminated"] == []
 
 
+def test_not_deployed_candidate_is_pending_not_a_false_failure():
+    report = qualify_benchmarks(
+        (
+            candidate("alpha", 5.0),
+            candidate("beta", 4.0),
+            candidate(
+                "gamma",
+                1.0,
+                reproduction_status="not_deployed",
+                reproduction_attempted=False,
+                adapter_status="not_deployed",
+                anti_leakage_status="not_run",
+            ),
+        ),
+        protocol(),
+    )
+    assert report["status"] == "QUALIFICATION_NOT_READY"
+    gamma = next(row for row in report["ranking"] if row["benchmark_id"] == "gamma")
+    assert gamma["pending"] == ["REPRODUCTION_NOT_RUN", "ANTI_LEAKAGE_NOT_RUN", "ADAPTER_NOT_READY"]
+
+
+def test_partial_adapter_cannot_be_selected_as_a_final_candidate():
+    report = qualify_benchmarks(
+        (
+            candidate("alpha", 5.0, adapter_status="partial"),
+            candidate("beta", 4.0),
+            candidate("gamma", 3.0),
+        ),
+        protocol(),
+    )
+    assert report["status"] == "QUALIFICATION_NOT_READY"
+    alpha = next(row for row in report["ranking"] if row["benchmark_id"] == "alpha")
+    assert alpha["pending"] == ["ADAPTER_NOT_READY"]
+    assert not alpha["eligible"]
+
+
 def test_complete_evidence_selects_two_by_frozen_weighted_score():
     report = qualify_benchmarks(
         (candidate("alpha", 5.0), candidate("beta", 4.0), candidate("gamma", 1.0)),

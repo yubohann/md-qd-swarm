@@ -1,42 +1,17 @@
 {
-  "schema_version": "benchmark-qualification-candidates-v2",
+  "schema_version": "benchmark-qualification-candidates-v3",
+  "selection_policy": "three-way source/license/runtime screen; select two only after all measurements complete, then freeze one as the primary external carrier",
   "candidates": [
     {
-      "benchmark_id": "marvel",
-      "spatial_dimension": 2,
-      "checkout": "external/baselines/marvel",
-      "commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
-      "license_status": "clear",
-      "scores": {
-        "task_fit": 3.8,
-        "scene_diversity": 4.2,
-        "sensor_realism": 3.0,
-        "multi_agent_fault": 2.5,
-        "strong_baseline": 4.5,
-        "reproducibility": 4.0,
-        "migration_cost": 4.5,
-        "license": 5.0,
-        "anti_leakage": 4.0
-      },
-      "score_justifications": {
-        "task_fit": "Native multi-robot exploration and waypoint-heading decisions fit the low-cost development interface, but the task is planar rather than 3D aerial search.",
-        "scene_diversity": "The checkout contains 4000 training maps and 100 test maps; one smoke map is excluded, leaving 99 frozen test maps from the same planar generator family.",
-        "sensor_realism": "The simulator enforces range, heading and constrained FoV over occupancy geometry, but it does not provide a physics-grade depth or LiDAR sensor.",
-        "multi_agent_fault": "The policy supports multiple robots, but native agent deletion, health evidence and fault continuation are absent and require an adapter-level test.",
-        "strong_baseline": "ICRA 2025 MARVEL paper and official MIT repository are verifiable, but the local checkout is currently absent; it is not a deployed baseline.",
-        "reproducibility": "Historical smoke evidence is retained, but the checkout is absent and must be restored and re-audited before any claim of local reproducibility.",
-        "migration_cost": "Pure Python simulator, checkpoint and existing candidate adapter make iteration inexpensive compared with ROS simulators.",
-        "license": "The repository carries an MIT license.",
-        "anti_leakage": "Training and upstream test directories are separate and the exact smoke map is excluded in the v2 protocol; a separate validation family is still required for final training."
-      },
-      "claim_limit": "Optional two-dimensional constrained-FoV diagnostic only. It is not deployed and cannot establish 3D aerial-search performance."
-    },
-    {
       "benchmark_id": "c2-explorer-marsim",
+      "role": "external_3d_final_candidate",
+      "repository": "Robotics-STAR-Lab/C2-Explorer",
+      "paper": "arXiv:2603.07699 (preprint; repository reports conditional IROS 2026 acceptance, not a proceedings claim)",
       "spatial_dimension": 3,
       "checkout": "external/baselines/c2-explorer",
       "commit": "fd1c76a49a4453f91da4984e123b56932c5382f3",
       "license_status": "clear",
+      "declared_scenes": ["cubicle_office", "open_plan_office", "octa_maze"],
       "scores": {
         "task_fit": 4.8,
         "scene_diversity": 3.2,
@@ -49,47 +24,85 @@
         "anti_leakage": 3.5
       },
       "score_justifications": {
-        "task_fit": "Native 3D multi-UAV exploration, task allocation and trajectory execution closely match the intended external task.",
-        "scene_diversity": "Three structurally different MARSIM scenes exist and all now have public task-progress smoke evidence, but this is much smaller than MARVEL and independent generated holdouts remain necessary.",
-        "sensor_realism": "LiDAR point clouds, occlusion and quadrotor dynamics are present; local qualification uses the upstream CPU PCL renderer because the upstream OpenGL renderer crashes headlessly.",
-        "multi_agent_fault": "The source natively supports multiple UAVs and communication-aware allocation, but explicit agent-loss injection is not yet connected.",
-        "strong_baseline": "The 2026 C2-Explorer method and its task-native planner are available at a locked Apache-2.0 commit.",
-        "reproducibility": "ROS packages compile and the CPU PCL compatibility runner passes frozen two-UAV cases on cubicle_office and octa_maze with upstream scene-specific starts and 16 CPUs. C²a now also gives a single cubicle_office 8-target feasibility bracket. Exact upstream OpenGL rendering, C²b runtime opportunity closure, C²c baseline matrix and a method adapter remain pending.",
-        "migration_cost": "ROS Noetic, MARSIM, LKH, large CPU demand and renderer compatibility boundaries make integration expensive.",
-        "license": "The repository carries an Apache-2.0 license.",
-        "anti_leakage": "Development, frozen-test and diagnostic scenes are disjoint in the adapter contract, but the small scene count limits holdout strength."
+        "task_fit": "Native 3D multi-UAV exploration, task allocation, LiDAR and trajectory execution closely match the intended external task.",
+        "scene_diversity": "Three structurally different MARSIM scenes are public, but independent generated holdouts remain necessary.",
+        "sensor_realism": "The upstream chain includes LiDAR point clouds, occlusion, collision geometry, quadrotor dynamics and PID execution.",
+        "multi_agent_fault": "Multiple UAVs and communication-aware allocation exist; explicit agent-loss continuation still requires a controlled adapter.",
+        "strong_baseline": "A task-native 2026 C2-Explorer method and locked Apache-2.0 source are available.",
+        "reproducibility": "Local CPU/PCL smoke and feasibility evidence exist, but runtime opportunity closure, baseline matrix and method adapter remain pending.",
+        "migration_cost": "ROS Noetic, MARSIM, LKH, renderer boundaries and high CPU demand make integration expensive.",
+        "license": "The locked C2-Explorer repository reports Apache-2.0; all separately downloaded assets still require a closure audit.",
+        "anti_leakage": "Public map geometry is separated from evaluator-private targets in the local contract, but the small official scene count limits holdout strength."
       },
-      "claim_limit": "CPU PCL runtime and public occupied-surface progress evidence exist, plus a single 2-UAV, 30-second, 8-target evaluator-only feasibility bracket on cubicle_office. Exact upstream OpenGL rendering, multi-scene target validity, runtime candidate closure, method-scale comparison and a QD+RL adapter are not claimed."
+      "claim_limit": "External 3D carrier candidate only until C2b runtime opportunity closure, C2c fair baselines, map-family admission and method-scale evaluation pass."
     },
     {
-      "benchmark_id": "falcon",
+      "benchmark_id": "caric",
+      "role": "external_3d_final_candidate",
+      "repository": "ntu-aris/caric_mission",
+      "paper": "IEEE Robotics & Automation Magazine 33(2), 2026, DOI:10.1109/MRA.2025.3584341",
       "spatial_dimension": 3,
-      "checkout": "external/baselines/falcon-official",
-      "commit": "312eb4d32c6c7af1a482f94a0a204aa2bb150cca",
+      "checkout": "external/baselines/caric-mission",
+      "commit": "f051ae630c5dda1b750bdc717fa467650e2b30e7",
       "license_status": "unresolved",
+      "declared_scenes": ["hangar", "warehouse", "office", "construction_site"],
       "scores": {
-        "task_fit": 3.0,
-        "scene_diversity": 2.7,
-        "sensor_realism": 4.2,
-        "multi_agent_fault": 0.5,
-        "strong_baseline": 4.5,
-        "reproducibility": 4.2,
-        "migration_cost": 1.0,
-        "license": 0.0,
-        "anti_leakage": 2.5
+        "task_fit": 4.6,
+        "scene_diversity": 4.6,
+        "sensor_realism": 4.5,
+        "multi_agent_fault": 3.7,
+        "strong_baseline": 4.8,
+        "reproducibility": 2.0,
+        "migration_cost": 2.2,
+        "license": 0.5,
+        "anti_leakage": 4.5
       },
       "score_justifications": {
-        "task_fit": "The task is 3D aerial exploration, but the released pipeline is single-UAV and lacks the multi-agent decision surface required by the method.",
-        "scene_diversity": "The repository includes six provided maps, but only duplex_office and power_plant are configured as native 3D tasks; custom maps are supported but have not yet been admitted.",
-        "sensor_realism": "Mesh and CUDA point-cloud rendering provide relevant geometry and occlusion when the stack is runnable.",
-        "multi_agent_fault": "No native multi-UAV allocation or agent-loss continuation interface is present.",
-        "strong_baseline": "FALCON is a peer-reviewed IEEE Transactions on Robotics exploration planner with an official repository.",
-        "reproducibility": "Historical build/smoke evidence is retained, but the local checkout is currently absent and must be restored and re-audited before any claim of local reproducibility.",
-        "migration_cost": "Open3D, CUDA, ROS Noetic, GPU/EGL settings and an RTX-specific compatibility patch create high build and maintenance cost.",
-        "license": "No root license file was found, so reuse rights remain unresolved.",
-        "anti_leakage": "Scene families can be separated, but no method adapter or frozen evaluator contract was completed before terminal screening."
+        "task_fit": "The reviewed benchmark covers heterogeneous multi-UAV inspection with physical collision, camera-FoV perception and LOS communication.",
+        "scene_diversity": "The challenge provides multiple structured inspection scenarios and hidden evaluation scenarios.",
+        "sensor_realism": "Camera-FoV visibility, physical collision and communication visibility are part of the task contract rather than distance-only discovery.",
+        "multi_agent_fault": "Heterogeneous multi-UAV planning is relevant, but explicit mid-episode vehicle-loss continuation must be added as a separate diagnostic.",
+        "strong_baseline": "The benchmark paper is peer reviewed in IEEE RAM and publishes a task-native ROS stack and baseline launch path.",
+        "reproducibility": "A full local build and dependency closure have not yet been completed and must not be inferred from the paper or website.",
+        "migration_cost": "ROS1, simulator, mission stack and heterogeneous asset dependencies require substantial isolation work.",
+        "license": "The main mission repository is GPL-2.0 and related simulator/asset repositories expose null or NOASSERTION license metadata; redistribution closure is unresolved.",
+        "anti_leakage": "Hidden evaluation scenarios are a positive precedent, but our evaluator-private target contract must still be applied without reading challenge truth."
       },
-      "claim_limit": "Single-UAV 3D planning reference only. It is not locally deployed, lacks native multi-UAV allocation/fault continuation/QD-RL action selection, and root licensing remains unresolved."
+      "claim_limit": "Strong external benchmark candidate, but cannot enter the final matrix unless the full source/asset license closure and a reproducible local adapter are cleared."
+    },
+    {
+      "benchmark_id": "aerial-gym-simulator",
+      "role": "high_throughput_3d_training_carrier",
+      "repository": "ntnu-arl/aerial_gym_simulator",
+      "paper": "IEEE Robotics and Automation Letters 10(4), 2025, DOI:10.1109/LRA.2025.3548507",
+      "spatial_dimension": 3,
+      "checkout": "external/baselines/aerial-gym-simulator",
+      "commit": "f0d0f05283f7897bab5a1bcc7b19b91cebbab218",
+      "license_status": "clear",
+      "declared_scenes": ["procedural_training_family", "frozen_holdout_family"],
+      "scores": {
+        "task_fit": 3.7,
+        "scene_diversity": 4.8,
+        "sensor_realism": 4.5,
+        "multi_agent_fault": 2.5,
+        "strong_baseline": 4.5,
+        "reproducibility": 1.0,
+        "migration_cost": 3.5,
+        "license": 5.0,
+        "anti_leakage": 3.0
+      },
+      "score_justifications": {
+        "task_fit": "The framework is a 3D multirotor simulator and RL carrier, but it is not an existing disaster-search benchmark and requires our target/evidence contract.",
+        "scene_diversity": "Procedural assets and configurable tasks support many layout families and domain randomization, subject to our own split audit.",
+        "sensor_realism": "GPU ray-casting depth, LiDAR-like sensing and segmentation are available, but their exact observation semantics must be audited before target claims.",
+        "multi_agent_fault": "Parallel multirotor simulation supports batched agents; native task-level fault continuation and heterogeneous search allocation are not supplied.",
+        "strong_baseline": "The peer-reviewed RA-L framework and official BSD-3-Clause repository provide a credible high-throughput training reference.",
+        "reproducibility": "The repository is not yet installed in the local Isaac environment; import, physics, sensor and reset smokes are pending.",
+        "migration_cost": "It is lighter than ROS/MARSIM for large training sweeps, but Isaac Gym/IsaacLab version compatibility is a material risk.",
+        "license": "The official repository reports BSD-3-Clause; each added scene asset remains separately auditable.",
+        "anti_leakage": "It can support train/validation/holdout families, but those splits and evaluator-private targets must be implemented by this project."
+      },
+      "claim_limit": "Training and mechanism-screening carrier only until a real-search task contract, reset audit, target anti-leakage audit and independent holdout are implemented. It cannot alone support final external benchmark claims."
     }
   ]
 }

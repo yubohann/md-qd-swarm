@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.adapters.c2 import C2_RUNTIME_SCHEMA_VERSION, C2Protocol
-from aerocity_method.adapters.marvel import MarvelProtocol
 from aerocity_method.contracts.io import read_json_object, write_json_atomic
 
 
@@ -67,37 +66,38 @@ def _not_deployed_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
     return candidate
 
 
-def _marvel(root: Path, row: dict[str, Any]) -> dict[str, Any]:
-    if _git_head(root / str(row["checkout"])) != row["commit"]:
-        return _not_deployed_candidate(root, row)
+def _static_repository_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+    """Audit source identity only; never infer runtime success from metadata."""
     candidate = _base_candidate(root, row)
-    protocol = MarvelProtocol.load(root / "configs" / "external" / "marvel_protocol.json")
-    audit = protocol.audit_checkout(root / str(row["checkout"]))
-    smoke_path = root / "reports" / "external-smoke" / "marvel.json"
-    smoke = read_json_object(smoke_path) if smoke_path.is_file() else {}
-    audit.update(
-        {
-            "schema_version": "marvel-qualification-audit-v1",
-            "smoke_status": smoke.get("status", "MISSING"),
-            "clean_test_map_count": audit.get("evaluable_test_map_count", 0),
-        }
+    checkout = root / str(row["checkout"])
+    if _git_head(checkout) != row["commit"]:
+        return _not_deployed_candidate(root, row)
+
+    manifest_path = (
+        root
+        / "reports"
+        / "benchmark-qualification"
+        / str(row["benchmark_id"])
+        / "source-audit.json"
     )
-    audit_path = root / "reports" / "benchmark-qualification" / "marvel" / "audit.json"
-    write_json_atomic(audit_path, audit)
-    passed = audit["status"] == "PASS" and smoke.get("status") == "PASS"
+    manifest = {
+        "schema_version": "benchmark-source-audit-v1",
+        "benchmark_id": str(row["benchmark_id"]),
+        "locked_commit": _git_head(checkout),
+        "source_only": True,
+        "claim_limit": (
+            "Source identity only; no build, runtime, adapter or benchmark result is claimed."
+        ),
+    }
+    write_json_atomic(manifest_path, manifest)
     candidate.update(
         {
-            "reproduction_status": "passed" if passed else "not_run",
-            "reproduction_attempted": smoke_path.is_file(),
-            "adapter_status": "partial",
-            "anti_leakage_status": "passed" if audit["status"] == "PASS" else "failed",
-            "scenario_count": int(audit.get("evaluable_test_map_count", 0)),
-            "evidence_artifacts": [
-                "reports/benchmark-qualification/marvel/audit.json",
-                "reports/external-smoke/marvel.json",
-                "external/smoke/marvel/episode-0.json",
-                "external/smoke/marvel/native-baselines.json",
-            ],
+            "reproduction_status": "not_run",
+            "reproduction_attempted": False,
+            "adapter_status": "not_run",
+            "anti_leakage_status": "not_run",
+            "scenario_count": 0,
+            "evidence_artifacts": [str(manifest_path.relative_to(root)).replace("\\", "/")],
         }
     )
     return candidate
@@ -167,95 +167,6 @@ def _c2(root: Path, row: dict[str, Any]) -> dict[str, Any]:
     return candidate
 
 
-def _falcon(root: Path, row: dict[str, Any]) -> dict[str, Any]:
-    if _git_head(root / str(row["checkout"])) != row["commit"]:
-        return _not_deployed_candidate(root, row)
-    candidate = _base_candidate(root, row)
-    build_cases = [
-        "upstream-noetic-build-r3",
-        "upstream-noetic-build-r4",
-        "upstream-noetic-build-r5",
-    ]
-    runtime_cases = ["runtime-power-plant-r2", "runtime-duplex-office-r2"]
-    evidence: list[str] = []
-    for case_id in build_cases:
-        evidence.extend(
-            [
-                f"reports/benchmark-qualification/falcon/{case_id}/summary.json",
-                f"reports/benchmark-qualification/falcon/{case_id}/build.log",
-                f"reports/benchmark-qualification/falcon/{case_id}/container-inspect.json",
-                f"reports/benchmark-qualification/falcon/{case_id}/compatibility.diff",
-            ]
-        )
-    for case_id in runtime_cases:
-        evidence.extend(
-            [
-                f"reports/benchmark-qualification/falcon/{case_id}/summary.json",
-                f"reports/benchmark-qualification/falcon/{case_id}/roslaunch.log",
-                f"reports/benchmark-qualification/falcon/{case_id}/container-inspect.json",
-            ]
-        )
-    records = [_artifact(root, relative) for relative in evidence]
-    build_summaries = [
-        read_json_object(
-            root / "reports" / "benchmark-qualification" / "falcon" / case_id / "summary.json"
-        )
-        for case_id in build_cases
-    ]
-    runtime_summaries = [
-        read_json_object(
-            root / "reports" / "benchmark-qualification" / "falcon" / case_id / "summary.json"
-        )
-        for case_id in runtime_cases
-    ]
-    clean_build_passed = build_summaries[-1].get("status") == "PASS"
-    passed_runtime_maps = sorted(
-        str(summary["map_name"])
-        for summary in runtime_summaries
-        if summary.get("status") == "PASS"
-    )
-    runtime_passed = len(passed_runtime_maps) == len(runtime_cases)
-    attempted = True
-    passed = clean_build_passed and runtime_passed
-    audit = {
-        "schema_version": "falcon-qualification-audit-v2",
-        "status": "PASSED_WITH_LIMITS" if passed else "FAILED",
-        "artifacts": records,
-        "license_status": "unresolved",
-        "clean_build_passed": clean_build_passed,
-        "passed_runtime_maps": passed_runtime_maps,
-        "observed_adaptations": [
-            "compute_61/sm_61 changed to compute_89/sm_89 in an isolated build copy",
-            "tf_conversions installed in the dependency image",
-            "Open3D resource path mounted for the mesh renderer",
-            "NVIDIA graphics capabilities and surfaceless EGL enabled for mesh runtime",
-        ],
-        "observed_limitations": [
-            "single UAV only",
-            "no native fault continuation or multi-UAV allocation",
-            "no QD/RL or target-search evaluation surface",
-            "only two provided maps are configured as native 3D tasks",
-            "root license file remains absent",
-        ],
-        "claim_limit": candidate["claim_limit"],
-    }
-    write_json_atomic(
-        root / "reports" / "benchmark-qualification" / "falcon" / "audit.json", audit
-    )
-    candidate.update(
-        {
-            "reproduction_status": "passed" if passed else "failed",
-            "reproduction_attempted": attempted,
-            "adapter_status": "partial",
-            "anti_leakage_status": "not_run",
-            "scenario_count": len(passed_runtime_maps),
-            "evidence_artifacts": evidence
-            + ["reports/benchmark-qualification/falcon/audit.json"],
-        }
-    )
-    return candidate
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
@@ -267,9 +178,13 @@ def main() -> int:
     config = read_json_object(
         root / "configs" / "external" / "benchmark_qualification_candidates.json"
     )
-    if config.get("schema_version") != "benchmark-qualification-candidates-v2":
+    if config.get("schema_version") != "benchmark-qualification-candidates-v3":
         raise ValueError("benchmark candidate configuration schema mismatch")
-    builders = {"marvel": _marvel, "c2-explorer-marsim": _c2, "falcon": _falcon}
+    builders = {
+        "c2-explorer-marsim": _c2,
+        "caric": _static_repository_candidate,
+        "aerial-gym-simulator": _static_repository_candidate,
+    }
     candidates = []
     for row in config.get("candidates", ()):
         identifier = str(row["benchmark_id"])
@@ -280,7 +195,7 @@ def main() -> int:
     write_json_atomic(
         output,
         {
-            "schema_version": "benchmark-qualification-evidence-v2",
+            "schema_version": "benchmark-qualification-evidence-v3",
             "candidates": candidates,
         },
     )
