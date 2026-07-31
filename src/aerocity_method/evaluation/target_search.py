@@ -20,6 +20,7 @@ from aerocity_method.contracts.privacy import walk_public_payload
 TARGET_SEARCH_SCHEMA_VERSION = "target-search-evaluator-v1"
 Point3 = tuple[float, float, float]
 LineOfSightChecker = Callable[[Point3, Point3], bool]
+SampleEligibilityChecker = Callable[["PrivateTargetTruth", "ObservationWitness"], tuple[str, ...]]
 
 
 def _point3(raw: Any, name: str) -> Point3:
@@ -489,7 +490,7 @@ def summarize_confirmed_recall(
     )
 
 
-def _sample_reasons(
+def sample_legality_reasons(
     target: PrivateTargetTruth,
     witness: ObservationWitness,
     contract: SearchSensorContract,
@@ -531,7 +532,7 @@ def _opportunities_for_target(
     target: PrivateTargetTruth,
     witnesses: Iterable[ObservationWitness],
     contract: SearchSensorContract,
-    line_of_sight: LineOfSightChecker,
+    sample_reasons: SampleEligibilityChecker,
     rejections: Counter[str],
 ) -> tuple[OpportunityWitness, ...]:
     opportunities: list[OpportunityWitness] = []
@@ -561,7 +562,7 @@ def _opportunities_for_target(
         for witness in sorted(
             by_agent[agent_id], key=lambda row: (row.timestamp_seconds, row.source_observation_id)
         ):
-            reasons = _sample_reasons(target, witness, contract, line_of_sight)
+            reasons = sample_reasons(target, witness)
             if reasons:
                 flush(streak)
                 streak = []
@@ -580,16 +581,17 @@ def _opportunities_for_target(
     return tuple(opportunities)
 
 
-def compile_opportunities(
+def compile_opportunities_with_sample_checker(
     task: PrivateSearchTask,
     witnesses: Iterable[ObservationWitness],
-    line_of_sight: LineOfSightChecker,
+    sample_reasons: SampleEligibilityChecker,
 ) -> OpportunityAudit:
-    """Compile legal opportunity witnesses from public poses and private target truth.
+    """Compile opportunities using an evaluator-owned per-sample legality checker.
 
-    Any duplicate source ID or cross-episode sample invalidates the complete
-    audit.  This is intentionally fail-closed: a partial report cannot be used
-    to admit an evaluation task.
+    This extension keeps source-observation binding in one place while letting an
+    external runtime adapter supply a stronger LOS proof than an approximate
+    point-cloud ray march.  The checker remains evaluator-side and receives the
+    private target plus the public observation only for this one audit.
     """
 
     observations = tuple(witnesses)
@@ -616,7 +618,7 @@ def compile_opportunities(
             target,
             observations,
             task.sensor_contract,
-            line_of_sight,
+            sample_reasons,
             rejections,
         )
     )
@@ -628,4 +630,25 @@ def compile_opportunities(
         observable_targets=observable_targets,
         opportunities=opportunities,
         rejection_counts=tuple(rejections.items()),
+    )
+
+
+def compile_opportunities(
+    task: PrivateSearchTask,
+    witnesses: Iterable[ObservationWitness],
+    line_of_sight: LineOfSightChecker,
+) -> OpportunityAudit:
+    """Compile legal opportunity witnesses from public poses and private target truth.
+
+    Any duplicate source ID or cross-episode sample invalidates the complete
+    audit.  This is intentionally fail-closed: a partial report cannot be used
+    to admit an evaluation task.
+    """
+
+    return compile_opportunities_with_sample_checker(
+        task,
+        witnesses,
+        lambda target, witness: sample_legality_reasons(
+            target, witness, task.sensor_contract, line_of_sight
+        ),
     )

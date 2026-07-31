@@ -14,6 +14,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from aerocity_method.adapters.c2_native_sdf_los import (
+    compile_native_sdf_opportunities,
+    evidence_from_evaluator_private_dict,
+)
 from aerocity_method.adapters.c2_private_opportunity_calibration import C2PcdLineOfSight
 from aerocity_method.adapters.c2_private_target_candidates import (
     C2CandidateGenerationContract,
@@ -94,6 +98,7 @@ def audit(
     *,
     config_path: Path,
     evaluation_horizon_seconds: float,
+    native_sdf_los_path: Path | None = None,
 ) -> dict[str, Any]:
     raw_witness = read_json_object(private_witness_path)
     if raw_witness.get("evaluation_timestamp_semantics") != (
@@ -129,7 +134,35 @@ def audit(
     if config.get("schema_version") != "c2-private-target-generator-v1":
         raise ValueError("C2 runtime target configuration schema mismatch")
     task, grid = _private_task(root, config, scene_id, artifact.episode_id)
-    opportunity = compile_opportunities(task, artifact.witnesses, C2PcdLineOfSight(grid))
+    if native_sdf_los_path is None:
+        opportunity = compile_opportunities(task, artifact.witnesses, C2PcdLineOfSight(grid))
+        geometry_evidence = {
+            "source": "frozen-pcd-approximation",
+            "admission_status": "NOT_ADMISSIBLE_FOR_C2B",
+        }
+    else:
+        native_evidence = evidence_from_evaluator_private_dict(
+            read_json_object(native_sdf_los_path)
+        )
+        opportunity = compile_native_sdf_opportunities(
+            task, artifact.witnesses, native_evidence
+        )
+        geometry_evidence = native_evidence.to_evaluator_aggregate()
+    if opportunity.input_errors:
+        return {
+            "schema_version": "c2-runtime-opportunity-audit-v1",
+            "benchmark_id": "C2-Explorer-MARSIM",
+            "scene_id": scene_id,
+            "runtime_observation": aggregate,
+            "geometry_evidence": geometry_evidence,
+            "opportunity_audit": opportunity.to_evaluator_aggregate(),
+            "status": "NOT_READY",
+            "reason": "OPPORTUNITY_LINEAGE_INVALID",
+            "claim_limit": (
+                "No score is emitted when the evaluator cannot bind every required native "
+                "SDF LOS verdict to runtime observation lineage."
+            ),
+        }
     score = summarize_confirmed_recall(
         task,
         opportunity,
@@ -140,6 +173,7 @@ def audit(
         "benchmark_id": "C2-Explorer-MARSIM",
         "scene_id": scene_id,
         "runtime_observation": aggregate,
+        "geometry_evidence": geometry_evidence,
         "opportunity_audit": opportunity.to_evaluator_aggregate(),
         "confirmed_recall": score.to_evaluator_aggregate(),
         "status": "PASS",
@@ -160,6 +194,11 @@ def main() -> int:
         default=ROOT / "configs" / "external" / "c2_private_target_generation.json",
     )
     parser.add_argument("--evaluation-horizon-seconds", type=float, default=30.0)
+    parser.add_argument(
+        "--native-sdf-los",
+        type=Path,
+        help="Evaluator-private C2 live-SDF LOS ledger; without it the result remains diagnostic.",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.evaluation_horizon_seconds <= 0.0:
@@ -169,6 +208,9 @@ def main() -> int:
         args.private_witness.resolve(),
         config_path=args.config.resolve(),
         evaluation_horizon_seconds=args.evaluation_horizon_seconds,
+        native_sdf_los_path=(
+            args.native_sdf_los.resolve() if args.native_sdf_los is not None else None
+        ),
     )
     write_json_atomic(args.output, report)
     print(json.dumps({"status": report["status"], "output": str(args.output)}))
