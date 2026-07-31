@@ -17,3 +17,10 @@ private_eval/
 # Third-party checkouts, their build products, and tool-specific environments
 # are reproducible from the locked manifests but are not project source.
 /external/
+
+# C2 overlay runtime directories contain local selector IDs, sensor-lineage
+# witnesses and ROS logs. Commit only target-free aggregate JSON reports in
+# reports/benchmark-qualification/c2/ whose names start with "overlay-".
+/reports/benchmark-qualification/c2/c2-native-mask-*/
+/reports/benchmark-qualification/c2/c2-overlay-*/
+/reports/benchmark-qualification/c2/overlay-runtime-*/

@@ -8,6 +8,8 @@
   "runtime_observation_gate_path": "reports/benchmark-qualification/c2/runtime-observation-gate-v1.json",
   "scene_reset_audit_path": "reports/benchmark-qualification/c2/scene-reset-gate-v1.json",
   "overlay_schema_gate_path": "reports/benchmark-qualification/c2/overlay-schema-audit-v1.json",
+  "overlay_runtime_admission_path": "reports/benchmark-qualification/c2/overlay-runtime-admission-v1.json",
+  "overlay_candidate_diversity_audit_path": "reports/benchmark-qualification/c2/overlay-candidate-diversity-v1.json",
   "feasibility_bracket_path": "reports/benchmark-qualification/c2/feasibility-bracket-v1/bracket-audit.json",
   "required_open_blockers": [
     {
@@ -19,11 +21,6 @@
       "blocker_id": "MULTI_SCENE_TARGET_VALIDITY_MISSING",
       "reason": "The feasibility bracket establishes one cubicle_office target instance only; target generation, legality and difficulty are not yet audited across the registered scene split.",
       "required_evidence": ["per-scene target aggregates", "multi-scene private/public separation audit", "holdout target validity report"]
-    },
-    {
-      "blocker_id": "OVERLAY_RUNTIME_ADMISSION_MISSING",
-      "reason": "The static high-level action schema is audited, but no independently built C++ overlay has yet generated candidates, validated a route or arbitrated runtime ownership.",
-      "required_evidence": ["isolated overlay worktree", "native candidate generation and route validation", "single-owner runtime smoke", "paired native/overlay receipt lineage"]
     },
     {
       "blocker_id": "RUNTIME_CANDIDATE_DIVERSITY_MISSING",

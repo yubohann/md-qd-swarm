@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$CaseId,
-    [ValidateSet('cubicle_office')][string]$Map = 'cubicle_office',
+    [ValidateSet('cubicle_office', 'open_plan_office', 'octa_maze')][string]$Map = 'cubicle_office',
     [ValidateRange(2, 16)][int]$Cpus = 8,
     [ValidateRange(4, 14)][int]$MemoryGb = 12,
     [ValidateRange(6, 18)][int]$MemorySwapGb = 14,
@@ -13,7 +13,8 @@ param(
     [ValidateSet('host_after_warmup', 'container_timed')][string]$TriggerMode = 'host_after_warmup',
     [ValidateRange(0, 30)][int]$TriggerLaunchDelaySeconds = 0,
     [ValidateSet('none', 'odom_cloud')][string]$TriggerSubscriberProfile = 'none',
-    [ValidateRange(0, 55)][int]$TriggerPostPublishObserveSeconds = 0
+    [ValidateRange(0, 55)][int]$TriggerPostPublishObserveSeconds = 0,
+    [switch]$AllowFrozenHoldout
 )
 
 $ErrorActionPreference = 'Stop'
@@ -133,6 +134,35 @@ if ($CaseId -notmatch '^[A-Za-z0-9_-]{1,100}$') {
     throw 'CaseId must be an ASCII identifier containing only letters, digits, underscore, or hyphen'
 }
 
+# These are the upstream scene-launch positions, not convenient coordinates
+# shared across maps.  A run on the wrong side of a map is invalid evidence.
+$sceneProfile = switch ($Map) {
+    'cubicle_office' {
+        [PSCustomObject]@{
+            role = 'development'
+            initial_positions = @{ agent_1 = @(-13.5, 0.0, 1.0); agent_2 = @(-13.5, -1.0, 1.0) }
+        }
+    }
+    'open_plan_office' {
+        [PSCustomObject]@{
+            role = 'diagnostic_only'
+            initial_positions = @{ agent_1 = @(5.0, 1.0, 1.0); agent_2 = @(3.0, 1.0, 1.0) }
+        }
+    }
+    'octa_maze' {
+        [PSCustomObject]@{
+            role = 'frozen_holdout'
+            initial_positions = @{ agent_1 = @(-14.0, 2.6, 1.0); agent_2 = @(-14.0, -2.3, 1.0) }
+        }
+    }
+}
+if ($sceneProfile.role -eq 'frozen_holdout' -and -not $AllowFrozenHoldout) {
+    throw 'octa_maze is frozen holdout. Pass -AllowFrozenHoldout only for a registered, non-development evaluation run.'
+}
+$initialPositions = $sceneProfile.initial_positions
+$agent1Start = @($initialPositions.agent_1)
+$agent2Start = @($initialPositions.agent_2)
+
 $root = Split-Path -Parent $PSScriptRoot
 $overlay = Join-Path $root 'external\overlays\c2-rfg-overlay'
 $overlayLaunch = Join-Path $root 'configs\external\c2_container\c2_overlay_cpu_2uav.launch'
@@ -143,7 +173,11 @@ $trigger = Join-Path $root 'scripts\external_smoke_helpers\c2_overlay_trigger.py
 $lockedBuild = Join-Path (Join-Path (Split-Path -Parent $root) 'aerocity-method') 'external\build\c2-explorer-docker'
 $workspace = if ($RuntimeBuild -eq 'overlay') { $overlay } else { $lockedBuild }
 $launch = if ($RuntimeBuild -eq 'overlay') { $overlayLaunch } else { $nativeLaunch }
-$lkh = Join-Path $workspace 'external-tools\LKH'
+# C2 expects LKH at /usr/local/bin/LKH, but its catkin workspace does not
+# build that external executable. Keep the overlay source tree isolated and
+# mount the separately locked, hash-recorded solver used by the native build.
+$lkhWorkspace = if ($RuntimeBuild -eq 'overlay') { $lockedBuild } else { $workspace }
+$lkh = Join-Path $lkhWorkspace 'external-tools\LKH'
 $node = Join-Path $workspace 'devel\lib\exploration_manager\exploration_node'
 $managerSource = Join-Path $workspace 'src\swarm_exploration\exploration_manager\src\c2_exploration_manager.cpp'
 $fsmSource = Join-Path $workspace 'src\swarm_exploration\exploration_manager\src\c2_exploration_fsm.cpp'
@@ -214,8 +248,8 @@ $runNonce = ('smoke' + (Get-Date -Format 'yyyyMMddHHmmss'))
 $launchArgs = @(
     "map_model:=$Map",
     'drone_num:=2',
-    'init_1_x:=-13.5', 'init_1_y:=0', 'init_1_z:=1',
-    'init_2_x:=-13.5', 'init_2_y:=-1', 'init_2_z:=1',
+    "init_1_x:=$($agent1Start[0])", "init_1_y:=$($agent1Start[1])", "init_1_z:=$($agent1Start[2])",
+    "init_2_x:=$($agent2Start[0])", "init_2_y:=$($agent2Start[1])", "init_2_z:=$($agent2Start[2])",
     'max_vel:=2.0', 'max_acc:=2.0'
 )
 if ($RuntimeBuild -eq 'overlay') {
@@ -437,7 +471,8 @@ try {
         trigger_subscriber_profile = $triggerEvidence.subscriber_profile
         trigger_subscriber_message_counts = $triggerEvidence.subscriber_message_counts
         trigger_post_publish_observe_seconds = $triggerEvidence.post_publish_observe_seconds
-        initial_positions = @{ agent_1 = @(-13.5, 0.0, 1.0); agent_2 = @(-13.5, -1.0, 1.0) }
+        scene_role = $sceneProfile.role
+        initial_positions = $initialPositions
         quadrotor_execution = 'upstream_marsim_cascade_pid_and_dynamics'
         trajectory_owner = $trajectoryOwner
         overlay_enabled = $OverlayEnabled
@@ -495,7 +530,8 @@ catch {
         trigger_mode = $TriggerMode
         trigger_launch_delay_seconds = $TriggerLaunchDelaySeconds
         trigger_elapsed_seconds_since_container_start = $null
-        initial_positions = @{ agent_1 = @(-13.5, 0.0, 1.0); agent_2 = @(-13.5, -1.0, 1.0) }
+        scene_role = $sceneProfile.role
+        initial_positions = $initialPositions
         quadrotor_execution = 'upstream_marsim_cascade_pid_and_dynamics'
         trajectory_owner = $trajectoryOwner
         overlay_enabled = $OverlayEnabled

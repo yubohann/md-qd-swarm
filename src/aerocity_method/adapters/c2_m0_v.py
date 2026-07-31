@@ -13,6 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from aerocity_method.adapters.c2 import C2Protocol
+from aerocity_method.adapters.c2_overlay_candidate_diversity import (
+    C2_OVERLAY_CANDIDATE_DIVERSITY_SCHEMA_VERSION,
+)
+from aerocity_method.adapters.c2_overlay_runtime_admission import (
+    C2_OVERLAY_RUNTIME_ADMISSION_SCHEMA_VERSION,
+)
 from aerocity_method.contracts.io import read_json_object, require_identifier
 from aerocity_method.evaluation.validity import EvaluationValidityEvidence, evaluate_validity
 
@@ -237,6 +243,10 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
     runtime_observation_path = str(config.get("runtime_observation_gate_path", ""))
     scene_reset_path = str(config.get("scene_reset_audit_path", ""))
     overlay_schema_path = str(config.get("overlay_schema_gate_path", ""))
+    overlay_runtime_path = str(config.get("overlay_runtime_admission_path", ""))
+    overlay_candidate_diversity_path = str(
+        config.get("overlay_candidate_diversity_audit_path", "")
+    )
     feasibility_bracket_path = str(config.get("feasibility_bracket_path", ""))
     blockers = tuple(
         ValidityBlocker.from_dict(row) for row in config.get("required_open_blockers", ())
@@ -274,6 +284,18 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors,
         "OVERLAY_SCHEMA_GATE",
     )
+    overlay_runtime_admission = _read_optional_json(
+        root,
+        overlay_runtime_path,
+        errors,
+        "OVERLAY_RUNTIME_ADMISSION",
+    )
+    overlay_candidate_diversity = _read_optional_json(
+        root,
+        overlay_candidate_diversity_path,
+        errors,
+        "OVERLAY_CANDIDATE_DIVERSITY_AUDIT",
+    )
     feasibility_bracket = _read_feasibility_bracket(root, feasibility_bracket_path, errors)
     _bracket_scores(feasibility_bracket, errors)
     scene_reset_path_resolved = root / scene_reset_path
@@ -291,6 +313,26 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         and runtime_observation_gate.get("case_count") == 3
     )
     overlay_schema_passed = overlay_schema_gate.get("status") == "PASS"
+    overlay_runtime_passed = (
+        overlay_runtime_admission.get("schema_version")
+        == C2_OVERLAY_RUNTIME_ADMISSION_SCHEMA_VERSION
+        and overlay_runtime_admission.get("status") == "PASS"
+        and isinstance(overlay_runtime_admission.get("decision_windows"), int)
+        and overlay_runtime_admission["decision_windows"] > 0
+        and isinstance(overlay_runtime_admission.get("receipts"), dict)
+        and overlay_runtime_admission["receipts"].get("applied", 0) > 0
+    )
+    overlay_candidate_diversity_audited = (
+        overlay_candidate_diversity.get("schema_version")
+        == C2_OVERLAY_CANDIDATE_DIVERSITY_SCHEMA_VERSION
+        and overlay_candidate_diversity.get("evidence_scope")
+        == "public_aggregate_reports_only"
+        and overlay_candidate_diversity.get("status") in {"PASS", "NOT_READY"}
+        and isinstance(overlay_candidate_diversity.get("audited_scene_count"), int)
+        and overlay_candidate_diversity["audited_scene_count"] > 0
+        and isinstance(overlay_candidate_diversity.get("development_scene_count"), int)
+        and isinstance(overlay_candidate_diversity.get("issues"), list)
+    )
     scene_reset_passed = scene_reset_gate.get("status") == "PASS"
     if not protocol_audit_passed:
         errors.append("PROTOCOL_AUDIT_NOT_PASS")
@@ -302,9 +344,15 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         errors.append("RUNTIME_OBSERVATION_GATE_NOT_PASS")
     if not overlay_schema_passed:
         errors.append("OVERLAY_SCHEMA_GATE_NOT_PASS")
+    if not overlay_runtime_passed:
+        errors.append("OVERLAY_RUNTIME_ADMISSION_NOT_PASS")
+    if not overlay_candidate_diversity_audited:
+        errors.append("OVERLAY_CANDIDATE_DIVERSITY_AUDIT_NOT_VALID")
     expected_open_blockers = set(KNOWN_BLOCKER_IDS)
     if scene_reset_passed:
         expected_open_blockers.discard("SCENE_ASSET_RESET_AUDIT_MISSING")
+    if overlay_runtime_passed:
+        expected_open_blockers.discard("OVERLAY_RUNTIME_ADMISSION_MISSING")
     missing_required = sorted(expected_open_blockers - blocker_ids)
     unexpected_open = sorted(blocker_ids - expected_open_blockers)
     errors.extend(f"{blocker_id}:REQUIRED_BLOCKER_MISSING" for blocker_id in missing_required)
@@ -358,6 +406,8 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
             "observation_schema_gate_passed": observation_schema_passed,
             "runtime_observation_gate_passed": runtime_observation_passed,
             "overlay_schema_gate_passed": overlay_schema_passed,
+            "overlay_runtime_admission_passed": overlay_runtime_passed,
+            "overlay_candidate_diversity_audited": overlay_candidate_diversity_audited,
             "scene_reset_audit_passed": scene_reset_passed,
             "task_progress_scene_count": len(progress_scenes),
             "task_progress_scenes": sorted(progress_scenes),
@@ -377,8 +427,10 @@ def audit_c2_m0_v(root: Path, config_path: Path) -> dict[str, Any]:
         "validity_report": validity_report,
         "claim_limit": (
             "M0-V readiness only. Current C2 evidence proves public occupied-surface progress "
-            "and timestamp-synchronized public sensor witnesses in three scenes; it does not "
-            "prove target-search validity, runtime candidate diversity, adapter readiness, "
+            "and timestamp-synchronized public sensor witnesses in three scenes, plus an "
+            "isolated overlay selection-interface runtime admission and a public two-scene "
+            "candidate-diversity audit; it does not prove target-search validity, runtime "
+            "candidate diversity, "
             "method performance, QD/RL/RFG benefit or overlay safety."
         ),
     }

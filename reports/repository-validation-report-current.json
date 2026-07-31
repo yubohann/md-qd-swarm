@@ -2,7 +2,7 @@
   "decode_errors": [],
   "json_errors": [],
   "link_errors": [],
-  "markdown_files_checked": 279,
+  "markdown_files_checked": 281,
   "reuse_mismatches": [],
   "schema_version": "aerocity-method-m0-v1",
   "scope": {
@@ -22,9 +22,9 @@
       "pyproject.toml"
     ]
   },
-  "source_snapshot_files": 145,
-  "source_snapshot_hash": "76c43ded1cf2ce78c942d18858cf05207abb1d870e7979e91cfd317a873ab37a",
+  "source_snapshot_files": 158,
+  "source_snapshot_hash": "227869ece05e948a5f4cfb104f9dad747d801b4573e9b1a84187726edf18d05f",
   "status": "PASS",
-  "structured_files_checked": 61,
-  "utf8_files_checked": 494
+  "structured_files_checked": 63,
+  "utf8_files_checked": 508
 }

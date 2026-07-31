@@ -1,0 +1,64 @@
+{
+  "audited_scene_count": 2,
+  "claim_limit": "Candidate-space readiness only. Inputs are public aggregate reports; this audit contains no target truth, poses, candidate IDs, source-observation IDs, state hashes or route geometry. PASS would not establish target validity, QD/RL/RFG benefit, baseline fairness, dynamics safety, or benchmark performance.",
+  "criteria": {
+    "forbid_frozen_holdout": true,
+    "minimum_decision_windows_per_scene": 1,
+    "minimum_development_scenes": 2,
+    "minimum_legal_candidates_per_window": 2
+  },
+  "development_scene_count": 1,
+  "evidence_scope": "public_aggregate_reports_only",
+  "issues": [
+    "DEVELOPMENT_SCENE_COUNT_BELOW_MINIMUM",
+    "cubicle_office:WINDOW_WITHOUT_TWO_LEGAL_CANDIDATES"
+  ],
+  "scene_summaries": [
+    {
+      "candidate_count": {
+        "maximum_per_window": 4,
+        "minimum_per_window": 1,
+        "total": 30
+      },
+      "decision_windows": 15,
+      "legal_mask": {
+        "legal_entries": 29,
+        "masked_entries": 1
+      },
+      "receipts": {
+        "applied": 8,
+        "bound": 8,
+        "rejected": 0
+      },
+      "role": "development",
+      "scene_id": "cubicle_office",
+      "source_runtime_evidence_sha256": "aeba55a9bbf9039ccd3197c3a281d06e699593b59391d212f24272702af0ecd3",
+      "windows_with_any_legal_candidate": 15,
+      "windows_with_two_or_more_legal_candidates": 9
+    },
+    {
+      "candidate_count": {
+        "maximum_per_window": 4,
+        "minimum_per_window": 1,
+        "total": 27
+      },
+      "decision_windows": 14,
+      "legal_mask": {
+        "legal_entries": 27,
+        "masked_entries": 0
+      },
+      "receipts": {
+        "applied": 8,
+        "bound": 9,
+        "rejected": 1
+      },
+      "role": "diagnostic_only",
+      "scene_id": "open_plan_office",
+      "source_runtime_evidence_sha256": "b31089a3ff98253a9c357c7aacc0026286e5b4ff2c6b1e5f4402d48a248f173c",
+      "windows_with_any_legal_candidate": 14,
+      "windows_with_two_or_more_legal_candidates": 6
+    }
+  ],
+  "schema_version": "c2-overlay-candidate-diversity-v1",
+  "status": "NOT_READY"
+}

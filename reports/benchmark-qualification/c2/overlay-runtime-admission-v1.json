@@ -1,0 +1,31 @@
+{
+  "actions_issued": 15,
+  "agent_count": 2,
+  "candidate_count": {
+    "maximum_per_window": 4,
+    "minimum_per_window": 1,
+    "total": 30
+  },
+  "candidate_diversity_status": "NOT_READY",
+  "claim_limit": "Runtime overlay selection-interface admission only. This aggregate contains no target truth, poses, source-observation IDs, candidate IDs, state hashes or route geometry. It does not establish per-window candidate diversity, task validity, baseline fairness, QD/RL/RFG benefit, or benchmark performance.",
+  "decision_windows": 15,
+  "evidence_scope": "aggregate_only",
+  "execution_agents_with_commands": 2,
+  "execution_agents_with_measured_motion": 2,
+  "issues": [],
+  "legal_mask": {
+    "legal_entries": 29,
+    "masked_entries": 1
+  },
+  "observed_agent_count": 2,
+  "receipts": {
+    "applied": 8,
+    "bound": 8,
+    "rejected": 0
+  },
+  "schema_version": "c2-overlay-runtime-admission-v1",
+  "source_runtime_evidence_sha256": "aeba55a9bbf9039ccd3197c3a281d06e699593b59391d212f24272702af0ecd3",
+  "status": "PASS",
+  "windows_with_any_legal_candidate": 15,
+  "windows_with_two_or_more_legal_candidates": 9
+}

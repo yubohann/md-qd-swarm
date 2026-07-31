@@ -11,6 +11,8 @@
     "observation_schema_gate_passed": true,
     "runtime_observation_gate_passed": true,
     "overlay_schema_gate_passed": true,
+    "overlay_runtime_admission_passed": true,
+    "overlay_candidate_diversity_audited": true,
     "scene_reset_audit_passed": true,
     "task_progress_scene_count": 3,
     "task_progress_scenes": [
@@ -39,16 +41,6 @@
         "per-scene target aggregates",
         "multi-scene private/public separation audit",
         "holdout target validity report"
-      ]
-    },
-    {
-      "blocker_id": "OVERLAY_RUNTIME_ADMISSION_MISSING",
-      "reason": "The static high-level action schema is audited, but no independently built C++ overlay has yet generated candidates, validated a route or arbitrated runtime ownership.",
-      "required_evidence": [
-        "isolated overlay worktree",
-        "native candidate generation and route validation",
-        "single-owner runtime smoke",
-        "paired native/overlay receipt lineage"
       ]
     },
     {
@@ -160,5 +152,5 @@
       "unresolved_contradictions": []
     }
   },
-  "claim_limit": "M0-V readiness only. Current C2 evidence proves public occupied-surface progress and timestamp-synchronized public sensor witnesses in three scenes; it does not prove target-search validity, runtime candidate diversity, adapter readiness, method performance, QD/RL/RFG benefit or overlay safety."
+  "claim_limit": "M0-V readiness only. Current C2 evidence proves public occupied-surface progress and timestamp-synchronized public sensor witnesses in three scenes, plus an isolated overlay selection-interface runtime admission and a public two-scene candidate-diversity audit; it does not prove target-search validity, runtime candidate diversity, method performance, QD/RL/RFG benefit or overlay safety."
 }
