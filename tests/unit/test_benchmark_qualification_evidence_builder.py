@@ -14,8 +14,7 @@ def _load_builder():
     return module
 
 
-def test_missing_caric_checkout_is_not_reported_as_a_historical_reproduction():
-    root = Path(__file__).resolve().parents[2]
+def test_missing_caric_checkout_is_not_reported_as_a_historical_reproduction(tmp_path: Path):
     builder = _load_builder()
     row = {
         "benchmark_id": "caric",
@@ -27,15 +26,17 @@ def test_missing_caric_checkout_is_not_reported_as_a_historical_reproduction():
         "scores": {},
         "score_justifications": {},
     }
-    report = builder._static_repository_candidate(root, row)
+    report = builder._static_repository_candidate(tmp_path, row)
     assert report["source_locked"] is False
+    assert report["license_audit_attempted"] is False
     assert report["reproduction_status"] == "not_deployed"
     assert report["reproduction_attempted"] is False
     assert report["evidence_artifacts"] == []
 
 
-def test_missing_aerial_gym_checkout_is_not_reported_as_a_historical_reproduction():
-    root = Path(__file__).resolve().parents[2]
+def test_missing_aerial_gym_checkout_is_not_reported_as_a_historical_reproduction(
+    tmp_path: Path,
+):
     builder = _load_builder()
     row = {
         "benchmark_id": "aerial-gym-simulator",
@@ -47,8 +48,9 @@ def test_missing_aerial_gym_checkout_is_not_reported_as_a_historical_reproductio
         "scores": {},
         "score_justifications": {},
     }
-    report = builder._static_repository_candidate(root, row)
+    report = builder._static_repository_candidate(tmp_path, row)
     assert report["source_locked"] is False
+    assert report["license_audit_attempted"] is False
     assert report["reproduction_status"] == "not_deployed"
     assert report["reproduction_attempted"] is False
     assert report["evidence_artifacts"] == []

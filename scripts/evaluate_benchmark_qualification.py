@@ -31,7 +31,7 @@ def main() -> int:
     args = parse_args()
     protocol = BenchmarkQualificationProtocol.from_dict(read_json_object(args.protocol))
     evidence_payload = read_json_object(args.evidence)
-    if evidence_payload.get("schema_version") != "benchmark-qualification-evidence-v3":
+    if evidence_payload.get("schema_version") != "benchmark-qualification-evidence-v4":
         raise ValueError("benchmark qualification evidence schema mismatch")
     candidates = tuple(
         BenchmarkCandidateEvidence.from_dict(row)

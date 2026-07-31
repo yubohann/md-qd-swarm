@@ -28,6 +28,7 @@ def candidate(name: str, task_fit: float, **changes) -> BenchmarkCandidateEviden
         ),
         source_locked=True,
         license_status="clear",
+        license_audit_attempted=True,
         reproduction_status="passed",
         reproduction_attempted=True,
         adapter_status="passed",
@@ -131,7 +132,8 @@ def test_terminal_failure_does_not_require_wasteful_adapter_work():
                 "gamma",
                 5.0,
                 license_status="unresolved",
-                reproduction_status="failed",
+                reproduction_status="not_run",
+                reproduction_attempted=False,
                 adapter_status="not_run",
                 anti_leakage_status="not_run",
             ),
@@ -144,6 +146,29 @@ def test_terminal_failure_does_not_require_wasteful_adapter_work():
     assert gamma["measurement_complete"]
     assert gamma["terminally_screened_out"]
     assert not gamma["eligible"]
+
+
+def test_unresolved_license_without_a_completed_audit_remains_pending():
+    report = qualify_benchmarks(
+        (
+            candidate("alpha", 5.0),
+            candidate("beta", 4.0),
+            candidate(
+                "gamma",
+                3.0,
+                license_status="unresolved",
+                license_audit_attempted=False,
+                reproduction_status="not_run",
+                reproduction_attempted=False,
+                adapter_status="not_run",
+                anti_leakage_status="not_run",
+            ),
+        ),
+        protocol(),
+    )
+    gamma = next(row for row in report["ranking"] if row["benchmark_id"] == "gamma")
+    assert not gamma["measurement_complete"]
+    assert not gamma["terminally_screened_out"]
 
 
 def test_pending_reproduction_with_too_few_scenarios_is_not_terminal():

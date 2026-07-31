@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,59 @@ def _artifact(root: Path, relative: str) -> dict[str, object]:
     return {"path": relative, "exists": True, "bytes": path.stat().st_size, "sha256": digest}
 
 
+def _source_license_audit(root: Path, row: dict[str, Any], checkout: Path) -> Path:
+    """Record the local source/asset-license boundary without claiming a runtime."""
+    root_license_files = [
+        _artifact(root, str(path.relative_to(root)).replace("\\", "/"))
+        for path in sorted(checkout.glob("LICENSE*")) + sorted(checkout.glob("COPYING*"))
+        if path.is_file()
+    ]
+    package_license_tags: list[str] = []
+    package_xml = checkout / "package.xml"
+    if package_xml.is_file():
+        package_license_tags = re.findall(
+            r"<license>(.*?)</license>", package_xml.read_text(encoding="utf-8"), flags=re.DOTALL
+        )
+        package_license_tags = [tag.strip() for tag in package_license_tags if tag.strip()]
+    asset_paths = [
+        path
+        for suffix in ("*.stl", "*.dae", "*.obj", "*.usd", "*.urdf", "*.xacro")
+        for path in checkout.rglob(suffix)
+    ]
+    asset_notice_paths = [
+        str(path.relative_to(root)).replace("\\", "/")
+        for path in checkout.rglob("*")
+        if path.is_file() and path.name.lower() in {"license", "copying", "notice", "attribution"}
+    ]
+    manifest_path = (
+        root
+        / "reports"
+        / "benchmark-qualification"
+        / str(row["benchmark_id"])
+        / "source-audit.json"
+    )
+    write_json_atomic(
+        manifest_path,
+        {
+            "schema_version": "benchmark-source-audit-v2",
+            "benchmark_id": str(row["benchmark_id"]),
+            "locked_commit": _git_head(checkout),
+            "source_only": True,
+            "declared_license_status": str(row["license_status"]),
+            "root_license_files": root_license_files,
+            "package_license_tags": package_license_tags,
+            "asset_file_count": len(asset_paths),
+            "asset_notice_paths": sorted(asset_notice_paths),
+            "claim_limit": (
+                "Source and local license metadata only; no build, runtime, adapter or "
+                "benchmark result is claimed. Missing per-asset provenance keeps the "
+                "declared license status unresolved."
+            ),
+        },
+    )
+    return manifest_path
+
+
 def _base_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
     checkout = root / str(row["checkout"])
     return {
@@ -57,6 +111,7 @@ def _not_deployed_candidate(root: Path, row: dict[str, Any]) -> dict[str, Any]:
         {
             "reproduction_status": "not_deployed",
             "reproduction_attempted": False,
+            "license_audit_attempted": False,
             "adapter_status": "not_deployed",
             "anti_leakage_status": "not_run",
             "scenario_count": 0,
@@ -73,27 +128,12 @@ def _static_repository_candidate(root: Path, row: dict[str, Any]) -> dict[str, A
     if _git_head(checkout) != row["commit"]:
         return _not_deployed_candidate(root, row)
 
-    manifest_path = (
-        root
-        / "reports"
-        / "benchmark-qualification"
-        / str(row["benchmark_id"])
-        / "source-audit.json"
-    )
-    manifest = {
-        "schema_version": "benchmark-source-audit-v1",
-        "benchmark_id": str(row["benchmark_id"]),
-        "locked_commit": _git_head(checkout),
-        "source_only": True,
-        "claim_limit": (
-            "Source identity only; no build, runtime, adapter or benchmark result is claimed."
-        ),
-    }
-    write_json_atomic(manifest_path, manifest)
+    manifest_path = _source_license_audit(root, row, checkout)
     candidate.update(
         {
             "reproduction_status": "not_run",
             "reproduction_attempted": False,
+            "license_audit_attempted": True,
             "adapter_status": "not_run",
             "anti_leakage_status": "not_run",
             "scenario_count": 0,
@@ -158,6 +198,7 @@ def _c2(root: Path, row: dict[str, Any]) -> dict[str, Any]:
                 "passed" if passed else "failed" if terminal_failure else "not_run"
             ),
             "reproduction_attempted": True,
+            "license_audit_attempted": True,
             "adapter_status": "partial",
             "anti_leakage_status": "passed",
             "scenario_count": len(passed_scenes | progress_scenes),
@@ -178,7 +219,7 @@ def main() -> int:
     config = read_json_object(
         root / "configs" / "external" / "benchmark_qualification_candidates.json"
     )
-    if config.get("schema_version") != "benchmark-qualification-candidates-v3":
+    if config.get("schema_version") != "benchmark-qualification-candidates-v4":
         raise ValueError("benchmark candidate configuration schema mismatch")
     builders = {
         "c2-explorer-marsim": _c2,
@@ -195,7 +236,7 @@ def main() -> int:
     write_json_atomic(
         output,
         {
-            "schema_version": "benchmark-qualification-evidence-v3",
+            "schema_version": "benchmark-qualification-evidence-v4",
             "candidates": candidates,
         },
     )

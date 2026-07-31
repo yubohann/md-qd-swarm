@@ -7,7 +7,7 @@ from typing import Any
 
 from aerocity_method.contracts.io import finite_number, require_identifier
 
-QUALIFICATION_SCHEMA_VERSION = "benchmark-qualification-v3"
+QUALIFICATION_SCHEMA_VERSION = "benchmark-qualification-v4"
 REPRODUCTION_STATES = frozenset({"passed", "failed", "not_run", "not_deployed"})
 ADAPTER_STATES = frozenset({"passed", "partial", "not_run", "not_deployed"})
 LEAKAGE_STATES = frozenset({"passed", "failed", "not_run"})
@@ -84,6 +84,7 @@ class BenchmarkCandidateEvidence:
     score_justifications: tuple[tuple[str, str], ...]
     source_locked: bool
     license_status: str
+    license_audit_attempted: bool
     reproduction_status: str
     reproduction_attempted: bool
     adapter_status: str
@@ -104,7 +105,7 @@ class BenchmarkCandidateEvidence:
             raise ValueError("invalid adapter status")
         if self.anti_leakage_status not in LEAKAGE_STATES:
             raise ValueError("invalid anti-leakage status")
-        for name in ("source_locked", "reproduction_attempted"):
+        for name in ("source_locked", "license_audit_attempted", "reproduction_attempted"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be boolean")
         if (
@@ -153,6 +154,7 @@ class BenchmarkCandidateEvidence:
             ),
             source_locked=bool(payload["source_locked"]),
             license_status=str(payload["license_status"]),
+            license_audit_attempted=bool(payload["license_audit_attempted"]),
             reproduction_status=str(payload["reproduction_status"]),
             reproduction_attempted=bool(payload["reproduction_attempted"]),
             adapter_status=str(payload["adapter_status"]),
@@ -218,17 +220,22 @@ def _evaluate_candidate(
         "ANTI_LEAKAGE_FAILED",
         "DIMENSIONALITY_MISMATCH",
     }
-    terminally_screened_out = candidate.reproduction_attempted and bool(
+    license_terminal_failure = (
+        candidate.license_audit_attempted and candidate.license_status == "unresolved"
+    )
+    runtime_terminal_failure = candidate.reproduction_attempted and bool(
         terminal_failure_codes.intersection(hard_failures)
     )
-    measurement_complete = candidate.reproduction_attempted and (
+    terminally_screened_out = license_terminal_failure or runtime_terminal_failure
+    measurement_complete = terminally_screened_out or (candidate.reproduction_attempted and (
         not pending or terminally_screened_out
-    )
+    ))
     eligible = measurement_complete and not hard_failures
     return {
         "benchmark_id": candidate.benchmark_id,
         "spatial_dimension": candidate.spatial_dimension,
         "normalized_score": round(normalized, 6),
+        "license_audit_attempted": candidate.license_audit_attempted,
         "eligible": eligible,
         "measurement_complete": measurement_complete,
         "terminally_screened_out": terminally_screened_out,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "benchmark-qualification-candidates-v3",
+  "schema_version": "benchmark-qualification-candidates-v4",
   "selection_policy": "three-way source/license/runtime screen; select two only after all measurements complete, then freeze one as the primary external carrier",
   "candidates": [
     {
