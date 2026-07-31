@@ -1,0 +1,102 @@
+{
+  "url": "https://api.github.com/repos/ros/ros_comm/issues/2215",
+  "repository_url": "https://api.github.com/repos/ros/ros_comm",
+  "labels_url": "https://api.github.com/repos/ros/ros_comm/issues/2215/labels{/name}",
+  "comments_url": "https://api.github.com/repos/ros/ros_comm/issues/2215/comments",
+  "events_url": "https://api.github.com/repos/ros/ros_comm/issues/2215/events",
+  "html_url": "https://github.com/ros/ros_comm/issues/2215",
+  "id": 1090347234,
+  "node_id": "I_kwDOAFOKEs5A_WDi",
+  "number": 2215,
+  "title": "[node_handle] run simple code will crash, terminate called after throwing an instance of 'boost::exception_detail::clone_impl<boost::exception_detail::error_info_injector<boost::lock_error> >'",
+  "user": {
+    "login": "Sunriseyms",
+    "id": 16909385,
+    "node_id": "MDQ6VXNlcjE2OTA5Mzg1",
+    "avatar_url": "https://avatars.githubusercontent.com/u/16909385?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/Sunriseyms",
+    "html_url": "https://github.com/Sunriseyms",
+    "followers_url": "https://api.github.com/users/Sunriseyms/followers",
+    "following_url": "https://api.github.com/users/Sunriseyms/following{/other_user}",
+    "gists_url": "https://api.github.com/users/Sunriseyms/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/Sunriseyms/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/Sunriseyms/subscriptions",
+    "organizations_url": "https://api.github.com/users/Sunriseyms/orgs",
+    "repos_url": "https://api.github.com/users/Sunriseyms/repos",
+    "events_url": "https://api.github.com/users/Sunriseyms/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/Sunriseyms/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "labels": [
+
+  ],
+  "state": "closed",
+  "locked": true,
+  "assignees": [
+
+  ],
+  "milestone": null,
+  "comments": 2,
+  "created_at": "2021-12-29T08:18:39Z",
+  "updated_at": "2025-05-31T19:23:28Z",
+  "closed_at": "2025-05-31T18:16:25Z",
+  "assignee": null,
+  "author_association": "NONE",
+  "issue_field_values": [
+
+  ],
+  "type": null,
+  "active_lock_reason": null,
+  "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+  },
+  "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+  },
+  "body": "```cpp\r\nint main(int argc, char* argv[]) {\r\n  ros::init(ros::VP_string(), \"test\");\r\n  static std::shared_ptr<ros::NodeHandle> n;\r\n  n = std::make_shared<ros::NodeHandle>();\r\n  return 0;\r\n}\r\n```\r\n\r\nwhen I run above code will crash, this crash message is:\r\n> terminate called after throwing an instance of 'boost::exception_detail::clone_impl<boost::exception_detail::error_info_injector<boost::lock_error> >'\r\n  what():  boost: mutex lock failed in pthread_mutex_lock: Invalid argument\r\nAborted (core dumped)\r\n\r\ncoredump backstrace is:\r\n> \r\n(gdb) bt\r\n#0  __GI_raise (sig=sig@entry=6) at ../sysdeps/unix/sysv/linux/raise.c:51\r\n#1  0x00007ffff66aa921 in __GI_abort () at abort.c:79\r\n#2  0x00007ffff6cff957 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6\r\n#3  0x00007ffff6d05ae6 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6\r\n#4  0x00007ffff6d04b49 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6\r\n#5  0x00007ffff6d054b8 in __gxx_personality_v0 () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6\r\n#6  0x00007ffff6a6b573 in ?? () from /lib/x86_64-linux-gnu/libgcc_s.so.1\r\n#7  0x00007ffff6a6bdf5 in _Unwind_Resume () from /lib/x86_64-linux-gnu/libgcc_s.so.1\r\n#8  0x00007ffff75280d2 in ros::NodeHandle::destruct (this=0x555555789020) at /home/yangms/sec/ws/ros_source/src/ros_comm/roscpp/src/libros/node_handle.cpp:188\r\n#9  0x00007ffff752798c in ros::NodeHandle::~NodeHandle (this=0x555555789020, __in_chrg=<optimized out>) at /home/yangms/sec/ws/ros_source/src/ros_comm/roscpp/src/libros/node_handle.cpp:133\r\n#10 0x000055555555cca1 in std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release (this=0x555555789010) at /usr/include/c++/7/bits/shared_ptr_base.h:154\r\n#11 std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count (this=<optimized out>, __in_chrg=<optimized out>) at /usr/include/c++/7/bits/shared_ptr_base.h:684\r\n#12 std::__shared_ptr<ros::NodeHandle, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr (this=<optimized out>, __in_chrg=<optimized out>) at /usr/include/c++/7/bits/shared_ptr_base.h:1123\r\n#13 std::shared_ptr<ros::NodeHandle>::~shared_ptr (this=<optimized out>, __in_chrg=<optimized out>) at /usr/include/c++/7/bits/shared_ptr.h:93\r\n#14 0x00007ffff66ad161 in __run_exit_handlers (status=0, listp=0x7ffff6a55718 <__exit_funcs>, run_list_atexit=run_list_atexit@entry=true, run_dtors=run_dtors@entry=true) at exit.c:108\r\n#15 0x00007ffff66ad25a in __GI_exit (status=<optimized out>) at exit.c:139\r\n#16 0x00007ffff668bbfe in __libc_start_main (main=0x55555555ae30 <main(int, char**)>, argc=1, argv=0x7fffffffd9c8, init=<optimized out>, fini=<optimized out>, rtld_fini=<optimized out>, \r\n    stack_end=0x7fffffffd9b8) at ../csu/libc-start.c:344\r\n#17 0x000055555555c13a in _start ()\r\n\r\n\r\n",
+  "closed_by": {
+    "login": "sloretz",
+    "id": 4175662,
+    "node_id": "MDQ6VXNlcjQxNzU2NjI=",
+    "avatar_url": "https://avatars.githubusercontent.com/u/4175662?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/sloretz",
+    "html_url": "https://github.com/sloretz",
+    "followers_url": "https://api.github.com/users/sloretz/followers",
+    "following_url": "https://api.github.com/users/sloretz/following{/other_user}",
+    "gists_url": "https://api.github.com/users/sloretz/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/sloretz/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/sloretz/subscriptions",
+    "organizations_url": "https://api.github.com/users/sloretz/orgs",
+    "repos_url": "https://api.github.com/users/sloretz/repos",
+    "events_url": "https://api.github.com/users/sloretz/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/sloretz/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "reactions": {
+    "url": "https://api.github.com/repos/ros/ros_comm/issues/2215/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "timeline_url": "https://api.github.com/repos/ros/ros_comm/issues/2215/timeline",
+  "performed_via_github_app": null,
+  "state_reason": "completed",
+  "pinned_comment": null
+}

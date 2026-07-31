@@ -71,3 +71,80 @@ logs show `ProcessMonitor.shutdown` followed by child SIGINT cleanup, the
 lock-error text alone cannot yet be used as proof of an active planner crash.
 The C2 runtime remains `VALIDITY_NOT_READY` until a clean runtime monitor
 separates spontaneous exit, external stop, and cleanup-time abort.
+
+## H-8: `pcl_render_node` is not the direct source of the observed exception.
+
+Eliminated on 2026-07-31 by `c2-native-gdb-pcl-pretrigger-1uav-v1`. GDB
+attached by the exact renderer executable path before any target, selector, or
+public start trigger. It caught the real exception in the renderer main thread:
+
+```text
+__cxa_throw
+boost::throw_exception<boost::lock_error>
+ros::TimerManager<...>::remove
+ros::Timer::Impl::stop / ~Impl
+ros::Timer::~Timer
+exit
+```
+
+The current official MARSIM `ubuntu20` source contains the same global
+`ros::Timer` pattern (blob `18dbc6d45c0970305042fc5e96e5b73e4ad4d7af`). This
+confirms a ROS1 teardown-order defect in `pcl_render_node`; it does not
+identify what asks roslaunch to begin shutdown.
+
+## H-11: The diagnostic runner's parent lifecycle is necessary for the shutdown.
+
+Eliminated on 2026-07-31 by `c2-compat-detached-lifecycle-1uav-v1`. The
+`-StartOnly -NoGdb` runner returned after starting the container and did not
+inspect, stop, or remove it. The separately observed container nevertheless
+exited after about 17 seconds with exit code 0. Its C2 log has `map_pub`
+finish its normal 11 publishes, followed by `ProcessMonitor.shutdown` and
+child SIGINT. Therefore the runner's cleanup path is not required for this
+shutdown.
+
+## Invalid diagnostic attempt: `c2-pid1-signal-witness-1uav-v1`
+
+Excluded from all C2 and environment attribution. The diagnostic wrapper set
+Bash `nounset` before sourcing `/opt/ros/noetic/setup.bash`; that upstream
+setup script reads an initially undefined `ROS_MASTER_URI`, so the wrapper
+exited with `ROS_MASTER_URI: unbound variable` before `roslaunch` began. The
+wrapper now disables `nounset` only while sourcing ROS setup, then restores it.
+
+## Invalid diagnostic attempt: `pid1-signal-witness-1uav-v3`
+
+Excluded from shutdown attribution. It reached a valid C2 roslaunch start and
+its 25-second container inspection recorded `Running: true`, but PowerShell
+treated this host's non-fatal WSL localhost/NAT stderr notice as a terminating
+native-command error. The runner entered its cleanup finally block and removed
+the still-running container before it could save C2 logs or Docker events. The
+witness and container were not the failure; the runner now records WSL stdout,
+stderr, and exit code separately.
+
+## H-12: A generic Docker/WSL/host termination signal is necessary for C2 to stop.
+
+Eliminated for the minimally supervised shell-PID1 control by
+`pid1-signal-witness-1uav-v4`. It ran one upstream MARSIM UAV for a full
+35-second observation without target, selector, QD, RL, RFG, or trigger. The
+PID-1 log contains no TERM/INT/HUP; Docker's event stream contains no kill,
+die, or stop action; the end-of-window inspection is `Running: true` and
+`OOMKilled: false`. The same run confirmed the evidence bind mount is writable
+and the workspace readable, with no cgroup OOM or PID-limit events. This does
+not eliminate a lifecycle difference specific to direct roslaunch as PID 1.
+
+## H-13: Direct roslaunch PID 1 is necessary for early C2 shutdown.
+
+Eliminated on 2026-07-31 by `direct-roslaunch-pid1-1uav-v1`. It differs from
+the valid shell-PID1 control only by running the same roslaunch command
+directly as container PID 1. At the same 35-second observation boundary it
+remained running with no OOM and no Docker kill, die, or stop event. The old
+direct-launch stop is therefore not explained by Docker PID-1 semantics.
+
+## H-14: The old GDB-runner launch envelope is necessary for early C2 shutdown.
+
+Eliminated on 2026-07-31 by `c2-compat-detached-lifecycle-1uav-v2`. The
+current old runner in `-StartOnly -NoGdb` mode used its native
+`CAP_SYS_PTRACE`, `seccomp=unconfined`, identical image, renderer-compatible
+workspace, launch command, map, one vehicle, and resource limits. It remained
+running beyond 40 seconds with no OOM or shutdown/mutex text in Docker logs.
+The previous v1 early-exit record is not reproducible and is retired as causal
+evidence; it must not be used to reject C2 or blame any method component.
