@@ -111,7 +111,7 @@ def test_protocol_load_and_checkout_audit(tmp_path: Path):
 
 def test_repository_marvel_protocol_matches_locked_checkout():
     root = Path(__file__).resolve().parents[2]
-    protocol = MarvelProtocol.load(root / "configs" / "external" / "marvel_protocol.json")
+    protocol = MarvelProtocol.load(root / "configs" / "baselines" / "marvel_protocol.json")
     report = protocol.audit_checkout(root / "external" / "baselines" / "marvel")
     assert report["status"] == "NOT_DEPLOYED", report
     assert report["evaluable_test_map_count"] == 0

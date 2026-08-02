@@ -1,0 +1,22 @@
+{
+  "schema_version": "hm3d-multi-uav-search-v1",
+  "dataset": "HM3D",
+  "task_interface": "hm3d-derived-multi-uav-active-search-3d",
+  "official_split_policy": "official_scene_split_no_overlap",
+  "fleet_sizes": [2, 4, 6],
+  "sensor_contract": {
+    "range": true,
+    "fov": true,
+    "los": true,
+    "surface_orientation": true,
+    "dwell": true,
+    "source_observation_id": true
+  },
+  "three_d_admission": {
+    "official_assets_only": true,
+    "requires_3d_collision_field": true,
+    "requires_suitability_audit": true,
+    "requires_fixed_altitude_control": true
+  },
+  "status": "protocol_only"
+}

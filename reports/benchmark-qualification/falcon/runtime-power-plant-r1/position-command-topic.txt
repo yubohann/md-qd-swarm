@@ -1,9 +1,0 @@
-Type: quadrotor_msgs/PositionCommand
-
-Publishers: 
- * /traj_server (http://be07769543e7:37165/)
-
-Subscribers: 
- * /poscmd_2_odom (http://be07769543e7:37703/)
-
-

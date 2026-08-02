@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import pytest
+
+from aerocity_method.adapters.hm3d_baselines import (
+    ConservativeTransitTimingModel,
+    GuardedPath,
+    PublicAgentPose,
+    PublicFrontier,
+    PublicSearchState,
+    build_public_candidate_pool,
+    fixed_altitude_frontiers,
+    public_candidate_pool_hash,
+    select_public_baseline,
+)
+from aerocity_method.contracts.models import PublicMethodContext
+
+
+def _state(*, frontiers: tuple[PublicFrontier, ...] | None = None) -> PublicSearchState:
+    context = PublicMethodContext(
+        context_id="context0",
+        episode_id="episode0",
+        decision_id="decision0",
+        agent_features=(("uav0", (0.0, 0.0)), ("uav1", (1.0, 0.0))),
+        public_features=(("map_coverage", 0.2),),
+        budget=(("time_remaining_s", 20.0),),
+    )
+    return PublicSearchState(
+        context=context,
+        agents=(
+            PublicAgentPose("uav0", (0.0, 0.0, 1.0), 0.9, 1),
+            PublicAgentPose("uav1", (3.0, 0.0, 2.0), 0.7, 1),
+        ),
+        frontiers=frontiers
+        or (
+            PublicFrontier("frontier0", (1.0, 1.0, 1.0), 0.8, 0.1),
+            PublicFrontier("frontier1", (4.0, 1.0, 3.0), 0.9, 0.2),
+            PublicFrontier("frontier2", (2.0, -2.0, 2.0), 0.4, 0.1),
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=10.0,
+        transit_timing_model=ConservativeTransitTimingModel("unit-test", 2.0, 0.0),
+        observe_dwell_s=0.5,
+    )
+
+
+def _guard(agent_id: str, path_m: tuple[tuple[float, float, float], ...]) -> GuardedPath:
+    if path_m[-1][0] == 4.0 and agent_id == "uav0":
+        return GuardedPath(False, path_m, reason="blocked")
+    if path_m[-1][0] == 2.0:
+        return GuardedPath(True, (path_m[0], (1.5, -1.5, 2.0)), rewritten=True)
+    return GuardedPath(True, path_m)
+
+
+def test_all_weak_baselines_receive_exactly_the_same_public_candidate_pool():
+    pool = build_public_candidate_pool(_state(), _guard, candidate_limit=3)
+    pool_hash = public_candidate_pool_hash(pool)
+    selected_hashes = set()
+    for strategy in ("random", "frontier_3d", "greedy", "auction", "strong_planner"):
+        selected, selection = select_public_baseline(strategy, pool, random_key=17)
+        assert selected.manifest_hash == selection.selected_manifest_hash
+        assert selected.manifest_hash in {manifest.manifest_hash for manifest in pool}
+        assert public_candidate_pool_hash(pool) == pool_hash
+        selected_hashes.add(selected.manifest_hash)
+    assert selected_hashes
+
+
+def test_guard_rewrite_is_recorded_and_illegal_assignments_are_not_selected():
+    pool = build_public_candidate_pool(_state(), _guard, candidate_limit=3)
+    assert any(
+        fragment.guard_rewritten
+        for manifest in pool
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+    assert any(not manifest.feasible for manifest in pool)
+    selected, _ = select_public_baseline("frontier_3d", pool)
+    assert selected.feasible is True
+
+
+def test_joint_admission_rejection_stays_in_the_common_candidate_denominator():
+    pool = build_public_candidate_pool(
+        _state(),
+        _guard,
+        candidate_limit=3,
+        joint_guard=lambda manifest: (
+            "synchronized_fleet_separation"
+            if manifest.candidate_id == "hm3d-public-candidate-0"
+            else None
+        ),
+    )
+    rejected = next(row for row in pool if row.candidate_id == "hm3d-public-candidate-0")
+    assert len(pool) == 3
+    assert rejected.feasible is False
+    assert "synchronized_fleet_separation" in rejected.admission_reasons
+    selected, _ = select_public_baseline("random", pool, random_key=1)
+    assert selected.feasible is True
+
+
+def test_candidate_pool_rejects_single_legal_row_when_a_selector_comparison_needs_headroom():
+    with pytest.raises(ValueError, match="lacks strategy headroom"):
+        build_public_candidate_pool(
+            _state(),
+            _guard,
+            candidate_limit=3,
+            joint_guard=lambda manifest: (
+                "synchronized_fleet_separation"
+                if manifest.candidate_id != "hm3d-public-candidate-0"
+                else None
+            ),
+            minimum_feasible_candidates=2,
+        )
+
+
+def test_candidate_pool_rejects_an_impossible_headroom_requirement():
+    with pytest.raises(ValueError, match="cannot exceed"):
+        build_public_candidate_pool(
+            _state(),
+            _guard,
+            candidate_limit=2,
+            minimum_feasible_candidates=3,
+        )
+
+
+def test_public_candidates_contain_no_evaluator_truth_or_future_observation_id():
+    pool = build_public_candidate_pool(_state(), _guard, candidate_limit=3)
+    serialized = repr([manifest.to_dict() for manifest in pool]).casefold()
+    assert "target" not in serialized
+    assert "private" not in serialized
+    assert all(
+        fragment.source_observation_id is None
+        for manifest in pool
+        for fragment in manifest.fragments
+    )
+
+
+def test_fixed_altitude_control_projects_every_frontier_and_keeps_guard_authority():
+    state = _state()
+    fixed = fixed_altitude_frontiers(state.frontiers, altitude_m=1.25)
+    assert {frontier.position_m[2] for frontier in fixed} == {1.25}
+    fixed_state = _state(frontiers=fixed)
+    pool = build_public_candidate_pool(fixed_state, _guard, candidate_limit=3)
+    assert pool
+
+
+def test_every_public_agent_requires_a_matching_context_agent():
+    state = _state()
+    with pytest.raises(ValueError, match="match PublicMethodContext"):
+        PublicSearchState(
+            context=state.context,
+            agents=(PublicAgentPose("other", (0.0, 0.0, 1.0), 1.0, 0),),
+            frontiers=state.frontiers,
+            decision_start_s=0.0,
+            decision_duration_s=1.0,
+            transit_timing_model=ConservativeTransitTimingModel("unit-test", 1.0, 0.0),
+            observe_dwell_s=0.1,
+        )

@@ -255,6 +255,7 @@ class CandidateFragmentManifest:
     quality_hint: float = 0.0
     cost_hint: float = 0.0
     source: str = "deterministic"
+    admission_reasons: tuple[str, ...] = ()
     schema_version: str = ABI_VERSION
 
     def __post_init__(self) -> None:
@@ -262,6 +263,8 @@ class CandidateFragmentManifest:
         require_identifier(self.candidate_id, "candidate_id")
         require_sha256(self.context_hash, "context_hash")
         require_identifier(self.source, "source")
+        if not isinstance(self.feasible, bool):
+            raise ValueError("candidate feasibility must be boolean")
         fragments = tuple(self.fragments)
         if not fragments:
             raise ValueError("candidate manifest requires at least one fragment")
@@ -283,6 +286,10 @@ class CandidateFragmentManifest:
         if cost < 0.0:
             raise ValueError("cost_hint must be non-negative")
         object.__setattr__(self, "cost_hint", cost)
+        reasons = tuple(sorted(set(self.admission_reasons)))
+        for reason in reasons:
+            require_identifier(reason, "candidate admission reason")
+        object.__setattr__(self, "admission_reasons", reasons)
         walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
@@ -296,6 +303,7 @@ class CandidateFragmentManifest:
             "quality_hint": self.quality_hint,
             "cost_hint": self.cost_hint,
             "source": self.source,
+            "admission_reasons": self.admission_reasons,
         }
 
     @property
@@ -510,6 +518,12 @@ class FragmentReceipt:
                 require_identifier(value, name)  # type: ignore[arg-type]
         elif any(value is not None for value in observation_binding[1:]):
             raise ValueError("source observation identity requires source_observation_id")
+        # Outcome/cost keys are method-visible payload.  Validate them at the
+        # boundary so a target or evaluator-private label cannot become replay
+        # supervision through an otherwise valid receipt.
+        from aerocity_method.contracts.privacy import walk_public_payload
+
+        walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -554,6 +568,7 @@ class FragmentReplayRecord:
     labels: NumericPairs
     costs: NumericPairs = ()
     weight: float = 1.0
+    execution_signature: str | None = None
     schema_version: str = ABI_VERSION
 
     def __post_init__(self) -> None:
@@ -570,6 +585,11 @@ class FragmentReplayRecord:
         if weight <= 0.0:
             raise ValueError("weight must be positive")
         object.__setattr__(self, "weight", weight)
+        if self.execution_signature is not None:
+            require_sha256(self.execution_signature, "execution_signature")
+        from aerocity_method.contracts.privacy import walk_public_payload
+
+        walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -581,6 +601,7 @@ class FragmentReplayRecord:
             "labels": dict(self.labels),
             "costs": dict(self.costs),
             "weight": self.weight,
+            "execution_signature": self.execution_signature,
         }
 
     @classmethod
@@ -593,6 +614,7 @@ class FragmentReplayRecord:
             labels=tuple(payload["labels"].items()),
             costs=tuple(payload.get("costs", {}).items()),
             weight=payload.get("weight", 1.0),
+            execution_signature=payload.get("execution_signature"),
             schema_version=payload.get("schema_version", ABI_VERSION),
         )
 

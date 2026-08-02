@@ -18,7 +18,7 @@ from aerocity_method.evaluation.target_search import (
 
 def _task() -> PrivateSearchTask:
     return PrivateSearchTask(
-        task_instance_id="c2_dev_task_001",
+        task_instance_id="hm3d_dev_task_001",
         episode_id="episode_001",
         scene_id="cubicle_office",
         world_min=(-10.0, -10.0, -2.0),
@@ -149,7 +149,7 @@ def test_target_and_witness_validation_rejects_bad_geometry():
 
 def test_confirmed_recall_auc_counts_only_the_first_legal_confirmation():
     task = PrivateSearchTask(
-        task_instance_id="c2_dev_task_002",
+        task_instance_id="hm3d_dev_task_002",
         episode_id="episode_001",
         scene_id="cubicle_office",
         world_min=(-10.0, -10.0, -2.0),

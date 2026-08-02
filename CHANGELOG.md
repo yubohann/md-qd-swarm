@@ -1,0 +1,17 @@
+# Changelog
+
+All notable public-source changes are recorded here.  Runtime evidence, local
+assets, checkpoints, and private evaluation data are intentionally excluded.
+
+## 0.1.0 - 2026-08-02
+
+- Publish the HM3D-oriented multi-UAV exploration research core: public
+  contracts, candidate adapters, realised-QD, receipt-grounded replay, tests,
+  and reproducible protocol/configuration files.
+- Add the compact five-row external-baseline matrix and the fixed-altitude BEV
+  counterfactual adapter used to test whether 3D free-flight is necessary.
+- Remove historical debug logs, local runtime reports, and raw research output
+  from version control while preserving them locally.
+- Document asset, license, and private-evaluation boundaries.  No HM3D assets,
+  Isaac Sim content, third-party source trees, or formal experiment results are
+  included in this release.

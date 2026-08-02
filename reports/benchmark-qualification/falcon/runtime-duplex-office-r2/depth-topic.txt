@@ -1,9 +1,0 @@
-Type: sensor_msgs/Image
-
-Publishers: 
- * /map_render_node (http://02b83e76b72a:37779/)
-
-Subscribers: 
- * /exploration_node (http://02b83e76b72a:39133/)
-
-

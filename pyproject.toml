@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
 authors = [{ name = "AeroCity method workspace owner" }]
-dependencies = []
+dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 rl = ["torch>=2.1"]
@@ -47,4 +47,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-
+# Runtime entry scripts deliberately bootstrap the local source tree before
+# importing the package. Research protocol strings and immutable artifact IDs
+# are also kept on one line for exact auditability.
+ignore = ["E402", "E501"]

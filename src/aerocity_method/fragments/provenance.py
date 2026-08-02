@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
-from aerocity_method.contracts.io import canonical_sha256, finite_number
+from aerocity_method.contracts.io import (
+    canonical_sha256,
+    finite_number,
+    require_identifier,
+    require_sha256,
+)
 from aerocity_method.contracts.models import (
     ActionToken,
     CandidateFragmentManifest,
@@ -13,6 +19,159 @@ from aerocity_method.contracts.models import (
     FragmentReplayRecord,
     ProvenanceDecision,
 )
+
+_RFG_REUSE_SCOPES = frozenset({"within_scene", "same_structure", "cross_structure_candidate"})
+
+
+@dataclass(frozen=True, slots=True)
+class RFGReuseContext:
+    """Public, versioned context required before an RFG retrieval is proposed."""
+
+    domain_id: str
+    scene_id: str
+    layout_hash: str
+    structure_signature_hash: str
+    flight_space_hash: str
+    controller_version: str
+    dynamics_version: str
+    sensor_profile_hash: str
+    agent_role: str
+
+    def __post_init__(self) -> None:
+        for name in (
+            "domain_id",
+            "scene_id",
+            "controller_version",
+            "dynamics_version",
+            "agent_role",
+        ):
+            require_identifier(getattr(self, name), name)
+        for name in (
+            "layout_hash",
+            "structure_signature_hash",
+            "flight_space_hash",
+            "sensor_profile_hash",
+        ):
+            require_sha256(getattr(self, name), name)
+
+    @property
+    def digest(self) -> str:
+        return canonical_sha256(
+            {
+                "domain_id": self.domain_id,
+                "scene_id": self.scene_id,
+                "layout_hash": self.layout_hash,
+                "structure_signature_hash": self.structure_signature_hash,
+                "flight_space_hash": self.flight_space_hash,
+                "controller_version": self.controller_version,
+                "dynamics_version": self.dynamics_version,
+                "sensor_profile_hash": self.sensor_profile_hash,
+                "agent_role": self.agent_role,
+            }
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RFGReuseDecision:
+    """A retrieval decision that never transfers reward labels or suffixes."""
+
+    proposal_allowed: bool
+    reason_code: str
+    residual_replanning_required: bool
+    supervision_transfer_allowed: bool
+    evidence_hash: str
+
+    def __post_init__(self) -> None:
+        require_identifier(self.reason_code, "reason_code")
+        require_sha256(self.evidence_hash, "evidence_hash")
+        if self.supervision_transfer_allowed:
+            raise ValueError("RFG reward labels require a new execution receipt")
+
+
+def evaluate_rfg_reuse_context(
+    source: RFGReuseContext,
+    target: RFGReuseContext,
+    *,
+    scope: str,
+    embedding_similarity: float | None = None,
+    minimum_similarity: float = 0.0,
+) -> RFGReuseDecision:
+    """Authorize a fragment proposal, never copied reward or an unexecuted suffix."""
+
+    if scope not in _RFG_REUSE_SCOPES:
+        raise ValueError("unsupported RFG reuse scope")
+    minimum = finite_number(minimum_similarity, "minimum_similarity")
+    if not 0.0 <= minimum <= 1.0:
+        raise ValueError("minimum_similarity must be in [0, 1]")
+    evidence_hash = canonical_sha256(
+        {
+            "source": source.digest,
+            "target": target.digest,
+            "scope": scope,
+            "embedding_similarity": embedding_similarity,
+            "minimum_similarity": minimum,
+        }
+    )
+    common_fields = (
+        "domain_id",
+        "controller_version",
+        "dynamics_version",
+        "sensor_profile_hash",
+        "agent_role",
+    )
+    if any(getattr(source, name) != getattr(target, name) for name in common_fields):
+        return RFGReuseDecision(False, "RFG_CONTEXT_MISMATCH", True, False, evidence_hash)
+    same_scene = source.scene_id == target.scene_id
+    if same_scene:
+        if source.layout_hash != target.layout_hash or source.flight_space_hash != target.flight_space_hash:
+            return RFGReuseDecision(False, "RFG_SCENE_GEOMETRY_REBOUND", True, False, evidence_hash)
+        return RFGReuseDecision(True, "ALLOW_PROPOSAL", False, False, evidence_hash)
+    if scope == "within_scene":
+        return RFGReuseDecision(False, "RFG_CROSS_SCENE_FORBIDDEN", True, False, evidence_hash)
+    if scope == "same_structure":
+        allowed = source.structure_signature_hash == target.structure_signature_hash
+        return RFGReuseDecision(
+            allowed,
+            "ALLOW_PROPOSAL" if allowed else "RFG_STRUCTURE_MISMATCH",
+            True,
+            False,
+            evidence_hash,
+        )
+    if embedding_similarity is None:
+        return RFGReuseDecision(False, "RFG_SIMILARITY_EVIDENCE_MISSING", True, False, evidence_hash)
+    similarity = finite_number(embedding_similarity, "embedding_similarity")
+    if not 0.0 <= similarity <= 1.0:
+        raise ValueError("embedding_similarity must be in [0, 1]")
+    allowed = similarity >= minimum
+    return RFGReuseDecision(
+        allowed,
+        "ALLOW_PROPOSAL" if allowed else "RFG_SIMILARITY_BELOW_GATE",
+        True,
+        False,
+        evidence_hash,
+    )
+
+
+def execution_signature(fragment: FragmentInstance) -> str:
+    """Return the public compatibility key for a realised fragment.
+
+    Episode/decision/agent identifiers are deliberately excluded: they are
+    instance provenance, not evidence that another candidate has the same
+    execution context.  Absolute timing, pose mode and context bucket remain
+    part of the key, so replay cannot silently cross a temporal or sensing
+    context shift.  The key contains no target or evaluator-private fields.
+    """
+
+    return canonical_sha256(
+        {
+            "fragment_type_hash": fragment.type_signature.digest,
+            "context_bucket": fragment.context_bucket,
+            "pose_mode": fragment.pose_mode,
+            "planned_start": fragment.planned_start,
+            "planned_end": fragment.planned_end,
+            "observation_bound": fragment.type_signature.fragment_type == "observation",
+        }
+    )
 
 
 def _deny(reason: str, *evidence: object) -> ProvenanceDecision:
@@ -67,6 +226,11 @@ def evaluate_provenance(
         return _deny("MISSING_APPLIED_FRAGMENT", receipt.digest)
     if not applied.executed:
         return _deny("APPLIED_FRAGMENT_NOT_MARKED_EXECUTED", applied.digest)
+    # A deadline-truncated transit is a real attempted trace.  Give its
+    # measured outcome priority over route-shape or timing diagnostics, and
+    # exclude it from fragment replay.
+    if dict(receipt.outcome_fields).get("transit_timeout", 0.0) > 0.0:
+        return _deny("TRANSIT_TIMEOUT", receipt.digest)
     if applied.guard_rewritten or planned.guard_rewritten:
         return _deny("GUARD_REWRITTEN", planned.digest, applied.digest)
     if (
@@ -83,6 +247,17 @@ def evaluate_provenance(
         or receipt.agent_id != planned.agent_id
     ):
         return _deny("EXECUTION_IDENTITY_MISMATCH", receipt.digest, planned.digest)
+    # Physical and guard failures have more diagnostic value than later timing
+    # mismatches.  They remain in the episode denominator but are never replay.
+    early_outcomes = dict(receipt.outcome_fields)
+    if early_outcomes.get("collision", 0.0) > 0.0:
+        return _deny("PHYSICAL_COLLISION", receipt.digest)
+    if early_outcomes.get("out_of_bounds", 0.0) > 0.0:
+        return _deny("FLIGHT_BOUNDS_VIOLATION", receipt.digest)
+    if early_outcomes.get("guard_intervention", 0.0) > 0.0:
+        return _deny("GUARD_INTERVENED", receipt.digest)
+    if early_outcomes.get("static_clearance_contract_violation", 0.0) > 0.0:
+        return _deny("STATIC_CLEARANCE_CONTRACT_VIOLATION", receipt.digest)
     if abs(receipt.actual_start - planned.planned_start) > time_tolerance:
         return _deny("START_TIME_MISMATCH", receipt.digest, planned.digest)
     if abs(receipt.actual_end - planned.planned_end) > time_tolerance:
@@ -107,6 +282,11 @@ def evaluate_provenance(
             return _deny("SOURCE_OBSERVATION_IDENTITY_MISMATCH", receipt.digest)
         if applied.source_observation_id != receipt.source_observation_id:
             return _deny("SOURCE_OBSERVATION_MISMATCH", receipt.digest, applied.digest)
+        if (
+            planned.source_observation_id is not None
+            and planned.source_observation_id != receipt.source_observation_id
+        ):
+            return _deny("PLANNED_SOURCE_OBSERVATION_MISMATCH", planned.digest, receipt.digest)
         evidence = (
             receipt.range_ok,
             receipt.fov_ok,
@@ -171,5 +351,6 @@ def receipt_to_replay(
             context_hash=manifest.context_hash,
             labels=receipt.outcome_fields,
             costs=receipt.cost_fields,
+            execution_signature=execution_signature(planned),
         ),
     )

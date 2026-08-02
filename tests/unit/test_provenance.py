@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.models import (
     CandidateFragmentManifest,
@@ -9,7 +11,14 @@ from aerocity_method.contracts.models import (
     FragmentReceipt,
     FragmentTypeSignature,
 )
-from aerocity_method.fragments.provenance import evaluate_provenance, receipt_to_replay
+from aerocity_method.contracts.privacy import PublicBoundaryError
+from aerocity_method.fragments.provenance import (
+    RFGReuseContext,
+    evaluate_provenance,
+    evaluate_rfg_reuse_context,
+    execution_signature,
+    receipt_to_replay,
+)
 from aerocity_method.runtime.tokens import authorize_manifest
 
 
@@ -132,6 +141,36 @@ def test_allowed_receipt_creates_replay_record(manifests, receipts, token):
     )
     assert decision.allowed
     assert replay.labels == receipts[0].outcome_fields
+    assert replay.execution_signature == execution_signature(manifests[0].fragments[0])
+
+
+def test_private_target_label_is_rejected_at_receipt_boundary(manifests, receipts, token):
+    with pytest.raises(PublicBoundaryError):
+        replace(receipts[0], outcome_fields=(("target_count", 1.0),))
+
+
+def test_planned_source_observation_rebinding_is_denied(context, manifests, receipts):
+    planned = replace(manifests[0].fragments[1], source_observation_id="other-observation")
+    manifest = replace(manifests[0], fragments=(manifests[0].fragments[0], planned))
+    rebound_token = authorize_manifest(
+        context=context,
+        manifests=(manifest,),
+        legal_mask=(True,),
+        selected_index=0,
+        token_id="rebound-token",
+        issued_at=0.0,
+        duration=2.0,
+    )
+    rebound_receipt = replace(
+        receipts[1],
+        token_hash=rebound_token.digest,
+        manifest_hash=manifest.manifest_hash,
+        planned_fragment_hash=planned.digest,
+    )
+    denied = evaluate_provenance(
+        planned, rebound_receipt, rebound_token, manifest
+    )
+    assert denied.reason_code == "PLANNED_SOURCE_OBSERVATION_MISMATCH"
 
 
 def test_communication_requires_measured_link(context):
@@ -180,3 +219,67 @@ def test_communication_requires_measured_link(context):
     )
     assert denied.reason_code == "COMMUNICATION_LINK_UNVERIFIED"
     assert allowed.allowed
+
+
+def _reuse_context(scene_id: str, **changes) -> RFGReuseContext:
+    values = dict(
+        domain_id="hm3d-indoor",
+        scene_id=scene_id,
+        layout_hash=canonical_sha256({"layout": scene_id}),
+        structure_signature_hash=canonical_sha256({"structure": "office"}),
+        flight_space_hash=canonical_sha256({"flight": scene_id}),
+        controller_version="controller-v1",
+        dynamics_version="quadrotor-v1",
+        sensor_profile_hash=canonical_sha256({"sensor": 1}),
+        agent_role="searcher",
+    )
+    values.update(changes)
+    return RFGReuseContext(**values)
+
+
+def test_rfg_same_scene_reuse_rejects_geometry_rebinding():
+    source = _reuse_context("scene-a")
+    rebound = _reuse_context("scene-a", flight_space_hash=canonical_sha256({"forged": 1}))
+    decision = evaluate_rfg_reuse_context(source, rebound, scope="within_scene")
+    assert not decision.proposal_allowed
+    assert decision.reason_code == "RFG_SCENE_GEOMETRY_REBOUND"
+    assert not decision.supervision_transfer_allowed
+
+
+def test_rfg_cross_scene_proposal_never_transfers_reward_labels():
+    source = _reuse_context("scene-a")
+    target = _reuse_context("scene-b")
+    decision = evaluate_rfg_reuse_context(source, target, scope="same_structure")
+    assert decision.proposal_allowed
+    assert decision.residual_replanning_required
+    assert not decision.supervision_transfer_allowed
+
+
+def test_rfg_cross_structure_needs_similarity_and_matching_runtime_context():
+    source = _reuse_context("scene-a")
+    target = _reuse_context(
+        "scene-b",
+        structure_signature_hash=canonical_sha256({"structure": "warehouse"}),
+    )
+    missing = evaluate_rfg_reuse_context(source, target, scope="cross_structure_candidate")
+    assert missing.reason_code == "RFG_SIMILARITY_EVIDENCE_MISSING"
+    allowed = evaluate_rfg_reuse_context(
+        source,
+        target,
+        scope="cross_structure_candidate",
+        embedding_similarity=0.9,
+        minimum_similarity=0.8,
+    )
+    assert allowed.proposal_allowed
+    assert not allowed.supervision_transfer_allowed
+    mismatched_sensor = _reuse_context(
+        "scene-b",
+        sensor_profile_hash=canonical_sha256({"sensor": 2}),
+    )
+    denied = evaluate_rfg_reuse_context(
+        source,
+        mismatched_sensor,
+        scope="cross_structure_candidate",
+        embedding_similarity=1.0,
+    )
+    assert denied.reason_code == "RFG_CONTEXT_MISMATCH"

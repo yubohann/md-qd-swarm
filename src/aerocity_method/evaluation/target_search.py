@@ -3,7 +3,7 @@
 The method must never receive target truth.  This module is evaluator-side only:
 it validates private targets and decides whether recorded public observations
 satisfy range, FoV, LOS, surface-facing and dwell requirements.  It does not
-place targets in C², infer LOS from a point cloud, or control a vehicle.
+place targets in HM3D, infer LOS from a point cloud, or control a vehicle.
 """
 
 from __future__ import annotations
@@ -336,7 +336,7 @@ class OpportunityAudit:
             "rejection_counts": dict(self.rejection_counts),
             "input_errors": list(self.input_errors),
             "claim_limit": (
-                "Evaluator-side geometry audit only. It requires a separately admitted C² "
+                "Evaluator-side geometry audit only. It requires a separately admitted HM3D "
                 "target generator and collision/LOS adapter before it can close a benchmark gate."
             ),
         }
@@ -544,7 +544,11 @@ def _opportunities_for_target(
         if not streak:
             return
         duration = streak[-1].timestamp_seconds - streak[0].timestamp_seconds
-        if duration < contract.dwell_seconds:
+        # Scheduled sensor timestamps are binary floating-point values.  A
+        # mathematically exact dwell interval can otherwise compare a few ulps
+        # below the frozen contract and reject a legal observation receipt.
+        tolerance = max(1.0e-12, contract.dwell_seconds * 1.0e-9)
+        if duration + tolerance < contract.dwell_seconds:
             rejections["DWELL_TOO_SHORT"] += 1
             return
         opportunities.append(
@@ -572,6 +576,7 @@ def _opportunities_for_target(
                 streak
                 and witness.timestamp_seconds - streak[-1].timestamp_seconds
                 > contract.max_sample_gap_seconds
+                + max(1.0e-12, contract.max_sample_gap_seconds * 1.0e-9)
             ):
                 flush(streak)
                 streak = []

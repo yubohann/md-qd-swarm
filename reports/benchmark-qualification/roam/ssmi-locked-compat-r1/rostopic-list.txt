@@ -1,8 +1,0 @@
-/compat_uav/occupancy_map_2D
-/compat_uav/octomap_color
-/octomap_full
-/octomap_multi
-/rosout
-/rosout_agg
-/tf
-/tf_static

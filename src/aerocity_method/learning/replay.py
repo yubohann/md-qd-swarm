@@ -204,6 +204,50 @@ class FragmentReplayBuffer(ReplayBuffer[FragmentReplayRecord]):
         super().add(item)
         self._keys.add(key)
 
+    def compatible_snapshot(
+        self,
+        *,
+        context_hash: str,
+        fragment_type_hash: str,
+        execution_signature: str,
+    ) -> tuple[FragmentReplayRecord, ...]:
+        """Return only records with an exact public execution context match.
+
+        Legacy records without an execution signature are intentionally
+        excluded.  Similarity or type-only reuse belongs in a separate
+        baseline and must never be silently used by RFG.
+        """
+
+        require_sha256(context_hash, "context_hash")
+        require_sha256(fragment_type_hash, "fragment_type_hash")
+        require_sha256(execution_signature, "execution_signature")
+        return tuple(
+            item
+            for item in self._items
+            if item.context_hash == context_hash
+            and item.fragment_type_hash == fragment_type_hash
+            and item.execution_signature == execution_signature
+        )
+
+    def sample_compatible(
+        self,
+        count: int,
+        *,
+        context_hash: str,
+        fragment_type_hash: str,
+        execution_signature: str,
+    ) -> tuple[FragmentReplayRecord, ...]:
+        matches = self.compatible_snapshot(
+            context_hash=context_hash,
+            fragment_type_hash=fragment_type_hash,
+            execution_signature=execution_signature,
+        )
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            raise ValueError("sample count must be a positive integer")
+        if count > len(matches):
+            raise ValueError("not enough compatible replay records")
+        return tuple(self._rng.sample(matches, count))
+
     def state_dict(self) -> dict[str, object]:
         payload: dict[str, object] = {
             "schema_version": ABI_VERSION,

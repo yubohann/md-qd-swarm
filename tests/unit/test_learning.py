@@ -93,6 +93,57 @@ def test_fragment_replay_deduplicates_receipt_binding():
     assert len(replay) == 1
 
 
+def test_fragment_replay_requires_exact_public_context_for_sampling():
+    context_hash = canonical_sha256({"context": 1})
+    fragment_type_hash = canonical_sha256({"type": 1})
+    signature = canonical_sha256({"execution": "nominal"})
+    record = FragmentReplayRecord(
+        instance_fragment_id="f",
+        fragment_type_hash=fragment_type_hash,
+        receipt_hash=canonical_sha256({"receipt": 1}),
+        context_hash=context_hash,
+        labels=(("coverage", 1.0),),
+        execution_signature=signature,
+    )
+    replay = FragmentReplayBuffer(4)
+    replay.add(record)
+    assert replay.sample_compatible(
+        1,
+        context_hash=context_hash,
+        fragment_type_hash=fragment_type_hash,
+        execution_signature=signature,
+    ) == (record,)
+    assert replay.compatible_snapshot(
+        context_hash=canonical_sha256({"context": "shifted"}),
+        fragment_type_hash=fragment_type_hash,
+        execution_signature=signature,
+    ) == ()
+    with pytest.raises(ValueError, match="not enough compatible"):
+        replay.sample_compatible(
+            1,
+            context_hash=context_hash,
+            fragment_type_hash=fragment_type_hash,
+            execution_signature=canonical_sha256({"execution": "shifted"}),
+        )
+
+
+def test_legacy_record_without_signature_is_not_reused():
+    record = FragmentReplayRecord(
+        instance_fragment_id="legacy",
+        fragment_type_hash=canonical_sha256({"type": "legacy"}),
+        receipt_hash=canonical_sha256({"receipt": "legacy"}),
+        context_hash=canonical_sha256({"context": "legacy"}),
+        labels=(("coverage", 1.0),),
+    )
+    replay = FragmentReplayBuffer(2)
+    replay.add(record)
+    assert replay.compatible_snapshot(
+        context_hash=record.context_hash,
+        fragment_type_hash=record.fragment_type_hash,
+        execution_signature=canonical_sha256({"execution": "legacy"}),
+    ) == ()
+
+
 def test_config_validation():
     with pytest.raises(ValueError):
         RBSFSACConfig(context_dim=0, candidate_dim=2)
@@ -169,4 +220,3 @@ def test_checkpoint_rejects_config_mismatch():
     target = RBSFSAC(RBSFSACConfig(context_dim=2, candidate_dim=2, hidden_dim=32))
     with pytest.raises(ValueError):
         target.load_state_dict(source.state_dict())
-
