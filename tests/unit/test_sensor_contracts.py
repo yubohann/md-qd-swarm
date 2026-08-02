@@ -83,7 +83,7 @@ def throughput_row(fleet_size: int, mode: str) -> SensorThroughputRecord:
         cpu_memory_mb=200.0,
         dropped_frames=0,
         observations_per_agent=observations,
-        confirmed_recall_auc_time=0.5,
+        explored_free_flight_volume_auc_time=0.5,
         wall_clock_to_quality_s=2.0,
     )
 

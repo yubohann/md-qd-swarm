@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.contracts.io import canonical_sha256, read_json_object, write_json_atomic
-from aerocity_method.evaluation.hm3d_preflight import FORMAL_MATRIX_METHODS, MECHANISM_VARIANTS
 from aerocity_method.runtime.sensors import (
     SENSOR_PILOT_MODES,
     SensorThroughputRecord,
@@ -30,6 +29,27 @@ from aerocity_method.runtime.sensors import (
 ROW_SCHEMA_VERSION = "hm3d-h15-sensor-row-v1"
 ROW_STATUS = "H15_REAL_SENSOR_ROW_COMPLETE"
 ASSEMBLER_VERSION = "hm3d-h15-assembler-v1"
+
+
+def _active_method_ids() -> set[str]:
+    """Read every method that can appear in the active exploration comparisons."""
+
+    baseline = read_json_object(ROOT / "configs" / "hm3d" / "hm3d_exploration_baseline_matrix.json")
+    mechanism = read_json_object(ROOT / "configs" / "hm3d" / "hm3d_exploration_mechanism_matrix.json")
+    formal_plot = baseline.get("formal_primary_plot")
+    proposed = baseline.get("proposed_method")
+    if not isinstance(formal_plot, dict) or not isinstance(proposed, dict):
+        raise ValueError("active exploration matrix is malformed")
+    method_ids = set(formal_plot.get("baseline_ids", ()))
+    method_ids.add(proposed.get("id"))
+    for key in ("adjacent_ablation_chain", "rfg_controls", "qd_controls"):
+        values = mechanism.get(key)
+        if not isinstance(values, list):
+            raise ValueError(f"active exploration mechanism matrix lacks {key}")
+        method_ids.update(values)
+    if not method_ids or any(not isinstance(value, str) or not value for value in method_ids):
+        raise ValueError("active exploration method identifiers are invalid")
+    return method_ids
 
 
 def _sha256_file(path: Path) -> str:
@@ -138,7 +158,7 @@ def assemble(rows_dir: Path, selected_mode: str) -> tuple[dict[str, Any], dict[s
     if len(selected_profiles) != 1:
         raise ValueError("selected profile changed across fleet sizes")
     selected = next(iter(selected_profiles.values()))
-    expected_methods = set(FORMAL_MATRIX_METHODS) | set(MECHANISM_VARIANTS)
+    expected_methods = _active_method_ids()
     entitlements = [
         {"method_id": method_id, "profile_hash": selected.entitlement_hash}
         for method_id in sorted(expected_methods)

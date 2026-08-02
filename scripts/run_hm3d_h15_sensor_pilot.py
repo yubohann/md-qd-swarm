@@ -333,7 +333,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         cpu_memory_mb=cpu_memory_mb,
         dropped_frames=dropped,
         observations_per_agent=tuple(observations),
-        confirmed_recall_auc_time=0.0,
+        explored_free_flight_volume_auc_time=0.0,
         wall_clock_to_quality_s=wall_elapsed,
     )
     payload = {

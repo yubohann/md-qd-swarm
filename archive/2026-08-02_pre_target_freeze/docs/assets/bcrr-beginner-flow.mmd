@@ -1,0 +1,35 @@
+%%{init: {"theme": "neutral", "themeVariables": {"background": "#ffffff", "fontFamily": "Arial, Microsoft YaHei, sans-serif"}}}%%
+flowchart TD
+  subgraph I["1. 看懂当前情况"]
+    O["公开观测<br/>位置、能量、消息、心跳、传感器、执行反馈"]
+    A["变量数量的无人机 tokens"]
+    R["三维责任 tokens<br/>区域、高度、观察机会、relay"]
+    B["Health belief<br/>估计哪些成员仍可能正常工作"]
+    E["Set/graph encoder<br/>理解团队、责任和通信关系"]
+    O --> B
+    O --> E
+    A --> E
+    R --> E
+  end
+
+  subgraph C["2. 选择并修复分工"]
+    K[("紧凑责任 repertoire<br/>多种可组合的分工方案")]
+    S["在线选择或组合责任 code"]
+    P["Deletion projection<br/>移除疑似失效成员的分工"]
+    Q["Orphan responsibilities<br/>暂时无人负责的任务"]
+    F["Constrained repair<br/>按容量、通信、安全和 deadline 重分配"]
+    K --> S --> P --> Q --> F
+  end
+
+  subgraph XG["3. 执行并取得新证据"]
+    T["解码为幸存无人机任务与 ActionToken"]
+    X["真实执行并生成 fragment receipt"]
+    U["更新 belief、责任证据和下一轮选择"]
+    T --> X --> U
+  end
+
+  B --> S
+  E --> S
+  B --> F
+  E --> F
+  F --> T

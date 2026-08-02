@@ -1,0 +1,14 @@
+flowchart LR
+  A["公开观测、预算、历史回执"] --> B["候选生成器：C²-Explorer / MARVEL / realised-QD"]
+  B --> C["候选—片段二部图"]
+  C --> D["偏好与预算条件的 actor / outcome critics"]
+  D --> E{"合法性、chance constraint 与 hard guard"}
+  E -- "拒绝" --> B
+  E -- "通过" --> F["ActionToken"]
+  F --> G["MARSIM / Isaac 原生执行"]
+  G --> H["fragment receipts 与 realised outcomes"]
+  H --> I{"token、时间窗、applied path、source observation 校验"}
+  I -- "失败" --> J["拒绝学习并写 failure ledger"]
+  I -- "通过" --> K["只更新确实执行且共享的 fragments"]
+  K --> L["未执行片段保留不确定性；交互进入 residual head"]
+  L --> C

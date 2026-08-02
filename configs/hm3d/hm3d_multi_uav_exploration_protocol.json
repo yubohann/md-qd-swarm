@@ -1,5 +1,5 @@
 {
-  "schema_version": "hm3d-multi-uav-exploration-protocol-v2",
+  "schema_version": "hm3d-multi-uav-exploration-protocol-v3",
   "status": "NOT_FORMAL_RESULT",
   "dataset": {
     "name": "HM3D",
@@ -18,7 +18,10 @@
     "name": "HM3D-derived multi-UAV online 3D exploration",
     "task_interface": "hm3d-multi-uav-exploration-v1",
     "primary_metric": "Explored-Free-Flight-Volume-AUC_time",
-    "secondary_semantic_task": "legacy_target_search_optional",
+    "forbidden_problem_variants": [
+      "per_scene_manual_annotation_task",
+      "semantic_confirmation_task"
+    ],
     "fleet_sizes": [
       2,
       4,
@@ -41,8 +44,8 @@
     "forbidden_shortcuts": [
       "complete_mesh_as_method_input",
       "private_esdf_as_method_input",
-      "target_coordinates",
-      "target_distance",
+      "semantic_ground_truth_coordinates",
+      "semantic_ground_truth_distance",
       "evaluator_truth_map"
     ],
     "h15_required_modes": [

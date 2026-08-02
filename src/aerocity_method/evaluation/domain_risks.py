@@ -21,7 +21,7 @@ from aerocity_method.contracts.io import (
     require_sha256,
 )
 
-DOMAIN_RISK_SCHEMA_VERSION = "indoor-outdoor-risk-protocol-v1"
+DOMAIN_RISK_SCHEMA_VERSION = "indoor-outdoor-risk-protocol-v2"
 RISK_EVIDENCE_SCHEMA_VERSION = "indoor-outdoor-risk-evidence-v1"
 ARTIFACT_SCHEMA_VERSION = "risk-evidence-artifact-v1"
 RISK_IDS = tuple(
@@ -30,7 +30,7 @@ RISK_IDS = tuple(
 )
 TRAINING_MODES = frozenset({"within_domain", "limited_fine_tuning", "joint", "zero_shot"})
 EVIDENCE_ORIGINS = frozenset({"real_runtime", "source_license_audit", "protocol_audit"})
-PRIMARY_METRIC = "Episode-Confirmed-Recall-AUC_time"
+PRIMARY_METRIC = "Explored-Free-Flight-Volume-AUC_time"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +64,7 @@ class IndoorOutdoorRiskProtocol:
         if self.schema_version != DOMAIN_RISK_SCHEMA_VERSION:
             raise ValueError("indoor/outdoor risk protocol schema mismatch")
         if self.primary_metric != PRIMARY_METRIC:
-            raise ValueError("hidden-target search must use the confirmed-recall time AUC")
+            raise ValueError("HM3D exploration must use the free-flight-volume time AUC")
         if self.fleet_sizes != (2, 4, 6):
             raise ValueError("risk protocol fleet sizes must remain (2, 4, 6)")
         if set(self.training_modes) != TRAINING_MODES:
@@ -314,13 +314,13 @@ def _validate_specialized_payload(kind: str, payload: dict[str, Any]) -> None:
         _positive_int(payload, "aerial_view_count")
         if payload.get("mesh_collision_consistent") is not True:
             raise ValueError("aerial integrity needs mesh/collision agreement")
-    elif kind == "target_opportunity":
-        _positive_int(payload, "targets_total")
-        _positive_int(payload, "opportunities_total")
-        if payload.get("zero_opportunity_targets") != 0:
-            raise ValueError("zero-opportunity targets must be rejected before a run")
-        if payload.get("source_observation_binding") is not True:
-            raise ValueError("target opportunities need source observation binding")
+    elif kind == "public_belief_receipt_loop":
+        _positive_int(payload, "public_observations_total")
+        _positive_int(payload, "belief_updates_total")
+        if payload.get("execution_receipt_binding") is not True:
+            raise ValueError("exploration updates require execution receipt binding")
+        if payload.get("private_truth_used") is not False:
+            raise ValueError("the public exploration loop cannot use evaluator truth")
     elif kind == "scene_split_isolation":
         if payload.get("overlap_scene_count") != 0:
             raise ValueError("scene-level train/test overlap is forbidden")
@@ -357,12 +357,12 @@ def _validate_specialized_payload(kind: str, payload: dict[str, Any]) -> None:
             raise ValueError("variable-fleet evidence needs communication graph variation")
     elif kind == "reward_metric_alignment":
         if payload.get("primary_metric") != PRIMARY_METRIC:
-            raise ValueError("reward alignment is bound to confirmed-recall AUC")
+            raise ValueError("reward alignment is bound to free-flight-volume AUC")
         if (
             payload.get("metric_monotonic") is not True
-            or payload.get("oracle_bracket_passed") is not True
+            or payload.get("episode_metric_recomputed") is not True
         ):
-            raise ValueError("reward/metric evidence needs monotonicity and an oracle bracket")
+            raise ValueError("reward/metric evidence needs monotonicity and a recomputed episode metric")
     elif kind == "asset_license":
         for field in ("dataset_version", "license_id", "source_url"):
             require_identifier(str(payload.get(field, "")), field)
@@ -532,7 +532,7 @@ def failure_attribution_status(report: dict[str, Any]) -> str:
     if unresolved & {"H01", "H02", "H03", "H07", "H09", "H14", "D02", "D08"}:
         return "SCENE_INVALID"
     if unresolved & {"H04"}:
-        return "TARGET_INVALID"
+        return "TASK_INVALID_OR_UNCALIBRATED"
     if unresolved & {"H06", "H08", "H15", "D04", "D05", "D06"}:
         return "TASK_INVALID_OR_UNCALIBRATED"
     if unresolved & {"H05", "H12", "H13", "D01", "D03", "D07", "D09"}:

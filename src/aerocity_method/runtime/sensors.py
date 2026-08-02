@@ -252,7 +252,7 @@ class SensorThroughputRecord:
     cpu_memory_mb: float
     dropped_frames: int
     observations_per_agent: tuple[int, ...]
-    confirmed_recall_auc_time: float
+    explored_free_flight_volume_auc_time: float
     wall_clock_to_quality_s: float
 
     def __post_init__(self) -> None:
@@ -277,15 +277,15 @@ class SensorThroughputRecord:
             "transfer_time_s",
             "gpu_memory_mb",
             "cpu_memory_mb",
-            "confirmed_recall_auc_time",
+            "explored_free_flight_volume_auc_time",
             "wall_clock_to_quality_s",
         ):
             value = _nonnegative(getattr(self, name), name)
             object.__setattr__(self, name, value)
         if self.physics_dt_s <= 0.0:
             raise ValueError("physics_dt_s must be positive")
-        if not 0.0 <= self.confirmed_recall_auc_time <= 1.0:
-            raise ValueError("confirmed recall AUC must be in [0, 1]")
+        if not 0.0 <= self.explored_free_flight_volume_auc_time <= 1.0:
+            raise ValueError("explored free-flight volume AUC must be in [0, 1]")
         observations = tuple(self.observations_per_agent)
         if len(observations) != self.fleet_size or any(
             not isinstance(value, int) or isinstance(value, bool) or value < 0
@@ -320,7 +320,7 @@ class SensorThroughputRecord:
             "cpu_memory_mb",
             "dropped_frames",
             "observations_per_agent",
-            "confirmed_recall_auc_time",
+            "explored_free_flight_volume_auc_time",
             "wall_clock_to_quality_s",
         }
         if not isinstance(payload, dict) or set(payload) != expected:
@@ -347,7 +347,9 @@ class SensorThroughputRecord:
             cpu_memory_mb=payload["cpu_memory_mb"],
             dropped_frames=payload["dropped_frames"],
             observations_per_agent=tuple(payload["observations_per_agent"]),
-            confirmed_recall_auc_time=payload["confirmed_recall_auc_time"],
+            explored_free_flight_volume_auc_time=payload[
+                "explored_free_flight_volume_auc_time"
+            ],
             wall_clock_to_quality_s=payload["wall_clock_to_quality_s"],
         )
 
@@ -371,7 +373,7 @@ class SensorThroughputRecord:
             "cpu_memory_mb": self.cpu_memory_mb,
             "dropped_frames": self.dropped_frames,
             "observations_per_agent": self.observations_per_agent,
-            "confirmed_recall_auc_time": self.confirmed_recall_auc_time,
+            "explored_free_flight_volume_auc_time": self.explored_free_flight_volume_auc_time,
             "wall_clock_to_quality_s": self.wall_clock_to_quality_s,
         }
 

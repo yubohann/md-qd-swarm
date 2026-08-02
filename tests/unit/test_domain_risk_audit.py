@@ -44,12 +44,12 @@ def payload_for(kind: str) -> dict[str, object]:
         )
     elif kind == "aerial_integrity":
         payload.update(aerial_view_count=12, mesh_collision_consistent=True)
-    elif kind == "target_opportunity":
+    elif kind == "public_belief_receipt_loop":
         payload.update(
-            targets_total=8,
-            opportunities_total=20,
-            zero_opportunity_targets=0,
-            source_observation_binding=True,
+            public_observations_total=20,
+            belief_updates_total=8,
+            execution_receipt_binding=True,
+            private_truth_used=False,
         )
     elif kind == "scene_split_isolation":
         payload.update(scene_count=20, overlap_scene_count=0)
@@ -80,7 +80,7 @@ def payload_for(kind: str) -> dict[str, object]:
         payload.update(
             primary_metric=PRIMARY_METRIC,
             metric_monotonic=True,
-            oracle_bracket_passed=True,
+            episode_metric_recomputed=True,
         )
     elif kind == "asset_license":
         payload.update(

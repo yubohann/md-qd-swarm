@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import platform
+import statistics
 import sys
 import time
 import tracemalloc
@@ -156,6 +157,41 @@ def run_performance_smoke(config: dict[str, Any]) -> dict[str, Any]:
         "workload": workload,
         "limits": limits,
         "measurements": measurements,
+        "checks": checks,
+        "dependency_ready": dependency_ready,
+        "status": "PASS" if dependency_ready and all(checks.values()) else "FAIL",
+    }
+
+
+def run_performance_smoke_trials(config: dict[str, Any], *, trials: int = 3) -> dict[str, Any]:
+    """Use a small odd-numbered sample to reject host-scheduling noise.
+
+    This is a regression smoke, not an HM3D timing result.  A single absolute
+    timing sample is too sensitive to process scheduling on a shared Windows
+    workstation, so the pass/fail value is the per-metric median of three
+    independent samples.  Individual samples are retained for diagnosis.
+    """
+
+    if not isinstance(trials, int) or isinstance(trials, bool) or trials < 3 or trials % 2 == 0:
+        raise ValueError("performance smoke trials must be an odd integer >= 3")
+    reports = tuple(run_performance_smoke(config) for _ in range(trials))
+    names = tuple(reports[0]["measurements"])
+    median_measurements = {
+        name: statistics.median(float(report["measurements"][name]) for report in reports)
+        for name in names
+    }
+    limits = reports[0]["limits"]
+    checks = {name: median_measurements[name] <= float(limits[name]) for name in names}
+    dependency_ready = all(bool(report["dependency_ready"]) for report in reports)
+    return {
+        "schema_version": ABI_VERSION,
+        "profile_id": config["profile_id"],
+        "trial_count": trials,
+        "environment": reports[0]["environment"],
+        "workload": reports[0]["workload"],
+        "limits": limits,
+        "measurements": median_measurements,
+        "trial_measurements": [report["measurements"] for report in reports],
         "checks": checks,
         "dependency_ready": dependency_ready,
         "status": "PASS" if dependency_ready and all(checks.values()) else "FAIL",

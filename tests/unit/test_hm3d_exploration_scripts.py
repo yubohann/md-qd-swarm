@@ -9,6 +9,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_exploration_protocol_forbids_per_scene_semantic_tasks():
+    protocol = json.loads(
+        (ROOT / "configs" / "hm3d" / "hm3d_multi_uav_exploration_protocol.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    task = protocol["task"]
+    assert task["primary_metric"] == "Explored-Free-Flight-Volume-AUC_time"
+    assert "secondary_semantic_task" not in task
+    assert task["forbidden_problem_variants"] == [
+        "per_scene_manual_annotation_task",
+        "semantic_confirmation_task",
+    ]
+
+
 def _run_script(script: str, *args: str) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT / "src")

@@ -71,7 +71,7 @@ def _worker_row(fleet_size: int, mode: str) -> dict[str, object]:
             "cpu_memory_mb": 1.0,
             "dropped_frames": 0,
             "observations_per_agent": observations,
-            "confirmed_recall_auc_time": 0.0,
+            "explored_free_flight_volume_auc_time": 0.0,
             "wall_clock_to_quality_s": 1.0,
         },
     }
@@ -99,11 +99,15 @@ def test_assembler_returns_exact_p06_payload_and_full_provenance(tmp_path: Path)
     }
     assert len(payload["records"]) == 15
     assert payload["selected_profile"]["mode"] == "sparse_range_3d"
-    assert {row["method_id"] for row in payload["entitlements"]} == {
-        "random", "frontier_3d", "greedy", "auction", "single_rl", "strong_planner", "evaluator_oracle",
-        "fixed_altitude_control", "no_qd", "realised_qd", "no_rfg", "rfg", "rb_sf_sac_reference",
-        "rb_sf_sac_selected", "realised_qd_rfg_rb_sf_sac",
-    }
+    method_ids = {row["method_id"] for row in payload["entitlements"]}
+    assert {
+        "random_public_candidate",
+        "auction_cost_utility",
+        "mapex_2025_fixed_altitude_upen",
+        "realised_qd_rfg_rb_sf_sac",
+        "masked_discrete_sac",
+        "receipt_gated_fragment_reuse",
+    }.issubset(method_ids)
     assert audit["matrix"]["status"] == "PASS"
     assert len(audit["row_files"]) == 15
 

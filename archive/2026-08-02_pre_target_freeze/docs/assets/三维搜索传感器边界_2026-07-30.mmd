@@ -1,0 +1,25 @@
+flowchart LR
+  L["公开 LiDAR / 深度 / 位姿"] --> M["公开几何地图"]
+  M --> C["C² 候选生成"]
+  C --> Q["QD + RL 选择已有合法候选"]
+  Q --> A["原生轨迹执行"]
+  A --> R["ActionToken / receipt / realised feedback"]
+
+  T["私有目标真值"] --> E["评测器确认\nrange + FoV + LOS + normal + dwell"]
+  R --> E
+  E --> S["confirmed recall 与审计"]
+
+  X["雷达 / RGB-D / 热成像 detector"] --> P["独立 P2/P3 感知轨\n校准误检与漏检"]
+  P --> E
+
+  T -. "禁止进入" .-> Q
+  T -. "禁止进入" .-> C
+
+  classDef public fill:#dff4ff,stroke:#1e70a8,color:#111;
+  classDef private fill:#ffe5e5,stroke:#a33,color:#111;
+  classDef method fill:#e8f5df,stroke:#477b35,color:#111;
+  classDef evaluator fill:#fff2cc,stroke:#aa7a00,color:#111;
+  class L,M,C public;
+  class Q,A,R method;
+  class T private;
+  class E,S,P,X evaluator;
