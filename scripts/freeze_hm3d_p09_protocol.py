@@ -22,6 +22,8 @@ def audit_p09_freeze(
         reasons.append("P07_NOT_COMPLETE")
     if p08_admission.get("status") != "READY_TO_RUN_P08_MECHANISM_MATRIX":
         reasons.append("P08_NOT_COMPLETE")
+    if p08_admission.get("execution_status") != "P08_MECHANISM_MATRIX_COMPLETE_NOT_FORMAL_RESULT":
+        reasons.append("P08_MECHANISM_MATRIX_NOT_EXECUTED")
     if runtime_evidence.get("test_scene_accessed_before_freeze") is True:
         reasons.append("TEST_SCENE_ACCESSED_BEFORE_FREEZE")
     if runtime_evidence.get("failure_denominators", {}).get("complete") is not True:

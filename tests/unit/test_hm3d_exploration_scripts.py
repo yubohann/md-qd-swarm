@@ -109,7 +109,49 @@ def test_p09_freeze_refuses_unfinished_p08_and_synthetic_evidence(tmp_path: Path
     payload = _read_json(output)
     assert payload["status"] == "P09_FREEZE_REFUSED"
     assert "P08_NOT_COMPLETE" in payload["reasons"]
+    assert "P08_MECHANISM_MATRIX_NOT_EXECUTED" in payload["reasons"]
     assert "SYNTHETIC_OR_MOCK_EVIDENCE_FORBIDDEN" in payload["reasons"]
+
+
+def test_p09_freeze_refuses_p08_admission_without_matrix_execution(tmp_path: Path):
+    protocol = ROOT / "configs" / "hm3d" / "hm3d_multi_uav_exploration_protocol.json"
+    p07 = tmp_path / "p07.json"
+    p08 = tmp_path / "p08.json"
+    evidence = tmp_path / "evidence.json"
+    output = tmp_path / "p09.json"
+    _write_json(p07, {"status": "P07_EXPLORATION_TASK_VALID"})
+    _write_json(
+        p08,
+        {
+            "status": "READY_TO_RUN_P08_MECHANISM_MATRIX",
+            "execution_status": "P08_MECHANISM_MATRIX_NOT_EXECUTED",
+        },
+    )
+    _write_json(
+        evidence,
+        {
+            "synthetic": False,
+            "failure_denominators": {"complete": True},
+            "test_scene_accessed_before_freeze": False,
+        },
+    )
+    result = _run_script(
+        "freeze_hm3d_p09_protocol.py",
+        "--protocol",
+        str(protocol),
+        "--p07-summary",
+        str(p07),
+        "--p08-admission",
+        str(p08),
+        "--runtime-evidence",
+        str(evidence),
+        "--output",
+        str(output),
+    )
+    assert result.returncode == 2
+    payload = _read_json(output)
+    assert payload["status"] == "P09_FREEZE_REFUSED"
+    assert payload["reasons"] == ["P08_MECHANISM_MATRIX_NOT_EXECUTED"]
 
 
 def test_p07_summary_accepts_real_camera_free_runner_receipt():
