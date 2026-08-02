@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from assemble_hm3d_h15_sensor_pilot import assemble
 
 from aerocity_method.contracts.io import write_json_atomic
-from aerocity_method.runtime.sensors import SENSOR_PILOT_MODES
+from aerocity_method.runtime.sensors import FORMAL_SENSOR_PILOT_MODES
 
 FLEET_SIZES = (2, 4, 6)
 
@@ -73,7 +73,7 @@ def main() -> int:
     if p06_output.exists() or audit_output.exists() or ledger_output.exists():
         raise FileExistsError("refusing to overwrite H15 P06, audit, or ledger evidence")
 
-    plan = [(fleet_size, mode) for fleet_size in FLEET_SIZES for mode in SENSOR_PILOT_MODES]
+    plan = [(fleet_size, mode) for fleet_size in FLEET_SIZES for mode in FORMAL_SENSOR_PILOT_MODES]
     existing = [path for fleet_size, mode in plan if (path := _row_path(rows_dir, fleet_size, mode)).exists()]
     if existing and not args.resume:
         raise FileExistsError("formal H15 rows already exist; inspect them or pass --resume to continue")

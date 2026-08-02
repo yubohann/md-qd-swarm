@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.contracts.io import canonical_sha256, read_json_object, write_json_atomic
 from aerocity_method.runtime.sensors import (
-    SENSOR_PILOT_MODES,
+    FORMAL_SENSOR_PILOT_MODES,
     SensorThroughputRecord,
     audit_sensor_throughput_pilot,
 )
@@ -126,7 +126,7 @@ def _load_row(path: Path) -> tuple[dict[str, Any], SensorThroughputRecord]:
 def assemble(rows_dir: Path, selected_mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """Validate every isolated worker row and return the P06 payload + audit."""
 
-    if selected_mode not in SENSOR_PILOT_MODES or selected_mode == "physics_only":
+    if selected_mode not in FORMAL_SENSOR_PILOT_MODES or selected_mode == "physics_only":
         raise ValueError("selected mode must be a measured non-physics sensor profile")
     row_paths = tuple(sorted(rows_dir.glob("row_*.json")))
     if not row_paths:
@@ -136,7 +136,7 @@ def assemble(rows_dir: Path, selected_mode: str) -> tuple[dict[str, Any], dict[s
     records = tuple(record for _, record, _ in loaded)
     pilot = audit_sensor_throughput_pilot(records)
     if pilot["status"] != "PASS":
-        raise ValueError(f"H15 pilot does not form the complete 15-row matrix: {pilot['reasons']}")
+        raise ValueError(f"H15 pilot does not form the complete formal sensor matrix: {pilot['reasons']}")
 
     shared = {
         "selection_partition": {str(row["selection_partition"]) for row in metadata},
@@ -213,7 +213,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rows-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New P06 payload path")
     parser.add_argument("--audit-output", type=Path, required=True, help="New row-provenance audit path")
-    parser.add_argument("--selected-mode", default="sparse_range_3d", choices=SENSOR_PILOT_MODES)
+    parser.add_argument("--selected-mode", default="sparse_range_3d", choices=FORMAL_SENSOR_PILOT_MODES)
     return parser.parse_args()
 
 

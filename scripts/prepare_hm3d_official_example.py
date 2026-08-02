@@ -85,7 +85,7 @@ def main() -> int:
     waypoint_payload = {
         "schema_version": "hm3d-public-waypoints-v1",
         "scene_id": args.scene_id,
-        "source": "vehicle-clear 3D ESDF; no target truth",
+        "source": "vehicle-clear 3D ESDF; no evaluator truth",
         "private_target_information_used": False,
         "waypoints_w_m": waypoints.tolist(),
     }

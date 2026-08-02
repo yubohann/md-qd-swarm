@@ -144,9 +144,9 @@ def test_allowed_receipt_creates_replay_record(manifests, receipts, token):
     assert replay.execution_signature == execution_signature(manifests[0].fragments[0])
 
 
-def test_private_target_label_is_rejected_at_receipt_boundary(manifests, receipts, token):
+def test_private_evaluator_label_is_rejected_at_receipt_boundary(manifests, receipts, token):
     with pytest.raises(PublicBoundaryError):
-        replace(receipts[0], outcome_fields=(("target_count", 1.0),))
+        replace(receipts[0], outcome_fields=(("evaluator_private", 1.0),))
 
 
 def test_planned_source_observation_rebinding_is_denied(context, manifests, receipts):

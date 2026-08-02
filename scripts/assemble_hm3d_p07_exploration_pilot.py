@@ -22,13 +22,45 @@ def assemble_p07_summary(ledgers: tuple[dict[str, Any], ...]) -> dict[str, Any]:
     if any(row.get("synthetic") is True or row.get("mock") is True for row in ledgers):
         reasons.append("SYNTHETIC_OR_MOCK_LEDGER_FORBIDDEN")
     statuses = [row.get("status") for row in ledgers]
-    valid_statuses = {"TASK_VALID", "TASK_INVALID_OR_UNCALIBRATED", "FAILED"}
+    valid_statuses = {
+        "TASK_VALID",
+        "TASK_INVALID_OR_UNCALIBRATED",
+        "FAILED",
+        "P07_EXPLORATION_EXECUTION_COMPLETE",
+        "P07_RUNTIME_FAILED",
+        "P07_ROUTE_PREFLIGHT_FAILED",
+    }
     if any(status not in valid_statuses for status in statuses):
         reasons.append("UNKNOWN_EPISODE_STATUS")
-    if not any(status == "TASK_VALID" for status in statuses):
+    task_valid_statuses = {"TASK_VALID", "P07_EXPLORATION_EXECUTION_COMPLETE"}
+    if not any(status in task_valid_statuses for status in statuses):
         reasons.append("NO_VALID_EXPLORATION_EPISODE")
-    if any(row.get("failure_denominator_complete") is not True for row in ledgers):
+    if any(
+        row.get("failure_denominator_complete", row.get("runtime", {}).get("failure_denominator_complete"))
+        is not True
+        for row in ledgers
+    ):
         reasons.append("INCOMPLETE_FAILURE_DENOMINATOR")
+    for row in ledgers:
+        if row.get("status") != "P07_EXPLORATION_EXECUTION_COMPLETE":
+            continue
+        if row.get("route_admission", {}).get("admitted") is not True:
+            reasons.append("VALID_EPISODE_ROUTE_NOT_ADMITTED")
+        sensor = row.get("sensor_profile", {})
+        if (
+            sensor.get("mode") != "sparse_range_3d"
+            or sensor.get("rgb_enabled") is not False
+            or sensor.get("depth_enabled") is not False
+            or sensor.get("range_enabled") is not True
+        ):
+            reasons.append("VALID_EPISODE_SENSOR_CONTRACT_MISMATCH")
+        if row.get("runtime", {}).get("unmanned_camera_render_count") != 0:
+            reasons.append("VALID_EPISODE_RENDERED_CAMERA")
+        receipt = row.get("execution_receipt", {})
+        if not isinstance(receipt, dict) or not receipt.get("observation_ids"):
+            reasons.append("VALID_EPISODE_MISSING_RANGE_RECEIPTS")
+        if not isinstance(row.get("metric_report"), dict):
+            reasons.append("VALID_EPISODE_MISSING_METRIC_REPORT")
     scene_ids = [row.get("scene_id") for row in ledgers]
     if any(not isinstance(scene_id, str) or not scene_id for scene_id in scene_ids):
         reasons.append("MISSING_SCENE_ID")

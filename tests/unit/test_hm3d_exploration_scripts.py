@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scripts.assemble_hm3d_p07_exploration_pilot import assemble_p07_summary
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -108,3 +110,28 @@ def test_p09_freeze_refuses_unfinished_p08_and_synthetic_evidence(tmp_path: Path
     assert payload["status"] == "P09_FREEZE_REFUSED"
     assert "P08_NOT_COMPLETE" in payload["reasons"]
     assert "SYNTHETIC_OR_MOCK_EVIDENCE_FORBIDDEN" in payload["reasons"]
+
+
+def test_p07_summary_accepts_real_camera_free_runner_receipt():
+    ledger = {
+        "status": "P07_EXPLORATION_EXECUTION_COMPLETE",
+        "synthetic": False,
+        "formal_result": False,
+        "scene_id": "00821-eF36g7L6Z9M",
+        "route_admission": {"admitted": True},
+        "sensor_profile": {
+            "mode": "sparse_range_3d",
+            "rgb_enabled": False,
+            "depth_enabled": False,
+            "range_enabled": True,
+        },
+        "runtime": {
+            "failure_denominator_complete": True,
+            "unmanned_camera_render_count": 0,
+        },
+        "execution_receipt": {"observation_ids": ["episode-range-0-00000-0"]},
+        "metric_report": {"explored_free_flight_volume_auc_time": 0.1},
+    }
+    summary = assemble_p07_summary((ledger,))
+    assert summary["status"] == "P07_EXPLORATION_TASK_VALID"
+    assert summary["reasons"] == []

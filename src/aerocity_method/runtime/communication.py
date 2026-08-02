@@ -194,7 +194,7 @@ class RelayMessage:
 
     A payload digest is intentionally used in place of a payload object.  The
     mission runtime owns public mapping content; the network layer neither
-    interprets it nor has a path to evaluator-private target truth.
+    interprets it nor has a path to evaluator-private exploration truth.
     """
 
     message_id: str

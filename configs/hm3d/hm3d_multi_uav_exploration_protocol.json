@@ -40,7 +40,14 @@
     ]
   },
   "sensor_contract": {
-    "default_candidate": "sparse_range_3d_or_event_driven_depth",
+    "method_default": "sparse_range_3d",
+    "method_default_is_camera_free": true,
+    "diagnostic_only_modalities": [
+      "low_resolution_depth",
+      "depth_256",
+      "event_driven_rgbd"
+    ],
+    "default_candidate": "sparse_range_3d",
     "forbidden_shortcuts": [
       "complete_mesh_as_method_input",
       "private_esdf_as_method_input",
@@ -50,10 +57,7 @@
     ],
     "h15_required_modes": [
       "physics_only",
-      "sparse_range_3d",
-      "low_resolution_depth",
-      "depth_256",
-      "event_driven_rgbd"
+      "sparse_range_3d"
     ]
   },
   "required_runtime_evidence": [

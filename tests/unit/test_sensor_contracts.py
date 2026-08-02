@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from aerocity_method.runtime.sensors import (
-    SENSOR_PILOT_MODES,
+    FORMAL_SENSOR_PILOT_MODES,
     SensorEntitlement,
     SensorFairnessAdmission,
     SensorProfile,
@@ -126,14 +126,16 @@ def test_sensor_fairness_requires_identical_entitlements():
         )
 
 
-def test_sensor_pilot_requires_all_five_modes_for_all_three_fleet_sizes():
+def test_sensor_pilot_requires_camera_free_formal_modes_for_all_three_fleet_sizes():
     rows = tuple(
-        throughput_row(fleet_size, mode) for fleet_size in (2, 4, 6) for mode in SENSOR_PILOT_MODES
+        throughput_row(fleet_size, mode)
+        for fleet_size in (2, 4, 6)
+        for mode in FORMAL_SENSOR_PILOT_MODES
     )
     assert audit_sensor_throughput_pilot(rows)["status"] == "PASS"
     incomplete = audit_sensor_throughput_pilot(rows[:-1])
     assert incomplete["status"] == "RUNTIME_NOT_READY"
-    assert incomplete["missing"] == [{"fleet_size": 6, "mode": "event_driven_rgbd"}]
+    assert incomplete["missing"] == [{"fleet_size": 6, "mode": "sparse_range_3d"}]
 
 
 def test_sensor_pilot_keeps_failures_in_denominator():

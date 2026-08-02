@@ -1,7 +1,7 @@
 {
   "schema_version": "hm3d-exploration-baseline-matrix-v2",
   "status": "NOT_FORMAL_RESULT",
-  "common_protocol": "hm3d-multi-uav-exploration-protocol-v2",
+  "common_protocol": "hm3d-multi-uav-exploration-protocol-v3",
   "shared_action_authority": "public_3d_frontier_team_candidate_set",
   "design_rule": "Three executable controls, at most one admitted learning reference, and the proposed method form the compact primary plot. Mechanism ablations are separate paired validation experiments, not additional external baselines.",
   "formal_primary_plot": {

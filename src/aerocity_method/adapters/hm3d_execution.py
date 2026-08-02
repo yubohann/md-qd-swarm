@@ -1,6 +1,6 @@
 """Receipt-complete concurrent execution contract for the HM3D P07 matrix.
 
-This module owns no target truth and contains no simulator-specific control
+This module owns no evaluator truth and contains no simulator-specific control
 code.  It translates a selected, authorized high-level multi-UAV manifest into
 complete ``FragmentReceipt`` records through an injected backend.  A real
 Isaac/CF2X backend must execute the whole manifest concurrently; deterministic
@@ -172,7 +172,7 @@ class HM3DManifestExecutionBackend(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class HM3DExecutionLedger:
-    """Complete P07 execution accounting, without evaluator-owned target truth."""
+    """Complete P07 execution accounting, without evaluator-owned truth."""
 
     backend_id: str
     evidence_class: str

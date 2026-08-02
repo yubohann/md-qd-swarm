@@ -67,8 +67,7 @@ private_eval/
 # repository deliberately exposes a small, current HM3D research surface.
 /docs/*
 !/docs/README.md
-!/docs/自有方法权威科研执行计划.md
-!/docs/三维多无人机探索相关刊会与开源实现审查_2026-08-02.md
+!/docs/HM3D无目标三维协作探索执行说明_2026-08-02.md
 
 /patches/c2/
 /configs/external/benchmark_and_baseline_matrix.json

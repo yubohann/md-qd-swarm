@@ -811,7 +811,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "required_followups": [
             "fixed-altitude counterfactual with identical method budget",
             "bind the independently measured collision replay",
-            "compile evaluator-private target opportunities from admitted views",
+            "evaluate explored free-flight volume from admitted views",
         ],
     }
     if collision_derivative is not None:

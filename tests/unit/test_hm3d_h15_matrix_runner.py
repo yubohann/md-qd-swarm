@@ -19,12 +19,12 @@ def _load_runner():
 
 def test_matrix_runner_has_complete_serial_matrix_plan(tmp_path: Path):
     module = _load_runner()
-    assert [(fleet, mode) for fleet in module.FLEET_SIZES for mode in module.SENSOR_PILOT_MODES] == [
-        (2, "physics_only"), (2, "sparse_range_3d"), (2, "low_resolution_depth"), (2, "depth_256"), (2, "event_driven_rgbd"),
-        (4, "physics_only"), (4, "sparse_range_3d"), (4, "low_resolution_depth"), (4, "depth_256"), (4, "event_driven_rgbd"),
-        (6, "physics_only"), (6, "sparse_range_3d"), (6, "low_resolution_depth"), (6, "depth_256"), (6, "event_driven_rgbd"),
+    assert [(fleet, mode) for fleet in module.FLEET_SIZES for mode in module.FORMAL_SENSOR_PILOT_MODES] == [
+        (2, "physics_only"), (2, "sparse_range_3d"),
+        (4, "physics_only"), (4, "sparse_range_3d"),
+        (6, "physics_only"), (6, "sparse_range_3d"),
     ]
-    assert module._row_path(tmp_path, 6, "event_driven_rgbd").name == "row_N6_event_driven_rgbd_v1.json"
+    assert module._row_path(tmp_path, 6, "sparse_range_3d").name == "row_N6_sparse_range_3d_v1.json"
 
 
 def test_matrix_runner_rejects_invalid_runtime_arguments(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

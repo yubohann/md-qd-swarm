@@ -113,6 +113,29 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _validate_static_inputs(args: argparse.Namespace) -> None:
+    """Reject scene/provenance mistakes before starting an Isaac process."""
+
+    camera_positions = args.camera_positions_json.expanduser().resolve()
+    for path in (
+        args.visual_usd.expanduser().resolve(),
+        args.collision_usd.expanduser().resolve(),
+        camera_positions,
+    ):
+        if not path.is_file():
+            raise FileNotFoundError(path)
+    payload = json.loads(camera_positions.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("scene_id") != args.scene_id:
+        actual = payload.get("scene_id") if isinstance(payload, dict) else None
+        raise ValueError(
+            "camera position evidence scene mismatch before Isaac launch: "
+            f"requested={args.scene_id!r}, evidence={actual!r}"
+        )
+    views = payload.get("views")
+    if not isinstance(views, list) or len(views) < 6:
+        raise ValueError("camera position evidence must contain at least six views")
+
+
 def _quat_look_at_plus_x(
     eye: tuple[float, float, float], target: tuple[float, float, float]
 ) -> tuple[float, float, float, float]:
@@ -377,6 +400,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
 
 def _entrypoint() -> int:
     args = parse_args()
+    _validate_static_inputs(args)
     app = AppLauncher(args)
     exit_code = main(args, app.app)
     # Every matrix cell runs in a fresh process.  Isaac Sim 5.1's Kit shutdown

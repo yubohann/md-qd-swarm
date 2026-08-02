@@ -265,7 +265,7 @@ def main() -> int:
             "aerial depth/mesh consistency audit",
             "fixed-altitude counterfactual with identical budget",
             "runtime collision replay binding",
-            "target opportunity compilation on admitted flight space",
+            "public-sensor belief and execution-receipt admission on the flight space",
         ],
     }
     report["flight_space_manifest_hash"] = _canonical_sha256(report["flight_space"])

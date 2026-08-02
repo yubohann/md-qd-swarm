@@ -3,8 +3,8 @@
 This is deliberately a cheap preliminary screen.  Official Matterport fields
 describe ground-navigation annotations; neither their floor count nor their
 area authorizes free flight.  A listed scene must still pass collision USD,
-3-D ESDF, aerial sensing, target opportunity, control-boundary, and N=6
-runtime admission before it enters P07.
+3-D ESDF, aerial sensing, public-belief/execution-receipt, control-boundary,
+and N=6 runtime admission before it enters P07.
 """
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ def screen_train_candidates(
         "required_before_p07": [
             "collision USD and A-B-A reset",
             "3-D ESDF with control-boundary margin",
-            "aerial sensing and target opportunity admission",
+            "aerial sensing, public-belief updates, and execution-receipt admission",
             "six legal, separated CF2X start poses and simultaneous execution",
         ],
     }

@@ -1,7 +1,7 @@
 """Freeze a conservative CF2X transit-time contract from immutable P07 receipts.
 
 The script accepts only real Isaac/PhysX smoke evidence and creates a new
-calibration artifact without copying target truth, observation opportunity
+calibration artifact without copying evaluator truth or observation truth
 truth, private geometry, or complete execution traces.  It is a calibration
 artifact, not a P07 baseline result.
 """
@@ -432,7 +432,7 @@ def main() -> int:
         "censored_timeout_checks": timeout_checks,
         "timeout_censoring_contract": (
             "A censored transit lower bound is the recorded physical execution deadline. "
-            "Calibration-only timeout probes retain no target truth and cannot enter replay."
+            "Calibration-only timeout probes retain no evaluator truth and cannot enter replay."
         ),
         "source_evidence": [
             {"path": str(path), "sha256": _sha256(path)} for path in sorted(inputs)

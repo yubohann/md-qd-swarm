@@ -28,6 +28,9 @@ SENSOR_PILOT_MODES = (
     "depth_256",
     "event_driven_rgbd",
 )
+# Formal P06 freezes the camera-free profile. The remaining modes stay
+# available for optional diagnostics but are not required to start training.
+FORMAL_SENSOR_PILOT_MODES = ("physics_only", "sparse_range_3d")
 _PHASES = frozenset({"transit", "observe", "dwell", "map_update"})
 _DROP_POLICIES = frozenset({"block", "drop_oldest", "mark_missing"})
 _PRIVATE_POLICY_FIELDS = frozenset(
@@ -384,7 +387,7 @@ def audit_sensor_throughput_pilot(
     """Require the complete paired H15 matrix before freezing a sensor profile."""
 
     rows = tuple(records)
-    required = {(fleet, mode) for fleet in (2, 4, 6) for mode in SENSOR_PILOT_MODES}
+    required = {(fleet, mode) for fleet in (2, 4, 6) for mode in FORMAL_SENSOR_PILOT_MODES}
     actual = {(row.fleet_size, row.profile.mode) for row in rows}
     duplicates = len(actual) != len(rows)
     missing = sorted(required - actual)
@@ -398,7 +401,7 @@ def audit_sensor_throughput_pilot(
             for row in rows
             if row.profile.mode == mode
         }
-        for mode in SENSOR_PILOT_MODES
+        for mode in FORMAL_SENSOR_PILOT_MODES
     }
     reasons: list[str] = []
     if duplicates:
@@ -429,6 +432,7 @@ def audit_sensor_throughput_pilot(
 __all__ = [
     "SENSOR_CONTRACT_SCHEMA_VERSION",
     "SENSOR_PILOT_MODES",
+    "FORMAL_SENSOR_PILOT_MODES",
     "SensorEntitlement",
     "SensorFairnessAdmission",
     "SensorProfile",
