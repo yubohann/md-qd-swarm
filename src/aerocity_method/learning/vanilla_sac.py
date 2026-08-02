@@ -25,8 +25,6 @@ def vanilla_sac_config(
         hidden_dim=hidden_dim,
         gamma=gamma,
         cost_weight=0.0,
-        cost_limit=None,
-        enable_cost_critics=False,
         device=device,
     )
 
@@ -40,8 +38,6 @@ class VanillaMaskedDiscreteSAC(RBSFSAC):
             preference_dim=0,
             sf_dim=0,
             cost_weight=0.0,
-            cost_limit=None,
-            enable_cost_critics=False,
         )
         super().__init__(strict, seed=seed)
 
