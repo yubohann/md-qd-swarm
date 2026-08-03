@@ -199,14 +199,24 @@ def _load_collision_triangle_mesh(usd_path: Path) -> Any:
 
 def _build_conservative_clearance_field(
     collision_usd: Path,
+    *,
+    mesh: Any | None = None,
+    collision_usd_sha256: str | None = None,
 ) -> tuple[Any, ConservativeVoxelClearance, dict[str, object]]:
     """Derive an evaluator-only clearance lower bound from the actual collider."""
 
-    from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf
+    from aerocity_method.adapters.hm3d_runtime import (
+        file_sha256,
+        load_or_build_enclosed_esdf_cache,
+    )
 
-    mesh = _load_collision_triangle_mesh(collision_usd)
-    arrays, report = build_enclosed_esdf(
+    if mesh is None:
+        mesh = _load_collision_triangle_mesh(collision_usd)
+    collider_hash = collision_usd_sha256 or file_sha256(collision_usd)
+    arrays, report, cache_audit = load_or_build_enclosed_esdf_cache(
         mesh,
+        collision_usd=collision_usd,
+        collision_usd_sha256=collider_hash,
         resolution_m=0.25,
         vehicle_clearance_m=0.125,
     )
@@ -230,6 +240,7 @@ def _build_conservative_clearance_field(
             "required_terminal_clearance_m": PLANNED_CONTINUOUS_CLEARANCE_M
             + TERMINAL_SETTLE_CLEARANCE_MARGIN_M,
             "esdf_generation_method": report["generation_method"],
+            "evaluator_esdf_cache": cache_audit,
         },
     )
 

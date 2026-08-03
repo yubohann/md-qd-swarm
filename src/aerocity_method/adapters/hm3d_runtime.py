@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import math
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +24,16 @@ from typing import Any
 from aerocity_method.contracts.io import canonical_sha256, require_identifier, require_sha256
 
 HM3D_RUNTIME_SCHEMA_VERSION = "hm3d-runtime-preparation-v1"
+ENCLOSED_ESDF_CACHE_SCHEMA_VERSION = "hm3d-enclosed-esdf-cache-v1"
+ENCLOSED_ESDF_GENERATION_METHOD = "surface-voxelization+six-axis-enclosure+clearance-v1"
+_ENCLOSED_ESDF_ARRAY_NAMES = (
+    "surface_occupancy",
+    "free_mask",
+    "component_labels",
+    "collision_distance_m",
+    "origin_center_m",
+    "resolution_m",
+)
 OFFICIAL_EXAMPLE_TIER = "official_example_v0.2"
 FORMAL_SPLIT_TIER = "official_formal_split_v0.2"
 ENGINEERING_EXAMPLE_STATUS = "ENGINEERING_EXAMPLE_ONLY"
@@ -343,7 +355,7 @@ def build_enclosed_esdf(
     report = {
         "schema_version": HM3D_RUNTIME_SCHEMA_VERSION,
         "representation": "voxel_esdf_3d",
-        "generation_method": "surface-voxelization+six-axis-enclosure+clearance-v1",
+        "generation_method": ENCLOSED_ESDF_GENERATION_METHOD,
         "navmesh_authorizes_flight": False,
         "resolution_m": resolution,
         "vehicle_clearance_m": clearance,
@@ -366,6 +378,230 @@ def build_enclosed_esdf(
     }
     report["flight_space_manifest_hash"] = canonical_sha256(report)
     return arrays, report
+
+
+def enclosed_esdf_cache_path(
+    collision_usd: Path,
+    *,
+    resolution_m: float,
+    vehicle_clearance_m: float,
+    min_component_voxels: int = 64,
+) -> Path:
+    """Return a parameter-bound evaluator cache location beside a collider.
+
+    The cache is deliberately outside the repository and contains only derived
+    evaluator geometry.  A distinct filename for every semantic parameter
+    prevents a loose-clearance guard from accidentally sharing an evaluation
+    denominator cache.
+    """
+
+    def _token(value: float) -> str:
+        return f"{float(value):.6f}".replace("-", "n").replace(".", "p")
+
+    path = Path(collision_usd).expanduser().resolve()
+    return path.with_name(
+        f"{path.stem}.enclosed-esdf-v1-r{_token(resolution_m)}-"
+        f"c{_token(vehicle_clearance_m)}-m{int(min_component_voxels)}.npz"
+    )
+
+
+def _enclosed_esdf_array_sha256(value: Any) -> str:
+    """Hash array content with dtype and shape, independent of NPZ encoding."""
+
+    import numpy as np
+
+    array = np.ascontiguousarray(np.asarray(value))
+    digest = hashlib.sha256()
+    digest.update(array.dtype.str.encode("ascii"))
+    digest.update(canonical_sha256({"shape": list(array.shape)}).encode("ascii"))
+    digest.update(memoryview(array).cast("B"))
+    return digest.hexdigest()
+
+
+def _validate_enclosed_esdf_cache(
+    *,
+    metadata: dict[str, Any],
+    arrays: dict[str, Any],
+    source_sha256: str,
+    resolution_m: float,
+    vehicle_clearance_m: float,
+    min_component_voxels: int,
+    expected_flight_space_manifest_hash: str | None,
+) -> dict[str, Any]:
+    """Fail closed unless a cache is exactly the requested evaluator field."""
+
+    import numpy as np
+
+    if metadata.get("schema_version") != ENCLOSED_ESDF_CACHE_SCHEMA_VERSION:
+        raise ValueError("ESDF cache schema version differs")
+    if metadata.get("collision_usd_sha256") != source_sha256:
+        raise ValueError("ESDF cache collider hash differs")
+    settings = metadata.get("settings")
+    if not isinstance(settings, dict):
+        raise ValueError("ESDF cache lacks generation settings")
+    if (
+        not math.isclose(float(settings.get("resolution_m", float("nan"))), float(resolution_m))
+        or not math.isclose(
+            float(settings.get("vehicle_clearance_m", float("nan"))),
+            float(vehicle_clearance_m),
+        )
+        or settings.get("min_component_voxels") != int(min_component_voxels)
+        or settings.get("generation_method") != ENCLOSED_ESDF_GENERATION_METHOD
+    ):
+        raise ValueError("ESDF cache generation settings differ")
+    report = metadata.get("flight_space_report")
+    if not isinstance(report, dict):
+        raise ValueError("ESDF cache lacks flight-space report")
+    reported_hash = report.get("flight_space_manifest_hash")
+    unsigned_report = dict(report)
+    unsigned_report.pop("flight_space_manifest_hash", None)
+    if not isinstance(reported_hash, str) or canonical_sha256(unsigned_report) != reported_hash:
+        raise ValueError("ESDF cache flight-space report hash is invalid")
+    if (
+        expected_flight_space_manifest_hash is not None
+        and reported_hash != expected_flight_space_manifest_hash
+    ):
+        raise ValueError("ESDF cache differs from the frozen flight-space manifest")
+    array_hashes = metadata.get("array_sha256")
+    if not isinstance(array_hashes, dict) or set(array_hashes) != set(_ENCLOSED_ESDF_ARRAY_NAMES):
+        raise ValueError("ESDF cache array digest manifest is invalid")
+    if set(arrays) != set(_ENCLOSED_ESDF_ARRAY_NAMES):
+        raise ValueError("ESDF cache array names differ")
+    for name in _ENCLOSED_ESDF_ARRAY_NAMES:
+        expected_digest = array_hashes.get(name)
+        if not isinstance(expected_digest, str) or _enclosed_esdf_array_sha256(arrays[name]) != expected_digest:
+            raise ValueError(f"ESDF cache array digest differs: {name}")
+    shape = np.asarray(arrays["free_mask"], dtype=bool).shape
+    if len(shape) != 3 or min(shape) < 3:
+        raise ValueError("ESDF cache free mask has invalid shape")
+    for name in ("surface_occupancy", "component_labels", "collision_distance_m"):
+        if np.asarray(arrays[name]).shape != shape:
+            raise ValueError(f"ESDF cache {name} shape differs from free mask")
+    if np.asarray(arrays["origin_center_m"], dtype=np.float64).shape != (3,):
+        raise ValueError("ESDF cache origin has invalid shape")
+    cached_resolution = float(np.asarray(arrays["resolution_m"], dtype=np.float64).item())
+    if not math.isclose(cached_resolution, float(resolution_m)):
+        raise ValueError("ESDF cache resolution array differs")
+    if int(np.asarray(arrays["free_mask"], dtype=bool).sum()) != int(report.get("free_voxels", -1)):
+        raise ValueError("ESDF cache free-voxel count differs from report")
+    return report
+
+
+def load_or_build_enclosed_esdf_cache(
+    mesh: Any,
+    *,
+    collision_usd: Path,
+    collision_usd_sha256: str,
+    resolution_m: float,
+    vehicle_clearance_m: float,
+    min_component_voxels: int = 64,
+    expected_flight_space_manifest_hash: str | None = None,
+    cache_path: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Load a verified evaluator ESDF cache, or rebuild it atomically.
+
+    This helper is only for evaluator-side geometry.  It hashes each raw array
+    and rechecks the collision source and frozen flight-space manifest on every
+    hit, so an invalid cache is rebuilt rather than silently accepted.
+    """
+
+    import numpy as np
+
+    source = Path(collision_usd).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"collision USD does not exist: {source}")
+    if not isinstance(collision_usd_sha256, str) or len(collision_usd_sha256) != 64:
+        raise ValueError("ESDF cache requires a collision USD SHA-256")
+    int(collision_usd_sha256, 16)
+    if expected_flight_space_manifest_hash is not None:
+        if len(expected_flight_space_manifest_hash) != 64:
+            raise ValueError("expected flight-space manifest hash is invalid")
+        int(expected_flight_space_manifest_hash, 16)
+    path = (
+        Path(cache_path).expanduser().resolve()
+        if cache_path is not None
+        else enclosed_esdf_cache_path(
+            source,
+            resolution_m=resolution_m,
+            vehicle_clearance_m=vehicle_clearance_m,
+            min_component_voxels=min_component_voxels,
+        )
+    )
+    miss_reason = "cache_absent"
+    if path.is_file():
+        try:
+            with np.load(path, allow_pickle=False) as archive:
+                metadata_raw = archive["metadata_json"].item()
+                metadata = json.loads(str(metadata_raw))
+                if not isinstance(metadata, dict):
+                    raise ValueError("ESDF cache metadata is not an object")
+                arrays = {
+                    name: np.asarray(archive[name]).copy() for name in _ENCLOSED_ESDF_ARRAY_NAMES
+                }
+            report = _validate_enclosed_esdf_cache(
+                metadata=metadata,
+                arrays=arrays,
+                source_sha256=collision_usd_sha256,
+                resolution_m=resolution_m,
+                vehicle_clearance_m=vehicle_clearance_m,
+                min_component_voxels=min_component_voxels,
+                expected_flight_space_manifest_hash=expected_flight_space_manifest_hash,
+            )
+            return arrays, report, {
+                "status": "verified_cache_hit",
+                "schema_version": ENCLOSED_ESDF_CACHE_SCHEMA_VERSION,
+                "cache_path": str(path),
+                "collision_usd_sha256": collision_usd_sha256,
+                "flight_space_manifest_hash": report["flight_space_manifest_hash"],
+            }
+        except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+            miss_reason = f"invalid_cache:{type(error).__name__}"
+
+    arrays, report = build_enclosed_esdf(
+        mesh,
+        resolution_m=resolution_m,
+        vehicle_clearance_m=vehicle_clearance_m,
+        min_component_voxels=min_component_voxels,
+    )
+    if (
+        expected_flight_space_manifest_hash is not None
+        and report["flight_space_manifest_hash"] != expected_flight_space_manifest_hash
+    ):
+        raise ValueError("rebuilt evaluator ESDF differs from frozen flight-space manifest")
+    metadata = {
+        "schema_version": ENCLOSED_ESDF_CACHE_SCHEMA_VERSION,
+        "collision_usd_sha256": collision_usd_sha256,
+        "settings": {
+            "resolution_m": float(resolution_m),
+            "vehicle_clearance_m": float(vehicle_clearance_m),
+            "min_component_voxels": int(min_component_voxels),
+            "generation_method": ENCLOSED_ESDF_GENERATION_METHOD,
+        },
+        "flight_space_report": report,
+        "array_sha256": {
+            name: _enclosed_esdf_array_sha256(arrays[name]) for name in _ENCLOSED_ESDF_ARRAY_NAMES
+        },
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.stem}.tmp-{os.getpid()}{path.suffix}")
+    try:
+        np.savez_compressed(
+            temporary,
+            metadata_json=np.asarray(json.dumps(metadata, sort_keys=True), dtype=np.str_),
+            **{name: np.asarray(arrays[name]) for name in _ENCLOSED_ESDF_ARRAY_NAMES},
+        )
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    return arrays, report, {
+        "status": "rebuilt_cache",
+        "previous_cache_state": miss_reason,
+        "schema_version": ENCLOSED_ESDF_CACHE_SCHEMA_VERSION,
+        "cache_path": str(path),
+        "collision_usd_sha256": collision_usd_sha256,
+        "flight_space_manifest_hash": report["flight_space_manifest_hash"],
+    }
 
 
 def grid_points(arrays: dict[str, Any], mask_name: str = "free_mask") -> Any:
@@ -427,6 +663,8 @@ def select_spread_points(
 
 
 __all__ = [
+    "ENCLOSED_ESDF_CACHE_SCHEMA_VERSION",
+    "ENCLOSED_ESDF_GENERATION_METHOD",
     "ENGINEERING_EXAMPLE_STATUS",
     "FORMAL_ASSET_STATUS",
     "FORMAL_SPLIT_TIER",
@@ -435,9 +673,11 @@ __all__ = [
     "OFFICIAL_EXAMPLE_TIER",
     "audit_asset_scope",
     "build_enclosed_esdf",
+    "enclosed_esdf_cache_path",
     "file_sha256",
     "geometry_audit",
     "grid_points",
+    "load_or_build_enclosed_esdf_cache",
     "load_official_metadata",
     "lock_asset",
     "select_spread_points",

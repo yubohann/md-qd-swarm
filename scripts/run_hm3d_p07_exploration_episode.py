@@ -38,7 +38,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     select_public_baseline,
 )
 from aerocity_method.adapters.hm3d_execution import execute_hm3d_manifest
-from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf
+from aerocity_method.adapters.hm3d_runtime import load_or_build_enclosed_esdf_cache
 from aerocity_method.archives.qd import Elite, QDArchive
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.models import (
@@ -923,7 +923,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise ValueError("flight-space audit lacks flight-space payload")
     if flight.get("flight_space_manifest_hash") != p03_row.get("flight_space_manifest_hash"):
         raise ValueError("P03 and runtime flight-space manifests differ")
-    if flight.get("collision_usd_sha256") != _sha256(paths["collision"]):
+    collision_usd_sha256 = _sha256(paths["collision"])
+    if flight.get("collision_usd_sha256") != collision_usd_sha256:
         raise ValueError("collision USD differs from P03 flight-space evidence")
     source = _read_object(paths["poses"])
     if source.get("schema_version") != "hm3d-target-free-initial-position-candidates-v1":
@@ -955,7 +956,14 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     transit_timing = cf2x._load_transit_timing_model(paths["timing"])
 
     mesh = cf2x._load_collision_triangle_mesh(paths["collision"])
-    arrays, rebuilt = build_enclosed_esdf(mesh, resolution_m=0.25, vehicle_clearance_m=0.3)
+    arrays, rebuilt, evaluator_esdf_cache = load_or_build_enclosed_esdf_cache(
+        mesh,
+        collision_usd=paths["collision"],
+        collision_usd_sha256=collision_usd_sha256,
+        resolution_m=0.25,
+        vehicle_clearance_m=0.3,
+        expected_flight_space_manifest_hash=flight_space.get("flight_space_manifest_hash"),
+    )
     if rebuilt["flight_space_manifest_hash"] != flight_space.get("flight_space_manifest_hash"):
         raise ValueError("rebuilt evaluator ESDF differs from frozen P03 flight space")
     free_mask = np.asarray(arrays["free_mask"], dtype=bool)
@@ -968,7 +976,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     ):
         raise ValueError("evaluator denominator does not match the P03 formal artifact")
     grid_origin = np.asarray(arrays["origin_center_m"], dtype=np.float64)
-    _, clearance, _ = cf2x._build_conservative_clearance_field(paths["collision"])
+    _, clearance, clearance_field_metadata = cf2x._build_conservative_clearance_field(
+        paths["collision"],
+        mesh=mesh,
+        collision_usd_sha256=collision_usd_sha256,
+    )
     clearance_oracle = cf2x._EvaluatorStaticClearance(clearance, mesh)
 
     context = omni.usd.get_context()
@@ -1868,7 +1880,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "communication_contract_sha256": communication_contract.digest,
         "communication": communication,
         "communication_contract_audit": communication_audit,
-        "collision_usd_sha256": _sha256(paths["collision"]),
+        "collision_usd_sha256": collision_usd_sha256,
         "cf2x_usd_sha256": _sha256(paths["cf2x"]),
         "initial_public_relay_graph": initial_start_graph.to_dict(),
         "initial_position_source_sha256": _sha256(paths["poses"]),
@@ -1911,6 +1923,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "engineering_debug": {
             "execution": {"communication": communication, "message_delivery": delivery},
             "bootstrap_communication": bootstrap_communication,
+            "evaluator_esdf_cache": {
+                "flight_space": evaluator_esdf_cache,
+                "guard_clearance": clearance_field_metadata.get("evaluator_esdf_cache"),
+            },
         },
     }
     payload["runtime_record_sha256"] = canonical_sha256(payload)
