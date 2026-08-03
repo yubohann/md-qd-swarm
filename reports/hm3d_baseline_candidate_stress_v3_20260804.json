@@ -1,0 +1,345 @@
+{
+  "schema_version": "hm3d-four-uav-baseline-candidate-stress-v3",
+  "synthetic": true,
+  "paper_result_eligible": false,
+  "claim_limit": "This audit tests four-UAV 3D interface stability and selector separation. It is not an HM3D/CF2X performance result and cannot enter the paper table.",
+  "case_count": 1000,
+  "seed": 20260804,
+  "source": {
+    "marl_ipp_attention_net_sha256": "877d2b4c130cb090dc2b28bd14046bd36256a3648317e47bad9ef7d5be4d4728",
+    "marl_ipp_official_checkpoint_sha256": "c9f1d443b81ac897b6b9d26fb3af42ed15742e84cbbf802b534bfb7eb49c582c"
+  },
+  "repository_qualification": {
+    "recuriosity": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "target_free_exploration_but_single_ground_habitat_agent",
+      "runtime_test": "author_linear_memory_stress_tested_but_full_habitat_runtime_unavailable",
+      "source_root": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\recuriosity__recuriosity"
+    },
+    "falcon": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "single_agent_social_pointnav",
+      "runtime_test": "excluded_from_target_free_multi_uav_main_table",
+      "source_root": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\falcon__Zeying_Gong"
+    },
+    "ovon": {
+      "checkout_present": true,
+      "license_declared": false,
+      "task_fit": "single_ground_robot_objectnav",
+      "runtime_test": "excluded_and_no_declared_repository_license",
+      "source_root": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\ovon__naokiyokoyama"
+    },
+    "rvn_bench": {
+      "checkout_present": true,
+      "license_declared": false,
+      "task_fit": "single_jackal_sequential_point_goal",
+      "runtime_test": "excluded_and_no_declared_repository_license",
+      "source_root": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\rvn_bench__Sequor_Robotics_Research"
+    },
+    "visfly": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "hm3d_capable_quadrotor_rl_platform_not_same_exploration_method",
+      "runtime_test": "platform_precedent_not_algorithm_baseline",
+      "source_root": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\visfly__SJTU_ViSYS_team"
+    },
+    "ir2": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "multi_robot_exploration_with_intermittent_communication_but_2d",
+      "runtime_test": "communication_ablation_candidate_not_multilevel_main_baseline",
+      "source_root": "E:\\github_repos\\IR2-Multi-Robot-RL-Exploration-master"
+    },
+    "marvel": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "multi_robot_exploration_but_author_environment_is_xy_fixed_altitude",
+      "runtime_test": "author_network_and_official_checkpoint_stress_tested_but_height_is_absent",
+      "source_root": "E:\\github_repos\\MARVEL-main"
+    },
+    "marl_ipp": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "native_3d_multi_robot_dynamic_graph_ipp_but_original_reward_is_target_mapping",
+      "runtime_test": "author_network_and_checkpoint_stress_tested_on_public_candidate_graph",
+      "source_root": "E:\\github_repos\\marl_ipp-main"
+    },
+    "gvp_mrep": {
+      "checkout_present": true,
+      "license_declared": true,
+      "task_fit": "native_target_free_multi_uav_unknown_3d_exploration",
+      "runtime_test": "controlled_transfer_stress_tested_original_ros_runtime_not_reproduced_here",
+      "source_root": "E:\\Receipt_Grounded_Repertoire_Literature_2026\\official_repositories\\GVP-MREP-main"
+    }
+  },
+  "repository_source_audit": {
+    "recuriosity": {
+      "python_file_count": 49,
+      "syntax_success_count": 49,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "visfly": {
+      "python_file_count": 79,
+      "syntax_success_count": 79,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "rvn_bench": {
+      "python_file_count": 88,
+      "syntax_success_count": 88,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "falcon": {
+      "python_file_count": 423,
+      "syntax_success_count": 423,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "ovon": {
+      "python_file_count": 82,
+      "syntax_success_count": 82,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "marvel": {
+      "python_file_count": 17,
+      "syntax_success_count": 17,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    },
+    "marl_ipp": {
+      "python_file_count": 19,
+      "syntax_success_count": 19,
+      "syntax_failure_count": 0,
+      "first_failures": [],
+      "qualification_scope": "source_parse_only_not_runtime_or_performance"
+    }
+  },
+  "author_component_stress": {
+    "recuriosity": {
+      "source_file": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\recuriosity__recuriosity\\modules\\agent\\agent.py",
+      "source_sha256": "c3bc36147f6c975447ba745a216a2d4b38b0200a0a8649fa137c282836c74863",
+      "case_count": 1000,
+      "max_parallel_incremental_abs_error": 1.6763806343078613e-08,
+      "first_token_read_before_update_failure_count": 0,
+      "nonfinite_gradient_case_count": 0,
+      "state_clear_failure_count": 0,
+      "timing": {
+        "mean_ms": 1.3532706,
+        "p95_ms": 2.3696
+      },
+      "author_contract": "single_agent_habitat_rgb_n_act_4",
+      "qualification_scope": "author_memory_component_stability_only; not a four-UAV selector or HM3D performance result"
+    },
+    "visfly": {
+      "source_file": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\visfly__SJTU_ViSYS_team\\envs\\base\\dynamics.py",
+      "source_sha256": "ebf576a82d08b71b0de1bd55300d05490066283579c20e4751be945a2815293e",
+      "step_count": 1000,
+      "uav_count": 4,
+      "state_width": 13,
+      "nonfinite_state_step_count": 0,
+      "reset_max_abs_position_error_m": 0.0,
+      "positive_z_command_mean_displacement_m": 0.9659994840621948,
+      "negative_z_command_mean_displacement_m": -0.9605053663253784,
+      "vertical_command_ordering_valid": true,
+      "timing": {
+        "mean_ms": 3.3578324,
+        "p95_ms": 4.0897
+      },
+      "qualification_scope": "author quadrotor dynamics component only; no HM3D collision, CF2X equivalence, exploration policy, or paper-table result"
+    },
+    "rvn_bench": {
+      "source_file": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\rvn_bench__Sequor_Robotics_Research\\algo\\ppo_vanilla.py",
+      "source_sha256": "ff16137d829a0871472939d0196fb273bc8441dce6bb2c04479e290dd08d26da",
+      "case_count": 1000,
+      "probability_sum_error_max": 1.1920928955078125e-07,
+      "nonfinite_output_case_count": 0,
+      "nonfinite_gradient_case_count": 0,
+      "timing": {
+        "mean_ms": 0.0568187,
+        "p95_ms": 0.0832
+      },
+      "author_contract": "single_jackal_three_action_sequential_point_goal",
+      "qualification_scope": "author PPO head stability only; observation and action contracts do not match four-UAV target-free exploration"
+    },
+    "falcon": {
+      "source_file": "E:\\HM3D_2026_papers_and_repos\\hm3d_rl_literature_2026-08-03\\repos\\falcon__Zeying_Gong\\falcon\\auxiliary_tasks.py",
+      "source_sha256": "229dd814f69b8d84505f099dbcbb18141a026fdcd2ff502d2bea8b8010780579",
+      "case_count": 1000,
+      "nonfinite_loss_case_count": 0,
+      "nonfinite_gradient_case_count": 0,
+      "batch_permutation_equivariance_max_abs_error": 0.008724510669708252,
+      "batch_permutation_dependency_fraction": 0.916,
+      "uses_oracle_humanoid_future_trajectory": true,
+      "timing": {
+        "mean_ms": 1.1398001,
+        "p95_ms": 1.5507
+      },
+      "qualification_scope": "author social-navigation auxiliary head only; oracle-human and PointNav contract excludes it from the target-free exploration main table"
+    },
+    "marvel": {
+      "source_file": "E:\\github_repos\\MARVEL-main\\utils\\model.py",
+      "source_sha256": "39badd37cad16ebb54760ab0b2e0552a689fbbd875c08dfe91b0ab14b20aad79",
+      "checkpoint_file": "E:\\github_repos\\MARVEL-main\\load_model\\MARVEL\\checkpoint.pth",
+      "checkpoint_sha256": "2e992ff83c8b05a346e882be5279f3e3db8b04e6be7aad308dd2b6c0532d99b2",
+      "case_count": 1000,
+      "checkpoint_loaded_strictly": true,
+      "probability_sum_error_max": 3.5762786865234375e-07,
+      "nonfinite_output_case_count": 0,
+      "height_preprocessing_invariance_error_max": 0.0,
+      "height_feature_slots": 0,
+      "timing": {
+        "mean_ms": 2.3841364,
+        "p95_ms": 3.1765
+      },
+      "qualification_scope": "author network and checkpoint inference; original XY fixed-height observation cannot represent multilevel decisions"
+    },
+    "ovon": {
+      "source_file_count": 110,
+      "token_counts": {
+        "objectgoal": 91,
+        "ddppo": 91,
+        "dagger": 25,
+        "rgb_sensor": 17,
+        "depth_sensor": 3,
+        "habitat_sim": 172
+      },
+      "habitat_sim_import_available": false,
+      "runtime_case_count": 0,
+      "runtime_blocker": "Habitat-Sim is not installed in the IsaacLab environment",
+      "author_contract": "single_ground_robot_open_vocabulary_objectnav",
+      "qualification_scope": "static author-source contract audit only; no runtime or target-free four-UAV performance claim"
+    }
+  },
+  "planning_author_formula_audit": {
+    "gvp_mrep": {
+      "author_source_file": "E:\\Receipt_Grounded_Repertoire_Literature_2026\\official_repositories\\GVP-MREP-main\\Exploration\\graph_partition\\src\\graph_partition.cpp",
+      "author_source_sha256": "9eb02ce91f6e49184b224649ab6d6563139a82de58031ba5a60797ff36cbc846",
+      "port_source_file": "C:\\Users\\Administrator\\IsaacLab\\isaac_drone_racer\\experiments\\aerocity-method\\src\\aerocity_method\\adapters\\hm3d_external_baselines.py",
+      "port_source_sha256": "b7731228200767051f4c2f39dd9bcd19d978e5ee98d2b58f11c2b38a36bcf7fd",
+      "author_formula_source_terms_present": true,
+      "port_author_formula_terms_present": {
+        "allowance": false,
+        "work_num": false,
+        "math.exp": false,
+        "lambda": true,
+        "tau": false
+      },
+      "port_uses_non_author_additive_weights": true,
+      "formula_probe_case_count": 1000,
+      "formula_nonfinite_count": 0,
+      "distance_monotonicity_failure_count": 0,
+      "worker_monotonicity_failure_count": 0,
+      "task_fit": "high_native_target_free_multi_uav_unknown_3d_exploration",
+      "current_port_main_table_qualified": false,
+      "blocking_reason": "the port omits the author high-level-node job state and exact lambda/allowance/tau gain equation"
+    },
+    "c2_explorer": {
+      "hgrid_source_file": "E:\\Receipt_Grounded_Repertoire_Literature_2026\\official_repositories\\C2-Explorer-main\\src\\swarm_exploration\\active_perception\\src\\hgrid.cpp",
+      "hgrid_source_sha256": "352eb916c98c5a4c680c2e2abd528e7f62c72824cdd1ff4f047e2cd6e0fad16b",
+      "uniform_grid_source_sha256": "d0c289f8df1fdc97858be3447f48ee1d25ddc0474d7bc3491a3f61776eddfe0a",
+      "manager_source_sha256": "1bf5d5b1503a0c363c8b6735ac28c692feee684e0409b2df98b813795b95bd39",
+      "three_dimensional_grid_index_present": true,
+      "vertical_time_cost_present": true,
+      "acvrp_assignment_present": true,
+      "vertical_formula_probe_case_count": 1000,
+      "vertical_sign_symmetry_failure_count": 0,
+      "vertical_magnitude_monotonicity_failure_count": 0,
+      "task_fit": "high_native_multi_uav_3d_exploration_but_full_coordination_port_is_large",
+      "current_port_main_table_qualified": false,
+      "blocking_reason": "no shared-candidate adapter exists for the author ACVRP, hierarchical grid, and connectivity coordination stack"
+    },
+    "qualification_scope": "author-source equation and task-contract probes; not an original ROS runtime reproduction or HM3D performance result"
+  },
+  "learning_stress": {
+    "single_rl": {
+      "case_count": 1000,
+      "illegal_selection_count": 0,
+      "illegal_probability_mass_max": 0.0,
+      "probability_sum_error_max": 1.341104507446289e-07,
+      "mean_entropy": 1.5308186228262723,
+      "mean_inference_ms": 0.3518807,
+      "p95_inference_ms": 0.4802,
+      "vertical_selected_fraction": 1.0,
+      "mean_height_perturbation_probability_l1": 0.011724562615156173,
+      "distinct_argmax_candidate_ids": 4,
+      "qualification_scope": "structural_stability_only_not_hm3d_performance",
+      "implementation_provenance": "random_initialization_for_interface_stress_only"
+    },
+    "marvel_port": {
+      "case_count": 1000,
+      "illegal_selection_count": 0,
+      "illegal_probability_mass_max": 0.0,
+      "probability_sum_error_max": 1.341104507446289e-07,
+      "mean_entropy": 1.5309512770091065,
+      "mean_inference_ms": 0.3904187,
+      "p95_inference_ms": 0.5757,
+      "vertical_selected_fraction": 0.496,
+      "mean_height_perturbation_probability_l1": 0.0025840459316968916,
+      "distinct_argmax_candidate_ids": 7,
+      "qualification_scope": "structural_stability_only_not_hm3d_performance",
+      "implementation_provenance": "local_reimplementation_random_initialization_for_interface_stress_only"
+    },
+    "marl_ipp_port": {
+      "case_count": 1000,
+      "illegal_selection_count": 0,
+      "illegal_probability_mass_max": 0.0,
+      "probability_sum_error_max": 1.4901161193847656e-07,
+      "mean_entropy": 1.5309269314200322,
+      "mean_inference_ms": 1.8033435,
+      "p95_inference_ms": 2.3465,
+      "vertical_selected_fraction": 0.787,
+      "mean_height_perturbation_probability_l1": 0.018704348191618918,
+      "distinct_argmax_candidate_ids": 5,
+      "qualification_scope": "structural_stability_only_not_hm3d_performance",
+      "implementation_provenance": "author_attention_net_and_author_checkpoint_controlled_transfer"
+    }
+  },
+  "planning_stress": {
+    "methods": {
+      "frontier_3d": {
+        "case_count": 1000,
+        "illegal_selection_count": 0,
+        "vertical_selected_fraction": 0.155,
+        "mean_score_variance": 0.32072360505684677,
+        "zero_score_variance_fraction": 0.0,
+        "distinct_argmax_candidate_ids": 6
+      },
+      "auction": {
+        "case_count": 1000,
+        "illegal_selection_count": 0,
+        "vertical_selected_fraction": 1.0,
+        "mean_score_variance": 0.07817639652819613,
+        "zero_score_variance_fraction": 0.0,
+        "distinct_argmax_candidate_ids": 5
+      },
+      "gvp_mrep_port": {
+        "case_count": 1000,
+        "illegal_selection_count": 0,
+        "vertical_selected_fraction": 0.983,
+        "mean_score_variance": 0.2879902616471967,
+        "zero_score_variance_fraction": 0.0,
+        "distinct_argmax_candidate_ids": 6
+      }
+    },
+    "pairwise_selection_disagreement_fraction": {
+      "auction_vs_gvp_mrep_port": 0.059,
+      "frontier_3d_vs_auction": 0.947,
+      "frontier_3d_vs_gvp_mrep_port": 0.93
+    },
+    "qualification_scope": "selector_separation_only_not_hm3d_performance"
+  },
+  "elapsed_wall_s": 32.748117208480835,
+  "deterministic_evidence_sha256": "e6d9327b1f8d58c100d6fefac86249d407714e022f5e2d1fbe574136df3f6282",
+  "audit_sha256": "9cfc32b442df9ca1a4384d5e2fcada96cffd46d86863ce6a10cf91a5619e73f4"
+}
