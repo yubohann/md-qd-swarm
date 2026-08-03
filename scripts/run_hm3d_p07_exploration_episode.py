@@ -68,6 +68,7 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_REALISED_QD_SCHEMA_VERSION,
     MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
     PlannedQDSelector,
+    PublicExplorationNeed,
     RealisedQDDescriptor,
     ReceiptGroundedQDSelector,
     ReceiptQDFeatureVector,
@@ -79,6 +80,7 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     audit_realised_qd_reproducibility,
     audit_realised_qd_richness,
     audit_value_protected_candidate_diversity,
+    public_exploration_need_from_public_belief,
     public_free_footprint_from_range_receipts,
     public_observation_workload_balance_from_range_receipts,
     qd_selector_backbone_sha256,
@@ -730,6 +732,7 @@ def _select(
     single_rl_checkpoint: Path | None,
     planned_qd_selector: PlannedQDSelector | None = None,
     realised_qd_selector: ReceiptGroundedQDSelector | None = None,
+    public_exploration_need: PublicExplorationNeed | None = None,
     qd_calibration_mode: str | None = None,
 ) -> tuple[CandidateFragmentManifest, dict[str, Any]]:
     if strategy == "qd_calibration":
@@ -786,7 +789,12 @@ def _select(
     if strategy == "realised_qd":
         if realised_qd_selector is None:
             raise ValueError("realised-QD selector is not initialized")
-        selected, selection = realised_qd_selector.select(pool)
+        if public_exploration_need is None:
+            raise ValueError("realised-QD selection requires current public exploration need")
+        selected, selection = realised_qd_selector.select(
+            pool,
+            public_exploration_need=public_exploration_need,
+        )
         return selected, selection.to_dict()
     if strategy == "single_rl":
         if single_rl_checkpoint is None:
@@ -1414,6 +1422,15 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "QD candidate repertoire is not admitted for this decision: "
                 f"{json.dumps(candidate_intent_audit.to_dict(), sort_keys=True)}"
             )
+        public_exploration_need = public_exploration_need_from_public_belief(
+            team_belief,
+            agent_free_voxel_keys={
+                agent_id: belief.free_keys() for agent_id, belief in agent_beliefs.items()
+            },
+            agent_ids=tuple(agent_beliefs),
+            spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
+            height_band_m=1.0,
+        )
         selected, selection = _select(
             args.strategy,
             state,
@@ -1424,6 +1441,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             ),
             planned_qd_selector=planned_qd_selector,
             realised_qd_selector=realised_qd_selector,
+            public_exploration_need=public_exploration_need,
             qd_calibration_mode=args.qd_calibration_mode,
         )
         token = authorize_manifest(
@@ -1539,6 +1557,29 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "public_new_free_footprint": sorted(public_new_free_footprint),
             }
         )
+        if args.strategy == "realised_qd":
+            # Bind a QD intervention to what the executor actually did, using
+            # only the public deficit available before this decision.
+            predicted_descriptor = selection.get("selected_predicted_descriptor")
+            if (
+                not isinstance(predicted_descriptor, list)
+                or len(predicted_descriptor) != 3
+            ):
+                raise RuntimeError("realised-QD selection omitted its predicted descriptor")
+            predicted_alignment = public_exploration_need.alignment(predicted_descriptor)
+            selected_alignment = selection.get("selected_need_alignment")
+            if not isinstance(selected_alignment, (int, float)) or isinstance(
+                selected_alignment, bool
+            ):
+                raise RuntimeError("realised-QD selection omitted its predicted need alignment")
+            if abs(float(selected_alignment) - predicted_alignment) > 1.0e-9:
+                raise RuntimeError("realised-QD predicted need alignment is inconsistent")
+            realised_alignment = public_exploration_need.alignment(descriptor.values)
+            selection["realised_descriptor"] = descriptor.to_dict()
+            selection["realised_need_alignment"] = realised_alignment
+            selection["need_alignment_prediction_error"] = abs(
+                realised_alignment - predicted_alignment
+            )
         if realised_qd_selector is not None:
             # The realised-QD selector owns the online archive update.  Keeping
             # this in one method prevents a predictor-only history from being
@@ -1563,7 +1604,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     quality=public_free_delta_m3,
                     cost=ledger.total_energy_used_j,
                     feasible=qd_feasible,
-                    source="hm3d-receipt-diagnostic-v4",
+                    source=HM3D_REALISED_QD_SCHEMA_VERSION,
                 )
             )
         realised_qd_record = {

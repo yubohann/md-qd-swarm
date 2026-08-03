@@ -16,9 +16,13 @@ from typing import Any
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID,
+    HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION,
     HM3D_REALISED_QD_ARCHIVE_SPEC,
     HM3D_REALISED_QD_SCHEMA_VERSION,
     MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION,
+    MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH,
+    MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT,
+    MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE,
     MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT,
     MINIMUM_REALISED_QD_JOINT_CELLS,
     MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
@@ -204,6 +208,163 @@ def _selection_records(payload: Mapping[str, Any]) -> tuple[Mapping[str, Any], .
             raise ValueError("P08 QD decision lacks selector audit")
         rows.append(selection)
     return tuple(rows)
+
+
+def _verify_public_need_grounding(
+    selection_rows: Sequence[Mapping[str, Any]],
+) -> tuple[int, int, float, float]:
+    """Reject a QD change that cannot be tied to the current public map.
+
+    Archive coverage or novelty alone is not an online task rationale.  An
+    active realised-QD decision has to name the sparse-range belief and
+    per-agent public footprints from which its demand vector was computed, and
+    prove that the selected predicted mode improves that demand over the
+    public-value-best candidate.  The validation assembler verifies evidence;
+    it never recomputes the demand from evaluator geometry.
+    """
+
+    assessed = 0
+    active = 0
+    improvements: list[float] = []
+    faithful_active_decisions = 0
+    for selection in selection_rows:
+        need = selection.get("public_exploration_need")
+        if not isinstance(need, Mapping):
+            raise ValueError("P08 QD selector audit lacks public exploration need")
+        if need.get("schema_version") != HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION:
+            raise ValueError("P08 QD public exploration need schema is invalid")
+        values = need.get("values")
+        if (
+            not isinstance(values, list)
+            or len(values) != 3
+            or any(not 0.0 <= _number(value, "P08 public need value") <= 1.0 for value in values)
+        ):
+            raise ValueError("P08 QD public exploration need values are invalid")
+        strength = _number(need.get("strength"), "P08 public need strength")
+        expected_strength = math.sqrt(sum(float(value) ** 2 for value in values) / 3.0)
+        if abs(strength - expected_strength) > 1.0e-9:
+            raise ValueError("P08 QD public exploration need strength is inconsistent")
+        if need.get("minimum_active_strength") != MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH:
+            raise ValueError("P08 QD public exploration need active floor drifted")
+        if need.get("active") is not (strength >= MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH):
+            raise ValueError("P08 QD public exploration need active flag is inconsistent")
+        _sha(need.get("source_public_belief_sha256"), "P08 public need belief hash")
+        _sha(need.get("source_agent_footprints_sha256"), "P08 public need footprint hash")
+        receipt_count = need.get("source_public_receipt_count")
+        if (
+            not isinstance(receipt_count, int)
+            or isinstance(receipt_count, bool)
+            or receipt_count < 0
+        ):
+            raise ValueError("P08 QD public exploration need receipt count is invalid")
+        for name in (
+            "selected_need_alignment",
+            "base_best_need_alignment",
+            "minimum_need_alignment_improvement",
+        ):
+            value = _number(selection.get(name), f"P08 QD {name}")
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"P08 QD {name} is out of range")
+        if (
+            _number(
+                selection.get("minimum_need_alignment_improvement"),
+                "P08 QD need improvement floor",
+            )
+            + 1.0e-12
+            < MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
+        ):
+            raise ValueError("P08 QD need-improvement floor was weakened")
+        if not isinstance(selection.get("need_changed_selection"), bool):
+            raise ValueError("P08 QD selector audit lacks need_changed_selection")
+        if selection.get("diversity_changed_selection") is not selection.get(
+            "need_changed_selection"
+        ):
+            raise ValueError("P08 QD changed selection is not grounded in public need")
+        if not isinstance(selection.get("qd_abstained"), bool):
+            raise ValueError("P08 QD selector audit lacks qd_abstained")
+        abstention_reason = selection.get("qd_abstention_reason")
+        if abstention_reason is not None and not isinstance(abstention_reason, str):
+            raise ValueError("P08 QD abstention reason is invalid")
+        assessed += 1
+        if selection["qd_abstained"] is True:
+            if selection["need_changed_selection"] is True:
+                raise ValueError("P08 QD abstained selection cannot claim a need change")
+            continue
+        active += 1
+        if need["active"] is not True or abstention_reason is not None:
+            raise ValueError("P08 QD active selection lacks an active public need")
+        if selection["need_changed_selection"] is not True:
+            raise ValueError("P08 QD active selection did not improve public need")
+        improvement = _number(
+            selection["selected_need_alignment"], "P08 selected need alignment"
+        ) - _number(selection["base_best_need_alignment"], "P08 base need alignment")
+        if improvement + 1.0e-12 < MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT:
+            raise ValueError("P08 QD active selection has insufficient public need gain")
+        predicted_descriptor = selection.get("selected_predicted_descriptor")
+        if (
+            not isinstance(predicted_descriptor, list)
+            or len(predicted_descriptor) != 3
+            or any(
+                not 0.0 <= _number(value, "P08 predicted realised descriptor") <= 1.0
+                for value in predicted_descriptor
+            )
+        ):
+            raise ValueError("P08 QD active selection lacks a valid predicted descriptor")
+        prediction_uncertainty = _number(
+            selection.get("selected_prediction_uncertainty"),
+            "P08 selected prediction uncertainty",
+        )
+        if not 0.0 <= prediction_uncertainty <= 1.0:
+            raise ValueError("P08 QD selected prediction uncertainty is out of range")
+        predicted_alignment = sum(
+            float(values[index]) * float(predicted_descriptor[index])
+            for index in range(3)
+        ) / sum(float(value) for value in values)
+        if abs(predicted_alignment - _number(
+            selection.get("selected_need_alignment"), "P08 selected need alignment"
+        )) > 1.0e-9:
+            raise ValueError("P08 QD predicted descriptor and selected alignment disagree")
+        realised_descriptor = selection.get("realised_descriptor")
+        if not isinstance(realised_descriptor, Mapping):
+            raise ValueError("P08 QD active selection lacks a realised descriptor")
+        if realised_descriptor.get("schema_version") != HM3D_REALISED_QD_SCHEMA_VERSION:
+            raise ValueError("P08 QD realised descriptor schema is invalid")
+        realised_values = tuple(
+            _number(
+                realised_descriptor.get(name), f"P08 realised descriptor {name}"
+            )
+            for name in (
+                "vertical_motion_ratio",
+                "team_spatial_dispersion",
+                "public_observation_complementarity",
+            )
+        )
+        if any(not 0.0 <= value <= 1.0 for value in realised_values):
+            raise ValueError("P08 QD realised descriptor is out of range")
+        realised_alignment = sum(
+            float(values[index]) * realised_values[index] for index in range(3)
+        ) / sum(float(value) for value in values)
+        recorded_realised_alignment = _number(
+            selection.get("realised_need_alignment"), "P08 realised need alignment"
+        )
+        if abs(recorded_realised_alignment - realised_alignment) > 1.0e-9:
+            raise ValueError("P08 QD realised descriptor and realised alignment disagree")
+        recorded_error = _number(
+            selection.get("need_alignment_prediction_error"),
+            "P08 need-alignment prediction error",
+        )
+        prediction_error = abs(realised_alignment - predicted_alignment)
+        if abs(recorded_error - prediction_error) > 1.0e-9:
+            raise ValueError("P08 QD realised prediction error is inconsistent")
+        if prediction_error <= prediction_uncertainty + 1.0e-12:
+            faithful_active_decisions += 1
+        improvements.append(improvement)
+    return (
+        assessed,
+        active,
+        0.0 if not improvements else sum(improvements) / len(improvements),
+        0.0 if active == 0 else faithful_active_decisions / active,
+    )
 
 
 def _candidate_admissions(
@@ -762,6 +923,12 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
             raise ValueError("P08 QD selector audit lacks archive_entry_count")
         if not isinstance(selection.get("archive_revision"), int):
             raise ValueError("P08 QD selector audit lacks archive_revision")
+    (
+        public_need_assessed,
+        public_need_active,
+        mean_active_need_alignment_gain,
+        active_need_reality_fidelity_rate,
+    ) = _verify_public_need_grounding(selection_rows)
     qd_active_rows = tuple(
         selection for selection in selection_rows if not selection["qd_abstained"]
     )
@@ -828,6 +995,22 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
             "minimum_effect_denominator_auc": MINIMUM_QD_EFFECT_DENOMINATOR_AUC,
             "underpopulated_active_selection_count": len(underpopulated_active_rows),
         },
+        "public_need_grounding": {
+            "status": "QD_PUBLIC_NEED_GROUNDING_ADMITTED",
+            "assessed_decision_count": public_need_assessed,
+            "active_decision_count": public_need_active,
+            "mean_active_need_alignment_gain": mean_active_need_alignment_gain,
+            "minimum_need_alignment_improvement": MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT,
+            "minimum_active_need_strength": MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH,
+            "active_need_reality_fidelity_rate": active_need_reality_fidelity_rate,
+            "minimum_active_need_reality_fidelity_rate": (
+                MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE
+            ),
+            "policy": (
+                "realised-QD may change a value-protected choice only when its "
+                "receipt-predicted mode improves the current public exploration need"
+            ),
+        },
     }
     reasons: list[str] = []
     if not admissions_passed:
@@ -840,6 +1023,11 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
         reasons.append("QD_ACTIVE_WITHOUT_A_RICH_RECEIPT_GROUNDED_ARCHIVE")
     elif selection_change_rate + 1.0e-12 < MINIMUM_QD_SELECTION_CHANGE_RATE:
         reasons.append("QD_NEVER_CHANGED_THE_VALUE_PROTECTED_SELECTION")
+    if (
+        active_need_reality_fidelity_rate + 1.0e-12
+        < MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE
+    ):
+        reasons.append("QD_ACTIVE_NEED_REALISATION_NOT_FAITHFUL")
     if not effect_passed:
         reasons.append("REALISED_QD_HAS_NO_SIGNIFICANT_PAIRED_ADVANTAGE")
     raw_hashes = {

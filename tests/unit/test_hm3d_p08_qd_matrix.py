@@ -146,7 +146,7 @@ def _record(
                 "execution_receipt_sha256": "f" * 64,
                 "public_candidate_intent": list(descriptor),
                 "descriptor": {
-                    "schema_version": "hm3d-receipt-grounded-qd-v4",
+                    "schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
                     "vertical_motion_ratio": descriptor[0],
                     "team_spatial_dispersion": descriptor[1],
                     "public_observation_complementarity": descriptor[2],
@@ -189,9 +189,38 @@ def _record(
             {
                 "selection": {
                     "diversity_changed_selection": selection_changed,
-                    "qd_abstained": False,
+                    "qd_abstained": not selection_changed,
                     "archive_entry_count": archive_entry_count,
                     "archive_revision": 12,
+                    "public_exploration_need": {
+                        "schema_version": "hm3d-public-exploration-need-v1",
+                        "values": [0.9, 0.9, 0.9],
+                        "strength": 0.9,
+                        "active": True,
+                        "minimum_active_strength": 0.15,
+                        "source_public_belief_sha256": "9" * 64,
+                        "source_agent_footprints_sha256": "8" * 64,
+                        "source_public_receipt_count": 12,
+                    },
+                    "selected_need_alignment": 0.9 if selection_changed else 0.5,
+                    "base_best_need_alignment": 0.5,
+                    "need_changed_selection": selection_changed,
+                    "minimum_need_alignment_improvement": 0.02,
+                    "selected_predicted_descriptor": [0.9, 0.9, 0.9],
+                    "selected_prediction_uncertainty": 0.10,
+                    "realised_descriptor": {
+                        "schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
+                        "vertical_motion_ratio": 0.9,
+                        "team_spatial_dispersion": 0.9,
+                        "public_observation_complementarity": 0.9,
+                    },
+                    "realised_need_alignment": 0.9,
+                    "need_alignment_prediction_error": 0.0,
+                    "qd_abstention_reason": (
+                        None
+                        if selection_changed
+                        else "NO_VALUE_PROTECTED_CANDIDATE_IMPROVES_CURRENT_PUBLIC_NEED"
+                    ),
                 }
             }
         ],
@@ -268,7 +297,27 @@ def test_p08_qd_matrix_rejects_a_selector_that_never_changes_selection() -> None
     evidence = assemble_p08_qd_paired_evidence(_units(selection_changed=False))
 
     assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
-    assert "QD_NEVER_CHANGED_THE_VALUE_PROTECTED_SELECTION" in evidence["reasons"]
+    assert "QD_ALWAYS_ABSTAINED_FOR_UNCERTAIN_REALISATION" in evidence["reasons"]
+
+
+def test_p08_qd_matrix_rejects_a_qd_prediction_not_realised_by_execution() -> None:
+    units = list(_units())
+    for unit in units:
+        selection = unit.realised_qd["decisions"][0]["selection"]
+        selection["realised_descriptor"] = {
+            "schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
+            "vertical_motion_ratio": 0.0,
+            "team_spatial_dispersion": 0.0,
+            "public_observation_complementarity": 0.0,
+        }
+        selection["realised_need_alignment"] = 0.0
+        selection["need_alignment_prediction_error"] = 0.9
+        _digest(unit.realised_qd)
+
+    evidence = assemble_p08_qd_paired_evidence(tuple(units))
+
+    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
+    assert "QD_ACTIVE_NEED_REALISATION_NOT_FAITHFUL" in evidence["reasons"]
 
 
 def test_p08_qd_matrix_reports_when_qd_had_no_near_value_diverse_option() -> None:

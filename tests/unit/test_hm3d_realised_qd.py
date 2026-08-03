@@ -9,11 +9,12 @@ from aerocity_method.adapters.hm3d_baselines import (
     build_public_candidate_pool,
 )
 from aerocity_method.archives.qd import Elite, QDArchive
-from aerocity_method.runtime.hm3d_belief import PublicRangeRayReceipt
+from aerocity_method.runtime.hm3d_belief import FREE, PublicRangeRayReceipt, SparseVoxelBelief
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID,
     HM3D_REALISED_QD_ARCHIVE_SPEC,
     PlannedQDSelector,
+    PublicExplorationNeed,
     RealisedQDDescriptor,
     ReceiptGroundedQDSelector,
     ReceiptQDFeatureVector,
@@ -27,6 +28,7 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     audit_realised_qd_richness,
     audit_value_protected_candidate_diversity,
     descriptor_values_for_qd_family,
+    public_exploration_need_from_public_belief,
     public_free_footprint_from_range_receipts,
     public_observation_workload_balance_from_range_receipts,
     realised_descriptor_from_public_receipts,
@@ -62,6 +64,17 @@ def _receipt(
 
 def _execution_hash(index: int) -> str:
     return f"{index:064x}"
+
+
+def _need(values: tuple[float, float, float]) -> PublicExplorationNeed:
+    return PublicExplorationNeed(
+        vertical_exploration_deficit=values[0],
+        spatial_dispersion_deficit=values[1],
+        duplicate_observation_deficit=values[2],
+        source_public_belief_sha256="a" * 64,
+        source_agent_footprints_sha256="b" * 64,
+        source_public_receipt_count=4,
+    )
 
 
 def _seed_receipt_archive(archive: QDArchive) -> None:
@@ -676,7 +689,7 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_empty_realised
     selector = ReceiptGroundedQDSelector(archive, minimum_evidence=3, neighbours=1)
 
     with pytest.raises(ValueError, match="not qualified"):
-        selector.select((low, high))
+        selector.select((low, high), public_exploration_need=_need((0.1, 0.1, 0.1)))
 
     selector.observe(
         low,
@@ -703,7 +716,9 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_empty_realised
         execution_feasible=True,
     )
 
-    selected, selection = selector.select((low, high))
+    selected, selection = selector.select(
+        (low, high), public_exploration_need=_need((0.1, 0.1, 0.1))
+    )
 
     assert selected.manifest_hash == low.manifest_hash
     assert selection.evidence_count == 3
@@ -726,7 +741,7 @@ def test_receipt_grounded_selector_refuses_an_underpopulated_archive() -> None:
     )
 
     with pytest.raises(ValueError, match="fill 12 realised archive cells"):
-        selector.select((low,))
+        selector.select((low,), public_exploration_need=_need((0.1, 0.1, 0.1)))
 
 
 def test_receipt_grounded_selector_refuses_a_non_receipt_digest() -> None:
@@ -814,6 +829,7 @@ def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty()
     selected, selection = selector.select(
         (low, high),
         base_utilities={low.candidate_id: 0.1, high.candidate_id: 1.0},
+        public_exploration_need=_need((0.1, 0.1, 0.1)),
     )
 
     assert selected.candidate_id == high.candidate_id
@@ -862,12 +878,97 @@ def test_receipt_grounded_selector_abstains_when_receipts_are_too_uncertain() ->
     selected, selection = selector.select(
         (low, high),
         base_utilities={low.candidate_id: 1.0, high.candidate_id: 2.0},
+        public_exploration_need=_need((0.1, 0.1, 0.1)),
     )
 
     assert selected.candidate_id == high.candidate_id
     assert selection.qd_abstained is True
     assert selection.uncertainty_abstained_candidate_count == 1
     assert selection.diversity_changed_selection is False
+
+
+def test_public_exploration_need_uses_only_public_sparse_range_beliefs() -> None:
+    belief = SparseVoxelBelief("scene0", "team", 1.0)
+    for key in ((0, 0, 0), (1, 0, 0), (0, 1, 0)):
+        belief.set_state(key, FREE)
+
+    need = public_exploration_need_from_public_belief(
+        belief,
+        agent_free_voxel_keys={
+            "uav0": ((0, 0, 0), (1, 0, 0)),
+            "uav1": ((0, 0, 0), (0, 1, 0)),
+        },
+        agent_ids=("uav0", "uav1"),
+        spatial_reference_m=10.0,
+        height_band_m=1.0,
+    )
+
+    assert need.vertical_exploration_deficit == pytest.approx(1.0)
+    assert need.spatial_dispersion_deficit > 0.7
+    assert need.duplicate_observation_deficit > 0.0
+    assert need.source_public_belief_sha256 == belief.content_sha256
+    assert "ESDF" not in str(need.to_dict())
+
+
+def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> None:
+    first, second, *_ = _candidate_pool()
+    candidates = tuple(
+        replace(candidate, planned_descriptor=descriptor, quality_hint=1.0, cost_hint=1.0)
+        for candidate, descriptor in zip(
+            (first, second), ((0.1, 0.1, 0.1), (0.9, 0.9, 0.9)), strict=True
+        )
+    )
+    base, alternative = sorted(candidates, key=lambda candidate: candidate.manifest_hash)
+    archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
+    _seed_receipt_archive(archive)
+    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
+    for index, candidate in enumerate(candidates):
+        selector.observe(
+            candidate,
+            RealisedQDDescriptor(*candidate.planned_descriptor),
+            public_quality=1.0,
+            public_cost=1.0,
+            execution_receipt_sha256=_execution_hash(50 + index),
+            execution_feasible=True,
+        )
+
+    selected, selection = selector.select(
+        candidates,
+        public_exploration_need=_need(alternative.planned_descriptor),
+    )
+
+    assert selection.base_best_candidate_id == base.candidate_id
+    assert selected.candidate_id == alternative.candidate_id
+    assert selection.need_changed_selection is True
+    assert selection.selected_need_alignment > selection.base_best_need_alignment
+    assert selection.qd_abstained is False
+
+
+def test_receipt_grounded_qd_abstains_when_current_public_need_is_closed() -> None:
+    low, high, *_ = _candidate_pool()
+    low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=1.0, cost_hint=1.0)
+    high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
+    archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
+    _seed_receipt_archive(archive)
+    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
+    for index, candidate in enumerate((low, high)):
+        selector.observe(
+            candidate,
+            RealisedQDDescriptor(*candidate.planned_descriptor),
+            public_quality=1.0,
+            public_cost=1.0,
+            execution_receipt_sha256=_execution_hash(60 + index),
+            execution_feasible=True,
+        )
+
+    selected, selection = selector.select(
+        (low, high), public_exploration_need=_need((0.01, 0.01, 0.01))
+    )
+
+    assert selected.candidate_id == selection.base_best_candidate_id
+    assert selection.qd_abstained is True
+    assert selection.qd_abstention_reason == "PUBLIC_EXPLORATION_NEED_BELOW_ACTIVE_FLOOR"
+    assert selection.need_changed_selection is False
 
 
 def test_planned_qd_is_explicitly_a_diagnostic_intent_archive() -> None:

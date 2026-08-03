@@ -34,8 +34,9 @@ from aerocity_method.runtime.hm3d_belief import PublicRangeRayReceipt, SparseVox
 Point3 = tuple[float, float, float]
 VoxelKey = tuple[int, int, int]
 
-HM3D_REALISED_QD_SCHEMA_VERSION = "hm3d-receipt-grounded-qd-v4"
+HM3D_REALISED_QD_SCHEMA_VERSION = "hm3d-receipt-grounded-qd-v5"
 HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION = "hm3d-receipt-qd-feature-vector-v1"
+HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION = "hm3d-public-exploration-need-v1"
 HM3D_REALISED_QD_ARCHIVE_SPEC = ArchiveSpec(
     (
         DescriptorAxis("vertical_motion_ratio", 0.0, 1.0, 4),
@@ -53,6 +54,17 @@ MINIMUM_REALISED_QD_JOINT_CELLS = 12
 MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS = 8.0
 MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION = 0.90
 MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT = 0.10
+# A rich repertoire is useful only when the current public map contains a
+# detectable reason to select one of its modes.  These fixed floors keep the
+# selector from manufacturing a QD intervention after the public exploration
+# deficits have already vanished.
+MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH = 0.15
+MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT = 0.02
+# A selected mode is only trusted on validation when its realised response is
+# within the uncertainty declared before execution.  This is an accountability
+# check for a selected QD intervention, not a task-performance threshold; the
+# paired AUC test in P08 remains the evidence for task benefit.
+MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE = 0.80
 HM3D_QD_CALIBRATION_INTENT_MODES = (
     "vertical_low",
     "vertical_high",
@@ -165,6 +177,177 @@ def _checked_descriptor(values: Sequence[float], label: str) -> tuple[float, flo
     if any(value < 0.0 or value > 1.0 for value in descriptor):
         raise ValueError(f"{label} values must lie in [0, 1]")
     return descriptor  # type: ignore[return-value]
+
+
+@dataclass(frozen=True, slots=True)
+class PublicExplorationNeed:
+    """Current exploration deficit computed only from public sparse-range state.
+
+    The three coordinates deliberately use the same semantic order as the
+    realised-QD descriptor: vertical exploration, team spatial separation,
+    and duplicate-observation reduction.  They are a *selection context*, not
+    an archive coordinate and not an evaluator score.  This prevents the
+    archive from being filled merely because a behaviour is rare when that
+    behaviour is irrelevant to the map state currently visible to the method.
+    """
+
+    vertical_exploration_deficit: float
+    spatial_dispersion_deficit: float
+    duplicate_observation_deficit: float
+    source_public_belief_sha256: str
+    source_agent_footprints_sha256: str
+    source_public_receipt_count: int
+    schema_version: str = HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        if self.schema_version != HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION:
+            raise ValueError("public exploration need schema version mismatch")
+        values = _checked_descriptor(self.values, "public exploration need")
+        object.__setattr__(self, "vertical_exploration_deficit", values[0])
+        object.__setattr__(self, "spatial_dispersion_deficit", values[1])
+        object.__setattr__(self, "duplicate_observation_deficit", values[2])
+        require_sha256(self.source_public_belief_sha256, "public need belief hash")
+        require_sha256(self.source_agent_footprints_sha256, "public need footprint hash")
+        if (
+            not isinstance(self.source_public_receipt_count, int)
+            or isinstance(self.source_public_receipt_count, bool)
+            or self.source_public_receipt_count < 0
+        ):
+            raise ValueError("public need receipt count must be a non-negative integer")
+
+    @property
+    def values(self) -> tuple[float, float, float]:
+        return (
+            self.vertical_exploration_deficit,
+            self.spatial_dispersion_deficit,
+            self.duplicate_observation_deficit,
+        )
+
+    @property
+    def strength(self) -> float:
+        return math.sqrt(sum(value * value for value in self.values) / 3.0)
+
+    @property
+    def active(self) -> bool:
+        return self.strength >= MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH
+
+    def alignment(self, descriptor: Sequence[float]) -> float:
+        """Return deficit-weighted fulfilment by a predicted realised mode.
+
+        A zero deficit is a zero *priority*, not a request to repeat the
+        opposite behaviour.  For example, after a team has already separated
+        spatially, the selector must not prefer a compact formation simply to
+        match a zero-valued coordinate.  Only dimensions with a public
+        exploration deficit contribute to the score.
+        """
+
+        mode = _checked_descriptor(descriptor, "predicted realised descriptor")
+        total_priority = sum(self.values)
+        if total_priority <= 1.0e-12:
+            return 0.0
+        return sum(self.values[index] * mode[index] for index in range(3)) / total_priority
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": self.schema_version,
+            "vertical_exploration_deficit": self.vertical_exploration_deficit,
+            "spatial_dispersion_deficit": self.spatial_dispersion_deficit,
+            "duplicate_observation_deficit": self.duplicate_observation_deficit,
+            "values": list(self.values),
+            "strength": self.strength,
+            "active": self.active,
+            "minimum_active_strength": MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH,
+            "source_public_belief_sha256": self.source_public_belief_sha256,
+            "source_agent_footprints_sha256": self.source_agent_footprints_sha256,
+            "source_public_receipt_count": self.source_public_receipt_count,
+        }
+
+
+def public_exploration_need_from_public_belief(
+    belief: SparseVoxelBelief,
+    *,
+    agent_free_voxel_keys: Mapping[str, Sequence[VoxelKey]],
+    agent_ids: Sequence[str],
+    spatial_reference_m: float,
+    height_band_m: float = 1.0,
+) -> PublicExplorationNeed:
+    """Derive a current QD demand vector without evaluator-side geometry.
+
+    ``belief`` and per-agent voxel sets are both reconstructed from delivered
+    sparse-range receipts.  No scene mesh, ESDF, floor annotation, target, or
+    remaining-free-volume denominator appears in this calculation.  The
+    result is intentionally conservative: an absent public observation gives
+    a high deficit, while already broad, non-overlapping public evidence makes
+    QD abstain rather than continue filling behaviour cells for its own sake.
+    """
+
+    if not isinstance(belief, SparseVoxelBelief):
+        raise TypeError("public exploration need requires a SparseVoxelBelief")
+    identifiers = tuple(sorted(agent_ids))
+    if not identifiers or len(set(identifiers)) != len(identifiers):
+        raise ValueError("public exploration need requires unique agent IDs")
+    for agent_id in identifiers:
+        require_identifier(agent_id, "public need agent_id")
+        if agent_id not in agent_free_voxel_keys:
+            raise ValueError("public exploration need lacks an agent footprint")
+    reference = finite_number(spatial_reference_m, "public need spatial reference")
+    band_m = finite_number(height_band_m, "public need height band")
+    if reference <= 0.0 or band_m <= 0.0:
+        raise ValueError("public exploration need scales must be positive")
+
+    free_keys = belief.free_keys()
+    band_voxels = max(1, int(round(band_m / belief.resolution_m)))
+    if free_keys:
+        band_counts = Counter(key[2] // band_voxels for key in free_keys)
+        total = sum(band_counts.values())
+        entropy = -sum(
+            (count / total) * math.log(count / total) for count in band_counts.values()
+        )
+        effective_band_count = math.exp(entropy)
+        vertical_coverage = _clamp_unit((effective_band_count - 1.0) / 3.0)
+        vertical_deficit = 1.0 - vertical_coverage
+
+        centers = tuple(belief.voxel_center(key) for key in free_keys)
+        mean_x = sum(point[0] for point in centers) / len(centers)
+        mean_y = sum(point[1] for point in centers) / len(centers)
+        radial_spread = math.sqrt(
+            sum((point[0] - mean_x) ** 2 + (point[1] - mean_y) ** 2 for point in centers)
+            / len(centers)
+        )
+        # A radius of half the public communication reference is already
+        # sufficient evidence that the observed map is not one local cluster.
+        spatial_coverage = _clamp_unit(2.0 * radial_spread / reference)
+        spatial_deficit = 1.0 - spatial_coverage
+    else:
+        vertical_deficit = 1.0
+        spatial_deficit = 1.0
+
+    footprints = {
+        agent_id: tuple(sorted({tuple(key) for key in agent_free_voxel_keys[agent_id]}))
+        for agent_id in identifiers
+    }
+    if len(identifiers) < 2 or any(not footprint for footprint in footprints.values()):
+        duplicate_deficit = 1.0
+    else:
+        overlaps = []
+        for index, left_id in enumerate(identifiers):
+            left = set(footprints[left_id])
+            for right_id in identifiers[index + 1 :]:
+                right = set(footprints[right_id])
+                union = left | right
+                overlaps.append(0.0 if not union else len(left & right) / len(union))
+        duplicate_deficit = sum(overlaps) / len(overlaps) if overlaps else 1.0
+    footprint_hash = canonical_sha256(
+        {"agent_free_voxel_keys": {agent_id: footprints[agent_id] for agent_id in identifiers}}
+    )
+    return PublicExplorationNeed(
+        vertical_exploration_deficit=vertical_deficit,
+        spatial_dispersion_deficit=spatial_deficit,
+        duplicate_observation_deficit=duplicate_deficit,
+        source_public_belief_sha256=belief.content_sha256,
+        source_agent_footprints_sha256=footprint_hash,
+        source_public_receipt_count=belief.receipt_count,
+    )
 
 
 def _pearson(left: Sequence[float], right: Sequence[float]) -> float:
@@ -1971,6 +2154,14 @@ class ReceiptGroundedQDSelection:
     qd_abstained: bool
     archive_entry_count: int
     archive_revision: int
+    public_exploration_need: PublicExplorationNeed
+    selected_predicted_descriptor: tuple[float, float, float]
+    selected_prediction_uncertainty: float
+    selected_need_alignment: float
+    base_best_need_alignment: float
+    need_changed_selection: bool
+    minimum_need_alignment_improvement: float
+    qd_abstention_reason: str | None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -1989,6 +2180,14 @@ class ReceiptGroundedQDSelection:
             "qd_abstained": self.qd_abstained,
             "archive_entry_count": self.archive_entry_count,
             "archive_revision": self.archive_revision,
+            "public_exploration_need": self.public_exploration_need.to_dict(),
+            "selected_predicted_descriptor": list(self.selected_predicted_descriptor),
+            "selected_prediction_uncertainty": self.selected_prediction_uncertainty,
+            "selected_need_alignment": self.selected_need_alignment,
+            "base_best_need_alignment": self.base_best_need_alignment,
+            "need_changed_selection": self.need_changed_selection,
+            "minimum_need_alignment_improvement": self.minimum_need_alignment_improvement,
+            "qd_abstention_reason": self.qd_abstention_reason,
         }
 
 
@@ -2170,6 +2369,7 @@ class ReceiptGroundedQDSelector:
         minimum_evidence: int = 12,
         neighbours: int = 3,
         diversity_weight: float = 0.25,
+        repertoire_novelty_weight: float = 0.05,
         uncertainty_weight: float = 0.10,
         maximum_prediction_uncertainty: float = 0.20,
         utility_slack: float = 0.10,
@@ -2180,6 +2380,7 @@ class ReceiptGroundedQDSelector:
             raise ValueError("selector evidence and neighbour counts are inconsistent")
         if (
             diversity_weight < 0.0
+            or repertoire_novelty_weight < 0.0
             or uncertainty_weight < 0.0
             or not 0.0 <= maximum_prediction_uncertainty <= 1.0
             or not 0.0 <= utility_slack <= 1.0
@@ -2189,6 +2390,7 @@ class ReceiptGroundedQDSelector:
         self.minimum_evidence = minimum_evidence
         self.neighbours = neighbours
         self.diversity_weight = diversity_weight
+        self.repertoire_novelty_weight = repertoire_novelty_weight
         self.uncertainty_weight = uncertainty_weight
         self.maximum_prediction_uncertainty = maximum_prediction_uncertainty
         self.utility_slack = utility_slack
@@ -2256,7 +2458,7 @@ class ReceiptGroundedQDSelector:
                 quality=public_quality,
                 cost=public_cost,
                 feasible=True,
-                source="hm3d-receipt-grounded-qd-v4",
+                source=HM3D_REALISED_QD_SCHEMA_VERSION,
             )
         )
 
@@ -2322,6 +2524,7 @@ class ReceiptGroundedQDSelector:
         candidates: Sequence[CandidateFragmentManifest],
         *,
         base_utilities: Mapping[str, float] | None = None,
+        public_exploration_need: PublicExplorationNeed,
     ) -> tuple[CandidateFragmentManifest, ReceiptGroundedQDSelection]:
         if not self.qualified:
             raise ValueError(
@@ -2352,12 +2555,26 @@ class ReceiptGroundedQDSelector:
             range(len(legal)), key=lambda index: (-utilities[index], legal[index].manifest_hash)
         )
         base_best = legal[base_best_index]
+        base_intent = _checked_descriptor(base_best.planned_descriptor, "candidate intent")
+        base_prediction, base_uncertainty = self._prediction(base_intent)
+        base_need_alignment = public_exploration_need.alignment(base_prediction)
         utility_floor = base_high - self.utility_slack * (base_high - base_low)
         eligible = tuple(
             index for index, utility in enumerate(utilities) if utility >= utility_floor - 1.0e-12
         )
-        scores: list[tuple[float, CandidateFragmentManifest, tuple[float, float, float]]] = []
+        scores: list[
+            tuple[
+                float,
+                CandidateFragmentManifest,
+                tuple[float, float, float],
+                float,
+                float,
+            ]
+        ] = []
         uncertainty_abstentions = 0
+        qd_abstention_reason: str | None = None
+        if not public_exploration_need.active:
+            qd_abstention_reason = "PUBLIC_EXPLORATION_NEED_BELOW_ACTIVE_FLOOR"
         for index in eligible:
             candidate = legal[index]
             base_utility = utilities[index]
@@ -2365,6 +2582,17 @@ class ReceiptGroundedQDSelector:
             prediction, uncertainty = self._prediction(intent)
             if uncertainty > self.maximum_prediction_uncertainty:
                 uncertainty_abstentions += 1
+                continue
+            need_alignment = public_exploration_need.alignment(prediction)
+            # QD is only permitted to move away from the public-value optimum
+            # when the predicted realised mode has a material advantage for a
+            # current, receipt-derived exploration deficit.  Otherwise an
+            # archive novelty bonus would merely fill cells.
+            if (
+                not public_exploration_need.active
+                or need_alignment
+                < base_need_alignment + MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
+            ):
                 continue
             cell = self.archive.spec.cell(prediction)
             if self.archive.get(cell) is None:
@@ -2386,31 +2614,60 @@ class ReceiptGroundedQDSelector:
             )
             score = (
                 normalized_base
-                + self.diversity_weight * novelty
+                + self.diversity_weight * need_alignment
+                + self.repertoire_novelty_weight * novelty
                 - self.uncertainty_weight * uncertainty
             )
-            scores.append((score, candidate, prediction))
+            scores.append((score, candidate, prediction, uncertainty, need_alignment))
         scores.sort(key=lambda row: (-row[0], row[1].manifest_hash))
         if scores:
-            selected_score, selected, _ = scores[0]
+            (
+                selected_score,
+                selected,
+                selected_prediction,
+                selected_uncertainty,
+                selected_need_alignment,
+            ) = scores[0]
             del selected_score
         else:
             selected = base_best
+            selected_prediction = base_prediction
+            selected_uncertainty = base_uncertainty
+            selected_need_alignment = base_need_alignment
+            if qd_abstention_reason is None:
+                qd_abstention_reason = (
+                    "NO_VALUE_PROTECTED_CANDIDATE_IMPROVES_CURRENT_PUBLIC_NEED"
+                )
+        qd_abstained = not scores
+        need_changed_selection = (
+            selected.candidate_id != base_best.candidate_id
+            and selected_need_alignment
+            >= base_need_alignment + MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
+        )
         selection = ReceiptGroundedQDSelection(
             selected_candidate_id=selected.candidate_id,
             selected_manifest_hash=selected.manifest_hash,
-            scores=tuple((candidate.candidate_id, score) for score, candidate, _ in scores),
+            scores=tuple((candidate.candidate_id, score) for score, candidate, _, _, _ in scores),
             predicted_descriptors=tuple(
-                (candidate.candidate_id, prediction) for _, candidate, prediction in scores
+                (candidate.candidate_id, prediction)
+                for _, candidate, prediction, _, _ in scores
             ),
             evidence_count=self.evidence_count,
             base_best_candidate_id=base_best.candidate_id,
-            diversity_changed_selection=selected.candidate_id != base_best.candidate_id,
+            diversity_changed_selection=need_changed_selection,
             eligible_candidate_count=len(eligible),
             uncertainty_abstained_candidate_count=uncertainty_abstentions,
-            qd_abstained=not scores,
+            qd_abstained=qd_abstained,
             archive_entry_count=len(self.archive),
             archive_revision=self.archive.revision,
+            public_exploration_need=public_exploration_need,
+            selected_predicted_descriptor=selected_prediction,
+            selected_prediction_uncertainty=selected_uncertainty,
+            selected_need_alignment=selected_need_alignment,
+            base_best_need_alignment=base_need_alignment,
+            need_changed_selection=need_changed_selection,
+            minimum_need_alignment_improvement=MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT,
+            qd_abstention_reason=qd_abstention_reason,
         )
         return selected, selection
 
@@ -2421,17 +2678,22 @@ __all__ = [
     "HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID",
     "HM3D_QD_DESCRIPTOR_FAMILIES",
     "HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION",
+    "HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION",
     "HM3D_REALISED_QD_ARCHIVE_SPEC",
     "HM3D_REALISED_QD_SCHEMA_VERSION",
     "HM3D_QD_CALIBRATION_INTENT_MODES",
     "IntentRealisedAlignmentAudit",
     "MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION",
+    "MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH",
+    "MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT",
+    "MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE",
     "MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT",
     "MINIMUM_REALISED_QD_JOINT_CELLS",
     "MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION",
     "MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS",
     "PlannedQDSelection",
     "PlannedQDSelector",
+    "PublicExplorationNeed",
     "MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION",
     "RealisedQDDescriptor",
     "RealisedQDFootprintSeparationAudit",
@@ -2456,6 +2718,7 @@ __all__ = [
     "audit_realised_qd_reproducibility",
     "audit_realised_qd_richness",
     "public_free_footprint_from_range_receipts",
+    "public_exploration_need_from_public_belief",
     "public_observation_workload_balance_from_range_receipts",
     "receipt_qd_feature_vector_from_public_receipts",
     "realised_descriptor_from_public_receipts",
