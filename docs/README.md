@@ -8,6 +8,10 @@
 
 3. [HM3D QD 有效性与丰富性闭环](HM3D_QD有效性与丰富性闭环_2026-08-03.md)
 
+4. [HM3D 多层基线与 QD 科学闭环总结](HM3D多层基线与QD科学闭环总结_2026-08-03.md)
+
+5. [HM3D 多层 QD 正式实验解决清单](HM3D多层QD正式实验解决清单_2026-08-03.md)
+
 这不是逐场景设置隐藏目标的搜索任务。方法只能读取公共传感、局部 belief、通信和执行回执；主指标是 `Explored-Free-Flight-Volume-AUC_time`。
 
 旧的 C2、目标搜索、confirmed-recall、过期基线、文献笔记和调试材料已移动至 `../archive/2026-08-02_pre_target_freeze/docs/`，不属于当前实现或正式实验。

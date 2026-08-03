@@ -67,6 +67,8 @@ private_eval/
 # repository deliberately exposes a small, current HM3D research surface.
 /docs/*
 !/docs/README.md
+!/docs/HM3D多层基线与QD科学闭环总结_2026-08-03.md
+!/docs/HM3D多层QD正式实验解决清单_2026-08-03.md
 !/docs/HM3D无目标三维协作探索执行说明_2026-08-02.md
 
 /patches/c2/
