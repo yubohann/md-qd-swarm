@@ -247,10 +247,18 @@ def select_public_candidate(
     if strategy not in EXECUTION_STRATEGIES:
         raise ValueError(f"unsupported exploration execution strategy: {strategy!r}")
     candidates = plan.candidates
+    exploration_candidates = tuple(
+        candidate for candidate in candidates if not candidate.fixed_altitude_control
+    )
+    if not exploration_candidates:
+        raise ValueError("execution plan has no free-height exploration candidate")
     if strategy == "random_public_candidate":
-        index = int(hashlib.sha256(plan.digest.encode("ascii")).hexdigest()[:16], 16) % len(candidates)
-        selected = candidates[index]
-        scores = [(candidate.candidate_id, 1.0) for candidate in candidates]
+        index = (
+            int(hashlib.sha256(plan.digest.encode("ascii")).hexdigest()[:16], 16)
+            % len(exploration_candidates)
+        )
+        selected = exploration_candidates[index]
+        scores = [(candidate.candidate_id, 1.0) for candidate in exploration_candidates]
     elif strategy == "auction_cost_utility":
         scores = [
             (
@@ -258,10 +266,10 @@ def select_public_candidate(
                 candidate.expected_free_gain_m3
                 / max(1.0, candidate.energy_hint_j + candidate.route_length_m),
             )
-            for candidate in candidates
+            for candidate in exploration_candidates
         ]
         selected = max(
-            candidates,
+            exploration_candidates,
             key=lambda candidate: (
                 candidate.expected_free_gain_m3
                 / max(1.0, candidate.energy_hint_j + candidate.route_length_m),

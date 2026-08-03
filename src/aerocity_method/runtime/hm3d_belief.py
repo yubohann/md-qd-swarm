@@ -79,6 +79,9 @@ class SparseVoxelBelief:
     origin_m: Point3 = (0.0, 0.0, 0.0)
     _states: dict[VoxelKey, int] = field(default_factory=dict, init=False, repr=False)
     _receipts: set[str] = field(default_factory=set, init=False, repr=False)
+    _voxel_receipts: dict[VoxelKey, set[str]] = field(
+        default_factory=dict, init=False, repr=False
+    )
     _last_timestamp_s: float = field(default=0.0, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -152,8 +155,10 @@ class SparseVoxelBelief:
         free_keys = keys[:-1] if receipt.hit_occupied else keys
         for key in free_keys:
             self.set_state(key, FREE)
+            self._voxel_receipts.setdefault(key, set()).add(receipt.observation_id)
         if receipt.hit_occupied:
             self.set_state(terminal, OCCUPIED)
+            self._voxel_receipts.setdefault(terminal, set()).add(receipt.observation_id)
         self._receipts.add(receipt.observation_id)
         self._last_timestamp_s = max(self._last_timestamp_s, receipt.timestamp_s)
         return True
@@ -170,6 +175,8 @@ class SparseVoxelBelief:
             raise ValueError("belief maps are not compatible for public merge")
         for key, state in other._states.items():
             self.set_state(key, state)
+        for key, observation_ids in other._voxel_receipts.items():
+            self._voxel_receipts.setdefault(key, set()).update(observation_ids)
         self._receipts.update(other._receipts)
         self._last_timestamp_s = max(self._last_timestamp_s, other._last_timestamp_s)
 
@@ -190,6 +197,18 @@ class SparseVoxelBelief:
 
     def free_keys(self) -> tuple[VoxelKey, ...]:
         return tuple(sorted(key for key, state in self._states.items() if state == FREE))
+
+    def source_observation_ids(self, key: VoxelKey) -> tuple[str, ...]:
+        """Return public receipts that support one observed voxel.
+
+        This is intentionally provenance only: it exposes no mesh, ESDF, or
+        unobserved-voxel information.  Candidate emitters use it to prove a
+        frontier came from actual range sensing rather than a hand-written
+        waypoint list.
+        """
+
+        frozen_key = tuple(int(value) for value in key)
+        return tuple(sorted(self._voxel_receipts.get(frozen_key, set())))
 
     def to_public_dict(self) -> dict[str, Any]:
         return {

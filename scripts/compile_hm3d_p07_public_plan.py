@@ -3,6 +3,13 @@
 The source record is used only as a public route seed.  This compiler strips
 all runtime/evaluator diagnostics and emits a common candidate set with the
 same initial poses for every selector.  It never creates semantic goals.
+
+Its ``--bootstrap-source-plan`` mode is deliberately narrower: it may only
+rebind a historical public plan to a new episode ID without modifying a single
+route, candidate, candidate hint, or sensor setting.  It exists so a legacy
+route can collect the raw sparse-range receipts that older runners failed to
+persist.  Such a plan is sensor bootstrap evidence, never QD, baseline, or
+formal-task evidence.
 """
 
 from __future__ import annotations
@@ -120,9 +127,58 @@ def compile_public_plan(
     return plan
 
 
+def rebind_bootstrap_public_plan(
+    source_payload: dict[str, Any],
+    *,
+    scene_id: str,
+    episode_id: str,
+    plan_id: str,
+) -> PublicExplorationExecutionPlan:
+    """Rebind a frozen public route sheet for one receipt-only bootstrap.
+
+    Copying a public candidate set is normally inappropriate for a new
+    comparison.  This explicit function is restricted to the pre-QD sensor
+    bootstrap: it keeps all candidate data byte-for-byte equivalent at the
+    object level and changes only the identity fields required by the runtime
+    ledger.  The caller must label the resulting file as bootstrap-only.
+    """
+
+    core_fields = {
+        "schema_version",
+        "plan_id",
+        "scene_id",
+        "episode_id",
+        "decision_duration_s",
+        "candidates",
+    }
+    if not core_fields.issubset(source_payload):
+        raise ValueError("bootstrap source plan is missing core public fields")
+    source = PublicExplorationExecutionPlan.from_dict(
+        {name: source_payload[name] for name in core_fields}
+    )
+    if source.scene_id != scene_id:
+        raise ValueError("bootstrap source plan scene does not match requested scene")
+    if source.episode_id == episode_id:
+        raise ValueError("bootstrap episode ID must be new, not the source episode")
+    if source.plan_id == plan_id:
+        raise ValueError("bootstrap plan ID must be new, not the source plan ID")
+    rebound = PublicExplorationExecutionPlan(
+        plan_id=plan_id,
+        scene_id=scene_id,
+        episode_id=episode_id,
+        decision_duration_s=source.decision_duration_s,
+        candidates=source.candidates,
+    )
+    if rebound.candidates != source.candidates:
+        raise AssertionError("bootstrap rebinding changed public candidates")
+    return rebound
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-record", type=Path, required=True)
+    source_group = parser.add_mutually_exclusive_group(required=True)
+    source_group.add_argument("--source-record", type=Path)
+    source_group.add_argument("--bootstrap-source-plan", type=Path)
     parser.add_argument("--scene-id", required=True)
     parser.add_argument("--episode-id", required=True)
     parser.add_argument("--plan-id", required=True)
@@ -145,33 +201,49 @@ def main() -> int:
     )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    source = json.loads(args.source_record.expanduser().resolve().read_text(encoding="utf-8"))
+    source_path = (args.source_record or args.bootstrap_source_plan).expanduser().resolve()
+    source = json.loads(source_path.read_text(encoding="utf-8"))
     if not isinstance(source, dict):
-        raise ValueError("source record must contain an object")
-    route_source_agent_ids = tuple(value.strip() for value in args.route_source_agent_ids.split(",") if value.strip())
-    output_agent_ids = tuple(value.strip() for value in args.output_agent_ids.split(",") if value.strip())
-    try:
-        route_start_indices = tuple(int(value.strip()) for value in args.route_start_indices.split(","))
-    except ValueError as exc:
-        raise ValueError("route-start-indices must be comma-separated integers") from exc
-    plan = compile_public_plan(
-        source,
-        scene_id=args.scene_id,
-        episode_id=args.episode_id,
-        plan_id=args.plan_id,
-        decision_duration_s=args.decision_duration_s,
-        prefix_points=args.prefix_points,
-        route_source_agent_ids=route_source_agent_ids,
-        route_start_indices=route_start_indices,
-        output_agent_ids=output_agent_ids,
-    )
+        raise ValueError("plan source must contain an object")
+    if args.bootstrap_source_plan is not None:
+        plan = rebind_bootstrap_public_plan(
+            source,
+            scene_id=args.scene_id,
+            episode_id=args.episode_id,
+            plan_id=args.plan_id,
+        )
+        source_scope = "legacy_public_plan_receipt_bootstrap_only"
+    else:
+        route_source_agent_ids = tuple(
+            value.strip() for value in args.route_source_agent_ids.split(",") if value.strip()
+        )
+        output_agent_ids = tuple(
+            value.strip() for value in args.output_agent_ids.split(",") if value.strip()
+        )
+        try:
+            route_start_indices = tuple(
+                int(value.strip()) for value in args.route_start_indices.split(",")
+            )
+        except ValueError as exc:
+            raise ValueError("route-start-indices must be comma-separated integers") from exc
+        plan = compile_public_plan(
+            source,
+            scene_id=args.scene_id,
+            episode_id=args.episode_id,
+            plan_id=args.plan_id,
+            decision_duration_s=args.decision_duration_s,
+            prefix_points=args.prefix_points,
+            route_source_agent_ids=route_source_agent_ids,
+            route_start_indices=route_start_indices,
+            output_agent_ids=output_agent_ids,
+        )
+        source_scope = "public_route_seed_only"
     payload = {
         **plan.to_dict(),
         "plan_sha256": plan.digest,
-        "source_record_sha256": hashlib.sha256(
-            args.source_record.expanduser().resolve().read_bytes()
-        ).hexdigest(),
-        "source_scope": "public_route_seed_only",
+        "source_record_sha256": hashlib.sha256(source_path.read_bytes()).hexdigest(),
+        "source_scope": source_scope,
+        "bootstrap_only": args.bootstrap_source_plan is not None,
         "formal_result": False,
     }
     write_json_atomic(args.output.expanduser().resolve(), payload)

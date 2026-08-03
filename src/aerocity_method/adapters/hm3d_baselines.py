@@ -17,6 +17,7 @@ import math
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import permutations
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
@@ -156,6 +157,7 @@ class PublicFrontier:
     position_m: Point3
     information_gain: float
     traversal_risk: float
+    source_observation_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         require_identifier(self.frontier_id, "frontier_id")
@@ -164,8 +166,12 @@ class PublicFrontier:
         risk = finite_number(self.traversal_risk, "traversal_risk")
         if gain < 0.0 or not 0.0 <= risk <= 1.0:
             raise ValueError("frontier gain must be non-negative and risk must be in [0, 1]")
+        source_ids = tuple(sorted(set(self.source_observation_ids)))
+        for observation_id in source_ids:
+            require_identifier(observation_id, "frontier source_observation_id")
         object.__setattr__(self, "information_gain", gain)
         object.__setattr__(self, "traversal_risk", risk)
+        object.__setattr__(self, "source_observation_ids", source_ids)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -173,6 +179,7 @@ class PublicFrontier:
             "position_m": self.position_m,
             "information_gain": self.information_gain,
             "traversal_risk": self.traversal_risk,
+            "source_observation_ids": list(self.source_observation_ids),
         }
 
 
@@ -268,25 +275,34 @@ def identity_path_guard(agent_id: str, path_m: tuple[Point3, ...]) -> GuardedPat
     return GuardedPath(legal=True, path_m=path_m)
 
 
-def _cyclic_assignments(
+def _public_distinct_assignments(
     agent_count: int, frontier_count: int, limit: int
 ) -> tuple[tuple[int, ...], ...]:
-    """Produce deterministic distinct frontier assignments without truth labels."""
+    """Enumerate public, collision-agnostic assignment proposals.
+
+    The former cyclic emitter produced at most one rotational pattern for each
+    frontier.  It therefore silently collapsed a two-agent/three-frontier
+    choice into three nearly identical team behaviours.  Here we enumerate
+    non-repeating assignments.  The caller subsequently applies the runtime
+    guard and behaviour-stratified down-selection; neither stage can see
+    evaluator geometry or future observations.
+    """
 
     if limit < 1:
-        raise ValueError("candidate_limit must be positive")
-    assignments: list[tuple[int, ...]] = []
-    for offset in range(frontier_count):
-        assignment = tuple(
-            (offset + agent_index) % frontier_count for agent_index in range(agent_count)
-        )
-        if len(set(assignment)) == agent_count:
-            assignments.append(assignment)
-        if len(assignments) >= limit:
+        raise ValueError("candidate proposal limit must be positive")
+    if frontier_count < agent_count:
+        raise ValueError("public candidate emission needs one distinct frontier per agent")
+    # Avoid a factorial blow-up for N=6 while retaining enough alternatives
+    # for guard rejection and behaviour-stratified selection.
+    proposal_limit = max(limit, limit * 16)
+    rows: list[tuple[int, ...]] = []
+    for assignment in permutations(range(frontier_count), agent_count):
+        rows.append(assignment)
+        if len(rows) >= proposal_limit:
             break
-    if not assignments:
+    if not rows:
         raise ValueError("could not build a distinct public frontier assignment")
-    return tuple(assignments)
+    return tuple(rows)
 
 
 def _duration_for_path(
@@ -295,12 +311,48 @@ def _duration_for_path(
     return timing_model.estimate_seconds(path_m)
 
 
-def _normalised_height_spread(positions: Sequence[Point3]) -> float:
-    heights = [point[2] for point in positions]
-    if len(heights) < 2:
-        return 0.0
-    spread = max(heights) - min(heights)
-    return spread / (spread + 1.0)
+def candidate_intent_from_public_paths(
+    paths: Sequence[Sequence[Point3]],
+) -> tuple[float, float, float]:
+    """Measure public candidate intent in the same semantics as realised-QD.
+
+    These values are only an *intent* used to retrieve nearby executed
+    receipts.  The archive is still indexed by the post-execution descriptor.
+    Keeping the axes semantically aligned is necessary but deliberately not
+    sufficient: P08 later rejects an emitter whose intended modes do not
+    predict its actual receipt-grounded modes.
+    """
+
+    rows = tuple(tuple(path) for path in paths)
+    if not rows or any(len(path) < 2 for path in rows):
+        raise ValueError("candidate intent requires a non-empty transit path per agent")
+    lengths = tuple(_path_length_m(path) for path in rows)
+    total_path_m = sum(lengths)
+    vertical_path_m = sum(
+        abs(end[2] - start[2])
+        for path in rows
+        for start, end in zip(path[:-1], path[1:], strict=True)
+    )
+    vertical_motion_intent = (
+        0.0 if total_path_m <= 1.0e-12 else vertical_path_m / total_path_m
+    )
+    endpoints = tuple(path[-1] for path in rows)
+    distances = tuple(
+        _distance(left, right)
+        for index, left in enumerate(endpoints)
+        for right in endpoints[index + 1 :]
+    )
+    mean_endpoint_distance_m = (
+        0.0 if not distances else sum(distances) / len(distances)
+    )
+    endpoint_dispersion_intent = mean_endpoint_distance_m / (mean_endpoint_distance_m + 1.0)
+    maximum_length = max(lengths)
+    transit_balance_intent = 0.0 if maximum_length <= 1.0e-12 else min(lengths) / maximum_length
+    return (
+        min(1.0, max(0.0, vertical_motion_intent)),
+        min(1.0, max(0.0, endpoint_dispersion_intent)),
+        min(1.0, max(0.0, transit_balance_intent)),
+    )
 
 
 def _manifest_for_assignment(
@@ -311,7 +363,7 @@ def _manifest_for_assignment(
     candidate_index: int,
 ) -> CandidateFragmentManifest:
     fragments: list[FragmentInstance] = []
-    endpoints: list[Point3] = []
+    transit_paths: list[tuple[Point3, ...]] = []
     total_cost = 0.0
     total_quality = 0.0
     feasible = True
@@ -333,7 +385,7 @@ def _manifest_for_assignment(
         if not within_window:
             admission_reasons.append("decision_window_exceeded")
         endpoint = guarded.path_m[-1]
-        endpoints.append(endpoint)
+        transit_paths.append(guarded.path_m)
         total_cost += travel_s
         total_quality += frontier.information_gain * (1.0 - frontier.traversal_risk)
         common_features = (
@@ -373,11 +425,7 @@ def _manifest_for_assignment(
                 guard_rewritten=guarded.rewritten,
             )
         )
-    descriptor = (
-        _normalised_height_spread(endpoints),
-        len(set(assignment)) / len(assignment),
-        min(1.0, total_quality / max(1, len(assignment))),
-    )
+    descriptor = candidate_intent_from_public_paths(transit_paths)
     return CandidateFragmentManifest(
         candidate_id=f"hm3d-public-candidate-{candidate_index}",
         context_hash=state.context.digest,
@@ -391,6 +439,78 @@ def _manifest_for_assignment(
     )
 
 
+def _intent_cell(descriptor: Sequence[float], *, bins: int = 4) -> tuple[int, int, int]:
+    if len(descriptor) != 3:
+        raise ValueError("candidate intent must have exactly three axes")
+    return tuple(
+        min(bins - 1, max(0, int(float(value) * bins))) for value in descriptor
+    )  # type: ignore[return-value]
+
+
+def _public_utility(manifest: CandidateFragmentManifest) -> float:
+    return manifest.quality_hint / max(manifest.cost_hint, 1.0e-9)
+
+
+def _intent_distance(
+    left: Sequence[float], right: Sequence[float]
+) -> float:
+    return math.sqrt(sum((left[index] - right[index]) ** 2 for index in range(3)))
+
+
+def _select_behaviour_stratified_candidates(
+    candidates: Sequence[CandidateFragmentManifest], *, limit: int
+) -> tuple[CandidateFragmentManifest, ...]:
+    """Keep public candidates that expose genuinely different team intents.
+
+    This is an emitter operation, not archive admission: the selected routes
+    remain only planned intents until a real receipt is collected.  Infeasible
+    proposals are retained only when needed to expose runtime rejection in the
+    shared denominator; legal alternatives are always preferred.
+    """
+
+    if limit < 1:
+        raise ValueError("candidate_limit must be positive")
+    remaining = list(candidates)
+    selected: list[CandidateFragmentManifest] = []
+    occupied_cells: set[tuple[int, int, int]] = set()
+    occupied_axis_bins: list[set[int]] = [set(), set(), set()]
+    while remaining and len(selected) < limit:
+        def rank(manifest: CandidateFragmentManifest) -> tuple[object, ...]:
+            cell = _intent_cell(manifest.planned_descriptor)
+            axis_novelty = sum(
+                bin_index not in occupied_axis_bins[axis]
+                for axis, bin_index in enumerate(cell)
+            )
+            cell_novelty = 1 if cell not in occupied_cells else 0
+            distance = (
+                1.0
+                if not selected
+                else min(
+                    _intent_distance(manifest.planned_descriptor, row.planned_descriptor)
+                    for row in selected
+                )
+            )
+            # ``feasible`` is known from the public guard, while quality/cost
+            # are public candidate estimates.  No evaluator truth is used.
+            return (
+                float(manifest.feasible),
+                float(cell_novelty),
+                float(axis_novelty),
+                distance,
+                _public_utility(manifest),
+                manifest.candidate_id,
+            )
+
+        chosen = max(remaining, key=rank)
+        remaining.remove(chosen)
+        selected.append(chosen)
+        cell = _intent_cell(chosen.planned_descriptor)
+        occupied_cells.add(cell)
+        for axis, bin_index in enumerate(cell):
+            occupied_axis_bins[axis].add(bin_index)
+    return tuple(selected)
+
+
 def build_public_candidate_pool(
     state: PublicSearchState,
     guard: PathGuard,
@@ -398,6 +518,7 @@ def build_public_candidate_pool(
     candidate_limit: int = 8,
     joint_guard: JointManifestGuard | None = None,
     minimum_feasible_candidates: int = 1,
+    require_qd_intent_richness: bool = False,
 ) -> tuple[CandidateFragmentManifest, ...]:
     """Build the shared P07 action authority before any baseline ranks it.
 
@@ -418,7 +539,11 @@ def build_public_candidate_pool(
         raise ValueError("minimum_feasible_candidates must be a positive integer")
     if minimum_feasible_candidates > candidate_limit:
         raise ValueError("minimum_feasible_candidates cannot exceed candidate_limit")
-    assignments = _cyclic_assignments(len(state.agents), len(state.frontiers), candidate_limit)
+    if require_qd_intent_richness and candidate_limit < 6:
+        raise ValueError("QD candidate emission needs a candidate_limit of at least six")
+    assignments = _public_distinct_assignments(
+        len(state.agents), len(state.frontiers), candidate_limit
+    )
     raw_pool = tuple(
         _manifest_for_assignment(state, assignment, guard, candidate_index=index)
         for index, assignment in enumerate(assignments)
@@ -444,6 +569,14 @@ def build_public_candidate_pool(
                 )
             )
         pool = tuple(admitted)
+    # Weak-baseline P07 retains its deterministic proposal prefix, including
+    # rejected rows in the shared denominator.  QD calibration instead needs
+    # the behaviour-stratified emitter below; mixing the two would hide guard
+    # rejections from a baseline audit.
+    if require_qd_intent_richness:
+        pool = _select_behaviour_stratified_candidates(pool, limit=candidate_limit)
+    else:
+        pool = pool[:candidate_limit]
     feasible_count = sum(manifest.feasible for manifest in pool)
     if feasible_count == 0:
         raise ValueError("runtime guard rejected every public candidate")
@@ -454,6 +587,22 @@ def build_public_candidate_pool(
         )
     for manifest in pool:
         walk_public_payload(manifest.to_dict())
+    if require_qd_intent_richness:
+        # Imported locally to keep the base candidate contract independent of
+        # archive implementation details for non-QD baselines.
+        from aerocity_method.runtime.hm3d_realised_qd import (
+            audit_public_candidate_intent_richness,
+        )
+
+        audit = audit_public_candidate_intent_richness(
+            pool,
+            minimum_feasible_candidates=max(6, minimum_feasible_candidates),
+        )
+        if audit.status != "QD_CANDIDATE_INTENT_ADMITTED":
+            raise ValueError(
+                "public emitter failed QD intent richness admission: "
+                + ",".join(audit.reasons)
+            )
     return pool
 
 
@@ -614,6 +763,7 @@ __all__ = [
     "PublicSearchState",
     "TRANSIT_TIMING_SCHEMA_VERSION",
     "build_public_candidate_pool",
+    "candidate_intent_from_public_paths",
     "fixed_altitude_frontiers",
     "identity_path_guard",
     "public_candidate_pool_hash",

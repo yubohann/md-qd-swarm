@@ -19,8 +19,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from isaaclab.app import AppLauncher
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -98,6 +96,10 @@ def _profile(mode: str) -> SensorProfile:
 
 
 def parse_args() -> argparse.Namespace:
+    # Keep static provenance checks importable in the ordinary test environment.
+    # IsaacLab is required only when this executable is launched by isaaclab.bat.
+    from isaaclab.app import AppLauncher
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene-id", required=True)
     parser.add_argument("--visual-usd", type=Path, required=True)
@@ -399,6 +401,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
 
 
 def _entrypoint() -> int:
+    from isaaclab.app import AppLauncher
+
     args = parse_args()
     _validate_static_inputs(args)
     app = AppLauncher(args)

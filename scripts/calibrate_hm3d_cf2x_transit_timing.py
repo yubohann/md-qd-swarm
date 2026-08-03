@@ -285,13 +285,22 @@ def main() -> int:
     safety_contract: dict[str, object] | None = None
     for path in inputs:
         payload = json.loads(path.read_text(encoding="utf-8"))
+        accepted_schemas = {
+            "hm3d-p07-physx-execution-smoke-v1",
+            "hm3d-p07-camera-free-exploration-execution-v1",
+        }
         if (
             not isinstance(payload, dict)
-            or payload.get("schema_version") != "hm3d-p07-physx-execution-smoke-v1"
+            or payload.get("schema_version") not in accepted_schemas
             or payload.get("synthetic") is not False
             or payload.get("formal_result") is not False
         ):
-            raise ValueError(f"input is not an immutable real P07 execution smoke: {path}")
+            raise ValueError(f"input is not an immutable real P07 execution receipt: {path}")
+        if (
+            payload.get("schema_version") == "hm3d-p07-camera-free-exploration-execution-v1"
+            and payload.get("status") != "P07_EXPLORATION_EXECUTION_COMPLETE"
+        ):
+            raise ValueError(f"current P07 execution receipt is not complete: {path}")
         if "evaluator_private_task_probe" in payload:
             raise ValueError("transit calibration accepts target-free execution evidence only")
         source_execution_profile = _source_execution_profile(payload, path)

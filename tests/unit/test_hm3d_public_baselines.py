@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from math import sqrt
+
 import pytest
 
 from aerocity_method.adapters.hm3d_baselines import (
@@ -9,7 +12,9 @@ from aerocity_method.adapters.hm3d_baselines import (
     PublicFrontier,
     PublicSearchState,
     build_public_candidate_pool,
+    candidate_intent_from_public_paths,
     fixed_altitude_frontiers,
+    identity_path_guard,
     public_candidate_pool_hash,
     select_public_baseline,
 )
@@ -63,6 +68,34 @@ def test_all_weak_baselines_receive_exactly_the_same_public_candidate_pool():
         assert public_candidate_pool_hash(pool) == pool_hash
         selected_hashes.add(selected.manifest_hash)
     assert selected_hashes
+
+
+def test_candidate_intent_has_the_same_public_behavior_semantics_as_realised_qd():
+    intent = candidate_intent_from_public_paths(
+        (
+            ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+            ((0.0, 0.0, 0.0), (3.0, 0.0, 0.0)),
+        )
+    )
+
+    assert intent == pytest.approx((0.25, sqrt(10.0) / (sqrt(10.0) + 1.0), 1.0 / 3.0))
+
+
+def test_candidate_intent_cannot_be_faked_by_public_information_gain():
+    state = _state()
+    gain_only_changed = _state(
+        frontiers=tuple(
+            replace(frontier, information_gain=frontier.information_gain * 100.0)
+            for frontier in state.frontiers
+        )
+    )
+
+    original = build_public_candidate_pool(state, _guard, candidate_limit=3)
+    changed = build_public_candidate_pool(gain_only_changed, _guard, candidate_limit=3)
+
+    assert [row.planned_descriptor for row in original] == [
+        row.planned_descriptor for row in changed
+    ]
 
 
 def test_guard_rewrite_is_recorded_and_illegal_assignments_are_not_selected():
@@ -120,6 +153,75 @@ def test_candidate_pool_rejects_an_impossible_headroom_requirement():
             candidate_limit=2,
             minimum_feasible_candidates=3,
         )
+
+
+def test_qd_emitter_refuses_the_old_nearly_cyclic_frontier_pool() -> None:
+    """QD must not be enabled merely because a pool has several route IDs."""
+
+    with pytest.raises(ValueError, match="QD intent richness admission"):
+        build_public_candidate_pool(
+            _state(),
+            _guard,
+            candidate_limit=6,
+            minimum_feasible_candidates=2,
+            require_qd_intent_richness=True,
+        )
+
+
+def test_qd_emitter_admits_public_modes_with_height_spacing_and_load_choices() -> None:
+    context = PublicMethodContext(
+        context_id="rich-context",
+        episode_id="rich-episode",
+        decision_id="rich-decision",
+        agent_features=(("uav0", (0.0, 0.0)), ("uav1", (1.0, 0.0))),
+        public_features=(("map_coverage", 0.2),),
+        budget=(("time_remaining_s", 30.0),),
+    )
+    state = PublicSearchState(
+        context=context,
+        agents=(
+            PublicAgentPose("uav0", (0.0, 0.0, 1.0), 1.0, 1),
+            PublicAgentPose("uav1", (1.0, 0.0, 1.0), 1.0, 1),
+        ),
+        # The locations deliberately include nearby/far and low/high public
+        # frontier views.  They model what the range-receipt emitter must
+        # supply; no target or evaluator geometry is present.
+        frontiers=tuple(
+            PublicFrontier(
+                f"frontier{index}",
+                position,
+                5.0,
+                0.1,
+                (f"range-observation-{index}",),
+            )
+            for index, position in enumerate(
+                (
+                    (0.5, 0.0, 1.0),
+                    (1.5, 0.0, 1.0),
+                    (10.0, 0.0, 1.0),
+                    (0.0, 0.0, 6.0),
+                    (1.0, 0.0, 6.0),
+                    (10.0, 0.0, 6.0),
+                )
+            )
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=30.0,
+        transit_timing_model=ConservativeTransitTimingModel("rich-test", 2.0, 0.0),
+        observe_dwell_s=0.5,
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        identity_path_guard,
+        candidate_limit=8,
+        minimum_feasible_candidates=6,
+        require_qd_intent_richness=True,
+    )
+
+    assert len(pool) == 8
+    assert all(manifest.feasible for manifest in pool)
+    assert len({manifest.planned_descriptor for manifest in pool}) >= 6
 
 
 def test_public_candidates_contain_no_evaluator_truth_or_future_observation_id():

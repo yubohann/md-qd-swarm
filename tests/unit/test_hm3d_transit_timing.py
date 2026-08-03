@@ -199,6 +199,56 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     }
 
 
+def test_calibrator_accepts_the_current_camera_free_execution_receipt_schema(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "current-first.json"
+    second = tmp_path / "current-second.json"
+    output = tmp_path / "timing.json"
+    for path, agents in (
+        (
+            first,
+            [
+                _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
+                _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
+            ],
+        ),
+        (
+            second,
+            [
+                _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
+                _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
+            ],
+        ),
+    ):
+        payload = _receipt_payload(agents)
+        payload["schema_version"] = "hm3d-p07-camera-free-exploration-execution-v1"
+        payload["status"] = "P07_EXPLORATION_EXECUTION_COMPLETE"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CALIBRATOR),
+            "--input",
+            str(first),
+            "--input",
+            str(second),
+            "--output",
+            str(output),
+            "--decision-budget-s",
+            "20",
+            "--observation-dwell-s",
+            "0.5",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "CALIBRATION_PASS" in result.stdout
+    assert json.loads(output.read_text(encoding="utf-8"))["status"] == "CALIBRATION_PASS"
+
+
 def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
     tmp_path: Path,
 ) -> None:
