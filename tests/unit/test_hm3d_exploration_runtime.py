@@ -8,6 +8,7 @@ from aerocity_method.runtime.hm3d_belief import (
     UNKNOWN,
     PublicRangeRayReceipt,
     SparseVoxelBelief,
+    free_voxel_set_delta,
 )
 from aerocity_method.runtime.hm3d_candidates import (
     ExplorationCandidateBudget,
@@ -52,6 +53,27 @@ def test_sparse_belief_ray_replay_is_idempotent_and_occupied_wins():
     assert belief.content_sha256 == before
     assert belief.state((0, 0, 0)) == FREE
     assert belief.state((3, 0, 0)) == OCCUPIED
+
+
+def test_public_free_delta_separates_new_evidence_from_later_retractions():
+    belief = _belief()
+    before = frozenset(belief.free_keys())
+    belief.integrate_ray(
+        PublicRangeRayReceipt(
+            "obs1",
+            "uav0",
+            1.0,
+            (3.1, 0.1, 0.1),
+            (1.1, 0.1, 0.1),
+            hit_occupied=True,
+        )
+    )
+
+    new_free, retracted_free = free_voxel_set_delta(before, frozenset(belief.free_keys()))
+
+    assert not new_free
+    assert retracted_free == {(1, 0, 0)}
+    assert belief.observed_free_count - len(before) == len(new_free) - len(retracted_free)
 
 
 def test_frontier_extraction_finds_vertical_unknown_boundaries():

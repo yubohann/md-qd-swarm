@@ -8,12 +8,13 @@ execution receipts.  It deliberately has no semantic-target schema.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, require_sha256
 from aerocity_method.runtime.sensors import SensorProfile
 
+P03_SCHEMA_VERSION = "hm3d-target-free-flight-space-admission-v1"
 P04_SCHEMA_VERSION = "hm3d-exploration-public-contract-v1"
 P05_SCHEMA_VERSION = "hm3d-exploration-freeze-v1"
 _SPLITS = frozenset({"train", "validation", "test"})
@@ -81,6 +82,250 @@ def _camera_free_profile(p06_artifact: Mapping[str, Any]) -> SensorProfile:
     if frozen_hash != profile.entitlement_hash:
         raise ValueError("P06 selected profile hash mismatch")
     return profile
+
+
+def _real_p02_vehicle_hash(p02_artifact: Mapping[str, Any]) -> str:
+    """Return the CF2X identity admitted by the real A-B-A reset witness."""
+
+    source = dict(p02_artifact)
+    if (
+        source.get("kind") != "runtime_aba_reset"
+        or source.get("measured") is not True
+        or source.get("synthetic") is not False
+    ):
+        raise ValueError("P02 must be a measured non-synthetic A-B-A artifact")
+    p02 = _payload(p02_artifact, expected_kind="runtime_aba_reset")
+    if p02.get("evidence_class") != "real_runtime_measurement":
+        raise ValueError("P02 must be based on a real runtime measurement")
+    aba = p02.get("aba_reset")
+    if not isinstance(aba, dict) or aba.get("passed") is not True:
+        raise ValueError("P02 A-B-A reset has not passed")
+    vehicle_hash = p02.get("vehicle_collider_sha256")
+    require_sha256(vehicle_hash, "P02 vehicle collider sha256")
+    return vehicle_hash
+
+
+def _positive_number(value: object, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0.0:
+        raise ValueError(f"{label} must be positive")
+    return float(value)
+
+
+def _artifact_hash(artifact: Mapping[str, Any], field: str) -> str:
+    value = artifact.get(field)
+    require_sha256(value, field)
+    return value
+
+
+def _target_free_p03_scene_row(
+    *,
+    assignment: Mapping[str, str],
+    flight_space_audit: Mapping[str, Any],
+    collision_replay: Mapping[str, Any],
+    vertical_counterfactual: Mapping[str, Any],
+    p02_vehicle_hash: str,
+) -> dict[str, object]:
+    """Join independent real scene witnesses without admitting evaluator truth to policy.
+
+    The source artifacts retain richer geometry diagnostics.  This function
+    copies only immutable identities and evaluator-side denominator metadata
+    into P03; no mesh, ESDF values, floor labels, goals, semantic labels, RGB,
+    or depth fields can cross this boundary.
+    """
+
+    scene_id = assignment["scene_id"]
+    source_hash = assignment["asset_sha256"]
+    if flight_space_audit.get("schema_version") != "hm3d-collision-flight-space-audit-v1":
+        raise ValueError("P03 flight-space audit schema is unsupported")
+    if (
+        flight_space_audit.get("synthetic") is not False
+        or flight_space_audit.get("scene_id") != scene_id
+        or flight_space_audit.get("source_glb_sha256") != source_hash
+        or flight_space_audit.get("dimension") != 3
+        or flight_space_audit.get("representation") != "voxel_esdf_3d"
+        or flight_space_audit.get("resolution_m") != 0.25
+        or flight_space_audit.get("vehicle_clearance_m") != 0.30
+    ):
+        raise ValueError("P03 flight-space audit does not match the frozen 3D scene contract")
+    flight_space = flight_space_audit.get("flight_space")
+    if not isinstance(flight_space, dict):
+        raise ValueError("P03 flight-space audit lacks flight-space evidence")
+    if (
+        flight_space.get("representation") != "voxel_esdf_3d"
+        or flight_space.get("resolution_m") != 0.25
+        or flight_space.get("vehicle_clearance_m") != 0.30
+        or flight_space.get("outside_space_rejected") is not True
+        or flight_space.get("physx_collision_replay_required") is not True
+    ):
+        raise ValueError("P03 flight-space evaluator geometry is not fail-closed")
+    free_volume_m3 = _positive_number(
+        flight_space.get("free_flight_volume_m3"), "P03 free-flight volume"
+    )
+    collision_hash = _artifact_hash(flight_space_audit, "collision_usd_sha256")
+    flight_manifest_hash = _artifact_hash(flight_space_audit, "flight_space_manifest_hash")
+    _artifact_hash(flight_space, "flight_space_manifest_hash")
+    flight_audit_hash = _artifact_hash(flight_space_audit, "audit_sha256")
+
+    if collision_replay.get("schema_version") != "hm3d-cf2x-physx-collision-replay-v1":
+        raise ValueError("P03 collision replay schema is unsupported")
+    if (
+        collision_replay.get("status") != "COLLISION_REPLAY_PASSED"
+        or collision_replay.get("passed") is not True
+        or collision_replay.get("measured") is not True
+        or collision_replay.get("synthetic") is not False
+        or collision_replay.get("scene_id") != scene_id
+        or collision_replay.get("source_glb_sha256") != source_hash
+        or collision_replay.get("collision_usd_sha256") != collision_hash
+        or collision_replay.get("cf2x_usd_sha256") != p02_vehicle_hash
+    ):
+        raise ValueError("P03 collision replay does not match P01/P02/flight-space evidence")
+
+    if (
+        vertical_counterfactual.get("schema_version")
+        != "hm3d-p03-target-free-vertical-counterfactual-v1"
+        or vertical_counterfactual.get("status") != "P03_VERTICAL_COUNTERFACTUAL_COMPLETE"
+        or vertical_counterfactual.get("evidence_class") != "real_runtime"
+        or vertical_counterfactual.get("synthetic") is not False
+        or vertical_counterfactual.get("scene_id") != scene_id
+        or vertical_counterfactual.get("source_glb_sha256") != source_hash
+        or vertical_counterfactual.get("collision_usd_sha256") != collision_hash
+        or vertical_counterfactual.get("flight_space_manifest_hash") != flight_manifest_hash
+        or vertical_counterfactual.get("sensor_profile") != "sparse-range-3d-vfov90"
+    ):
+        raise ValueError("P03 vertical counterfactual does not match the target-free scene")
+    fixed = vertical_counterfactual.get("fixed_altitude_counterfactual")
+    probe = vertical_counterfactual.get("vertical_geometry_probe")
+    free_height = vertical_counterfactual.get("free_height")
+    fixed_height = vertical_counterfactual.get("fixed_height")
+    if (
+        not isinstance(fixed, dict)
+        or fixed.get("run") is not True
+        or not isinstance(probe, dict)
+        or not isinstance(free_height, dict)
+        or not isinstance(fixed_height, dict)
+        or not isinstance(free_height.get("accepted_range_receipts_total"), int)
+        or free_height["accepted_range_receipts_total"] <= 0
+        or not isinstance(fixed_height.get("accepted_range_receipts_total"), int)
+        or fixed_height["accepted_range_receipts_total"] <= 0
+        or not isinstance(probe.get("free_height_only_confirmed_free_voxels"), int)
+        or probe["free_height_only_confirmed_free_voxels"] <= 0
+    ):
+        raise ValueError("P03 vertical counterfactual lacks real sparse-range opportunity evidence")
+    counterfactual_hash = _artifact_hash(vertical_counterfactual, "counterfactual_sha256")
+    return {
+        "scene_id": scene_id,
+        "split": assignment["split"],
+        "source_glb_sha256": source_hash,
+        "collision_usd_sha256": collision_hash,
+        "flight_space_manifest_hash": flight_manifest_hash,
+        "flight_space_evaluator_hash": flight_space["flight_space_manifest_hash"],
+        "flight_space_audit_sha256": flight_audit_hash,
+        "collision_replay_sha256": canonical_sha256(dict(collision_replay)),
+        "vertical_counterfactual_sha256": counterfactual_hash,
+        "resolution_m": 0.25,
+        "vehicle_clearance_m": 0.30,
+        "free_flight_volume_m3": free_volume_m3,
+        "free_flight_validated": True,
+        "collision_replay_passed": True,
+        "vertical_counterfactual_passed": True,
+        "public_range_receipts_verified": True,
+    }
+
+
+def assemble_target_free_p03_p04_p05(
+    p01_artifact: Mapping[str, Any],
+    p02_artifact: Mapping[str, Any],
+    p06_artifact: Mapping[str, Any],
+    flight_space_audits: Sequence[Mapping[str, Any]],
+    collision_replays: Sequence[Mapping[str, Any]],
+    vertical_counterfactuals: Sequence[Mapping[str, Any]],
+    *,
+    global_seed: int = 20260802,
+) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
+    """Assemble the formal target-free P03/P04/P05 chain.
+
+    This is deliberately separate from legacy target-opportunity assembly.  It
+    accepts only train/validation scene witnesses and establishes the exact
+    hashes consumed by the online P07 worker.
+    """
+
+    assignments = _asset_assignments(p01_artifact)
+    p02_vehicle_hash = _real_p02_vehicle_hash(p02_artifact)
+
+    def index_by_scene(
+        rows: Sequence[Mapping[str, Any]], label: str
+    ) -> dict[str, Mapping[str, Any]]:
+        indexed: dict[str, Mapping[str, Any]] = {}
+        for row in rows:
+            scene_id = row.get("scene_id")
+            if not isinstance(scene_id, str) or not scene_id or scene_id in indexed:
+                raise ValueError(f"{label} must contain unique non-empty scene IDs")
+            indexed[scene_id] = row
+        return indexed
+
+    flight_by_scene = index_by_scene(flight_space_audits, "P03 flight-space audits")
+    replay_by_scene = index_by_scene(collision_replays, "P03 collision replays")
+    vertical_by_scene = index_by_scene(vertical_counterfactuals, "P03 vertical counterfactuals")
+    evidence_scene_ids = set(flight_by_scene) | set(replay_by_scene) | set(vertical_by_scene)
+    assignment_by_scene = {row["scene_id"]: row for row in assignments}
+    if not evidence_scene_ids or not evidence_scene_ids <= set(assignment_by_scene):
+        raise ValueError("P03 evidence contains a scene not locked by P01")
+    if any(assignment_by_scene[scene_id]["split"] == "test" for scene_id in evidence_scene_ids):
+        raise ValueError("P03 development admission must not access a test scene")
+    if set(flight_by_scene) != evidence_scene_ids or set(replay_by_scene) != evidence_scene_ids or set(vertical_by_scene) != evidence_scene_ids:
+        raise ValueError("P03 needs one flight, replay, and vertical witness per scene")
+    rows = [
+        _target_free_p03_scene_row(
+            assignment=assignment_by_scene[scene_id],
+            flight_space_audit=flight_by_scene[scene_id],
+            collision_replay=replay_by_scene[scene_id],
+            vertical_counterfactual=vertical_by_scene[scene_id],
+            p02_vehicle_hash=p02_vehicle_hash,
+        )
+        for scene_id in sorted(evidence_scene_ids)
+    ]
+    observed_splits = {str(row["split"]) for row in rows}
+    if not {"train", "validation"} <= observed_splits:
+        raise ValueError("P03 development admission needs both train and validation scene evidence")
+    p03: dict[str, object] = {
+        "schema_version": P03_SCHEMA_VERSION,
+        "status": "P03_TARGET_FREE_FLIGHT_SPACE_ADMITTED",
+        "synthetic": False,
+        "formal_result": False,
+        "evidence_class": "real_runtime_and_evaluator_geometry",
+        "task_boundary": {
+            "semantic_goal_setting": "not_part_of_this_task",
+            "manual_per_scene_goal_points": False,
+            "method_may_not_read": [
+                "complete_mesh",
+                "private_esdf",
+                "truth_occupancy_map",
+                "semantic_annotation_coordinates",
+                "rgb",
+                "depth",
+                "floor_or_room_labels",
+            ],
+        },
+        "p01_asset_manifest_sha256": canonical_sha256(list(assignments)),
+        "p02_vehicle_collider_sha256": p02_vehicle_hash,
+        "scenes": rows,
+    }
+    p03["p03_artifact_sha256"] = canonical_sha256(p03)
+
+    p04 = dict(assemble_p04_public_contract(p01_artifact, p06_artifact))
+    p04["p03_artifact_sha256"] = p03["p03_artifact_sha256"]
+    p04["evaluation_denominator_sha256"] = canonical_sha256(rows)
+    p04["evaluation_denominator_policy"] = (
+        "P03 frozen free-flight volume is evaluator-only; method code receives only its hash."
+    )
+    p04["public_contract_sha256"] = canonical_sha256(p04)
+
+    p05 = dict(assemble_p05_freeze(p01_artifact, p04, global_seed=global_seed))
+    p05["p03_artifact_sha256"] = p03["p03_artifact_sha256"]
+    p05["evaluation_denominator_sha256"] = p04["evaluation_denominator_sha256"]
+    p05["public_contract_sha256"] = p04["public_contract_sha256"]
+    p05["freeze_sha256"] = canonical_sha256(p05)
+    return p03, p04, p05
 
 
 def assemble_p04_public_contract(
@@ -196,8 +441,10 @@ def assemble_p05_freeze(
 
 
 __all__ = [
+    "P03_SCHEMA_VERSION",
     "P04_SCHEMA_VERSION",
     "P05_SCHEMA_VERSION",
+    "assemble_target_free_p03_p04_p05",
     "assemble_p04_public_contract",
     "assemble_p05_freeze",
 ]

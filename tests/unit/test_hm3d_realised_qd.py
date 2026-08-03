@@ -680,7 +680,7 @@ def test_intent_alignment_rejects_correlation_without_out_of_sample_prediction_g
     assert "INTENT_PREDICTOR_DOES_NOT_OUTPERFORM_GLOBAL_MEAN" in audit.reasons
 
 
-def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_empty_realised_cell() -> None:
+def test_receipt_grounded_selector_refuses_warmup_then_uses_current_public_need() -> None:
     low, high, *_ = _candidate_pool()
     low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=1.0, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
@@ -717,12 +717,16 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_empty_realised
     )
 
     selected, selection = selector.select(
-        (low, high), public_exploration_need=_need((0.1, 0.1, 0.1))
+        (low, high), public_exploration_need=_need((0.9, 0.9, 0.9))
     )
 
-    assert selected.manifest_hash == low.manifest_hash
+    # A need coordinate is a deficit priority, not a target descriptor.  The
+    # high-mode candidate supplies more of every currently deficient mode.
+    # This assertion must be independent of the public emitter's candidate
+    # ordering and manifest digest.
+    assert selected.manifest_hash == high.manifest_hash
     assert selection.evidence_count == 3
-    assert selection.selected_manifest_hash == low.manifest_hash
+    assert selection.selected_manifest_hash == high.manifest_hash
     assert selection.archive_entry_count == 12
     assert archive.get(archive.spec.cell((0.1, 0.1, 0.1))) is not None
 
@@ -915,7 +919,11 @@ def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> 
     candidates = tuple(
         replace(candidate, planned_descriptor=descriptor, quality_hint=1.0, cost_hint=1.0)
         for candidate, descriptor in zip(
-            (first, second), ((0.1, 0.1, 0.1), (0.9, 0.9, 0.9)), strict=True
+            # The two modes trade off vertical versus spatial/complementary
+            # exploration.  A component-wise larger descriptor cannot test a
+            # demand-conditioned switch because every positive deficit would
+            # prefer it.
+            (first, second), ((0.9, 0.1, 0.1), (0.1, 0.9, 0.9)), strict=True
         )
     )
     base, alternative = sorted(candidates, key=lambda candidate: candidate.manifest_hash)

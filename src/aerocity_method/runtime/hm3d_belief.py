@@ -32,6 +32,17 @@ def _distance(left: Point3, right: Point3) -> float:
     return math.sqrt(sum((left[index] - right[index]) ** 2 for index in range(3)))
 
 
+def free_voxel_set_delta(
+    before: set[VoxelKey] | frozenset[VoxelKey],
+    after: set[VoxelKey] | frozenset[VoxelKey],
+) -> tuple[frozenset[VoxelKey], frozenset[VoxelKey]]:
+    """Return newly free and retracted-free public voxels for one update."""
+
+    before_set = frozenset(before)
+    after_set = frozenset(after)
+    return after_set - before_set, before_set - after_set
+
+
 @dataclass(frozen=True, slots=True)
 class PublicRangeRayReceipt:
     """One public range/depth ray update with a stable source observation ID."""
@@ -244,6 +255,7 @@ __all__ = [
     "FREE",
     "OCCUPIED",
     "UNKNOWN",
+    "free_voxel_set_delta",
     "Point3",
     "PublicRangeRayReceipt",
     "SparseVoxelBelief",

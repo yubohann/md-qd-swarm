@@ -443,12 +443,18 @@ class RelayMessageQueue:
             and (message.message_id, receiver_id) not in resolved
         )
 
-    def finalize_episode(self, *, timestamp_s: float) -> tuple[RelayMessageOutcome, ...]:
-        """Record every unresolved recipient as an episode-horizon failure."""
+    def finalize_episode(
+        self,
+        *,
+        timestamp_s: float,
+        unresolved_reason: str = "episode_horizon_elapsed_without_delivery",
+    ) -> tuple[RelayMessageOutcome, ...]:
+        """Record every unresolved recipient with the supplied close reason."""
 
         timestamp = finite_number(timestamp_s, "timestamp_s")
         if timestamp < 0.0:
             raise ValueError("timestamp_s must be non-negative")
+        require_identifier(unresolved_reason, "unresolved_reason")
         resolved = {(row.message_id, row.receiver_id) for row in self._outcomes}
         emitted: list[RelayMessageOutcome] = []
         for message in self._pending:
@@ -465,7 +471,7 @@ class RelayMessageQueue:
                         receiver_id,
                         "EXPIRED",
                         timestamp,
-                        "episode_horizon_elapsed_without_delivery",
+                        unresolved_reason,
                     )
                 )
         self._pending = []

@@ -593,11 +593,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     camera.reset()
     interface = omni.physx.get_physx_scene_query_interface()
     torch_positions = torch.tensor(positions, dtype=torch.float32, device=camera.device)
-    torch_orientations = torch.tensor(
-        [_look_at_plus_x(np.asarray(position), target) for position in positions],
-        dtype=torch.float32,
-        device=camera.device,
-    )
+    target_tensor = torch.tensor(target[None], dtype=torch.float32, device=camera.device)
 
     rows: list[dict[str, Any]] = []
     invalid_depth = 0
@@ -607,8 +603,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     residuals: list[float] = []
     for index in range(args.view_count):
         pose = torch_positions[index : index + 1]
-        orientation = torch_orientations[index : index + 1]
-        camera.set_world_poses(positions=pose, orientations=orientation, convention="world")
+        # Let IsaacLab derive the OpenGL camera pose from the eye and target.
+        # The previous hand-written world-frame quaternion reproduced the
+        # requested camera position but could disagree with the renderer's
+        # camera convention at oblique aerial views.  The public audit needs
+        # the renderer ray and the PhysX ray to be the same ray.
+        camera.set_world_poses_from_view(eyes=pose, targets=target_tensor)
         for _ in range(3):
             sim.render()
             camera.update(sim.cfg.dt)
@@ -708,9 +708,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "requested_camera_position_w_m": [
                     float(value) for value in pose[0].detach().cpu().tolist()
                 ],
-                "requested_camera_orientation_wxyz_world": [
-                    float(value) for value in orientation[0].detach().cpu().tolist()
-                ],
+                "camera_look_at_target_w_m": [float(value) for value in target.tolist()],
                 "camera_position_w_m": [float(value) for value in origin],
                 "camera_orientation_wxyz_world": actual_quat_world,
                 "camera_orientation_wxyz_ros": actual_quat_ros,

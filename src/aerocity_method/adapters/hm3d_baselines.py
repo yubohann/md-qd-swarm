@@ -17,7 +17,6 @@ import math
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from itertools import permutations
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
@@ -151,13 +150,26 @@ class PublicAgentPose:
 
 @dataclass(frozen=True, slots=True)
 class PublicFrontier:
-    """A candidate view location extracted from public sparse-range mapping."""
+    """A public sparse-range candidate observation location.
+
+    ``boundary_frontier`` proposals are free voxels adjacent to unknown space.
+    ``ray_prefix`` proposals are short view locations lying exactly on an
+    executed sparse-range ray.  The latter retain the original ray geometry so
+    a caller cannot silently rebuild an endpoint from a later vehicle pose.
+    Both remain proposals only: the shared PhysX guard is still authoritative
+    for flight feasibility.
+    """
 
     frontier_id: str
     position_m: Point3
     information_gain: float
     traversal_risk: float
     source_observation_ids: tuple[str, ...] = ()
+    proposal_kind: str = "boundary_frontier"
+    source_ray_origin_m: Point3 | None = None
+    source_ray_endpoint_m: Point3 | None = None
+    cluster_id: str | None = None
+    cluster_relative_height_band: int | None = None
 
     def __post_init__(self) -> None:
         require_identifier(self.frontier_id, "frontier_id")
@@ -169,6 +181,36 @@ class PublicFrontier:
         source_ids = tuple(sorted(set(self.source_observation_ids)))
         for observation_id in source_ids:
             require_identifier(observation_id, "frontier source_observation_id")
+        require_identifier(self.proposal_kind, "frontier proposal_kind")
+        ray_origin = self.source_ray_origin_m
+        ray_endpoint = self.source_ray_endpoint_m
+        if (ray_origin is None) != (ray_endpoint is None):
+            raise ValueError("frontier source-ray origin and endpoint must be supplied together")
+        if ray_origin is not None and ray_endpoint is not None:
+            origin = _point3(ray_origin, "frontier source_ray_origin_m")
+            endpoint = _point3(ray_endpoint, "frontier source_ray_endpoint_m")
+            ray = tuple(endpoint[index] - origin[index] for index in range(3))
+            ray_squared = sum(value * value for value in ray)
+            if ray_squared <= 1.0e-12:
+                raise ValueError("frontier source ray must have non-zero length")
+            position = self.position_m
+            offset = tuple(position[index] - origin[index] for index in range(3))
+            fraction = sum(offset[index] * ray[index] for index in range(3)) / ray_squared
+            projected = tuple(origin[index] + fraction * ray[index] for index in range(3))
+            deviation = _distance(position, projected)
+            if not -1.0e-9 <= fraction <= 1.0 + 1.0e-9 or deviation > 1.0e-6:
+                raise ValueError("frontier position must lie on its original source ray")
+            object.__setattr__(self, "source_ray_origin_m", origin)
+            object.__setattr__(self, "source_ray_endpoint_m", endpoint)
+        elif self.proposal_kind == "ray_prefix":
+            raise ValueError("ray-prefix frontier requires original source-ray geometry")
+        if self.cluster_id is not None:
+            require_identifier(self.cluster_id, "frontier cluster_id")
+        if self.cluster_relative_height_band is not None and (
+            not isinstance(self.cluster_relative_height_band, int)
+            or isinstance(self.cluster_relative_height_band, bool)
+        ):
+            raise ValueError("frontier cluster_relative_height_band must be an integer or None")
         object.__setattr__(self, "information_gain", gain)
         object.__setattr__(self, "traversal_risk", risk)
         object.__setattr__(self, "source_observation_ids", source_ids)
@@ -180,6 +222,11 @@ class PublicFrontier:
             "information_gain": self.information_gain,
             "traversal_risk": self.traversal_risk,
             "source_observation_ids": list(self.source_observation_ids),
+            "proposal_kind": self.proposal_kind,
+            "source_ray_origin_m": self.source_ray_origin_m,
+            "source_ray_endpoint_m": self.source_ray_endpoint_m,
+            "cluster_id": self.cluster_id,
+            "cluster_relative_height_band": self.cluster_relative_height_band,
         }
 
 
@@ -245,6 +292,37 @@ class PublicSearchState:
 
 
 @dataclass(frozen=True, slots=True)
+class GuardHit:
+    """One evaluator-side ray-guard observation retained for P07 diagnosis."""
+
+    collider_class: str
+    collider_path: str | None
+    hit_distance_m: float | None
+    ignored: bool = False
+
+    def __post_init__(self) -> None:
+        require_identifier(self.collider_class, "guard collider_class")
+        if self.collider_path is not None:
+            if not isinstance(self.collider_path, str) or not self.collider_path:
+                raise ValueError("guard collider_path must be a non-empty string or None")
+        if self.hit_distance_m is not None:
+            distance = finite_number(self.hit_distance_m, "guard hit_distance_m")
+            if distance < 0.0:
+                raise ValueError("guard hit_distance_m must be non-negative")
+            object.__setattr__(self, "hit_distance_m", distance)
+        if not isinstance(self.ignored, bool):
+            raise ValueError("guard ignored flag must be boolean")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "collider_class": self.collider_class,
+            "collider_path": self.collider_path,
+            "hit_distance_m": self.hit_distance_m,
+            "ignored": self.ignored,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class GuardedPath:
     """A runtime guard result; its path is safe to expose after guarding."""
 
@@ -252,6 +330,7 @@ class GuardedPath:
     path_m: tuple[Point3, ...]
     rewritten: bool = False
     reason: str = ""
+    diagnostics: tuple[GuardHit, ...] = ()
 
     def __post_init__(self) -> None:
         path = tuple(_point3(point, "guarded_path_m") for point in self.path_m)
@@ -261,7 +340,20 @@ class GuardedPath:
             raise ValueError("guard result flags must be boolean")
         if self.reason:
             require_identifier(self.reason, "guard reason")
+        diagnostics = tuple(self.diagnostics)
+        if not all(isinstance(row, GuardHit) for row in diagnostics):
+            raise TypeError("guard diagnostics must contain GuardHit rows")
         object.__setattr__(self, "path_m", path)
+        object.__setattr__(self, "diagnostics", diagnostics)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "legal": self.legal,
+            "path_m": self.path_m,
+            "rewritten": self.rewritten,
+            "reason": self.reason,
+            "diagnostics": [row.to_dict() for row in self.diagnostics],
+        }
 
 
 PathGuard = Callable[[str, tuple[Point3, ...]], GuardedPath]
@@ -278,14 +370,20 @@ def identity_path_guard(agent_id: str, path_m: tuple[Point3, ...]) -> GuardedPat
 def _public_distinct_assignments(
     agent_count: int, frontier_count: int, limit: int
 ) -> tuple[tuple[int, ...], ...]:
-    """Enumerate public, collision-agnostic assignment proposals.
+    """Emit a deterministic, dispersion-first public assignment schedule.
 
-    The former cyclic emitter produced at most one rotational pattern for each
-    frontier.  It therefore silently collapsed a two-agent/three-frontier
-    choice into three nearly identical team behaviours.  Here we enumerate
-    non-repeating assignments.  The caller subsequently applies the runtime
-    guard and behaviour-stratified down-selection; neither stage can see
-    evaluator geometry or future observations.
+    The first implementation used the lexicographic prefix of
+    ``itertools.permutations``.  With two local frontier clusters, that prefix
+    fixes the first agent on frontier zero while only changing the second
+    agent.  A runtime joint guard can then reject nearly every early proposal,
+    leaving no action headroom although several legal team actions exist.
+
+    We instead enumerate cyclic shifts of maximally dispersed index patterns
+    before less-dispersed patterns.  This is strictly a public, deterministic
+    ordering over frontier *indices*: it does not inspect geometry, guard
+    results, a selector, or evaluator truth.  Every agent therefore traverses
+    the frontier index range in the early prefix, while the subsequent runtime
+    guards remain the sole authority on feasibility.
     """
 
     if limit < 1:
@@ -295,20 +393,92 @@ def _public_distinct_assignments(
     # Avoid a factorial blow-up for N=6 while retaining enough alternatives
     # for guard rejection and behaviour-stratified selection.
     proposal_limit = max(limit, limit * 16)
+    base_pattern = tuple(
+        (agent_index * frontier_count) // agent_count
+        for agent_index in range(agent_count)
+    )
+    if len(set(base_pattern)) != agent_count:
+        raise ValueError("could not construct distinct public frontier offsets")
+
+    # The evenly spaced pattern comes first.  Additional strides provide
+    # deterministic assignment diversity after every agent has been exposed
+    # to the full frontier index range once.
+    patterns: list[tuple[int, ...]] = [base_pattern]
+    for stride in range(1, frontier_count):
+        pattern = tuple((agent_index * stride) % frontier_count for agent_index in range(agent_count))
+        if len(set(pattern)) == agent_count and pattern not in patterns:
+            patterns.append(pattern)
+
     rows: list[tuple[int, ...]] = []
-    for assignment in permutations(range(frontier_count), agent_count):
-        rows.append(assignment)
-        if len(rows) >= proposal_limit:
-            break
+    for pattern in patterns:
+        for phase in range(frontier_count):
+            rows.append(tuple((phase + offset) % frontier_count for offset in pattern))
+            if len(rows) >= proposal_limit:
+                return tuple(rows)
     if not rows:
         raise ValueError("could not build a distinct public frontier assignment")
     return tuple(rows)
+
+
+def _rejection_reason_counts(
+    candidates: Sequence[CandidateFragmentManifest],
+) -> dict[str, int]:
+    """Summarize public admission failures without suppressing their rows."""
+
+    counts: dict[str, int] = {}
+    for manifest in candidates:
+        for reason in manifest.admission_reasons:
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def _format_rejection_reason_counts(counts: Mapping[str, int]) -> str:
+    return ",".join(f"{reason}:{count}" for reason, count in sorted(counts.items()))
 
 
 def _duration_for_path(
     path_m: tuple[Point3, ...], timing_model: ConservativeTransitTimingModel
 ) -> float:
     return timing_model.estimate_seconds(path_m)
+
+
+def _clip_path_to_length(
+    path_m: tuple[Point3, ...], *, maximum_length_m: float
+) -> tuple[tuple[Point3, ...], bool]:
+    """Keep the prefix of an already guarded path that fits a time slice."""
+
+    maximum = finite_number(maximum_length_m, "maximum_length_m")
+    if maximum < 0.0:
+        raise ValueError("maximum_length_m must be non-negative")
+    length = _path_length_m(path_m)
+    if length <= maximum + 1.0e-9:
+        return path_m, False
+    if maximum <= 1.0e-9:
+        return path_m, False
+    remaining = maximum
+    clipped: list[Point3] = [path_m[0]]
+    for start, end in zip(path_m[:-1], path_m[1:], strict=True):
+        segment = _distance(start, end)
+        if segment <= remaining + 1.0e-9:
+            clipped.append(end)
+            remaining -= segment
+            continue
+        fraction = remaining / segment
+        clipped.append(
+            tuple(start[index] + fraction * (end[index] - start[index]) for index in range(3))
+        )
+        return tuple(clipped), True  # type: ignore[return-value]
+    return tuple(clipped), True
+
+
+def _path_length_budget_for_window(
+    state: PublicSearchState,
+) -> float:
+    """Return the largest guarded transit prefix that preserves observation dwell."""
+
+    transit_seconds = state.decision_duration_s - state.observe_dwell_s
+    usable_seconds = transit_seconds - state.transit_timing_model.tracking_margin_s
+    return max(0.0, usable_seconds * state.transit_timing_model.effective_speed_mps)
 
 
 def candidate_intent_from_public_paths(
@@ -369,15 +539,30 @@ def _manifest_for_assignment(
     feasible = True
     admission_reasons: list[str] = []
     duration_limit = state.decision_duration_s
+    path_length_budget_m = _path_length_budget_for_window(state)
     for agent_index, (agent, frontier_index) in enumerate(
         zip(state.agents, assignment, strict=True)
     ):
         frontier = state.frontiers[frontier_index]
         guarded = guard(agent.agent_id, (agent.position_m, frontier.position_m))
+        clipped_path, budget_trimmed = (
+            _clip_path_to_length(guarded.path_m, maximum_length_m=path_length_budget_m)
+            if guarded.legal
+            else (guarded.path_m, False)
+        )
+        if budget_trimmed:
+            guarded = replace(guarded, path_m=clipped_path, rewritten=True)
         travel_s = _duration_for_path(guarded.path_m, state.transit_timing_model)
         arrival_s = state.decision_start_s + travel_s
-        observation_end_s = arrival_s + state.observe_dwell_s
-        within_window = observation_end_s <= state.decision_start_s + duration_limit + 1.0e-9
+        decision_end_s = state.decision_start_s + duration_limit
+        # A high-level selection owns its whole time slice.  Once a vehicle
+        # reaches a legal public frontier it keeps sensing there until the
+        # common decision boundary, rather than silently ending the episode
+        # after one short dwell.  The minimum dwell remains the feasibility
+        # condition; the extended dwell yields real range, communication and
+        # energy receipts for the rest of the physically charged interval.
+        within_window = arrival_s + state.observe_dwell_s <= decision_end_s + 1.0e-9
+        observation_end_s = max(decision_end_s, arrival_s + state.observe_dwell_s)
         legal = guarded.legal and within_window
         feasible = feasible and legal
         if not guarded.legal:
@@ -387,10 +572,20 @@ def _manifest_for_assignment(
         endpoint = guarded.path_m[-1]
         transit_paths.append(guarded.path_m)
         total_cost += travel_s
-        total_quality += frontier.information_gain * (1.0 - frontier.traversal_risk)
+        full_path_length_m = _distance(agent.position_m, frontier.position_m)
+        traversed_path_length_m = _path_length_m(guarded.path_m)
+        public_progress = (
+            0.0
+            if full_path_length_m <= 1.0e-9
+            else min(1.0, traversed_path_length_m / full_path_length_m)
+        )
+        total_quality += (
+            frontier.information_gain * (1.0 - frontier.traversal_risk) * public_progress
+        )
         common_features = (
             ("frontier_rank", frontier_index),
             ("guard_rewritten", guarded.rewritten),
+            ("budget_trimmed", budget_trimmed),
             ("vertical_delta_m", endpoint[2] - agent.position_m[2]),
         )
         fragments.append(
@@ -569,21 +764,27 @@ def build_public_candidate_pool(
                 )
             )
         pool = tuple(admitted)
-    # Weak-baseline P07 retains its deterministic proposal prefix, including
-    # rejected rows in the shared denominator.  QD calibration instead needs
-    # the behaviour-stratified emitter below; mixing the two would hide guard
-    # rejections from a baseline audit.
-    if require_qd_intent_richness:
-        pool = _select_behaviour_stratified_candidates(pool, limit=candidate_limit)
-    else:
-        pool = pool[:candidate_limit]
+    # The output is an *action authority*, not a raw proposal log.  It must
+    # therefore contain as many distinct guard-admitted actions as possible
+    # before retaining rejected rows.  Otherwise a lexicographic or cyclic
+    # prefix can make every selector share only one action (or none) despite
+    # legal alternatives later in the public proposal schedule.  This ranking
+    # sees only common public intents, public quality/cost hints, and the same
+    # runtime guard outcome for every method; it never reads a baseline score
+    # or evaluator truth.  If legal headroom is genuinely unavailable, the
+    # failure below still reports every rejection reason retained in the pool.
+    pool = _select_behaviour_stratified_candidates(pool, limit=candidate_limit)
     feasible_count = sum(manifest.feasible for manifest in pool)
     if feasible_count == 0:
-        raise ValueError("runtime guard rejected every public candidate")
+        raise ValueError(
+            "runtime guard rejected every public candidate; reasons="
+            + _format_rejection_reason_counts(_rejection_reason_counts(pool))
+        )
     if feasible_count < minimum_feasible_candidates:
         raise ValueError(
             "public candidate pool lacks strategy headroom: "
-            f"feasible={feasible_count}, required={minimum_feasible_candidates}"
+            f"feasible={feasible_count}, required={minimum_feasible_candidates}; reasons="
+            + _format_rejection_reason_counts(_rejection_reason_counts(pool))
         )
     for manifest in pool:
         walk_public_payload(manifest.to_dict())
@@ -607,18 +808,127 @@ def build_public_candidate_pool(
 
 
 def _auction_score(manifest: CandidateFragmentManifest) -> float:
-    """A transparent cost--utility assignment score, not a GoalSwarm reproduction."""
+    """Compatibility fallback when no public search state is available.
 
-    agent_penalty = 0.0
-    transit_count = 0
+    P07 always supplies the state to the RACER-inspired scorer below.  The
+    fallback retains the old public quality/cost semantics for small unit
+    callers rather than silently reading absent geometry.
+    """
+
+    return manifest.quality_hint - manifest.cost_hint
+
+
+def _manifest_frontiers(
+    manifest: CandidateFragmentManifest, state: PublicSearchState
+) -> tuple[PublicFrontier, ...]:
+    """Recover the public frontiers selected by one joint manifest.
+
+    The candidate manifest stores the shared, deterministic frontier index as
+    a scalar feature.  Resolving it against the same public state lets the
+    weak baselines inspect gain, risk and source overlap without receiving
+    evaluator geometry or a selector-private map.
+    """
+
+    rows: list[PublicFrontier] = []
     for fragment in manifest.fragments:
-        if fragment.type_signature.fragment_type == "transit":
-            transit_count += 1
-            features = dict(fragment.type_signature.public_features)
-            agent_penalty += abs(float(features["vertical_delta_m"])) * 0.05
-    if transit_count == 0:
+        if fragment.type_signature.fragment_type != "transit":
+            continue
+        rank = dict(fragment.type_signature.public_features).get("frontier_rank")
+        if not isinstance(rank, int) or isinstance(rank, bool):
+            raise ValueError("public transit omits its integer frontier_rank")
+        if not 0 <= rank < len(state.frontiers):
+            raise ValueError("public transit frontier_rank is outside the common frontier set")
+        rows.append(state.frontiers[rank])
+    if len(rows) != len(state.agents):
+        raise ValueError("joint candidate must assign exactly one public frontier per agent")
+    return tuple(rows)
+
+
+def _frontier_overlap_penalty(frontiers: Sequence[PublicFrontier]) -> float:
+    """Penalize assigning two vehicles the same public information source.
+
+    RACER partitions frontier-bearing regions before allocation.  We cannot
+    import its private-map grids, but clusters and receipt provenance are
+    already public in this task.  A repeated FUEL-style cluster is the
+    strongest duplicate signal; raw-ray candidates fall back to source-ray
+    overlap.  The result is normalized to [0, 1].
+    """
+
+    pairs = 0
+    duplicate_pairs = 0
+    for left_index, left in enumerate(frontiers):
+        for right in frontiers[left_index + 1 :]:
+            pairs += 1
+            same_cluster = (
+                left.cluster_id is not None
+                and left.cluster_id == right.cluster_id
+            )
+            shared_receipt = bool(
+                set(left.source_observation_ids) & set(right.source_observation_ids)
+            )
+            if same_cluster or shared_receipt:
+                duplicate_pairs += 1
+    return 0.0 if pairs == 0 else duplicate_pairs / pairs
+
+
+def _frontier_3d_score(
+    manifest: CandidateFragmentManifest, state: PublicSearchState | None
+) -> float:
+    """FUEL-inspired one-step 3D frontier utility from public evidence only."""
+
+    if state is None:
+        return _public_utility(manifest)
+    frontiers = _manifest_frontiers(manifest, state)
+    gain = sum(row.information_gain * (1.0 - row.traversal_risk) for row in frontiers)
+    transit_ends = [
+        fragment.planned_end - fragment.planned_start
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    ]
+    if not transit_ends:
         return float("-inf")
-    return manifest.quality_hint - manifest.cost_hint - agent_penalty
+    makespan_s = max(transit_ends)
+    return gain / max(1.0e-9, makespan_s) - 0.25 * _frontier_overlap_penalty(frontiers)
+
+
+def _racer_inspired_auction_score(
+    manifest: CandidateFragmentManifest, state: PublicSearchState | None
+) -> float:
+    """Score a public team allocation after RACER's allocation principles.
+
+    RACER allocates frontier-bearing regions using shared task costs and tries
+    to avoid both redundant coverage and a straggling vehicle.  Its ROS/mTSP
+    runtime cannot be transplanted into this PhysX contract, so this compact
+    score applies the same public principles to the *already common* set of
+    feasible joint assignments: information gain, travel makespan, workload
+    balance, duplicate-region penalty and current relay fragility.  It is
+    intentionally labelled RACER-inspired, not a RACER reproduction.
+    """
+
+    if state is None:
+        return _auction_score(manifest)
+    frontiers = _manifest_frontiers(manifest, state)
+    transit_times = [
+        fragment.planned_end - fragment.planned_start
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    ]
+    if not transit_times:
+        return float("-inf")
+    gain = sum(row.information_gain * (1.0 - row.traversal_risk) for row in frontiers)
+    makespan_s = max(transit_times)
+    mean_time_s = sum(transit_times) / len(transit_times)
+    workload_balance = 0.0 if mean_time_s <= 1.0e-9 else min(transit_times) / mean_time_s
+    relay_fragility = sum(agent.communication_degree == 0 for agent in state.agents) / len(
+        state.agents
+    )
+    return (
+        gain
+        - makespan_s
+        + 0.5 * workload_balance
+        - _frontier_overlap_penalty(frontiers)
+        - 0.25 * relay_fragility
+    )
 
 
 def _strong_planner_score(manifest: CandidateFragmentManifest) -> float:
@@ -647,6 +957,7 @@ class BaselineSelection:
     selected_manifest_hash: str
     selected_candidate_id: str
     scores: tuple[tuple[str, float], ...]
+    scoring_model: str = "public_candidate_score"
 
     def __post_init__(self) -> None:
         if self.strategy not in BASELINE_STRATEGIES:
@@ -656,6 +967,7 @@ class BaselineSelection:
             raise ValueError("selected_manifest_hash must be a SHA-256 digest")
         if not self.scores:
             raise ValueError("baseline selection needs candidate scores")
+        require_identifier(self.scoring_model, "baseline scoring_model")
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -663,6 +975,7 @@ class BaselineSelection:
             "selected_manifest_hash": self.selected_manifest_hash,
             "selected_candidate_id": self.selected_candidate_id,
             "scores": list(self.scores),
+            "scoring_model": self.scoring_model,
         }
 
 
@@ -671,6 +984,7 @@ def select_public_baseline(
     pool: Sequence[CandidateFragmentManifest],
     *,
     random_key: int = 0,
+    state: PublicSearchState | None = None,
 ) -> tuple[CandidateFragmentManifest, BaselineSelection]:
     """Choose from a common candidate pool without exposing evaluator truth."""
 
@@ -687,8 +1001,13 @@ def select_public_baseline(
         selected = legal[generator.randrange(len(legal))]
         scores = tuple((manifest.candidate_id, 1.0) for manifest in legal)
     elif strategy == "frontier_3d":
-        scores = tuple((manifest.candidate_id, -manifest.cost_hint) for manifest in legal)
-        selected = max(legal, key=lambda manifest: (-manifest.cost_hint, manifest.candidate_id))
+        scores = tuple(
+            (manifest.candidate_id, _frontier_3d_score(manifest, state)) for manifest in legal
+        )
+        selected = max(
+            legal,
+            key=lambda manifest: (_frontier_3d_score(manifest, state), manifest.candidate_id),
+        )
     elif strategy == "greedy":
         scores = tuple(
             (manifest.candidate_id, manifest.quality_hint / max(manifest.cost_hint, 1.0e-9))
@@ -702,9 +1021,16 @@ def select_public_baseline(
             ),
         )
     elif strategy == "auction":
-        scores = tuple((manifest.candidate_id, _auction_score(manifest)) for manifest in legal)
+        scores = tuple(
+            (manifest.candidate_id, _racer_inspired_auction_score(manifest, state))
+            for manifest in legal
+        )
         selected = max(
-            legal, key=lambda manifest: (_auction_score(manifest), manifest.candidate_id)
+            legal,
+            key=lambda manifest: (
+                _racer_inspired_auction_score(manifest, state),
+                manifest.candidate_id,
+            ),
         )
     else:
         scores = tuple(
@@ -718,6 +1044,10 @@ def select_public_baseline(
         selected_manifest_hash=selected.manifest_hash,
         selected_candidate_id=selected.candidate_id,
         scores=tuple(sorted(scores)),
+        scoring_model={
+            "frontier_3d": "fuel_inspired_cluster_gain_per_makespan",
+            "auction": "racer_inspired_public_assignment",
+        }.get(strategy, "public_candidate_score"),
     )
     walk_public_payload(selection.to_dict())
     return selected, selection
@@ -740,6 +1070,18 @@ def fixed_altitude_frontiers(
             position_m=(frontier.position_m[0], frontier.position_m[1], altitude),
             information_gain=frontier.information_gain,
             traversal_risk=frontier.traversal_risk,
+            source_observation_ids=frontier.source_observation_ids,
+            # Projecting a ray-prefix off its original observed ray invalidates
+            # that geometry claim.  The fixed-height control keeps public
+            # provenance but is explicitly a projected proposal, with the
+            # common guard again responsible for physical feasibility.
+            proposal_kind=(
+                "fixed_altitude_projection"
+                if frontier.proposal_kind == "ray_prefix"
+                else frontier.proposal_kind
+            ),
+            cluster_id=frontier.cluster_id,
+            cluster_relative_height_band=frontier.cluster_relative_height_band,
         )
         for frontier in frontiers
     )

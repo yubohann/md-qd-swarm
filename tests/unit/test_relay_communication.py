@@ -9,6 +9,7 @@ from aerocity_method.runtime.communication import (
     RelayMessageQueue,
     build_range_los_relay_graph,
 )
+from aerocity_method.runtime.hm3d_cf2x_backend import _network_drain_duration_s
 
 
 def _payload_digest(label: str) -> str:
@@ -103,6 +104,29 @@ def test_relay_message_finalization_preserves_unresolved_episode_denominator() -
     final = queue.finalize_episode(timestamp_s=0.2)
     assert final[0].status == "EXPIRED"
     assert final[0].reason == "episode_horizon_elapsed_without_delivery"
+    assert queue.pending_recipient_count == 0
+
+
+def test_final_measured_graph_settles_a_tail_message_without_extra_physics() -> None:
+    graph = build_range_los_relay_graph(
+        ((0.0, 0.0, 0.0), (5.0, 0.0, 0.0)),
+        maximum_range_m=10.0,
+        line_of_sight_clear=lambda _source, _target: True,
+    )
+    queue = RelayMessageQueue(("uav0", "uav1"), 0.05, 0.02, 0.0)
+    queue.publish(RelayMessage("tail", "uav0", 40.0, _payload_digest("tail"), 0.5))
+    assert not queue.advance(timestamp_s=40.0, graph=graph)
+
+    drain_s = _network_drain_duration_s(
+        graph, base_latency_s=0.05, per_hop_latency_s=0.02, fleet_size=2
+    )
+    assert drain_s == pytest.approx(0.07)
+    settled = queue.advance(timestamp_s=40.0 + drain_s, graph=graph)
+
+    assert len(settled) == 1
+    assert settled[0].status == "DELIVERED"
+    assert settled[0].delivery is not None
+    assert settled[0].delivery.age_seconds == pytest.approx(0.07)
     assert queue.pending_recipient_count == 0
 
 
