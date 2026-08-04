@@ -22,6 +22,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE  # noqa: E402
 from aerocity_method.contracts.io import canonical_sha256  # noqa: E402
 from aerocity_method.runtime.hm3d_realised_qd import (  # noqa: E402
     HM3D_QD_CALIBRATION_INTENT_MODES,
@@ -69,8 +70,10 @@ class CalibrationCase:
             raise ValueError("QD calibration scene_id is invalid")
         if not isinstance(random_key, int) or isinstance(random_key, bool) or random_key < 0:
             raise ValueError("QD calibration random_key is invalid")
-        if fleet_size not in {2, 4, 6}:
-            raise ValueError("QD calibration fleet_size must be one of 2, 4, 6")
+        if fleet_size != FORMAL_FLEET_SIZE:
+            raise ValueError(
+                f"QD calibration fleet_size must be {FORMAL_FLEET_SIZE}"
+            )
         if not isinstance(raw_arguments, list) or not all(
             isinstance(value, str) for value in raw_arguments
         ):

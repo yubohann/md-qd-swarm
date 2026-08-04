@@ -52,7 +52,7 @@
     {"risk_id": "D08", "kind": "outdoor_scene_scope", "allowed_origins": ["source_license_audit", "real_runtime"]}
   ],
   "primary_metric": "Explored-Free-Flight-Volume-AUC_time",
-  "fleet_sizes": [2, 4, 6],
+  "fleet_sizes": [4],
   "training_modes": ["within_domain", "limited_fine_tuning", "joint", "zero_shot"],
   "method_core": "realised-QD+RFG-enhanced-RB-SF-SAC",
   "aerocity_bench_mode": "read_only"

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import (
     canonical_sha256,
     finite_number,
@@ -65,8 +66,8 @@ class IndoorOutdoorRiskProtocol:
             raise ValueError("indoor/outdoor risk protocol schema mismatch")
         if self.primary_metric != PRIMARY_METRIC:
             raise ValueError("HM3D exploration must use the free-flight-volume time AUC")
-        if self.fleet_sizes != (2, 4, 6):
-            raise ValueError("risk protocol fleet sizes must remain (2, 4, 6)")
+        if self.fleet_sizes != (FORMAL_FLEET_SIZE,):
+            raise ValueError(f"risk protocol fleet size must remain N={FORMAL_FLEET_SIZE}")
         if set(self.training_modes) != TRAINING_MODES:
             raise ValueError("risk protocol must explicitly distinguish all training modes")
         require_identifier(self.method_core, "method_core")
@@ -200,8 +201,8 @@ class RuntimeRiskEvidence:
             raise ValueError("runtime evidence has an ambiguous training mode")
         if self.primary_metric != PRIMARY_METRIC:
             raise ValueError("runtime evidence primary metric mismatch")
-        if self.fleet_sizes != (2, 4, 6):
-            raise ValueError("runtime evidence must cover N={2,4,6}")
+        if self.fleet_sizes != (FORMAL_FLEET_SIZE,):
+            raise ValueError(f"runtime evidence must cover N={FORMAL_FLEET_SIZE}")
         if self.indoor_stage not in {"runtime_not_ready", "development", "frozen"}:
             raise ValueError("invalid indoor stage")
         if self.outdoor_stage not in {"not_selected", "admission", "validation"}:
@@ -349,8 +350,8 @@ def _validate_specialized_payload(kind: str, payload: dict[str, Any]) -> None:
         if payload.get("receipt_only_supervision") is not True:
             raise ValueError("RFG supervision must remain receipt grounded")
     elif kind == "variable_fleet_permutation":
-        if payload.get("fleet_sizes") != [2, 4, 6]:
-            raise ValueError("variable-fleet evidence must cover N={2,4,6}")
+        if payload.get("fleet_sizes") != [FORMAL_FLEET_SIZE]:
+            raise ValueError(f"fleet evidence must cover formal N={FORMAL_FLEET_SIZE}")
         if payload.get("agent_permutation_equivariant") is not True:
             raise ValueError("pad+mask does not replace agent permutation evidence")
         if payload.get("communication_graph_variation_passed") is not True:

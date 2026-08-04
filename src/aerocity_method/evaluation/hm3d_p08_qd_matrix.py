@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID,
@@ -106,8 +107,8 @@ def _verify_worker(payload: Mapping[str, Any], strategy: str) -> None:
             raise ValueError(f"P07 record lacks pairing field: {name}")
     if not isinstance(payload["scene_id"], str) or not payload["scene_id"]:
         raise ValueError("P07 scene_id is invalid")
-    if payload["fleet_size"] not in {2, 4, 6}:
-        raise ValueError("P08 QD comparison requires N={2,4,6}")
+    if payload["fleet_size"] != FORMAL_FLEET_SIZE:
+        raise ValueError(f"P08 QD comparison requires N={FORMAL_FLEET_SIZE}")
     if not isinstance(payload["random_key"], int) or isinstance(payload["random_key"], bool):
         raise ValueError("P07 random_key is invalid")
     for name in (
@@ -876,8 +877,14 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
     scene_ids = {row.scene_id for row in rows}
     fleet_sizes = {row.fleet_size for row in rows}
     seeds = {row.seed for row in rows}
-    if len(scene_ids) < 2 or fleet_sizes != {2, 4, 6} or len(seeds) < 2:
-        raise ValueError("P08 QD needs two scenes, N={2,4,6}, and two seeds")
+    if (
+        len(scene_ids) < 2
+        or fleet_sizes != {FORMAL_FLEET_SIZE}
+        or len(seeds) < 2
+    ):
+        raise ValueError(
+            f"P08 QD needs two scenes, N={FORMAL_FLEET_SIZE}, and two seeds"
+        )
     backbone_hashes = {row.backbone_hash for row in rows}
     if len(backbone_hashes) != 1:
         raise ValueError("P08 QD controls do not share one candidate-value backbone")

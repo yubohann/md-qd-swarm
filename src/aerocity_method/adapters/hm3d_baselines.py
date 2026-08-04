@@ -390,7 +390,7 @@ def _public_distinct_assignments(
         raise ValueError("candidate proposal limit must be positive")
     if frontier_count < agent_count:
         raise ValueError("public candidate emission needs one distinct frontier per agent")
-    # Avoid a factorial blow-up for N=6 while retaining enough alternatives
+    # Avoid a factorial blow-up for larger teams while retaining enough alternatives
     # for guard rejection and behaviour-stratified selection.
     proposal_limit = max(limit, limit * 16)
     base_pattern = tuple(

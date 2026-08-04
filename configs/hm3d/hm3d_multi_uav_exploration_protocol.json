@@ -23,9 +23,7 @@
       "semantic_confirmation_task"
     ],
     "fleet_sizes": [
-      2,
-      4,
-      6
+      4
     ],
     "vehicle_asset": "Isaac CF2X",
     "decision_loop": [

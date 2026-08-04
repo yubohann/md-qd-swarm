@@ -88,7 +88,7 @@ def test_protocol_load_and_checkout_audit(tmp_path: Path):
             },
         },
         "primary_agents": 4,
-        "pilot_agents": [2, 4, 6],
+        "pilot_agents": [4],
         "fov_degrees": 120,
         "sensor_range_m": 10,
         "max_episode_steps": 128,

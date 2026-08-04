@@ -35,6 +35,9 @@ from aerocity_method.runtime.communication import (
     build_range_los_relay_graph,
 )
 from aerocity_method.runtime.hm3d_belief import PublicRangeRayReceipt
+from aerocity_method.runtime.hm3d_team_collaboration import (
+    audit_translation_invariant_team_trajectories,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +98,12 @@ WAYPOINT_SETTLE_SPEED_MPS = 0.30
 
 
 WAYPOINT_HORIZONTAL_APPROACH_SPEED_GAIN_MPS_PER_M = 0.40
+
+
+CF2X_ATTITUDE_CONTROL_ID = "force-rate-limited-yaw-so3-v2"
+
+
+CF2X_MAX_YAW_RATE_DEG_S = 10.0
 
 
 MINIMUM_OBSERVATION_DWELL_S = 0.50
@@ -386,6 +395,37 @@ def _initial_relay_graph(
 
 def _yaw_from_delta(start: tuple[float, float, float], end: tuple[float, float, float]) -> float:
     return math.degrees(math.atan2(end[1] - start[1], end[0] - start[0]))
+
+
+def _shortest_angular_delta_deg(source_deg: float, target_deg: float) -> float:
+    """Return the signed shortest turn from source to target in degrees."""
+
+    source = float(source_deg)
+    target = float(target_deg)
+    if not math.isfinite(source) or not math.isfinite(target):
+        raise ValueError("yaw references must be finite")
+    return (target - source + 180.0) % 360.0 - 180.0
+
+
+def _rate_limited_yaw_reference_deg(
+    current_reference_deg: float,
+    target_heading_deg: float,
+    dt_s: float,
+    *,
+    maximum_rate_deg_s: float = CF2X_MAX_YAW_RATE_DEG_S,
+) -> float:
+    """Advance a continuous heading reference along the shortest angular path."""
+
+    dt = float(dt_s)
+    maximum_rate = float(maximum_rate_deg_s)
+    if not math.isfinite(dt) or dt <= 0.0:
+        raise ValueError("yaw-reference time step must be finite and positive")
+    if not math.isfinite(maximum_rate) or maximum_rate <= 0.0:
+        raise ValueError("maximum yaw-reference rate must be finite and positive")
+    delta = _shortest_angular_delta_deg(current_reference_deg, target_heading_deg)
+    maximum_step = maximum_rate * dt
+    bounded_delta = min(max(delta, -maximum_step), maximum_step)
+    return (float(current_reference_deg) + bounded_delta + 180.0) % 360.0 - 180.0
 
 
 def _euler_xyz_from_quaternion_wxyz(quaternion: Any) -> tuple[Any, Any, Any]:
@@ -753,6 +793,10 @@ class IsaacCF2XExecutionBackend:
             last_communication_measurement_s = timestamp_s
             return graph
 
+        _, _, initial_yaw_rad = _euler_xyz_from_quaternion_wxyz(
+            self.robot.data.root_quat_w
+        )
+        heading_references_deg = torch.rad2deg(initial_yaw_rad).detach().cpu().tolist()
         for step in range(1, maximum_steps + 1):
             steps_executed = step
             phase_started = time.perf_counter()
@@ -765,7 +809,21 @@ class IsaacCF2XExecutionBackend:
                     else observe.path[0]
                 )
                 targets.append(destination)
-                headings.append(_yaw_from_delta(transit_traces[index][-1], destination))
+                horizontal_delta_m = math.hypot(
+                    destination[0] - transit_traces[index][-1][0],
+                    destination[1] - transit_traces[index][-1][1],
+                )
+                target_heading_deg = (
+                    _yaw_from_delta(transit_traces[index][-1], destination)
+                    if horizontal_delta_m > 1.0e-9
+                    else heading_references_deg[index]
+                )
+                heading_references_deg[index] = _rate_limited_yaw_reference_deg(
+                    heading_references_deg[index],
+                    target_heading_deg,
+                    float(self.sim.cfg.dt),
+                )
+                headings.append(heading_references_deg[index])
             target_tensor = torch.tensor(targets, device=self.robot.device, dtype=torch.float32)
             thrust = _bounded_rotor_thrust(self.robot, target_tensor, headings)
             self.robot.set_thrust_target(thrust)
@@ -1016,6 +1074,15 @@ class IsaacCF2XExecutionBackend:
                 for row in static_trace_clearance_by_agent.values()
             ),
         }
+        team_trajectory_diversity = audit_translation_invariant_team_trajectories(
+            {
+                transit.agent_id: tuple(
+                    transit_traces[index] + observation_traces[index]
+                )
+                for index, (transit, _) in enumerate(routes)
+            },
+            scope="realised_physx",
+        )
         samples: list[FragmentExecutionSample] = []
         for index, (transit, observe) in enumerate(routes):
             transit_completed = transit_end[index] is not None
@@ -1156,6 +1223,8 @@ class IsaacCF2XExecutionBackend:
             "calibration_only_timeout_probe": execution_horizon_s < token.duration,
             "contact_hard_fail_n": CONTACT_HARD_FAIL_N,
             "controller_tracking": {
+                "attitude_control": CF2X_ATTITUDE_CONTROL_ID,
+                "maximum_yaw_rate_deg_s": CF2X_MAX_YAW_RATE_DEG_S,
                 "horizontal_approach_speed_gain_mps_per_m": (
                     WAYPOINT_HORIZONTAL_APPROACH_SPEED_GAIN_MPS_PER_M
                 ),
@@ -1174,6 +1243,7 @@ class IsaacCF2XExecutionBackend:
                 "execute_manifest_total_s": time.perf_counter() - execution_wall_started,
             },
             "static_trace_clearance": static_trace_clearance,
+            "team_trajectory_diversity": team_trajectory_diversity.to_dict(),
             "communication": {
                 "model": "range_los_undirected_relay_graph_v1",
                 "maximum_range_m": self.communication_max_range_m,
@@ -1262,6 +1332,7 @@ class IsaacCF2XExecutionBackend:
                         transit_traces[index][1] if len(transit_traces[index]) > 1 else None
                     ),
                     "last_transit_position_m": transit_traces[index][-1],
+                    "actual_transit_path_m": transit_traces[index],
                     "first_collision_step": first_collision_step[index],
                     "first_collision_position_m": first_collision_position[index],
                     "first_collision_commanded_waypoint_m": first_collision_waypoint[index],

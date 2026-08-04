@@ -79,7 +79,7 @@ def _worker_row(fleet_size: int, mode: str) -> dict[str, object]:
 
 def _write_complete_matrix(rows_dir: Path) -> None:
     rows_dir.mkdir()
-    for fleet_size in (2, 4, 6):
+    for fleet_size in (4,):
         for mode in FORMAL_SENSOR_PILOT_MODES:
             (rows_dir / f"row_N{fleet_size}_{mode}_v1.json").write_text(
                 json.dumps(_worker_row(fleet_size, mode)), encoding="utf-8"
@@ -97,7 +97,7 @@ def test_assembler_returns_exact_p06_payload_and_full_provenance(tmp_path: Path)
         "evidence_class", "runtime_run_id", "runtime_command_sha256", "source_observation_binding",
         "selection_partition", "records", "selected_profile", "entitlements",
     }
-    assert len(payload["records"]) == 6
+    assert len(payload["records"]) == 2
     assert payload["selected_profile"]["mode"] == "sparse_range_3d"
     method_ids = {row["method_id"] for row in payload["entitlements"]}
     assert {
@@ -109,14 +109,14 @@ def test_assembler_returns_exact_p06_payload_and_full_provenance(tmp_path: Path)
         "receipt_gated_fragment_reuse",
     }.issubset(method_ids)
     assert audit["matrix"]["status"] == "PASS"
-    assert len(audit["row_files"]) == 6
+    assert len(audit["row_files"]) == 2
 
 
 def test_assembler_rejects_mixed_source_hashes(tmp_path: Path):
     module = _load_assembler()
     rows_dir = tmp_path / "rows"
     _write_complete_matrix(rows_dir)
-    changed = rows_dir / "row_N6_sparse_range_3d_v1.json"
+    changed = rows_dir / "row_N4_sparse_range_3d_v1.json"
     payload = json.loads(changed.read_text(encoding="utf-8"))
     payload["collision_usd_sha256"] = "e" * 64
     changed.write_text(json.dumps(payload), encoding="utf-8")

@@ -2,7 +2,7 @@
 
 The pilot is a throughput admission run, not a search-policy benchmark.  It
 uses the same static HM3D visual/collision stage, physics step, run horizon,
-agent poses and failure denominator for all five sensor modes and N={2,4,6}.
+agent poses and failure denominator for all five sensor modes at the frozen N=4.
 The AUC field is intentionally zero because no task controller is selected at
 H15; later P07/P08 own task-quality measurements.
 """
@@ -106,7 +106,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--collision-usd", type=Path, required=True)
     parser.add_argument("--camera-positions-json", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fleet-size", type=int, choices=(2, 4, 6), required=True)
+    parser.add_argument("--fleet-size", type=int, choices=(4,), required=True)
     parser.add_argument("--mode", choices=SENSOR_PILOT_MODES, required=True)
     parser.add_argument("--steps", type=int, default=120)
     parser.add_argument("--physics-dt-s", type=float, default=1.0 / 120.0)

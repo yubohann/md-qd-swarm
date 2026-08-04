@@ -91,6 +91,9 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     realised_descriptor_from_public_receipts,
     receipt_qd_feature_vector_from_public_receipts,
 )
+from aerocity_method.runtime.hm3d_team_collaboration import (
+    audit_translation_invariant_team_trajectories,
+)
 from aerocity_method.runtime.physx_query_cache import MemoizedRaycastClosestQuery
 from aerocity_method.runtime.sensors import SensorProfile
 from aerocity_method.runtime.tokens import authorize_manifest
@@ -532,7 +535,7 @@ def _select_connected_initial_positions(
     The only query here is the same real range/LOS communication telemetry
     later recorded by the executor.  It reads neither the evaluator ESDF nor
     any target truth, and is run once before all methods face an identical
-    reset.  A greedy connected expansion keeps the N={2,4,6} admission
+    reset. A greedy connected expansion keeps the frozen N=4 admission
     bounded rather than enumerating every view combination.
     """
 
@@ -852,7 +855,7 @@ def parse_args() -> argparse.Namespace:
             "richness and repeatability. It is never a ranked baseline or a P07 result."
         ),
     )
-    parser.add_argument("--fleet-size", choices=(2, 4, 6), type=int, default=2)
+    parser.add_argument("--fleet-size", choices=(4,), type=int, default=4)
     parser.add_argument("--candidate-limit", type=int, default=8)
     parser.add_argument("--decision-count", type=int, default=2)
     parser.add_argument("--action-budget-s", type=float, default=40.0)
@@ -1161,6 +1164,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     realised_qd_admissions: list[dict[str, Any]] = []
     candidate_intent_audits: list[dict[str, Any]] = []
     value_protected_candidate_diversity_audits: list[dict[str, Any]] = []
+    team_trajectory_audits: list[dict[str, Any]] = []
     planned_qd_selector: PlannedQDSelector | None = None
     realised_qd_selector: ReceiptGroundedQDSelector | None = None
     qd_history_summary: dict[str, Any] = {"mode": "none", "receipt_count": 0}
@@ -1484,7 +1488,19 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 transit_routes,
                 minimum_separation_m=cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M,
             )
-            return None if assessment.admitted else "synchronized_fleet_separation"
+            if not assessment.admitted:
+                return "synchronized_fleet_separation"
+            planned_team_audit = audit_translation_invariant_team_trajectories(
+                {
+                    fragment.agent_id: tuple(fragment.path)
+                    for fragment in manifest.fragments
+                    if fragment.type_signature.fragment_type == "transit"
+                },
+                scope="planned_candidate",
+            )
+            if planned_team_audit.has_translated_duplicate:
+                return "translated_explorer_trajectory_copy"
+            return None
 
         candidate_guard_phase = f"decision{decision_index}_guarded_pool_build"
         _phase_started(candidate_guard_phase)
@@ -1588,8 +1604,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             command_path_tolerance_m=0.25,
         )
         _phase_finished(execution_phase)
-        communication = backend.engineering_diagnostics.get("communication")
-        delivery = backend.engineering_diagnostics.get("message_delivery")
+        engineering = backend.engineering_diagnostics
+        communication = engineering.get("communication")
+        delivery = engineering.get("message_delivery")
         if not isinstance(communication, dict) or not isinstance(delivery, dict):
             backend_error = backend.engineering_diagnostics.get("backend_exception")
             raise RuntimeError(
@@ -1604,6 +1621,15 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "decision communication violates the frozen contract: "
                 f"{json.dumps(round_communication_audit, sort_keys=True)}"
             )
+        realised_team_trajectory_audit = engineering.get("team_trajectory_diversity")
+        if not isinstance(realised_team_trajectory_audit, dict):
+            raise RuntimeError("CF2X backend omitted realised team-trajectory evidence")
+        team_trajectory_audits.append(
+            {
+                "decision_id": decision_context.decision_id,
+                **realised_team_trajectory_audit,
+            }
+        )
         round_start_s = elapsed_s
         public_free_before = team_belief.observed_free_count
         public_free_keys_before = frozenset(team_belief.free_keys())
@@ -1613,14 +1639,26 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             timestamp_offset_s=round_start_s,
             communication_audit=round_communication_audit,
         )
-        applied_paths: dict[str, list[tuple[float, float, float]]] = {
-            f"uav{index}": [current_positions[index]] for index in range(args.fleet_size)
-        }
-        for receipt in ledger.receipts:
-            applied = receipt.applied_fragment
-            if not receipt.executed or applied is None:
-                continue
-            applied_paths[receipt.agent_id].extend(tuple(point) for point in applied.path)
+        agents = engineering.get("agents")
+        if not isinstance(agents, list):
+            raise RuntimeError("CF2X execution diagnostics omit per-agent records")
+        applied_paths: dict[str, list[tuple[float, float, float]]] = {}
+        for agent in agents:
+            if not isinstance(agent, dict) or not isinstance(agent.get("agent_id"), str):
+                raise RuntimeError("CF2X execution contains a malformed agent diagnostic")
+            raw_path = agent.get("actual_transit_path_m")
+            if not isinstance(raw_path, list) or not raw_path:
+                raise RuntimeError("CF2X execution omitted an actual transit trace")
+            applied_paths[str(agent["agent_id"])] = [
+                tuple(float(value) for value in point)
+                for point in raw_path
+                if isinstance(point, (list, tuple)) and len(point) == 3
+            ]
+            if len(applied_paths[str(agent["agent_id"])]) != len(raw_path):
+                raise RuntimeError("CF2X actual transit trace contains a malformed point")
+        expected_agent_ids = {f"uav{index}" for index in range(args.fleet_size)}
+        if set(applied_paths) != expected_agent_ids:
+            raise RuntimeError("CF2X actual transit traces do not cover the full team")
         candidate_descriptor_features = receipt_qd_feature_vector_from_public_receipts(
             scene_id=args.scene_id,
             agent_ids=tuple(applied_paths),
@@ -1668,12 +1706,20 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             or ledger.out_of_bounds_count
             or ledger.static_clearance_contract_violation_count
         )
-        qd_feasible = execution_complete and bool(public_new_free_footprint)
-        qd_exclusion_reasons = [] if qd_feasible else (
-            []
-            if not execution_complete
-            else ["NO_NEW_PUBLIC_FREE_VOXELS"]
-        )
+        qd_exclusion_reasons: list[str] = []
+        if not execution_complete:
+            qd_exclusion_reasons.append("EXECUTION_INCOMPLETE")
+        if not public_new_free_footprint:
+            qd_exclusion_reasons.append("NO_NEW_PUBLIC_FREE_VOXELS")
+        if realised_team_trajectory_audit.get("status") != (
+            "TEAM_TRAJECTORY_DIVERSITY_ADMITTED"
+        ):
+            qd_exclusion_reasons.extend(
+                str(reason)
+                for reason in realised_team_trajectory_audit.get("reasons", [])
+            )
+        qd_exclusion_reasons = sorted(set(qd_exclusion_reasons))
+        qd_feasible = not qd_exclusion_reasons
         behavior_hash = canonical_sha256(
             {
                 "selected_manifest_hash": selected.manifest_hash,
@@ -1681,6 +1727,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "descriptor": descriptor.to_dict(),
                 "candidate_descriptor_features": candidate_descriptor_features.to_dict(),
                 "public_new_free_footprint": sorted(public_new_free_footprint),
+                "team_trajectory_diversity": realised_team_trajectory_audit,
             }
         )
         if args.strategy == "realised_qd":
@@ -1743,6 +1790,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "candidate_descriptor_features": candidate_descriptor_features.to_dict(),
             "process_diagnostics": {
                 "public_observation_workload_balance": workload_balance,
+                "team_trajectory_diversity": realised_team_trajectory_audit,
                 "note": "diagnostic_only_not_a_qd_archive_axis",
             },
             "public_new_free_voxel_keys": [
@@ -1793,10 +1841,6 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # Keep the immutable fragment receipts and the execution-chain facts
         # that explain a timeout.  These are post-action audit evidence only;
         # selectors never read them before choosing the common candidate pool.
-        engineering = backend.engineering_diagnostics
-        agents = engineering.get("agents", [])
-        if not isinstance(agents, list):
-            raise RuntimeError("CF2X execution diagnostics omit per-agent records")
         execution["fragment_receipts"] = [receipt.to_dict() for receipt in ledger.receipts]
         execution["execution_chain_diagnostics"] = {
             "execution_deadline_s": engineering.get("execution_deadline_s"),
@@ -1804,6 +1848,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "token_authorization_duration_s"
             ),
             "wall_clock_timing_s": engineering.get("wall_clock_timing_s"),
+            "team_trajectory_diversity": realised_team_trajectory_audit,
             "agents": [
                 {
                     key: agent.get(key)
@@ -1995,6 +2040,21 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "utility_slack": QD_UTILITY_SLACK,
             "history": qd_history_summary,
             "admissions": realised_qd_admissions,
+        },
+        "team_collaboration_audit": {
+            "schema_version": "hm3d-team-collaboration-episode-v1",
+            "decision_audits": team_trajectory_audits,
+            "observable_decision_count": sum(
+                bool(row.get("observable")) for row in team_trajectory_audits
+            ),
+            "translated_duplicate_decision_count": sum(
+                bool(row.get("duplicate_pair_count")) for row in team_trajectory_audits
+            ),
+            "passed": bool(team_trajectory_audits)
+            and any(bool(row.get("observable")) for row in team_trajectory_audits)
+            and not any(
+                bool(row.get("duplicate_pair_count")) for row in team_trajectory_audits
+            ),
         },
         "execution": execution,
         "decisions": decisions,

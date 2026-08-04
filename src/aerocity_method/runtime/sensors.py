@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import (
     canonical_sha256,
     finite_number,
@@ -261,8 +262,8 @@ class SensorThroughputRecord:
     def __post_init__(self) -> None:
         for name in ("comparison_id", "scene_id", "episode_id"):
             require_identifier(getattr(self, name), name)
-        if self.fleet_size not in {2, 4, 6}:
-            raise ValueError("sensor pilot fleet_size must be one of 2, 4, 6")
+        if self.fleet_size != FORMAL_FLEET_SIZE:
+            raise ValueError(f"sensor pilot fleet_size must be {FORMAL_FLEET_SIZE}")
         for name in ("planned_episodes", "executed_episodes", "failed_episodes", "dropped_frames"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -387,7 +388,7 @@ def audit_sensor_throughput_pilot(
     """Require the complete paired H15 matrix before freezing a sensor profile."""
 
     rows = tuple(records)
-    required = {(fleet, mode) for fleet in (2, 4, 6) for mode in FORMAL_SENSOR_PILOT_MODES}
+    required = {(FORMAL_FLEET_SIZE, mode) for mode in FORMAL_SENSOR_PILOT_MODES}
     actual = {(row.fleet_size, row.profile.mode) for row in rows}
     duplicates = len(actual) != len(rows)
     missing = sorted(required - actual)

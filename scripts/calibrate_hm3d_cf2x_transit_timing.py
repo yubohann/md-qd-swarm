@@ -58,7 +58,7 @@ def _path_length_m(path: Any) -> float:
     return sum(math.dist(left, right) for left, right in zip(points[:-1], points[1:], strict=True))
 
 
-def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[str, float]:
+def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[str, object]:
     """Extract the control settings that determine receipt transit timing.
 
     This is deliberately a small, explicit contract rather than a hash of the
@@ -74,12 +74,19 @@ def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[
     tracking = execution.get("controller_tracking") if isinstance(execution, dict) else None
     if not isinstance(tracking, dict):
         raise ValueError(f"input has no controller-tracking profile: {source}")
+    attitude_control = tracking.get("attitude_control")
+    if attitude_control != "force-rate-limited-yaw-so3-v2":
+        raise ValueError(
+            "timing calibration requires the frozen rate-limited yaw controller: "
+            f"{source}"
+        )
     required = (
+        "maximum_yaw_rate_deg_s",
         "horizontal_approach_speed_gain_mps_per_m",
         "waypoint_settle_speed_mps",
         "tracking_clearance_margin_m",
     )
-    profile: dict[str, float] = {}
+    profile: dict[str, object] = {"attitude_control": attitude_control}
     for key in required:
         value = tracking.get(key)
         if isinstance(value, bool):

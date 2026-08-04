@@ -72,7 +72,7 @@ def payload_for(kind: str) -> dict[str, object]:
         )
     elif kind == "variable_fleet_permutation":
         payload.update(
-            fleet_sizes=[2, 4, 6],
+            fleet_sizes=[4],
             agent_permutation_equivariant=True,
             communication_graph_variation_passed=True,
         )
@@ -138,7 +138,7 @@ def complete_evidence(tmp_path: Path) -> RuntimeRiskEvidence:
         run_partition="development",
         training_mode="within_domain",
         primary_metric=PRIMARY_METRIC,
-        fleet_sizes=(2, 4, 6),
+        fleet_sizes=(4,),
         indoor_stage="frozen",
         outdoor_stage="validation",
         outdoor_benchmark_id="public-outdoor-3d",
@@ -215,7 +215,7 @@ def test_synthetic_evidence_and_aerocity_bench_use_are_rejected():
             run_partition="development",
             training_mode="within_domain",
             primary_metric=PRIMARY_METRIC,
-            fleet_sizes=(2, 4, 6),
+            fleet_sizes=(4,),
             indoor_stage="runtime_not_ready",
             outdoor_stage="not_selected",
             outdoor_benchmark_id=None,

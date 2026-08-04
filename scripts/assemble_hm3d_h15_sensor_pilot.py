@@ -19,6 +19,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256, read_json_object, write_json_atomic
 from aerocity_method.runtime.sensors import (
     FORMAL_SENSOR_PILOT_MODES,
@@ -152,8 +153,8 @@ def assemble(rows_dir: Path, selected_mode: str) -> tuple[dict[str, Any], dict[s
     if mismatched:
         raise ValueError(f"H15 worker rows are not source-consistent: {mismatched}")
     by_mode = [record for record in records if record.profile.mode == selected_mode]
-    if {record.fleet_size for record in by_mode} != {2, 4, 6}:
-        raise ValueError("selected profile was not measured for every fleet size")
+    if {record.fleet_size for record in by_mode} != {FORMAL_FLEET_SIZE}:
+        raise ValueError(f"selected profile was not measured for N={FORMAL_FLEET_SIZE}")
     selected_profiles = {record.profile.entitlement_hash: record.profile for record in by_mode}
     if len(selected_profiles) != 1:
         raise ValueError("selected profile changed across fleet sizes")

@@ -81,6 +81,7 @@ def _receipt_payload(
     horizontal_approach_speed_gain_mps_per_m: float = 0.4,
     waypoint_settle_speed_mps: float = 0.3,
     tracking_clearance_margin_m: float = 0.15,
+    maximum_yaw_rate_deg_s: float = 10.0,
     execution_deadline_s: float = 20.0,
     calibration_only_timeout_probe: bool = False,
 ) -> dict[str, object]:
@@ -101,6 +102,8 @@ def _receipt_payload(
                 "calibration_only_timeout_probe": calibration_only_timeout_probe,
                 "agents": agents,
                 "controller_tracking": {
+                    "attitude_control": "force-rate-limited-yaw-so3-v2",
+                    "maximum_yaw_rate_deg_s": maximum_yaw_rate_deg_s,
                     "horizontal_approach_speed_gain_mps_per_m": (
                         horizontal_approach_speed_gain_mps_per_m
                     ),
@@ -181,6 +184,8 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     assert timeout[0]["predicted_transit_seconds"] + 0.5 > 20.0
     assert calibration["identifiability"]["turn_penalty"] == "unidentified_not_imputed"
     assert calibration["controller_tracking_profile"] == {
+        "attitude_control": "force-rate-limited-yaw-so3-v2",
+        "maximum_yaw_rate_deg_s": 10.0,
         "horizontal_approach_speed_gain_mps_per_m": 0.4,
         "waypoint_settle_speed_mps": 0.3,
         "tracking_clearance_margin_m": 0.15,

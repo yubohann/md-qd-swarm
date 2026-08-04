@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import (
     canonical_sha256,
     finite_number,
@@ -471,7 +472,7 @@ class HM3DTaskEpisodeRecord:
     dynamics_version: str
     sensor_version: str
     target_generator_version: str
-    fleet_sizes: tuple[int, ...] = (2, 4, 6)
+    fleet_sizes: tuple[int, ...] = (FORMAL_FLEET_SIZE,)
     task_interface: str = _TASK_INTERFACE
 
     def __post_init__(self) -> None:
@@ -496,12 +497,8 @@ class HM3DTaskEpisodeRecord:
         require_sha256(self.flight_space_manifest_hash, "flight_space_manifest_hash")
         if self.task_interface != _TASK_INTERFACE:
             raise ValueError("HM3D task interface mismatch")
-        if not self.fleet_sizes or any(
-            not isinstance(size, int) or size < 2 for size in self.fleet_sizes
-        ):
-            raise ValueError("fleet_sizes must contain integer teams of at least two UAVs")
-        if len(set(self.fleet_sizes)) != len(self.fleet_sizes):
-            raise ValueError("fleet_sizes must not contain duplicates")
+        if self.fleet_sizes != (FORMAL_FLEET_SIZE,):
+            raise ValueError(f"fleet_sizes must equal the formal N={FORMAL_FLEET_SIZE} contract")
 
     def to_method_bootstrap(self) -> dict[str, Any]:
         """Return only data allowed into policy code; split/seed/targets stay private."""
@@ -549,8 +546,8 @@ def load_hm3d_protocol(path: str) -> dict[str, Any]:
     if payload["official_split_policy"] != "official_scene_split_no_overlap":
         raise ValueError("HM3D split policy must remain official and disjoint")
     sizes = payload["fleet_sizes"]
-    if not isinstance(sizes, list) or tuple(sizes) != (2, 4, 6):
-        raise ValueError("HM3D development fleet sizes must be [2, 4, 6]")
+    if not isinstance(sizes, list) or tuple(sizes) != (FORMAL_FLEET_SIZE,):
+        raise ValueError(f"HM3D fleet sizes must be [{FORMAL_FLEET_SIZE}]")
     sensor = payload["sensor_contract"]
     required_sensor = {
         "range",

@@ -127,7 +127,7 @@ def _record(
     value_protected_opportunity: bool = True,
 ) -> dict[str, object]:
     scene_id = f"scene{unit_index % 2}"
-    fleet_size = (2, 4, 6)[(unit_index // 2) % 3]
+    fleet_size = 4
     random_key = unit_index // 6
     public_context = {
         "context_id": f"context-{unit_index}",

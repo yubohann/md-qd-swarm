@@ -26,7 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene-id", required=True)
     parser.add_argument("--scene-usd", type=Path, required=True)
-    parser.add_argument("--agent-count", type=int, default=6, choices=(2, 4, 6))
+    parser.add_argument("--agent-count", type=int, default=4, choices=(4,))
     parser.add_argument("--resolution-m", type=float, default=0.35)
     parser.add_argument("--vehicle-clearance-m", type=float, default=0.25)
     parser.add_argument("--route-clearance-m", type=float, default=0.35)

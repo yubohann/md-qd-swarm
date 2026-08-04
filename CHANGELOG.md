@@ -3,6 +3,17 @@
 All notable public-source changes are recorded here.  Runtime evidence, local
 assets, checkpoints, and private evaluation data are intentionally excluded.
 
+## Unreleased
+
+- Freeze the formal HM3D paper contract to one four-CF2X team and remove the
+  active `{2,4,6}` fleet matrix from protocols, admission checks, and tests.
+- Rate-limit commanded yaw to 10 degrees per second from the measured CF2X
+  attitude and bind transit calibration evidence to that controller version.
+- Build realised-QD descriptors from actual PhysX transit traces and reject
+  translated copies of explorer trajectories from QD admission.
+- Add deterministic multi-cluster coordinate, seed, start-set, receipt-order,
+  and isolation-audit helpers as prerequisites for a future vectorized backend.
+
 ## 0.1.0 - 2026-08-02
 
 - Record P07 and CF2X wall-clock phase timing without changing the physical-time metric.

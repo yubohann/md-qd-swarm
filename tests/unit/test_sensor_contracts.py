@@ -126,19 +126,19 @@ def test_sensor_fairness_requires_identical_entitlements():
         )
 
 
-def test_sensor_pilot_requires_camera_free_formal_modes_for_all_three_fleet_sizes():
+def test_sensor_pilot_requires_camera_free_formal_modes_for_four_uavs():
     rows = tuple(
         throughput_row(fleet_size, mode)
-        for fleet_size in (2, 4, 6)
+        for fleet_size in (4,)
         for mode in FORMAL_SENSOR_PILOT_MODES
     )
     assert audit_sensor_throughput_pilot(rows)["status"] == "PASS"
     incomplete = audit_sensor_throughput_pilot(rows[:-1])
     assert incomplete["status"] == "RUNTIME_NOT_READY"
-    assert incomplete["missing"] == [{"fleet_size": 6, "mode": "sparse_range_3d"}]
+    assert incomplete["missing"] == [{"fleet_size": 4, "mode": "sparse_range_3d"}]
 
 
 def test_sensor_pilot_keeps_failures_in_denominator():
-    row = throughput_row(2, "sparse_range_3d")
+    row = throughput_row(4, "sparse_range_3d")
     with pytest.raises(ValueError, match="denominator"):
         replace(row, planned_episodes=3)

@@ -420,7 +420,7 @@ def assemble_p05_freeze(
             "resampling_after_result": False,
         },
         "shared_runtime_budget": {
-            "fleet_sizes": [2, 4, 6],
+            "fleet_sizes": [4],
             "physics_dt_s": 1.0 / 120.0,
             "episode_horizon_s": 60.0,
             "decision_horizon_s": 15.0,

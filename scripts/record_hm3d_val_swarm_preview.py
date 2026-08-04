@@ -63,10 +63,10 @@ def parse_args() -> argparse.Namespace:
         default=36.0,
         help=(
             "focal length used only by the global review camera; a tighter default "
-            "keeps the complete scene readable while making the six visual UAVs visible"
+            "keeps the complete scene readable while making the four visual UAVs visible"
         ),
     )
-    parser.add_argument("--agent-count", type=int, default=6, choices=(2, 4, 6))
+    parser.add_argument("--agent-count", type=int, default=4, choices=(4,))
     parser.add_argument(
         "--visual-locator-radius-m",
         type=float,
@@ -573,7 +573,7 @@ def main() -> int:
             _set_visible(prim, False)
     elif ARGS.view_mode == "follow":
         # A follow camera is an inspection view of one vehicle.  Keeping the
-        # other five beacons in the scene makes the camera look as if it is
+        # other beacons in the scene makes the camera look as if it is
         # following several vehicles at once and can obscure the mesh.
         assert ARGS.follow_agent is not None
         for agent_id, prim in enumerate([*drones, *locators]):
@@ -582,7 +582,7 @@ def main() -> int:
 
     camera = UsdGeom.Camera.Define(stage, "/World/ReviewCamera")
     # FPV keeps a broad 18 mm view.  The full-scene view needs a longer focal
-    # length, otherwise a building-sized HM3D mesh and its six UAVs occupy too
+    # length, otherwise a building-sized HM3D mesh and its four UAVs occupy too
     # little of a 16:9 review frame.
     focal_length = ARGS.global_focal_length_mm if ARGS.view_mode == "global" else 18.0
     if focal_length <= 0.0:

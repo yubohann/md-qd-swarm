@@ -23,7 +23,7 @@ from assemble_hm3d_h15_sensor_pilot import assemble
 from aerocity_method.contracts.io import write_json_atomic
 from aerocity_method.runtime.sensors import FORMAL_SENSOR_PILOT_MODES
 
-FLEET_SIZES = (2, 4, 6)
+FLEET_SIZES = (4,)
 
 
 def parse_args() -> argparse.Namespace:
