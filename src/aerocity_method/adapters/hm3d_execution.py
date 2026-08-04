@@ -70,7 +70,7 @@ class FragmentExecutionSample:
     static_clearance_contract_violation: bool = False
     minimum_clearance_m: float = 0.0
     energy_used_j: float = 0.0
-    communication_connected_at_every_executed_step: bool = True
+    communication_connected_at_every_telemetry_tick: bool = True
     source_observation_id: str | None = None
     source_observation_episode_id: str | None = None
     source_observation_agent_id: str | None = None
@@ -100,7 +100,7 @@ class FragmentExecutionSample:
             "out_of_bounds",
             "guard_intervened",
             "static_clearance_contract_violation",
-            "communication_connected_at_every_executed_step",
+            "communication_connected_at_every_telemetry_tick",
         ):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be boolean")
@@ -460,7 +460,7 @@ def execute_hm3d_manifest(
         minimum_clearance_m=clearance,
         fragment_always_connected_fraction=(
             sum(
-                sample.communication_connected_at_every_executed_step
+                sample.communication_connected_at_every_telemetry_tick
                 for sample in samples
             )
             / len(samples)

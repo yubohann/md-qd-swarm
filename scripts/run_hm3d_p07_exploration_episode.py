@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+import time
 import traceback
 import uuid
 from dataclasses import replace
@@ -874,6 +875,46 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     from isaaclab_contrib.assets import Multirotor
     from pxr import Gf, UsdGeom
 
+    runner_wall_started = time.perf_counter()
+    runner_phase_seconds: dict[str, float] = {}
+    runner_phase_started: dict[str, float] = {}
+
+    def _phase_started(name: str) -> None:
+        runner_phase_started[name] = time.perf_counter()
+        print(
+            json.dumps(
+                {
+                    "event": "started",
+                    "p07_runner_phase": name,
+                    "runner_elapsed_wall_s": round(
+                        runner_phase_started[name] - runner_wall_started, 6
+                    ),
+                },
+                sort_keys=True,
+            ),
+            flush=True,
+        )
+
+    def _phase_finished(name: str) -> None:
+        started = runner_phase_started.pop(name, None)
+        if started is None:
+            raise RuntimeError(f"P07 phase was never started: {name}")
+        duration = time.perf_counter() - started
+        runner_phase_seconds[name] = duration
+        print(
+            json.dumps(
+                {
+                    "event": "finished",
+                    "p07_runner_phase": name,
+                    "phase_wall_s": round(duration, 6),
+                    "runner_elapsed_wall_s": round(time.perf_counter() - runner_wall_started, 6),
+                },
+                sort_keys=True,
+            ),
+            flush=True,
+        )
+
+    _phase_started("artifact_validation_and_evaluator_setup")
     if (
         args.candidate_limit < args.fleet_size
         or args.decision_count < 2
@@ -982,7 +1023,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         collision_usd_sha256=collision_usd_sha256,
     )
     clearance_oracle = cf2x._EvaluatorStaticClearance(clearance, mesh)
+    _phase_finished("artifact_validation_and_evaluator_setup")
 
+    _phase_started("isaac_stage_and_fleet_setup")
     context = omni.usd.get_context()
     context.new_stage()
     stage = context.get_stage()
@@ -1046,6 +1089,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     sim.forward()
     robot.update(float(sim.cfg.dt))
     contact.update(float(sim.cfg.dt), force_recompute=True)
+    _phase_finished("isaac_stage_and_fleet_setup")
 
     def new_backend() -> Any:
         return cf2x.IsaacCF2XExecutionBackend(
@@ -1254,6 +1298,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         duration=bootstrap_duration_s,
     )
     bootstrap_backend = new_backend()
+    _phase_started("bootstrap_physx_execution")
     bootstrap_ledger = execute_hm3d_manifest(
         bootstrap_manifest,
         bootstrap_token,
@@ -1261,6 +1306,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         time_tolerance_s=args.receipt_time_tolerance_s,
         command_path_tolerance_m=0.25,
     )
+    _phase_finished("bootstrap_physx_execution")
     bootstrap_communication = bootstrap_backend.engineering_diagnostics["communication"]
     bootstrap_delivery = bootstrap_backend.engineering_diagnostics["message_delivery"]
     if not isinstance(bootstrap_communication, dict) or not isinstance(bootstrap_delivery, dict):
@@ -1315,6 +1361,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "public_range_ray_count": len(latest_public_receipts),
         "elapsed_physics_s": elapsed_s,
         "execution": bootstrap_ledger.to_public_dict(),
+        "execution_wall_clock_timing_s": bootstrap_backend.engineering_diagnostics.get(
+            "wall_clock_timing_s"
+        ),
     }
     round_duration_s = (args.action_budget_s - elapsed_s) / args.decision_count
 
@@ -1331,12 +1380,20 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             budget=(("time_remaining_s", args.action_budget_s - elapsed_s),),
         )
         belief_before_hash = team_belief.content_sha256
+        candidate_phase = f"decision{decision_index}_public_candidate_generation"
+        _phase_started(candidate_phase)
+        candidate_graph_phase = f"decision{decision_index}_initial_relay_graph"
+        _phase_started(candidate_graph_phase)
         initial_graph = cf2x._initial_relay_graph(scene_query, current_positions)
+        _phase_finished(candidate_graph_phase)
+        candidate_frontier_phase = f"decision{decision_index}_public_frontier_emission"
+        _phase_started(candidate_frontier_phase)
         frontier_emission = emit_public_sparse_range_frontiers(
             team_belief,
             range_receipts=latest_public_receipts,
             maximum_frontiers=max(args.candidate_limit * args.fleet_size * 2, args.fleet_size * 4),
         )
+        _phase_finished(candidate_frontier_phase)
         if len(frontier_emission.frontiers) < args.fleet_size:
             raise RuntimeError(
                 "public frontier information structure lacks one receipt-provenanced view per "
@@ -1429,6 +1486,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             )
             return None if assessment.admitted else "synchronized_fleet_separation"
 
+        candidate_guard_phase = f"decision{decision_index}_guarded_pool_build"
+        _phase_started(candidate_guard_phase)
         try:
             pool = tuple(
                 build_public_candidate_pool(
@@ -1444,6 +1503,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 f"{error}; frontier_emission={json.dumps(frontier_emission.to_dict(), sort_keys=True)}; "
                 f"guard_events={json.dumps(route_guard_events, sort_keys=True)}"
             ) from error
+        _phase_finished(candidate_guard_phase)
         pool_digest = public_candidate_pool_hash(pool)
         pool_hashes.append(pool_digest)
         candidate_intent_audit = audit_public_candidate_intent_richness(pool)
@@ -1465,6 +1525,16 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 **value_protected_diversity_audit.to_dict(),
             }
         )
+        candidate_guard_diagnostics = {
+            "route_guard_event_count": len(route_guard_events),
+            "scene_query": {
+                "physics_raycast_calls": scene_query.stats.physics_raycast_calls,
+                "raycast_cache_hits": scene_query.stats.raycast_cache_hits,
+                "cached_unique_rays": scene_query.stats.cached_unique_rays,
+            },
+            "static_clearance": clearance_oracle.to_public_dict(),
+        }
+        _phase_finished(candidate_phase)
         if (
             (qd_strategy or qd_calibration)
             and candidate_intent_audit.status != "QD_CANDIDATE_INTENT_ADMITTED"
@@ -1482,6 +1552,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
             height_band_m=1.0,
         )
+        selection_phase = f"decision{decision_index}_selection_and_authorization"
+        _phase_started(selection_phase)
         selected, selection = _select(
             args.strategy,
             state,
@@ -1504,7 +1576,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             issued_at=0.0,
             duration=state.decision_duration_s,
         )
+        _phase_finished(selection_phase)
         backend = new_backend()
+        execution_phase = f"decision{decision_index}_physx_execution"
+        _phase_started(execution_phase)
         ledger = execute_hm3d_manifest(
             selected,
             token,
@@ -1512,6 +1587,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             time_tolerance_s=args.receipt_time_tolerance_s,
             command_path_tolerance_m=0.25,
         )
+        _phase_finished(execution_phase)
         communication = backend.engineering_diagnostics.get("communication")
         delivery = backend.engineering_diagnostics.get("message_delivery")
         if not isinstance(communication, dict) or not isinstance(delivery, dict):
@@ -1727,6 +1803,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "token_authorization_duration_s": engineering.get(
                 "token_authorization_duration_s"
             ),
+            "wall_clock_timing_s": engineering.get("wall_clock_timing_s"),
             "agents": [
                 {
                     key: agent.get(key)
@@ -1763,6 +1840,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "source_range_ray_count": len(backend.public_range_receipts),
                 "frontier_emission": frontier_emission.to_dict(),
                 "route_guard_events": route_guard_events,
+                "candidate_guard_diagnostics": candidate_guard_diagnostics,
                 "realised_qd": realised_qd_record,
                 "public_belief_sha256_after": team_belief.content_sha256,
                 "elapsed_physics_s": elapsed_s,
@@ -1798,6 +1876,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             f"elapsed={elapsed_s:.6f}s budget={args.action_budget_s:.6f}s "
             f"utilization={action_budget_utilization:.6f}"
         )
+    _phase_started("final_metric_and_receipt_audits")
     communication, delivery = _aggregate_communication(round_debug)
     communication_audit = communication_contract.audit_worker_evidence(communication, delivery)
     if communication_audit["passed"] is not True:
@@ -1824,6 +1903,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         realised_qd_footprints,
     )
     initial_pool_hash = pool_hashes[0]
+    _phase_finished("final_metric_and_receipt_audits")
     execution = {
         "collision_count": total_collision_count,
         "out_of_bounds_count": total_oob_count,
@@ -1851,6 +1931,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             )
         ),
         "runner_version": RUNNER_VERSION,
+        "runner_wall_clock_timing_s": {
+            "schema_version": "hm3d-p07-runner-wall-clock-v1",
+            "phase_seconds": runner_phase_seconds,
+            "total_before_record_write_s": time.perf_counter() - runner_wall_started,
+        },
         "scene_id": args.scene_id,
         "selection_partition": args.split,
         "split_manifest_sha256": split_manifest_sha256,

@@ -14,7 +14,8 @@ dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 rl = ["torch>=2.1"]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+hm3d = ["scipy>=1.11", "trimesh>=4.5"]
+dev = ["pytest>=8.0", "ruff>=0.6", "scipy>=1.11", "trimesh>=4.5"]
 
 [project.scripts]
 aerocity-method-g0 = "aerocity_method.cli:main"

@@ -76,7 +76,7 @@ def _sample(fragment, *, observation_source: bool = True, **changes) -> Fragment
         execution_trace_hash=canonical_sha256({"fragment": fragment.digest, "trace": 1}),
         minimum_clearance_m=0.4,
         energy_used_j=1.5,
-        communication_connected_at_every_executed_step=True,
+        communication_connected_at_every_telemetry_tick=True,
         source_observation_id=(
             source if fragment.type_signature.fragment_type == "observation" else None
         ),

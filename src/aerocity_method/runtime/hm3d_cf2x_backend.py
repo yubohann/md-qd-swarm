@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -561,6 +562,7 @@ class IsaacCF2XExecutionBackend:
     communication_base_latency_s: float = 0.05
     communication_per_hop_latency_s: float = 0.02
     communication_loss_probability: float = 0.0
+    communication_update_hz: float = 10.0
     sparse_range_update_hz: float = 10.0
     communication_message_ttl_s: float = 0.5
     backend_id: str = "isaac-physx-cf2x-waypoint-executor-v1"
@@ -621,6 +623,17 @@ class IsaacCF2XExecutionBackend:
         self.evaluator_observation_witnesses = ()
         self.public_range_receipts = ()
         self.final_root_positions_m = ()
+        execution_wall_started = time.perf_counter()
+        wall_seconds = {
+            "controller_command": 0.0,
+            "physics_step": 0.0,
+            "state_and_contact_readback": 0.0,
+            "relay_graph": 0.0,
+            "per_agent_trace_accounting": 0.0,
+            "sparse_range": 0.0,
+            "relay_message_queue": 0.0,
+            "static_trace_clearance": 0.0,
+        }
         by_agent: dict[str, list[FragmentInstance]] = defaultdict(list)
         for fragment in manifest.fragments:
             by_agent[fragment.agent_id].append(fragment)
@@ -642,11 +655,13 @@ class IsaacCF2XExecutionBackend:
         )
         if not 0.0 < execution_horizon_s <= token.duration:
             raise ValueError("execution deadline must lie in (0, token.duration]")
+        if not math.isfinite(self.communication_update_hz) or self.communication_update_hz <= 0.0:
+            raise ValueError("communication update frequency must be positive")
         maximum_steps = max(1, math.floor(execution_horizon_s / float(self.sim.cfg.dt)))
         transit_traces = [[tuple(fragment.path[0])] for fragment, _ in routes]
         observation_traces: list[list[tuple[float, float, float]]] = [[] for _ in routes]
         energy = [0.0 for _ in routes]
-        fragment_always_connected = [True for _ in routes]
+        fragment_connected_at_every_telemetry_tick = [True for _ in routes]
         transit_end: list[float | None] = [None for _ in routes]
         observation_start: list[float | None] = [None for _ in routes]
         observation_end: list[float | None] = [None for _ in routes]
@@ -681,13 +696,66 @@ class IsaacCF2XExecutionBackend:
         relay_direct_link_count_sum = 0
         relay_component_count_max = 0
         relay_maximum_hops_max = 0
-        current_disconnected_step_count = 0
-        longest_disconnected_step_count = 0
+        current_disconnect_started_s: float | None = None
+        longest_disconnected_duration_s = 0.0
         partition_event_count = 0
         reconnection_count = 0
         previous_relay_connected: bool | None = None
         last_relay_graph: RelayGraphSnapshot | None = None
+        communication_interval_s = 1.0 / self.communication_update_hz
+        last_communication_measurement_s: float | None = None
+        last_execution_timestamp_s = 0.0
+        steps_executed = 0
+
+        def _record_relay_measurement(
+            timestamp_s: float, positions_m: list[tuple[float, float, float]]
+        ) -> RelayGraphSnapshot:
+            nonlocal current_disconnect_started_s
+            nonlocal last_communication_measurement_s
+            nonlocal last_relay_graph
+            nonlocal longest_disconnected_duration_s
+            nonlocal partition_event_count
+            nonlocal previous_relay_connected
+            nonlocal reconnection_count
+            nonlocal relay_component_count_max
+            nonlocal relay_direct_link_count_sum
+            nonlocal relay_fully_connected_count
+            nonlocal relay_maximum_hops_max
+            nonlocal relay_measurement_count
+
+            phase_started = time.perf_counter()
+            graph = self._communication_graph(positions_m)
+            wall_seconds["relay_graph"] += time.perf_counter() - phase_started
+            relay_measurement_count += 1
+            relay_fully_connected_count += int(graph.fully_relay_connected)
+            relay_direct_link_count_sum += graph.direct_link_count
+            relay_component_count_max = max(relay_component_count_max, len(graph.components))
+            relay_maximum_hops_max = max(relay_maximum_hops_max, graph.maximum_relay_hops or 0)
+            if graph.fully_relay_connected:
+                if current_disconnect_started_s is not None:
+                    longest_disconnected_duration_s = max(
+                        longest_disconnected_duration_s,
+                        timestamp_s - current_disconnect_started_s,
+                    )
+                    current_disconnect_started_s = None
+                if previous_relay_connected is False:
+                    reconnection_count += 1
+            else:
+                if current_disconnect_started_s is None:
+                    # A 10 Hz snapshot cannot locate the break inside its prior
+                    # interval. Start at its lower bound so any future maximum
+                    # gap check remains conservative.
+                    current_disconnect_started_s = max(0.0, timestamp_s - communication_interval_s)
+                if previous_relay_connected is True:
+                    partition_event_count += 1
+            previous_relay_connected = graph.fully_relay_connected
+            last_relay_graph = graph
+            last_communication_measurement_s = timestamp_s
+            return graph
+
         for step in range(1, maximum_steps + 1):
+            steps_executed = step
+            phase_started = time.perf_counter()
             targets = []
             headings = []
             for index, (transit, observe) in enumerate(routes):
@@ -702,10 +770,15 @@ class IsaacCF2XExecutionBackend:
             thrust = _bounded_rotor_thrust(self.robot, target_tensor, headings)
             self.robot.set_thrust_target(thrust)
             self.robot.write_data_to_sim()
+            wall_seconds["controller_command"] += time.perf_counter() - phase_started
+            phase_started = time.perf_counter()
             self.sim.step(render=False)
+            wall_seconds["physics_step"] += time.perf_counter() - phase_started
+            phase_started = time.perf_counter()
             self.robot.update(float(self.sim.cfg.dt))
             self.contact.update(float(self.sim.cfg.dt), force_recompute=True)
             timestamp = step * float(self.sim.cfg.dt)
+            last_execution_timestamp_s = timestamp
             positions = [
                 tuple(float(value) for value in row)
                 for row in self.robot.data.root_pos_w.detach().cpu().tolist()
@@ -715,34 +788,26 @@ class IsaacCF2XExecutionBackend:
             contact_forces = (
                 torch.linalg.norm(self.contact.data.net_forces_w, dim=-1).max(dim=1).values
             )
-            relay_graph = self._communication_graph(positions)
-            links = relay_graph.agent_relay_reachable_to_all
-            relay_measurement_count += 1
-            relay_fully_connected_count += int(relay_graph.fully_relay_connected)
-            relay_direct_link_count_sum += relay_graph.direct_link_count
-            relay_component_count_max = max(relay_component_count_max, len(relay_graph.components))
-            relay_maximum_hops_max = max(
-                relay_maximum_hops_max, relay_graph.maximum_relay_hops or 0
+            wall_seconds["state_and_contact_readback"] += time.perf_counter() - phase_started
+            communication_due = (
+                last_communication_measurement_s is None
+                or timestamp - last_communication_measurement_s + 1.0e-12
+                >= communication_interval_s
             )
-            if relay_graph.fully_relay_connected:
-                current_disconnected_step_count = 0
-            else:
-                current_disconnected_step_count += 1
-                longest_disconnected_step_count = max(
-                    longest_disconnected_step_count, current_disconnected_step_count
-                )
-            if previous_relay_connected is True and not relay_graph.fully_relay_connected:
-                partition_event_count += 1
-            elif previous_relay_connected is False and relay_graph.fully_relay_connected:
-                reconnection_count += 1
-            previous_relay_connected = relay_graph.fully_relay_connected
-            last_relay_graph = relay_graph
+            relay_graph = _record_relay_measurement(timestamp, positions) if communication_due else None
+            links = (
+                relay_graph.agent_relay_reachable_to_all
+                if relay_graph is not None
+                else tuple()
+            )
             thrust_rows = thrust.detach().cpu().tolist()
+            phase_started = time.perf_counter()
             for index, position in enumerate(positions):
                 energy[index] += _energy_increment_j(thrust_rows[index], float(self.sim.cfg.dt))
-                fragment_always_connected[index] = (
-                    fragment_always_connected[index] and links[index]
-                )
+                if communication_due:
+                    fragment_connected_at_every_telemetry_tick[index] = (
+                        fragment_connected_at_every_telemetry_tick[index] and links[index]
+                    )
                 out_of_bounds = any(
                     position[axis] < self.bounds_min_m[axis] - 1.0e-6
                     or position[axis] > self.bounds_max_m[axis] + 1.0e-6
@@ -796,10 +861,12 @@ class IsaacCF2XExecutionBackend:
                         physics_dt_s=float(self.sim.cfg.dt),
                     ):
                         observation_end[index] = timestamp
+            wall_seconds["per_agent_trace_accounting"] += time.perf_counter() - phase_started
             # Sparse range is a real (non-rendering) public sensor profile.
             # The evaluator retains source-bound pose receipts; the shared-map
             # payload is a public digest so this network layer never reads task
             # truth or evaluator geometry.
+            phase_started = time.perf_counter()
             for index, position in enumerate(positions):
                 if (
                     observation_start[index] is None
@@ -883,11 +950,31 @@ class IsaacCF2XExecutionBackend:
                 last_sensor_timestamp[index] = timestamp
                 last_sensor_source_id[index] = source_id
                 sensor_frames_by_agent[index] += 1
-            message_queue.advance(timestamp_s=timestamp, graph=relay_graph)
+            wall_seconds["sparse_range"] += time.perf_counter() - phase_started
+            if relay_graph is not None:
+                phase_started = time.perf_counter()
+                message_queue.advance(timestamp_s=timestamp, graph=relay_graph)
+                wall_seconds["relay_message_queue"] += time.perf_counter() - phase_started
             if all(
                 failed[index] or observation_end[index] is not None for index in range(len(routes))
             ):
                 break
+        if last_relay_graph is None:
+            raise RuntimeError("CF2X execution produced no relay telemetry")
+        if last_communication_measurement_s != last_execution_timestamp_s:
+            final_relay_graph = _record_relay_measurement(
+                last_execution_timestamp_s, final_positions
+            )
+            phase_started = time.perf_counter()
+            message_queue.advance(timestamp_s=last_execution_timestamp_s, graph=final_relay_graph)
+            wall_seconds["relay_message_queue"] += time.perf_counter() - phase_started
+        else:
+            final_relay_graph = last_relay_graph
+        if current_disconnect_started_s is not None:
+            longest_disconnected_duration_s = max(
+                longest_disconnected_duration_s,
+                last_execution_timestamp_s - current_disconnect_started_s,
+            )
         self.final_root_positions_m = tuple(final_positions)
         self.public_range_receipts = tuple(public_range_receipts)
         # A PhysX scene query after vehicle spawn can hit a CF2X's own collider
@@ -896,6 +983,7 @@ class IsaacCF2XExecutionBackend:
         # so the same evaluator batch/cache used at admission remains efficient.
         actual_trace_clearance_m: list[float] = []
         static_trace_clearance_by_agent: dict[str, dict[str, object]] = {}
+        phase_started = time.perf_counter()
         for index, (transit, _) in enumerate(routes):
             trace = tuple(transit_traces[index] + observation_traces[index])
             if not trace:
@@ -912,6 +1000,7 @@ class IsaacCF2XExecutionBackend:
                 "static_clearance_contract_required_m": FLIGHT_CLEARANCE_M,
                 "static_clearance_contract_violation": static_clearance_contract_violation,
             }
+        wall_seconds["static_trace_clearance"] += time.perf_counter() - phase_started
         static_trace_clearance = {
             "method": "exact_same_static_collision_mesh_at_each_physics_trace_pose_v1",
             "scope": (
@@ -950,8 +1039,8 @@ class IsaacCF2XExecutionBackend:
                         ),
                         minimum_clearance_m=actual_trace_clearance_m[index],
                         energy_used_j=energy[index],
-                        communication_connected_at_every_executed_step=(
-                            fragment_always_connected[index]
+                        communication_connected_at_every_telemetry_tick=(
+                            fragment_connected_at_every_telemetry_tick[index]
                         ),
                     )
                 )
@@ -976,8 +1065,8 @@ class IsaacCF2XExecutionBackend:
                         ),
                         minimum_clearance_m=actual_trace_clearance_m[index],
                         energy_used_j=energy[index],
-                        communication_connected_at_every_executed_step=(
-                            fragment_always_connected[index]
+                        communication_connected_at_every_telemetry_tick=(
+                            fragment_connected_at_every_telemetry_tick[index]
                         ),
                         failure_reason="transit_timeout",
                     )
@@ -1004,8 +1093,8 @@ class IsaacCF2XExecutionBackend:
                         ),
                         minimum_clearance_m=actual_trace_clearance_m[index],
                         energy_used_j=0.0,
-                        communication_connected_at_every_executed_step=(
-                            fragment_always_connected[index]
+                        communication_connected_at_every_telemetry_tick=(
+                            fragment_connected_at_every_telemetry_tick[index]
                         ),
                         source_observation_id=source_id,
                         source_observation_episode_id=observe.episode_id,
@@ -1036,7 +1125,7 @@ class IsaacCF2XExecutionBackend:
             if last_relay_graph is None:
                 raise RuntimeError("pending network messages have no final measured relay graph")
             network_drain_after_action_horizon_s = _network_drain_duration_s(
-                last_relay_graph,
+                final_relay_graph,
                 base_latency_s=self.communication_base_latency_s,
                 per_hop_latency_s=self.communication_per_hop_latency_s,
                 fleet_size=len(self.agent_order),
@@ -1047,7 +1136,7 @@ class IsaacCF2XExecutionBackend:
             network_drain_outcome_count = len(
                 message_queue.advance(
                     timestamp_s=network_settlement_timestamp_s,
-                    graph=last_relay_graph,
+                    graph=final_relay_graph,
                 )
             )
         message_queue.finalize_episode(
@@ -1077,6 +1166,13 @@ class IsaacCF2XExecutionBackend:
                     "post-change transit calibration before a formal P07 budget is frozen."
                 ),
             },
+            "wall_clock_timing_s": {
+                "schema_version": "isaac-cf2x-executor-wall-clock-v1",
+                "physics_step_count": steps_executed,
+                "physics_dt_s": float(self.sim.cfg.dt),
+                "phase_seconds": wall_seconds,
+                "execute_manifest_total_s": time.perf_counter() - execution_wall_started,
+            },
             "static_trace_clearance": static_trace_clearance,
             "communication": {
                 "model": "range_los_undirected_relay_graph_v1",
@@ -1095,9 +1191,12 @@ class IsaacCF2XExecutionBackend:
                     if relay_measurement_count
                     else 0.0
                 ),
-                "longest_disconnected_duration_s": (
-                    longest_disconnected_step_count * float(self.sim.cfg.dt)
+                "telemetry_update_hz": self.communication_update_hz,
+                "telemetry_sample_interval_s": communication_interval_s,
+                "telemetry_sampling": (
+                    "contract-rate range/LOS snapshots; no unmeasured continuous-link claim"
                 ),
+                "longest_disconnected_duration_s": longest_disconnected_duration_s,
                 "partition_event_count": partition_event_count,
                 "reconnection_count": reconnection_count,
                 "mean_direct_link_count": (
@@ -1107,7 +1206,7 @@ class IsaacCF2XExecutionBackend:
                 ),
                 "maximum_component_count": relay_component_count_max,
                 "maximum_relay_hops": relay_maximum_hops_max,
-                "final_graph": last_relay_graph.to_dict() if last_relay_graph else None,
+                "final_graph": final_relay_graph.to_dict(),
                 "claim_limit": (
                     "Packet-level public range-map delivery only. No RF propagation, bandwidth "
                     "or private evaluator payload is represented."

@@ -5,6 +5,11 @@ assets, checkpoints, and private evaluation data are intentionally excluded.
 
 ## 0.1.0 - 2026-08-02
 
+- Record P07 and CF2X wall-clock phase timing without changing the physical-time metric.
+- Sample communication connectivity at the frozen telemetry rate and expose its actual cadence.
+- Declare the HM3D mesh dependency used by geometry utilities and their unit tests.
+- Declare the SciPy morphology dependency used by the enclosed-free-space audit.
+- Add a verified Isaac Lab Python launcher that refuses accidental system or bundled interpreters.
 - Publish the HM3D-oriented multi-UAV exploration research core: public
   contracts, candidate adapters, realised-QD, receipt-grounded replay, tests,
   and reproducible protocol/configuration files.

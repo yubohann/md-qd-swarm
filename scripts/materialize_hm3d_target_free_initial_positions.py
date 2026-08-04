@@ -23,7 +23,6 @@ from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf, select_sp
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.runtime.hm3d_cf2x_backend import _load_collision_triangle_mesh
 
-
 SCHEMA_VERSION = "hm3d-target-free-initial-position-candidates-v1"
 CONTINUOUS_RESET_CLEARANCE_M = 0.45
 TERMINAL_RESET_CLEARANCE_M = 0.60
