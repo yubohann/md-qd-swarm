@@ -6,6 +6,7 @@ import pytest
 from aerocity_method.evaluation.hm3d_safety import (
     ConservativeVoxelClearance,
     TimedPolyline,
+    TimedStationary,
     assess_synchronized_separation,
     required_segment_sample_clearance_m,
 )
@@ -44,6 +45,19 @@ def test_same_geometry_at_nonoverlapping_times_remains_admissible() -> None:
     )
     assert assessment.admitted is True
     assert assessment.minimum_separation_m == pytest.approx(1.0)
+
+
+def test_moving_route_is_checked_against_a_stationary_relay() -> None:
+    assessment = assess_synchronized_separation(
+        (
+            TimedPolyline("uav0", ((0.0, 0.0, 1.0), (2.0, 0.0, 1.0)), 0.0, 2.0),
+            TimedStationary("uav1", (1.0, 0.2, 1.0), 0.0, 2.0),
+        ),
+        minimum_separation_m=0.5,
+    )
+    assert assessment.admitted is False
+    assert assessment.minimum_separation_m == pytest.approx(0.2)
+    assert assessment.minimum_time_s == pytest.approx(1.0)
 
 
 def test_segment_sampling_threshold_preserves_continuous_clearance() -> None:

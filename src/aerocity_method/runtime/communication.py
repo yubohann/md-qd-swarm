@@ -194,7 +194,7 @@ class RelayMessage:
 
     A payload digest is intentionally used in place of a payload object.  The
     mission runtime owns public mapping content; the network layer neither
-    interprets it nor has a path to evaluator-private exploration truth.
+    interprets it nor has a path to evaluator-private target truth.
     """
 
     message_id: str
@@ -367,10 +367,14 @@ class RelayMessageQueue:
             undelivered = False
             sender_index = self.agent_ids.index(message.sender_id)
             for receiver_index, receiver_id in enumerate(self.agent_ids):
-                if receiver_id == message.sender_id or (
-                    message.message_id,
-                    receiver_id,
-                ) in known_outcomes:
+                if (
+                    receiver_id == message.sender_id
+                    or (
+                        message.message_id,
+                        receiver_id,
+                    )
+                    in known_outcomes
+                ):
                     continue
                 if timestamp > message.source_timestamp_s + message.time_to_live_s + 1.0e-12:
                     outcome = RelayMessageOutcome(
@@ -443,26 +447,24 @@ class RelayMessageQueue:
             and (message.message_id, receiver_id) not in resolved
         )
 
-    def finalize_episode(
-        self,
-        *,
-        timestamp_s: float,
-        unresolved_reason: str = "episode_horizon_elapsed_without_delivery",
-    ) -> tuple[RelayMessageOutcome, ...]:
-        """Record every unresolved recipient with the supplied close reason."""
+    def finalize_episode(self, *, timestamp_s: float) -> tuple[RelayMessageOutcome, ...]:
+        """Record every unresolved recipient as an episode-horizon failure."""
 
         timestamp = finite_number(timestamp_s, "timestamp_s")
         if timestamp < 0.0:
             raise ValueError("timestamp_s must be non-negative")
-        require_identifier(unresolved_reason, "unresolved_reason")
         resolved = {(row.message_id, row.receiver_id) for row in self._outcomes}
         emitted: list[RelayMessageOutcome] = []
         for message in self._pending:
             for receiver_id in self.agent_ids:
-                if receiver_id == message.sender_id or (
-                    message.message_id,
-                    receiver_id,
-                ) in resolved:
+                if (
+                    receiver_id == message.sender_id
+                    or (
+                        message.message_id,
+                        receiver_id,
+                    )
+                    in resolved
+                ):
                     continue
                 emitted.append(
                     RelayMessageOutcome(
@@ -471,7 +473,7 @@ class RelayMessageQueue:
                         receiver_id,
                         "EXPIRED",
                         timestamp,
-                        unresolved_reason,
+                        "episode_horizon_elapsed_without_delivery",
                     )
                 )
         self._pending = []

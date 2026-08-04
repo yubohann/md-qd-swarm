@@ -327,9 +327,7 @@ class QDArchive:
             "schema_version": ABI_VERSION,
             "spec": self.spec.to_dict(),
             "revision": self.revision,
-            "cells": [
-                {"cell": cell, "elite": elite.to_dict()} for cell, elite in self.items()
-            ],
+            "cells": [{"cell": cell, "elite": elite.to_dict()} for cell, elite in self.items()],
         }
         payload["checkpoint_hash"] = canonical_sha256(payload)
         return payload

@@ -129,9 +129,7 @@ def main() -> int:
             raise FileNotFoundError(f"{label} is missing: {path}")
     if output.exists():
         raise FileExistsError(f"refusing to overwrite a reset witness: {output}")
-    collision_manifest = _load_collision_manifest(
-        collision_manifest_path, ARGS.scene_id, scene_usd
-    )
+    collision_manifest = _load_collision_manifest(collision_manifest_path, ARGS.scene_id, scene_usd)
     spawn = [ARGS.spawn_x, ARGS.spawn_y, ARGS.spawn_z]
     if not all(-1.0e4 < value < 1.0e4 for value in spawn):
         raise ValueError("CF2X spawn coordinates are implausible")

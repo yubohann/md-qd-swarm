@@ -109,16 +109,17 @@ def validate_finite_diagnostics(
 def write_json_atomic(path: str | Path, payload: Any) -> None:
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(
-        f".{destination.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    temporary = destination.with_name(f".{destination.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    encoded = (
+        json.dumps(
+            to_primitive(payload),
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        + b"\n"
     )
-    encoded = json.dumps(
-        to_primitive(payload),
-        indent=2,
-        sort_keys=True,
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8") + b"\n"
     try:
         with temporary.open("xb") as stream:
             stream.write(encoded)
@@ -137,4 +138,3 @@ def read_json_object(path: str | Path) -> dict[str, Any]:
         raise ValueError(f"{path} must contain a JSON object")
     to_primitive(payload)
     return payload
-

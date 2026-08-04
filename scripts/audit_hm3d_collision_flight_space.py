@@ -2,8 +2,8 @@
 
 The script reads the converted static collision mesh, checks its provenance against
 the original GLB and derives a bounded voxel ESDF.  It intentionally does not close
-the formal HM3D P03 phase: controller counterfactuals, aerial depth consistency and
-runtime collision replay remain separate evidence requirements.
+the formal HM3D P03 phase: controller counterfactuals, sparse-range ray consistency
+and runtime collision replay remain separate evidence requirements.
 """
 
 from __future__ import annotations
@@ -155,10 +155,14 @@ def _load_and_validate_manifest(
     if collision_info.get("runtime_up_axis") != "Z" or collision_info.get("meters_per_unit") != 1.0:
         raise ValueError("collision USD is not Z-up at one metre per unit")
     meshes = collision_info.get("meshes")
-    if not isinstance(meshes, list) or not meshes or any(
-        row.get("collision_enabled") is not True
-        or row.get("physx_triangle_mesh_collision") is not True
-        for row in meshes
+    if (
+        not isinstance(meshes, list)
+        or not meshes
+        or any(
+            row.get("collision_enabled") is not True
+            or row.get("physx_triangle_mesh_collision") is not True
+            for row in meshes
+        )
     ):
         raise ValueError("collision manifest does not prove enabled triangle collision")
     return payload, derivative_provenance
@@ -257,15 +261,15 @@ def main() -> int:
         "vertical_statistics": vertical,
         "formal_p03_fields_not_claimed": {
             "fixed_altitude_control_run": False,
-            "aerial_view_count": 0,
-            "mesh_collision_consistent": False,
+            "sparse_range_receiver_count": 0,
+            "collision_sparse_range_consistent": False,
             "collision_replay_passed": False,
         },
         "required_followups": [
-            "aerial depth/mesh consistency audit",
+            "sparse-range ray/collision consistency audit",
             "fixed-altitude counterfactual with identical budget",
             "runtime collision replay binding",
-            "public-sensor belief and execution-receipt admission on the flight space",
+            "public sparse-range receiver admission on the flight space",
         ],
     }
     report["flight_space_manifest_hash"] = _canonical_sha256(report["flight_space"])

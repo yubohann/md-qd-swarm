@@ -14,12 +14,7 @@ dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 rl = ["torch>=2.1"]
-hm3d = ["scipy>=1.11", "trimesh>=4.5"]
-dev = ["pytest>=8.0", "ruff>=0.6", "scipy>=1.11", "trimesh>=4.5"]
-
-[project.scripts]
-aerocity-method-g0 = "aerocity_method.cli:main"
-aerocity-method-toy = "aerocity_method.toy:main"
+dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aerocity_method"]
@@ -45,10 +40,13 @@ pythonpath = ["src"]
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+extend-exclude = [
+  "archive",
+  "external",
+  "reports",
+  "results",
+  "src/aerocity_method/vendor",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-# Runtime entry scripts deliberately bootstrap the local source tree before
-# importing the package. Research protocol strings and immutable artifact IDs
-# are also kept on one line for exact auditability.
-ignore = ["E402", "E501"]

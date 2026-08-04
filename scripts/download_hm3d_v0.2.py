@@ -150,11 +150,11 @@ def main() -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=ROOT / "configs" / "hm3d" / "hm3d_v0.2_download_selection.json",
+        default=ROOT / "configs" / "external" / "hm3d_v0.2_download_selection.json",
     )
     parser.add_argument(
         "--selection",
-        choices=("development", "formal_semantic_search"),
+        choices=("development", "formal_exploration_geometry"),
         default="development",
     )
     parser.add_argument("--destination", type=Path, required=True)

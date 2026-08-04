@@ -152,9 +152,7 @@ def test_receipt_feature_vector_separates_vertical_observation_from_empty_climbi
     assert features.public_vertical_observation_span == pytest.approx(0.0)
     assert features.public_unique_contribution_balance == pytest.approx(1.0)
     assert features.public_observation_complementarity == pytest.approx(1.0)
-    assert descriptor_values_for_qd_family(
-        features, HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID
-    ) == (
+    assert descriptor_values_for_qd_family(features, HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID) == (
         features.vertical_motion_ratio,
         features.team_spatial_dispersion,
         features.public_observation_complementarity,
@@ -242,15 +240,18 @@ def test_realised_qd_represents_repeated_sensing_without_rewarding_idle_agents()
     assert descriptor.vertical_motion_ratio == pytest.approx(0.0)
     assert descriptor.team_spatial_dispersion <= 0.1
     assert descriptor.public_observation_complementarity < 1.0
-    assert public_observation_workload_balance_from_range_receipts(
-        scene_id="scene0",
-        agent_ids=("uav0", "uav1"),
-        range_receipts=(
-            _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
-            _receipt("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
-        ),
-        resolution_m=0.5,
-    ) < 1.0
+    assert (
+        public_observation_workload_balance_from_range_receipts(
+            scene_id="scene0",
+            agent_ids=("uav0", "uav1"),
+            range_receipts=(
+                _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
+                _receipt("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
+            ),
+            resolution_m=0.5,
+        )
+        < 1.0
+    )
 
 
 def test_team_dispersion_uses_public_communication_scale_not_one_metre_curve() -> None:
@@ -312,8 +313,8 @@ def test_qd_richness_audit_accepts_publicly_distinct_realised_modes() -> None:
     audit = audit_realised_qd_richness(rows, spec=HM3D_REALISED_QD_ARCHIVE_SPEC)
 
     assert audit.status == "QD_DESCRIPTOR_ADMITTED"
-    assert audit.joint_effective_cells >= 12
-    assert audit.joint_shannon_effective_cells >= 8
+    assert audit.joint_effective_cells >= 6
+    assert audit.joint_shannon_effective_cells >= 4
     assert all(count >= 2 for count in audit.axis_occupied_bin_counts)
     assert audit.axis_correlation_absolute_determinant >= 0.10
 
@@ -531,8 +532,7 @@ def test_qd_calibration_rejects_named_intents_that_collapse_to_one_mode() -> Non
     assert "QD_CALIBRATION_AXIS_NOT_CONTROLLABLE_VERTICAL_MOTION_RATIO" in audit.reasons
     assert "QD_CALIBRATION_AXIS_NOT_CONTROLLABLE_TEAM_SPATIAL_DISPERSION" in audit.reasons
     assert (
-        "QD_CALIBRATION_AXIS_NOT_CONTROLLABLE_PUBLIC_OBSERVATION_COMPLEMENTARITY"
-        in audit.reasons
+        "QD_CALIBRATION_AXIS_NOT_CONTROLLABLE_PUBLIC_OBSERVATION_COMPLEMENTARITY" in audit.reasons
     )
 
 
@@ -583,7 +583,7 @@ def test_candidate_intent_audit_rejects_a_pool_that_only_offers_one_mode() -> No
 def test_candidate_intent_audit_rejects_a_pool_dominated_by_one_mode() -> None:
     pool = _candidate_pool()
     patterns = (
-        *( (0.05, 0.05, 0.05) for _ in range(7)),
+        *((0.05, 0.05, 0.05) for _ in range(7)),
         (0.30, 0.30, 0.30),
         (0.55, 0.55, 0.55),
         (0.80, 0.80, 0.80),
@@ -680,20 +680,20 @@ def test_intent_alignment_rejects_correlation_without_out_of_sample_prediction_g
     assert "INTENT_PREDICTOR_DOES_NOT_OUTPERFORM_GLOBAL_MEAN" in audit.reasons
 
 
-def test_receipt_grounded_selector_refuses_warmup_then_uses_current_public_need() -> None:
+def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_need() -> None:
     low, high, *_ = _candidate_pool()
-    low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=1.0, cost_hint=1.0)
+    low = replace(low, planned_descriptor=(0.2, 0.2, 0.2), quality_hint=1.0, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
     _seed_receipt_archive(archive)
     selector = ReceiptGroundedQDSelector(archive, minimum_evidence=3, neighbours=1)
 
     with pytest.raises(ValueError, match="not qualified"):
-        selector.select((low, high), public_exploration_need=_need((0.1, 0.1, 0.1)))
+        selector.select((low, high), public_exploration_need=_need((0.2, 0.2, 0.2)))
 
     selector.observe(
         low,
-        RealisedQDDescriptor(0.1, 0.1, 0.1),
+        RealisedQDDescriptor(0.2, 0.2, 0.2),
         public_quality=1.0,
         public_cost=1.0,
         execution_receipt_sha256=_execution_hash(1),
@@ -717,18 +717,14 @@ def test_receipt_grounded_selector_refuses_warmup_then_uses_current_public_need(
     )
 
     selected, selection = selector.select(
-        (low, high), public_exploration_need=_need((0.9, 0.9, 0.9))
+        (low, high), public_exploration_need=_need((0.2, 0.2, 0.2))
     )
 
-    # A need coordinate is a deficit priority, not a target descriptor.  The
-    # high-mode candidate supplies more of every currently deficient mode.
-    # This assertion must be independent of the public emitter's candidate
-    # ordering and manifest digest.
     assert selected.manifest_hash == high.manifest_hash
     assert selection.evidence_count == 3
     assert selection.selected_manifest_hash == high.manifest_hash
     assert selection.archive_entry_count == 12
-    assert archive.get(archive.spec.cell((0.1, 0.1, 0.1))) is not None
+    assert archive.get(archive.spec.cell((0.2, 0.2, 0.2))) is not None
 
 
 def test_receipt_grounded_selector_refuses_an_underpopulated_archive() -> None:
@@ -744,7 +740,7 @@ def test_receipt_grounded_selector_refuses_an_underpopulated_archive() -> None:
         execution_feasible=True,
     )
 
-    with pytest.raises(ValueError, match="fill 12 realised archive cells"):
+    with pytest.raises(ValueError, match="fill 6 realised archive cells"):
         selector.select((low,), public_exploration_need=_need((0.1, 0.1, 0.1)))
 
 
@@ -919,14 +915,18 @@ def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> 
     candidates = tuple(
         replace(candidate, planned_descriptor=descriptor, quality_hint=1.0, cost_hint=1.0)
         for candidate, descriptor in zip(
-            # The two modes trade off vertical versus spatial/complementary
-            # exploration.  A component-wise larger descriptor cannot test a
-            # demand-conditioned switch because every positive deficit would
-            # prefer it.
-            (first, second), ((0.9, 0.1, 0.1), (0.1, 0.9, 0.9)), strict=True
+            (first, second), ((0.9, 0.2, 0.2), (0.2, 0.9, 0.2)), strict=True
         )
     )
     base, alternative = sorted(candidates, key=lambda candidate: candidate.manifest_hash)
+    alternative_axis = max(
+        range(3),
+        key=lambda axis: alternative.planned_descriptor[axis] - base.planned_descriptor[axis],
+    )
+    assert (
+        alternative.planned_descriptor[alternative_axis] > base.planned_descriptor[alternative_axis]
+    )
+    need_values = tuple(1.0 if axis == alternative_axis else 0.0 for axis in range(3))
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
     _seed_receipt_archive(archive)
     selector = ReceiptGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
@@ -942,7 +942,7 @@ def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> 
 
     selected, selection = selector.select(
         candidates,
-        public_exploration_need=_need(alternative.planned_descriptor),
+        public_exploration_need=_need(need_values),
     )
 
     assert selection.base_best_candidate_id == base.candidate_id

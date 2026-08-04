@@ -1,8 +1,8 @@
-"""Metrics for the HM3D online 3D exploration task.
+"""Metrics for the HM3D target-free online 3D exploration task.
 
-The primary score is time-integrated explored free-flight volume.  Target
-confirmation remains available as a secondary semantic task, but this module is
-target-free and suitable for the new P07 exploration validity matrix.
+The primary score is time-integrated explored free-flight volume.  This module
+has no target-confirmation semantics and is suitable for the P07 validity
+matrix.
 """
 
 from __future__ import annotations
@@ -13,7 +13,65 @@ from statistics import mean
 
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
 
-EXPLORATION_METRIC_SCHEMA_VERSION = "hm3d-exploration-metrics-v1"
+EXPLORATION_METRIC_SCHEMA_VERSION = "hm3d-exploration-metrics-v2"
+
+
+def evaluation_denominator_sha256(scene_rows: tuple[dict[str, object], ...]) -> str:
+    """Return the stable evaluator-only denominator identity for a P03 cohort.
+
+    The raw ESDF and voxel membership remain evaluator-private.  This digest
+    binds every later P04--P10 report to the scene-level volume, clearance,
+    resolution, and flight-space provenance that define its denominator.
+    """
+
+    required = {
+        "scene_id",
+        "source_geometry_sha256",
+        "flight_space_manifest_hash",
+        "collision_geometry_sha256",
+        "resolution_m",
+        "vehicle_clearance_m",
+        "free_flight_volume_m3",
+    }
+    if not scene_rows:
+        raise ValueError("evaluation denominator requires at least one P03 scene")
+    manifest: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(scene_rows):
+        if not isinstance(raw, dict) or not required.issubset(raw):
+            raise ValueError(f"P03 denominator row[{index}] is incomplete")
+        scene_id = require_identifier(raw["scene_id"], "denominator scene_id")
+        if scene_id in seen:
+            raise ValueError("evaluation denominator contains duplicate scene IDs")
+        seen.add(scene_id)
+        for key in (
+            "source_geometry_sha256",
+            "flight_space_manifest_hash",
+            "collision_geometry_sha256",
+        ):
+            value = raw[key]
+            if not isinstance(value, str) or len(value) != 64:
+                raise ValueError(f"{key} must be a SHA-256 digest")
+            int(value, 16)
+        row = {
+            "scene_id": scene_id,
+            "source_geometry_sha256": raw["source_geometry_sha256"],
+            "flight_space_manifest_hash": raw["flight_space_manifest_hash"],
+            "collision_geometry_sha256": raw["collision_geometry_sha256"],
+            "resolution_m": finite_number(raw["resolution_m"], "resolution_m"),
+            "vehicle_clearance_m": finite_number(raw["vehicle_clearance_m"], "vehicle_clearance_m"),
+            "free_flight_volume_m3": finite_number(
+                raw["free_flight_volume_m3"], "free_flight_volume_m3"
+            ),
+        }
+        if (
+            row["resolution_m"] <= 0.0
+            or row["vehicle_clearance_m"] <= 0.0
+            or row["free_flight_volume_m3"] <= 0.0
+        ):
+            raise ValueError("evaluation denominator geometry values must be positive")
+        manifest.append(row)
+    return canonical_sha256(sorted(manifest, key=lambda row: str(row["scene_id"])))
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,9 +128,9 @@ class ExplorationMetricReport:
     horizon_s: float
     explored_free_flight_volume_auc_time: float
     final_coverage_at_budget: float
-    success_at_90_coverage: bool
-    t90_s: float | None
-    t90_right_censored: bool
+    final_explored_free_volume_m3: float
+    evaluator_reachable_free_flight_volume_m3: float
+    mean_explored_free_volume_rate_m3_per_s: float
     mean_hallucinated_free_rate: float
     mean_occupied_precision: float | None
     mean_occupied_recall: float | None
@@ -92,6 +150,9 @@ class ExplorationMetricReport:
         for name in (
             "explored_free_flight_volume_auc_time",
             "final_coverage_at_budget",
+            "final_explored_free_volume_m3",
+            "evaluator_reachable_free_flight_volume_m3",
+            "mean_explored_free_volume_rate_m3_per_s",
             "mean_hallucinated_free_rate",
             "energy_j",
         ):
@@ -107,17 +168,20 @@ class ExplorationMetricReport:
             value = getattr(self, name)
             if value > 1.0 + 1.0e-9:
                 raise ValueError(f"{name} must be normalized to [0, 1]")
-        if not isinstance(self.success_at_90_coverage, bool):
-            raise ValueError("success_at_90_coverage must be boolean")
-        if self.t90_s is not None:
-            t90 = finite_number(self.t90_s, "t90_s")
-            if not 0.0 <= t90 <= horizon:
-                raise ValueError("t90_s must lie inside the episode horizon")
-            object.__setattr__(self, "t90_s", t90)
-        if self.success_at_90_coverage != (self.t90_s is not None):
-            raise ValueError("success_at_90_coverage and t90_s disagree")
-        if self.t90_right_censored != (self.t90_s is None):
-            raise ValueError("right-censor flag must match missing t90")
+        if self.evaluator_reachable_free_flight_volume_m3 <= 0.0:
+            raise ValueError("evaluator_reachable_free_flight_volume_m3 must be positive")
+        if (
+            self.final_explored_free_volume_m3
+            > self.evaluator_reachable_free_flight_volume_m3 + 1.0e-9
+        ):
+            raise ValueError("final explored volume cannot exceed the evaluator denominator")
+        expected_coverage = (
+            self.final_explored_free_volume_m3 / self.evaluator_reachable_free_flight_volume_m3
+        )
+        if not math.isclose(
+            self.final_coverage_at_budget, expected_coverage, rel_tol=0.0, abs_tol=1.0e-9
+        ):
+            raise ValueError("final coverage disagrees with the reported volume denominator")
         if (
             not isinstance(self.collision_count, int)
             or isinstance(self.collision_count, bool)
@@ -148,9 +212,11 @@ class ExplorationMetricReport:
             "horizon_s": self.horizon_s,
             "explored_free_flight_volume_auc_time": self.explored_free_flight_volume_auc_time,
             "final_coverage_at_budget": self.final_coverage_at_budget,
-            "success_at_90_coverage": self.success_at_90_coverage,
-            "t90_s": self.t90_s,
-            "t90_right_censored": self.t90_right_censored,
+            "final_explored_free_volume_m3": self.final_explored_free_volume_m3,
+            "evaluator_reachable_free_flight_volume_m3": (
+                self.evaluator_reachable_free_flight_volume_m3
+            ),
+            "mean_explored_free_volume_rate_m3_per_s": self.mean_explored_free_volume_rate_m3_per_s,
             "mean_hallucinated_free_rate": self.mean_hallucinated_free_rate,
             "mean_occupied_precision": self.mean_occupied_precision,
             "mean_occupied_recall": self.mean_occupied_recall,
@@ -190,7 +256,6 @@ def score_exploration_episode(
     energy_j: float = 0.0,
     delivered_messages: int | None = None,
     attempted_messages: int | None = None,
-    completion_threshold: float = 0.90,
 ) -> ExplorationMetricReport:
     """Compute normalized exploration metrics with failure denominators intact."""
 
@@ -200,16 +265,19 @@ def score_exploration_episode(
         raise ValueError("horizon_s must be positive")
     if not samples:
         raise ValueError("exploration metrics require at least one sample")
-    threshold = finite_number(completion_threshold, "completion_threshold")
-    if not 0.0 < threshold <= 1.0:
-        raise ValueError("completion_threshold must be in (0, 1]")
     rows = tuple(samples)
+    denominator = rows[0].true_free_volume_m3
+    previous_explored = -1.0
+    for sample in rows:
+        if not math.isclose(sample.true_free_volume_m3, denominator, rel_tol=0.0, abs_tol=1.0e-9):
+            raise ValueError(
+                "evaluator free-flight denominator must remain frozen within an episode"
+            )
+        if sample.explored_free_volume_m3 + 1.0e-9 < previous_explored:
+            raise ValueError("unique explored free volume must be monotone non-decreasing")
+        previous_explored = sample.explored_free_volume_m3
     auc = _normalized_auc(rows, horizon)
     final_coverage = rows[-1].coverage_fraction
-    t90 = next(
-        (sample.timestamp_s for sample in rows if sample.coverage_fraction >= threshold),
-        None,
-    )
     precision_values = tuple(
         sample.occupied_precision for sample in rows if sample.occupied_precision is not None
     )
@@ -236,9 +304,9 @@ def score_exploration_episode(
         horizon_s=horizon,
         explored_free_flight_volume_auc_time=auc,
         final_coverage_at_budget=final_coverage,
-        success_at_90_coverage=t90 is not None,
-        t90_s=t90,
-        t90_right_censored=t90 is None,
+        final_explored_free_volume_m3=rows[-1].explored_free_volume_m3,
+        evaluator_reachable_free_flight_volume_m3=denominator,
+        mean_explored_free_volume_rate_m3_per_s=rows[-1].explored_free_volume_m3 / horizon,
         mean_hallucinated_free_rate=mean(sample.hallucinated_free_rate for sample in rows),
         mean_occupied_precision=None if not precision_values else mean(precision_values),
         mean_occupied_recall=None if not recall_values else mean(recall_values),
@@ -262,7 +330,6 @@ class SceneMacroAggregate:
         reports = tuple(self.reports)
         auc_values = [row.explored_free_flight_volume_auc_time for row in reports]
         final_values = [row.final_coverage_at_budget for row in reports]
-        success_values = [float(row.success_at_90_coverage) for row in reports]
         worst_decile_index = max(0, math.ceil(0.1 * len(auc_values)) - 1)
         return {
             "schema_version": EXPLORATION_METRIC_SCHEMA_VERSION,
@@ -270,11 +337,15 @@ class SceneMacroAggregate:
             "episode_count": len(reports),
             "macro_auc_time": mean(auc_values),
             "macro_final_coverage": mean(final_values),
-            "macro_success_at_90": mean(success_values),
+            "macro_final_explored_free_volume_m3": mean(
+                row.final_explored_free_volume_m3 for row in reports
+            ),
+            "macro_mean_explored_free_volume_rate_m3_per_s": mean(
+                row.mean_explored_free_volume_rate_m3_per_s for row in reports
+            ),
             "worst_decile_auc_time": sorted(auc_values)[worst_decile_index],
             "collision_count": sum(row.collision_count for row in reports),
             "energy_j": sum(row.energy_j for row in reports),
-            "right_censored_t90_count": sum(row.t90_right_censored for row in reports),
         }
 
 
@@ -283,5 +354,6 @@ __all__ = [
     "ExplorationMetricReport",
     "ExplorationMetricSample",
     "SceneMacroAggregate",
+    "evaluation_denominator_sha256",
     "score_exploration_episode",
 ]

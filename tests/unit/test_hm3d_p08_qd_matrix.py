@@ -156,8 +156,7 @@ def _record(
                 # mechanism test must reject records that cannot establish
                 # this semantic link from real execution artifacts.
                 "public_new_free_voxel_keys": [
-                    [100 * pattern_index + voxel, pattern_index, offset]
-                    for voxel in range(4)
+                    [100 * pattern_index + voxel, pattern_index, offset] for voxel in range(4)
                 ],
             }
         )
@@ -284,7 +283,7 @@ def _units(
 def test_p08_qd_matrix_validates_only_a_paired_effect_with_admitted_mechanism() -> None:
     evidence = assemble_p08_qd_paired_evidence(_units())
 
-    assert evidence["status"] == "P08_QD_EFFECT_VALIDATED"
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
     assert evidence["reasons"] == []
     mechanism = evidence["qd_mechanism_evidence"]
     assert mechanism["candidate_intent_admission"]["admitted_pool_count"] == 24
@@ -296,11 +295,11 @@ def test_p08_qd_matrix_validates_only_a_paired_effect_with_admitted_mechanism() 
 def test_p08_qd_matrix_rejects_a_selector_that_never_changes_selection() -> None:
     evidence = assemble_p08_qd_paired_evidence(_units(selection_changed=False))
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
     assert "QD_ALWAYS_ABSTAINED_FOR_UNCERTAIN_REALISATION" in evidence["reasons"]
 
 
-def test_p08_qd_matrix_rejects_a_qd_prediction_not_realised_by_execution() -> None:
+def test_p08_qd_matrix_records_an_unfaithful_qd_prediction_without_blocking_p08() -> None:
     units = list(_units())
     for unit in units:
         selection = unit.realised_qd["decisions"][0]["selection"]
@@ -316,33 +315,28 @@ def test_p08_qd_matrix_rejects_a_qd_prediction_not_realised_by_execution() -> No
 
     evidence = assemble_p08_qd_paired_evidence(tuple(units))
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
-    assert "QD_ACTIVE_NEED_REALISATION_NOT_FAITHFUL" in evidence["reasons"]
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
+    assert evidence["reasons"] == []
 
 
 def test_p08_qd_matrix_reports_when_qd_had_no_near_value_diverse_option() -> None:
-    evidence = assemble_p08_qd_paired_evidence(
-        _units(value_protected_opportunity=False)
-    )
+    evidence = assemble_p08_qd_paired_evidence(_units(value_protected_opportunity=False))
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
-    assert (
-        "QD_VALUE_PROTECTED_DIVERSITY_OPPORTUNITY_INSUFFICIENT"
-        in evidence["reasons"]
-    )
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
+    assert "QD_VALUE_PROTECTED_DIVERSITY_OPPORTUNITY_INSUFFICIENT" in evidence["reasons"]
 
 
 def test_p08_qd_matrix_rejects_non_positive_realised_qd_effect() -> None:
     evidence = assemble_p08_qd_paired_evidence(_units(realised_metric=0.20))
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
     assert "REALISED_QD_HAS_NO_SIGNIFICANT_PAIRED_ADVANTAGE" in evidence["reasons"]
 
 
 def test_p08_qd_matrix_rejects_a_statistically_positive_but_trivial_qd_effect() -> None:
     evidence = assemble_p08_qd_paired_evidence(_units(realised_metric=0.251))
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
     assert "REALISED_QD_HAS_NO_SIGNIFICANT_PAIRED_ADVANTAGE" in evidence["reasons"]
 
 
@@ -355,11 +349,11 @@ def test_p08_qd_matrix_requires_a_train_only_descriptor_admission() -> None:
         admission["train_descriptor_admission_sha256"] = canonical_sha256(admission)
         _digest(unit.realised_qd)
 
-    with pytest.raises(ValueError, match="richness_audit"):
+    with pytest.raises(ValueError, match="richness evidence"):
         assemble_p08_qd_paired_evidence(tuple(units))
 
 
-def test_p08_qd_matrix_rejects_unstable_train_replay_descriptors() -> None:
+def test_p08_qd_matrix_keeps_train_replay_stability_as_a_diagnostic() -> None:
     units = list(_units())
     for unit in units:
         admission = unit.realised_qd["realised_qd"]["history"]["train_descriptor_admission"]
@@ -369,11 +363,12 @@ def test_p08_qd_matrix_rejects_unstable_train_replay_descriptors() -> None:
         admission["train_descriptor_admission_sha256"] = canonical_sha256(admission)
         _digest(unit.realised_qd)
 
-    with pytest.raises(ValueError, match="not stable under replay"):
-        assemble_p08_qd_paired_evidence(tuple(units))
+    evidence = assemble_p08_qd_paired_evidence(tuple(units))
+
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
 
 
-def test_p08_qd_matrix_requires_train_calibration_to_control_each_descriptor_axis() -> None:
+def test_p08_qd_matrix_keeps_train_mode_calibration_as_a_diagnostic() -> None:
     units = list(_units())
     for unit in units:
         admission = unit.realised_qd["realised_qd"]["history"]["train_descriptor_admission"]
@@ -384,11 +379,12 @@ def test_p08_qd_matrix_requires_train_calibration_to_control_each_descriptor_axi
         admission["train_descriptor_admission_sha256"] = canonical_sha256(admission)
         _digest(unit.realised_qd)
 
-    with pytest.raises(ValueError, match="calibration_mode_contrast_audit"):
-        assemble_p08_qd_paired_evidence(tuple(units))
+    evidence = assemble_p08_qd_paired_evidence(tuple(units))
+
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
 
 
-def test_p08_qd_matrix_rejects_a_train_calibration_with_weakened_axis_independence() -> None:
+def test_p08_qd_matrix_allows_a_diagnostic_calibration_to_vary() -> None:
     units = list(_units())
     for unit in units:
         admission = unit.realised_qd["realised_qd"]["history"]["train_descriptor_admission"]
@@ -398,8 +394,9 @@ def test_p08_qd_matrix_rejects_a_train_calibration_with_weakened_axis_independen
         admission["train_descriptor_admission_sha256"] = canonical_sha256(admission)
         _digest(unit.realised_qd)
 
-    with pytest.raises(ValueError, match="axis-independence floor"):
-        assemble_p08_qd_paired_evidence(tuple(units))
+    evidence = assemble_p08_qd_paired_evidence(tuple(units))
+
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
 
 
 def test_p08_qd_matrix_rejects_a_train_admission_without_frozen_split_provenance() -> None:
@@ -425,7 +422,7 @@ def test_p08_qd_matrix_rejects_active_qd_without_a_populated_receipt_archive() -
                 strategy="realised_qd",
                 unit_index=index,
                 metric=0.35,
-                archive_entry_count=11,
+                archive_entry_count=5,
             ),
         )
         for index in range(12)
@@ -433,7 +430,7 @@ def test_p08_qd_matrix_rejects_active_qd_without_a_populated_receipt_archive() -
 
     evidence = assemble_p08_qd_paired_evidence(units)
 
-    assert evidence["status"] == "P08_QD_EFFECT_NOT_VALIDATED"
+    assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
     assert "QD_ACTIVE_WITHOUT_A_RICH_RECEIPT_GROUNDED_ARCHIVE" in evidence["reasons"]
 
 

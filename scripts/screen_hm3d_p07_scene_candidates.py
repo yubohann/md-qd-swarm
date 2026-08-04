@@ -3,8 +3,9 @@
 This is deliberately a cheap preliminary screen.  Official Matterport fields
 describe ground-navigation annotations; neither their floor count nor their
 area authorizes free flight.  A listed scene must still pass collision USD,
-3-D ESDF, aerial sensing, public-belief/execution-receipt, control-boundary,
-and N=4 runtime admission before it enters P07.
+3-D ESDF, public sparse-range receiver placement, vertical free-flight
+opportunity, control-boundary, and four-CF2X
+runtime admission before it enters P07.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def _candidate_row(row: dict[str, str], glb: Path) -> dict[str, Any]:
         "floor_space_m2": _positive_float(row, "floor_space"),
         "metadata_caveat": (
             "Ground-navigation metadata only; flight volume, vertical connectivity, "
-            "control margin and N=4 capacity remain unmeasured."
+            "control margin and four-CF2X capacity remain unmeasured."
         ),
     }
 
@@ -117,7 +118,7 @@ def screen_train_candidates(
             "forbidden_inference": [
                 "floor count is not vertical free-flight evidence",
                 "navigable area is not a scene side length",
-                "metadata admission is not N=4 capacity evidence",
+                "metadata admission is not four-CF2X capacity evidence",
             ],
         },
         "next_runtime_admission_order": {
@@ -130,7 +131,7 @@ def screen_train_candidates(
         "required_before_p07": [
             "collision USD and A-B-A reset",
             "3-D ESDF with control-boundary margin",
-            "aerial sensing, public-belief updates, and execution-receipt admission",
+            "public sparse-range receiver and vertical free-flight admission",
             "four legal, separated CF2X start poses and simultaneous execution",
         ],
     }

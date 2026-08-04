@@ -8,7 +8,6 @@ import pytest
 from aerocity_method.archives.qd import ArchiveSpec, DescriptorAxis, Elite, QDArchive
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.privacy import PublicBoundaryError, walk_public_payload
-from aerocity_method.contracts.registry import ThirdPartyRegistry
 from aerocity_method.contracts.snapshot import build_source_snapshot
 from aerocity_method.fragments.provenance import evaluate_provenance
 from aerocity_method.learning.rb_sf_sac import RBSFSAC, RBSFSACConfig
@@ -33,6 +32,10 @@ from aerocity_method.runtime.process_boundary import (
         "seed",
         "episode_seed",
         "target_family",
+        "target_distance",
+        "complete_mesh",
+        "private_esdf",
+        "evaluator_esdf",
     ),
 )
 def test_private_or_experimental_identity_fields_are_rejected_at_public_boundary(field):
@@ -106,27 +109,6 @@ def test_source_observation_cannot_be_rebound_across_agent(manifests, receipts, 
     assert decision.reason_code == "SOURCE_OBSERVATION_IDENTITY_MISMATCH"
 
 
-def test_third_party_admission_rejects_hidden_extra_field():
-    payload = {
-        "schema_version": "aerocity-method-m0-v1",
-        "entries": [
-            {
-                "name": "adapter",
-                "status": "admitted",
-                "paper": "paper",
-                "url": "local",
-                "commit": "abc",
-                "root_license": "MIT",
-                "role": "baseline",
-                "expected_artifacts": ["report.json"],
-                "target_truth": "hidden",
-            }
-        ],
-    }
-    with pytest.raises(ValueError, match="unexpected fields"):
-        ThirdPartyRegistry(payload)
-
-
 def test_rl_checkpoint_hash_rejects_parameter_replacement():
     config = RBSFSACConfig(context_dim=2, candidate_dim=2, hidden_dim=16)
     source = RBSFSAC(config, seed=13)
@@ -140,9 +122,7 @@ def test_rl_checkpoint_hash_rejects_parameter_replacement():
 
 def test_archive_checkpoint_hash_rejects_elite_replacement(manifests):
     archive = QDArchive(
-        ArchiveSpec(
-            (DescriptorAxis("x", 0.0, 1.0, 2), DescriptorAxis("z", 0.0, 1.0, 2))
-        )
+        ArchiveSpec((DescriptorAxis("x", 0.0, 1.0, 2), DescriptorAxis("z", 0.0, 1.0, 2)))
     )
     archive.add_or_update(
         Elite(

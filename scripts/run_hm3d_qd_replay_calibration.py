@@ -50,19 +50,17 @@ class CalibrationCase:
     case_id: str
     scene_id: str
     random_key: int
-    fleet_size: int
     runner_arguments: tuple[str, ...]
 
     @classmethod
     def from_dict(cls, payload: object) -> CalibrationCase:
         if not isinstance(payload, dict):
             raise ValueError("QD calibration case must be an object")
-        if set(payload) != {"case_id", "scene_id", "random_key", "fleet_size", "runner_arguments"}:
+        if set(payload) != {"case_id", "scene_id", "random_key", "runner_arguments"}:
             raise ValueError("QD calibration case fields are invalid")
         case_id = payload["case_id"]
         scene_id = payload["scene_id"]
         random_key = payload["random_key"]
-        fleet_size = payload["fleet_size"]
         raw_arguments = payload["runner_arguments"]
         if not isinstance(case_id, str) or not case_id:
             raise ValueError("QD calibration case_id is invalid")
@@ -70,10 +68,6 @@ class CalibrationCase:
             raise ValueError("QD calibration scene_id is invalid")
         if not isinstance(random_key, int) or isinstance(random_key, bool) or random_key < 0:
             raise ValueError("QD calibration random_key is invalid")
-        if fleet_size != FORMAL_FLEET_SIZE:
-            raise ValueError(
-                f"QD calibration fleet_size must be {FORMAL_FLEET_SIZE}"
-            )
         if not isinstance(raw_arguments, list) or not all(
             isinstance(value, str) for value in raw_arguments
         ):
@@ -81,17 +75,12 @@ class CalibrationCase:
         arguments = tuple(raw_arguments)
         if any(value in _FORBIDDEN_BASE_ARGUMENTS for value in arguments):
             raise ValueError("QD calibration runner_arguments may not override fixed replay fields")
-        if arguments.count("--scene-id") != 1 or arguments.count("--fleet-size") != 1:
-            raise ValueError(
-                "QD calibration runner_arguments must declare scene_id and fleet_size once"
-            )
+        if arguments.count("--scene-id") != 1:
+            raise ValueError("QD calibration runner_arguments must declare scene_id once")
         scene_index = arguments.index("--scene-id")
-        fleet_index = arguments.index("--fleet-size")
         if scene_index + 1 >= len(arguments) or arguments[scene_index + 1] != scene_id:
             raise ValueError("QD calibration case scene_id disagrees with runner_arguments")
-        if fleet_index + 1 >= len(arguments) or arguments[fleet_index + 1] != str(fleet_size):
-            raise ValueError("QD calibration case fleet_size disagrees with runner_arguments")
-        return cls(case_id, scene_id, random_key, fleet_size, arguments)
+        return cls(case_id, scene_id, random_key, arguments)
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,8 +119,6 @@ def _load_cases(path: Path) -> tuple[CalibrationCase, ...]:
         raise ValueError("QD replay calibration case_id values must be unique")
     if len({case.scene_id for case in cases}) < 2:
         raise ValueError("QD replay calibration must cover at least two train scenes")
-    if len({case.fleet_size for case in cases}) != 1:
-        raise ValueError("QD replay calibration history must use one fleet size")
     return cases
 
 
@@ -156,8 +143,7 @@ def build_calibration_plan(
             case=case,
             intent_mode=mode,
             repetition=repetition,
-            output_path=output_dir
-            / f"{case.case_id}__{mode}__replay{repetition + 1:02d}.json",
+            output_path=output_dir / f"{case.case_id}__{mode}__replay{repetition + 1:02d}.json",
         )
         for case in cases
         for mode in selected_modes
@@ -175,6 +161,8 @@ def _record_manifests(payload: dict[str, Any]) -> tuple[str, ...]:
         raise ValueError("QD replay calibration output is not a current P07 worker record")
     if payload.get("synthetic") is not False or payload.get("selection_partition") != "train":
         raise ValueError("QD replay calibration requires real train-partition worker records")
+    if payload.get("fleet_size") != FORMAL_FLEET_SIZE:
+        raise ValueError("QD replay calibration worker violates the formal four-CF2X contract")
     if payload.get("strategy") != "qd_calibration":
         raise ValueError("QD replay calibration output has the wrong strategy")
     qd = payload.get("realised_qd")

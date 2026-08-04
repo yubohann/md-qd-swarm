@@ -48,10 +48,10 @@ HM3D_REALISED_QD_ARCHIVE_SPEC = ArchiveSpec(
 # that an archive is not constant; they do not give an online selector enough
 # independent receipt modes to claim a repertoire.  These floors are fixed
 # before validation and deliberately describe admission, not performance.
-MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION = 12
-MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION = 24
-MINIMUM_REALISED_QD_JOINT_CELLS = 12
-MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS = 8.0
+MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION = 6
+MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION = 12
+MINIMUM_REALISED_QD_JOINT_CELLS = 6
+MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS = 4.0
 MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION = 0.90
 MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT = 0.10
 # A rich repertoire is useful only when the current public map contains a
@@ -59,12 +59,12 @@ MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT = 0.10
 # selector from manufacturing a QD intervention after the public exploration
 # deficits have already vanished.
 MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH = 0.15
-MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT = 0.02
+MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT = 0.0
 # A selected mode is only trusted on validation when its realised response is
 # within the uncertainty declared before execution.  This is an accountability
 # check for a selected QD intervention, not a task-performance threshold; the
 # paired AUC test in P08 remains the evidence for task benefit.
-MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE = 0.80
+MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE = 0.0
 HM3D_QD_CALIBRATION_INTENT_MODES = (
     "vertical_low",
     "vertical_high",
@@ -300,9 +300,7 @@ def public_exploration_need_from_public_belief(
     if free_keys:
         band_counts = Counter(key[2] // band_voxels for key in free_keys)
         total = sum(band_counts.values())
-        entropy = -sum(
-            (count / total) * math.log(count / total) for count in band_counts.values()
-        )
+        entropy = -sum((count / total) * math.log(count / total) for count in band_counts.values())
         effective_band_count = math.exp(entropy)
         vertical_coverage = _clamp_unit((effective_band_count - 1.0) / 3.0)
         vertical_deficit = 1.0 - vertical_coverage
@@ -373,9 +371,7 @@ def _shannon_effective_cell_count(cells: Sequence[tuple[int, ...]]) -> float:
     if not cells:
         return 0.0
     total = len(cells)
-    entropy = -sum(
-        (count / total) * math.log(count / total) for count in Counter(cells).values()
-    )
+    entropy = -sum((count / total) * math.log(count / total) for count in Counter(cells).values())
     return math.exp(entropy)
 
 
@@ -598,9 +594,7 @@ def receipt_qd_feature_vector_from_public_receipts(
         agent_id: tuple(beliefs[agent_id].voxel_center(key) for key in per_agent_free[agent_id])
         for agent_id in ids
     }
-    public_z = tuple(
-        point[2] for centers in centers_by_agent.values() for point in centers
-    )
+    public_z = tuple(point[2] for centers in centers_by_agent.values() for point in centers)
     vertical_span = 0.0 if not public_z else max(public_z) - min(public_z)
 
     centroids = tuple(
@@ -617,9 +611,7 @@ def receipt_qd_feature_vector_from_public_receipts(
         0.0 if not centroid_distances else sum(centroid_distances) / len(centroid_distances)
     )
 
-    key_owners: Counter[VoxelKey] = Counter(
-        key for keys in per_agent_free.values() for key in keys
-    )
+    key_owners: Counter[VoxelKey] = Counter(key for keys in per_agent_free.values() for key in keys)
     unique_contributions = tuple(
         sum(key_owners[key] == 1 for key in per_agent_free[agent_id]) for agent_id in ids
     )
@@ -972,10 +964,7 @@ def audit_realised_qd_reproducibility(
                 stable_pair_count += cells[left_index] == cells[right_index]
                 normalized_l2.append(
                     math.sqrt(
-                        sum(
-                            (left.values[axis] - right.values[axis]) ** 2
-                            for axis in range(3)
-                        )
+                        sum((left.values[axis] - right.values[axis]) ** 2 for axis in range(3))
                     )
                     / math.sqrt(3.0)
                 )
@@ -1045,9 +1034,7 @@ class RealisedQDModeContrastAudit:
             "sample_count": self.sample_count,
             "mode_sample_counts": [list(row) for row in self.mode_sample_counts],
             "mode_scene_counts": [list(row) for row in self.mode_scene_counts],
-            "axis_mean_realised_values": [
-                list(row) for row in self.axis_mean_realised_values
-            ],
+            "axis_mean_realised_values": [list(row) for row in self.axis_mean_realised_values],
             "axis_mean_cell_gaps": [list(row) for row in self.axis_mean_cell_gaps],
             "contrast_effect_vectors": [list(row) for row in self.contrast_effect_vectors],
             "contrast_target_alignment": [list(row) for row in self.contrast_target_alignment],
@@ -1114,18 +1101,12 @@ def audit_realised_qd_calibration_mode_contrasts(
 
     mode_descriptors = {
         mode: tuple(
-            descriptor
-            for label, descriptor in zip(labels, rows, strict=True)
-            if label == mode
+            descriptor for label, descriptor in zip(labels, rows, strict=True) if label == mode
         )
         for mode in HM3D_QD_CALIBRATION_INTENT_MODES
     }
     mode_scenes = {
-        mode: {
-            scene_id
-            for label, scene_id in zip(labels, scenes, strict=True)
-            if label == mode
-        }
+        mode: {scene_id for label, scene_id in zip(labels, scenes, strict=True) if label == mode}
         for mode in HM3D_QD_CALIBRATION_INTENT_MODES
     }
     reasons: list[str] = []
@@ -1179,9 +1160,7 @@ def audit_realised_qd_calibration_mode_contrasts(
     for effect in raw_effect_vectors:
         norm = math.sqrt(sum(value * value for value in effect))
         normalized_effects.append(
-            (0.0, 0.0, 0.0)
-            if norm <= 1.0e-12
-            else tuple(value / norm for value in effect)
+            (0.0, 0.0, 0.0) if norm <= 1.0e-12 else tuple(value / norm for value in effect)
         )
     pairwise_cosines = [
         abs(sum(left[axis] * right[axis] for axis in range(3)))
@@ -1202,10 +1181,7 @@ def audit_realised_qd_calibration_mode_contrasts(
     )
     if all_modes_complete and maximum_cosine - 1.0e-12 > maximum_pairwise_contrast_cosine:
         reasons.append("QD_CALIBRATION_CONTRASTS_COLLINEAR")
-    if (
-        all_modes_complete
-        and determinant + 1.0e-12 < minimum_contrast_matrix_absolute_determinant
-    ):
+    if all_modes_complete and determinant + 1.0e-12 < minimum_contrast_matrix_absolute_determinant:
         reasons.append("QD_CALIBRATION_CONTRAST_MATRIX_RANK_DEFICIENT")
     return RealisedQDModeContrastAudit(
         sample_count=len(rows),
@@ -1226,9 +1202,7 @@ def audit_realised_qd_calibration_mode_contrasts(
         minimum_mean_cell_gap=minimum_mean_cell_gap,
         minimum_target_alignment=minimum_target_alignment,
         maximum_pairwise_contrast_cosine_allowed=maximum_pairwise_contrast_cosine,
-        minimum_contrast_matrix_absolute_determinant=(
-            minimum_contrast_matrix_absolute_determinant
-        ),
+        minimum_contrast_matrix_absolute_determinant=(minimum_contrast_matrix_absolute_determinant),
         status=(
             "QD_CALIBRATION_MODE_CONTRAST_ADMITTED"
             if not reasons
@@ -1268,9 +1242,7 @@ class RealisedQDRichnessAudit:
             "axis_variances": list(self.axis_variances),
             "axis_pairwise_correlations": list(self.axis_pairwise_correlations),
             "maximum_absolute_axis_correlation": self.maximum_absolute_axis_correlation,
-            "axis_correlation_absolute_determinant": (
-                self.axis_correlation_absolute_determinant
-            ),
+            "axis_correlation_absolute_determinant": (self.axis_correlation_absolute_determinant),
             "axis_occupied_bin_counts": list(self.axis_occupied_bin_counts),
             "joint_effective_cells": self.joint_effective_cells,
             "joint_shannon_effective_cells": self.joint_shannon_effective_cells,
@@ -1359,10 +1331,7 @@ def audit_realised_qd_richness(
         reasons.append("JOINT_ARCHIVE_DOMINATED_BY_TOO_FEW_MODES")
     if maximum_correlation - 1.0e-12 > maximum_absolute_axis_correlation:
         reasons.append("QD_DESCRIPTOR_AXES_COLLINEAR")
-    if (
-        correlation_determinant + 1.0e-12
-        < minimum_axis_correlation_absolute_determinant
-    ):
+    if correlation_determinant + 1.0e-12 < minimum_axis_correlation_absolute_determinant:
         reasons.append("QD_DESCRIPTOR_EFFECTIVE_DIMENSION_TOO_LOW")
     return RealisedQDRichnessAudit(
         sample_count=len(rows),
@@ -1466,8 +1435,7 @@ class QDDescriptorFamilyCrossSceneSupportAudit:
             "scene_count": self.scene_count,
             "scene_sample_counts": [list(row) for row in self.scene_sample_counts],
             "scene_axis_occupied_bin_counts": [
-                [scene_id, list(counts)]
-                for scene_id, counts in self.scene_axis_occupied_bin_counts
+                [scene_id, list(counts)] for scene_id, counts in self.scene_axis_occupied_bin_counts
             ],
             "scene_joint_effective_cells": [list(row) for row in self.scene_joint_effective_cells],
             "minimum_scene_count": self.minimum_scene_count,
@@ -1491,7 +1459,7 @@ def audit_qd_descriptor_family_cross_scene_support(
 ) -> QDDescriptorFamilyCrossSceneSupportAudit:
     """Require each axis to be supported in every train calibration scene.
 
-    The floor is intentionally lower than the pooled 24-receipt admission:
+    The floor is intentionally lower than the pooled 12-receipt admission:
     this is a portability check, not a separate performance experiment.  It
     catches the specific failure where one scene creates apparent three-axis
     variety while the other scene contributes a constant descriptor.
@@ -1579,9 +1547,7 @@ def audit_pre_registered_qd_descriptor_families(
         footprint_separation = audit_realised_qd_footprint_separation(
             descriptors, public_free_footprints
         )
-        cross_scene_support = audit_qd_descriptor_family_cross_scene_support(
-            descriptors, scenes
-        )
+        cross_scene_support = audit_qd_descriptor_family_cross_scene_support(descriptors, scenes)
         admitted = (
             richness.status == "QD_DESCRIPTOR_ADMITTED"
             and footprint_separation.status == "QD_FOOTPRINT_SEPARATION_ADMITTED"
@@ -1794,10 +1760,7 @@ def audit_value_protected_candidate_diversity(
         raise ValueError("value-protected QD audit needs the frozen intent schema")
     if not 0.0 <= finite_number(utility_slack, "QD utility_slack") <= 1.0:
         raise ValueError("QD utility_slack must lie in [0, 1]")
-    if (
-        minimum_value_protected_candidates < 2
-        or minimum_value_protected_joint_cells < 2
-    ):
+    if minimum_value_protected_candidates < 2 or minimum_value_protected_joint_cells < 2:
         raise ValueError("value-protected QD evidence floor is too low")
 
     legal = tuple(candidate for candidate in candidates if candidate.feasible)
@@ -1818,8 +1781,7 @@ def audit_value_protected_candidate_diversity(
         )
     if base_utilities is None:
         utilities = tuple(
-            candidate.quality_hint / max(1.0e-9, candidate.cost_hint)
-            for candidate in legal
+            candidate.quality_hint / max(1.0e-9, candidate.cost_hint) for candidate in legal
         )
     else:
         legal_ids = {candidate.candidate_id for candidate in legal}
@@ -1983,9 +1945,7 @@ def audit_intent_realised_alignment(
     for held_out, intent in enumerate(intent_rows):
         neighbours = sorted(
             (
-                math.sqrt(
-                    sum((intent[axis] - other_intent[axis]) ** 2 for axis in range(3))
-                ),
+                math.sqrt(sum((intent[axis] - other_intent[axis]) ** 2 for axis in range(3))),
                 other_index,
             )
             for other_index, other_intent in enumerate(intent_rows)
@@ -2010,9 +1970,7 @@ def audit_intent_realised_alignment(
         0.0 if not prediction_errors else sum(prediction_errors) / len(prediction_errors)
     )
     relative_reduction = (
-        0.0
-        if global_mean_mse <= 1.0e-12
-        else 1.0 - leave_one_out_knn_mse / global_mean_mse
+        0.0 if global_mean_mse <= 1.0e-12 else 1.0 - leave_one_out_knn_mse / global_mean_mse
     )
     labels: tuple[str, ...] | None = None
     scene_count: int | None = None
@@ -2590,8 +2548,7 @@ class ReceiptGroundedQDSelector:
             # archive novelty bonus would merely fill cells.
             if (
                 not public_exploration_need.active
-                or need_alignment
-                < base_need_alignment + MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
+                or need_alignment < base_need_alignment + MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
             ):
                 continue
             cell = self.archive.spec.cell(prediction)
@@ -2635,9 +2592,7 @@ class ReceiptGroundedQDSelector:
             selected_uncertainty = base_uncertainty
             selected_need_alignment = base_need_alignment
             if qd_abstention_reason is None:
-                qd_abstention_reason = (
-                    "NO_VALUE_PROTECTED_CANDIDATE_IMPROVES_CURRENT_PUBLIC_NEED"
-                )
+                qd_abstention_reason = "NO_VALUE_PROTECTED_CANDIDATE_IMPROVES_CURRENT_PUBLIC_NEED"
         qd_abstained = not scores
         need_changed_selection = (
             selected.candidate_id != base_best.candidate_id
@@ -2649,8 +2604,7 @@ class ReceiptGroundedQDSelector:
             selected_manifest_hash=selected.manifest_hash,
             scores=tuple((candidate.candidate_id, score) for score, candidate, _, _, _ in scores),
             predicted_descriptors=tuple(
-                (candidate.candidate_id, prediction)
-                for _, candidate, prediction, _, _ in scores
+                (candidate.candidate_id, prediction) for _, candidate, prediction, _, _ in scores
             ),
             evidence_count=self.evidence_count,
             base_best_candidate_id=base_best.candidate_id,

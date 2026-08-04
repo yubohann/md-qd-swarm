@@ -1,7 +1,7 @@
 """Create a local two-sided PhysX collision derivative for one HM3D scan.
 
-HM3D meshes are surface scans rather than watertight solids.  RTX depth can
-render a nearby back-facing scan triangle that a one-sided PhysX ray query
+HM3D meshes are surface scans rather than watertight solids.  A sparse-range
+ray can meet a nearby back-facing scan triangle that a one-sided PhysX query
 passes through.  This tool makes a local, conservative collision derivative by
 duplicating every triangle with reverse winding.  It never modifies the source
 GLB or the original collision USD, and records exact provenance for the output.
@@ -151,7 +151,9 @@ def main() -> int:
                 "face_count_before": int(len(counts)),
                 "face_count_after": int(len(doubled_counts)),
                 "point_count": int(len(mesh.GetPointsAttr().Get())),
-                "collision_enabled": bool(UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()),
+                "collision_enabled": bool(
+                    UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
+                ),
                 "applied_schemas": sorted(applied_schemas),
             }
         )
@@ -187,7 +189,7 @@ def main() -> int:
         "meshes": mesh_rows,
         "formal_runtime_admission": False,
         "required_followups": [
-            "real RTX depth / PhysX distance consistency audit",
+            "real sparse-range ray / PhysX distance consistency audit",
             "CF2X collision replay",
             "fixed-altitude counterfactual",
         ],

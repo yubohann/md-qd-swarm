@@ -76,7 +76,7 @@ def _write_new_json(path: Path, payload: dict[str, object]) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collision-usd", type=Path, required=True)
-    parser.add_argument("--camera-positions-json", type=Path, required=True)
+    parser.add_argument("--receiver-positions-json", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resolution-m", type=float, default=0.25)
     return parser.parse_args()
@@ -88,13 +88,13 @@ def main() -> int:
 
     args = parse_args()
     collision = args.collision_usd.expanduser().resolve()
-    poses = args.camera_positions_json.expanduser().resolve()
+    poses = args.receiver_positions_json.expanduser().resolve()
     output = args.output.expanduser().resolve()
     if not collision.is_file() or not poses.is_file():
-        raise FileNotFoundError("collision USD and camera-position evidence must exist")
+        raise FileNotFoundError("collision USD and receiver-position evidence must exist")
     source = json.loads(poses.read_text(encoding="utf-8"))
     if not isinstance(source, dict) or not isinstance(source.get("views"), list):
-        raise ValueError("camera-position evidence lacks a public views list")
+        raise ValueError("receiver-position evidence lacks a public views list")
     mesh = _load_mesh(collision)
     arrays, report = build_enclosed_esdf(
         mesh,
@@ -107,16 +107,16 @@ def main() -> int:
         float(arrays["resolution_m"]),
     )
     public_positions = np.asarray(
-        [view.get("camera_position_w_m") for view in source["views"]], dtype=np.float64
+        [view.get("receiver_position_w_m") for view in source["views"]], dtype=np.float64
     )
     if public_positions.ndim != 2 or public_positions.shape[1:] != (3,):
-        raise ValueError("camera-position evidence contains an invalid public position")
+        raise ValueError("receiver-position evidence contains an invalid public position")
     _, exact_distances, _ = trimesh.proximity.closest_point(mesh, public_positions)
     rows = []
     for index, view in enumerate(source["views"]):
-        if not isinstance(view, dict) or not isinstance(view.get("camera_position_w_m"), list):
+        if not isinstance(view, dict) or not isinstance(view.get("receiver_position_w_m"), list):
             raise ValueError(f"view {index} lacks a public position")
-        position = tuple(float(value) for value in view["camera_position_w_m"])
+        position = tuple(float(value) for value in view["receiver_position_w_m"])
         assessment = field.assess(position)
         rows.append(
             {
@@ -138,7 +138,7 @@ def main() -> int:
         ),
         "scene_id": source.get("scene_id"),
         "collision_usd_sha256": _sha256(collision),
-        "camera_position_source_sha256": _sha256(poses),
+        "receiver_position_source_sha256": _sha256(poses),
         "esdf_resolution_m": field.resolution_m,
         "esdf_discretization_margin_m": field.discretization_margin_m,
         "esdf_generation_method": report["generation_method"],

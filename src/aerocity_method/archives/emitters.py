@@ -43,8 +43,7 @@ class DeterministicEmitter:
             raise ValueError("count must be a positive integer")
         legal = tuple(sorted(_legal_pool(pool), key=lambda item: item.manifest_hash))
         emitted = tuple(
-            Emission(legal[(self.cursor + index) % len(legal)], self.name)
-            for index in range(count)
+            Emission(legal[(self.cursor + index) % len(legal)], self.name) for index in range(count)
         )
         self.cursor = (self.cursor + count) % len(legal)
         return emitted
@@ -101,7 +100,4 @@ class ArchiveAwareEmitter:
             )
         scored.sort(key=lambda row: row[:-1])
         ordered = [row[-1] for row in scored]
-        return tuple(
-            Emission(ordered[index % len(ordered)], self.name) for index in range(count)
-        )
-
+        return tuple(Emission(ordered[index % len(ordered)], self.name) for index in range(count))

@@ -82,4 +82,3 @@ def test_read_json_requires_object(tmp_path):
 def test_unsupported_object_is_rejected():
     with pytest.raises(ValueError):
         canonical_sha256(object())
-

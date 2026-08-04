@@ -22,7 +22,7 @@ from aerocity_method.contracts.io import (
     require_identifier,
 )
 
-COMMUNICATION_CONTRACT_SCHEMA_VERSION = "hm3d-public-communication-contract-v1"
+COMMUNICATION_CONTRACT_SCHEMA_VERSION = "hm3d-public-communication-contract-v3"
 COMMUNICATION_MODES = frozenset(
     {"intermittent_rendezvous", "continuous_relay", "disconnected_stress"}
 )
@@ -68,6 +68,8 @@ class HM3DCommunicationContract:
             raise ValueError("unsupported HM3D public relay model")
         if finite_number(network.get("maximum_range_m"), "network.maximum_range_m") <= 0.0:
             raise ValueError("network.maximum_range_m must be positive")
+        if finite_number(network.get("telemetry_update_hz"), "network.telemetry_update_hz") <= 0.0:
+            raise ValueError("network.telemetry_update_hz must be positive")
         _boolean(network.get("line_of_sight_required"), "network.line_of_sight_required")
         for name in ("base_latency_s", "per_hop_latency_s", "loss_probability"):
             value = finite_number(network.get(name), f"network.{name}")
@@ -77,27 +79,19 @@ class HM3DCommunicationContract:
             raise ValueError("network.loss_probability must be in [0, 1]")
 
         message = _mapping(raw.get("message_policy"), "message_policy")
-        require_identifier(message.get("message_type"), "message_policy.message_type")
-        if finite_number(message.get("update_hz"), "message_policy.update_hz") <= 0.0:
-            raise ValueError("message_policy.update_hz must be positive")
+        if message.get("message_type") != "public_sparse_range_segment_delta":
+            raise ValueError("communication requires decision-boundary sparse-map deltas")
+        if message.get("aggregation") != "one_delta_per_sender_per_decision":
+            raise ValueError("communication requires one aggregate delta per sender and decision")
         if finite_number(message.get("time_to_live_s"), "message_policy.time_to_live_s") <= 0.0:
             raise ValueError("message_policy.time_to_live_s must be positive")
 
         admission = _mapping(raw.get("admission"), "admission")
         for name in (
-            "require_final_relay_connected",
             "require_all_recipient_outcomes_resolved",
-            "continuous_connectivity_required",
+            "all_telemetry_samples_connected_required",
         ):
             _boolean(admission.get(name), f"admission.{name}")
-        delivery = finite_number(
-            admission.get("minimum_delivered_recipient_fraction"),
-            "admission.minimum_delivered_recipient_fraction",
-        )
-        if not 0.0 <= delivery <= 1.0:
-            raise ValueError("minimum delivered recipient fraction must be in [0, 1]")
-        _integer(admission.get("maximum_dropped_recipient_count"), "maximum dropped count")
-        _integer(admission.get("maximum_expired_recipient_count"), "maximum expired count")
         maximum_gap = admission.get("maximum_disconnected_duration_s")
         if (
             maximum_gap is not None
@@ -106,12 +100,13 @@ class HM3DCommunicationContract:
             raise ValueError("maximum disconnected duration must be non-negative or null")
         if (
             mode == "continuous_relay"
-            and admission.get("continuous_connectivity_required") is not True
+            and admission.get("all_telemetry_samples_connected_required") is not True
         ):
-            raise ValueError("continuous_relay must require continuous connectivity")
-        if mode == "intermittent_rendezvous" and admission.get(
-            "continuous_connectivity_required"
-        ) is not False:
+            raise ValueError("continuous_relay must require all telemetry samples connected")
+        if (
+            mode == "intermittent_rendezvous"
+            and admission.get("all_telemetry_samples_connected_required") is not False
+        ):
             raise ValueError("intermittent_rendezvous must permit transient partitions")
         object.__setattr__(self, "payload", raw)
 
@@ -143,17 +138,28 @@ class HM3DCommunicationContract:
     ) -> dict[str, Any]:
         """Validate raw denominators and evaluate the frozen admission rule."""
 
+        telemetry_update_hz = finite_number(
+            communication.get("telemetry_update_hz"), "telemetry_update_hz"
+        )
+        expected_update_hz = float(self.network["telemetry_update_hz"])
+        if not math.isclose(
+            telemetry_update_hz, expected_update_hz, rel_tol=0.0, abs_tol=1.0e-12
+        ):
+            raise ValueError("worker telemetry update rate disagrees with communication contract")
         total = _integer(
-            communication.get("relay_total_step_count"), "relay_total_step_count", minimum=1
+            communication.get("relay_telemetry_sample_count"),
+            "relay_telemetry_sample_count",
+            minimum=1,
         )
         connected = _integer(
-            communication.get("relay_connected_step_count"), "relay_connected_step_count"
+            communication.get("relay_connected_telemetry_sample_count"),
+            "relay_connected_telemetry_sample_count",
         )
         if connected > total:
-            raise ValueError("relay connected steps exceed total steps")
+            raise ValueError("connected relay telemetry samples exceed total samples")
         fraction = finite_number(
-            communication.get("relay_connected_step_fraction"),
-            "relay_connected_step_fraction",
+            communication.get("relay_connected_telemetry_sample_fraction"),
+            "relay_connected_telemetry_sample_fraction",
         )
         if not math.isclose(fraction, connected / total, rel_tol=0.0, abs_tol=1.0e-12):
             raise ValueError("relay connected step fraction disagrees with raw counts")
@@ -163,8 +169,8 @@ class HM3DCommunicationContract:
             "communication.final_graph.fully_relay_connected",
         )
         longest_gap = finite_number(
-            communication.get("longest_disconnected_duration_s"),
-            "longest_disconnected_duration_s",
+            communication.get("longest_sampled_disconnected_duration_s"),
+            "longest_sampled_disconnected_duration_s",
         )
         if longest_gap < 0.0:
             raise ValueError("longest disconnected duration must be non-negative")
@@ -179,7 +185,7 @@ class HM3DCommunicationContract:
         expected = _integer(
             message_delivery.get("expected_recipient_outcomes"),
             "expected recipient outcomes",
-            minimum=1,
+            minimum=0,
         )
         resolved = _integer(
             message_delivery.get("resolved_recipient_outcomes"),
@@ -194,27 +200,17 @@ class HM3DCommunicationContract:
             raise ValueError("maximum delivery age must be non-negative")
 
         admission = _mapping(self.payload["admission"], "admission")
+        delivery_fraction = 1.0 if expected == 0 else delivered / expected
         checks = {
             "all_recipient_outcomes_resolved": (
                 resolved == expected
                 if admission["require_all_recipient_outcomes_resolved"]
                 else True
             ),
-            "minimum_delivered_recipient_fraction": (
-                delivered / expected
-                >= float(admission["minimum_delivered_recipient_fraction"])
-            ),
-            "maximum_dropped_recipient_count": (
-                dropped <= int(admission["maximum_dropped_recipient_count"])
-            ),
-            "maximum_expired_recipient_count": (
-                expired <= int(admission["maximum_expired_recipient_count"])
-            ),
-            "final_relay_connected": (
-                final_connected if admission["require_final_relay_connected"] else True
-            ),
-            "continuous_connectivity": (
-                connected == total if admission["continuous_connectivity_required"] else True
+            "all_telemetry_samples_connected": (
+                connected == total
+                if admission["all_telemetry_samples_connected_required"]
+                else True
             ),
             "maximum_disconnected_duration": (
                 longest_gap <= float(admission["maximum_disconnected_duration_s"])
@@ -226,16 +222,18 @@ class HM3DCommunicationContract:
             "contract_id": self.payload["contract_id"],
             "contract_sha256": self.digest,
             "mode": self.mode,
-            "relay_total_step_count": total,
-            "relay_connected_step_count": connected,
-            "relay_connected_step_fraction": fraction,
-            "longest_disconnected_duration_s": longest_gap,
+            "telemetry_update_hz": telemetry_update_hz,
+            "relay_telemetry_sample_count": total,
+            "relay_connected_telemetry_sample_count": connected,
+            "relay_connected_telemetry_sample_fraction": fraction,
+            "longest_sampled_disconnected_duration_s": longest_gap,
             "final_relay_connected": final_connected,
             "expected_recipient_outcomes": expected,
             "resolved_recipient_outcomes": resolved,
             "delivered_recipient_count": delivered,
             "dropped_recipient_count": dropped,
             "expired_recipient_count": expired,
+            "delivered_recipient_fraction": delivery_fraction,
             "maximum_delivery_age_s": maximum_delivery_age_s,
             "checks": checks,
             "passed": all(checks.values()),

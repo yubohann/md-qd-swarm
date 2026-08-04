@@ -1,8 +1,8 @@
 """Freeze a conservative CF2X transit-time contract from immutable P07 receipts.
 
 The script accepts only real Isaac/PhysX smoke evidence and creates a new
-calibration artifact without copying evaluator truth or observation truth
-truth, private geometry, or complete execution traces.  It is a calibration
+calibration artifact without copying evaluator-private task fields, private
+geometry, or complete execution traces.  It is a calibration
 artifact, not a P07 baseline result.
 """
 
@@ -16,6 +16,7 @@ import json
 import math
 import os
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.adapters.hm3d_baselines import ConservativeTransitTimingModel
+from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256
 
 
@@ -58,7 +60,38 @@ def _path_length_m(path: Any) -> float:
     return sum(math.dist(left, right) for left, right in zip(points[:-1], points[1:], strict=True))
 
 
-def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[str, object]:
+def _route_geometry(path: Any) -> dict[str, object]:
+    if not isinstance(path, list) or len(path) < 2:
+        raise ValueError("execution path must contain at least two points")
+    points = [tuple(float(value) for value in point) for point in path]
+    horizontal_m = sum(
+        math.dist(left[:2], right[:2])
+        for left, right in zip(points[:-1], points[1:], strict=True)
+    )
+    vertical_m = sum(
+        abs(right[2] - left[2])
+        for left, right in zip(points[:-1], points[1:], strict=True)
+    )
+    route_classes: list[str] = []
+    if horizontal_m > 0.05:
+        route_classes.append("horizontal")
+    if vertical_m > 0.05:
+        route_classes.append("vertical")
+    if len(points) > 2:
+        route_classes.append("turn")
+    if not route_classes:
+        route_classes.append("stationary")
+    return {
+        "route_classes": route_classes,
+        "horizontal_path_length_m": horizontal_m,
+        "vertical_path_length_m": vertical_m,
+        "waypoint_segment_count": len(points) - 1,
+    }
+
+
+def _controller_tracking_profile(
+    execution: dict[str, Any], source: Path, record_id: str
+) -> dict[str, object]:
     """Extract the control settings that determine receipt transit timing.
 
     This is deliberately a small, explicit contract rather than a hash of the
@@ -69,25 +102,74 @@ def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[
     calibration.
     """
 
-    engineering = payload.get("engineering_debug")
-    execution = engineering.get("execution") if isinstance(engineering, dict) else None
-    tracking = execution.get("controller_tracking") if isinstance(execution, dict) else None
+    tracking = execution.get("controller_tracking")
     if not isinstance(tracking, dict):
-        raise ValueError(f"input has no controller-tracking profile: {source}")
-    attitude_control = tracking.get("attitude_control")
-    if attitude_control != "force-rate-limited-yaw-so3-v2":
-        raise ValueError(
-            "timing calibration requires the frozen rate-limited yaw controller: "
-            f"{source}"
+        raise ValueError(f"input has no controller-tracking profile: {source}#{record_id}")
+    speed_profile = tracking.get("speed_profile")
+    if speed_profile is None:
+        # Historical proportional-controller evidence remains readable, but
+        # its profile cannot mix with either trajectory-reference ABI.
+        numeric_fields = (
+            "horizontal_approach_speed_gain_mps_per_m",
+            "waypoint_settle_speed_mps",
+            "tracking_clearance_margin_m",
         )
-    required = (
-        "maximum_yaw_rate_deg_s",
-        "horizontal_approach_speed_gain_mps_per_m",
-        "waypoint_settle_speed_mps",
-        "tracking_clearance_margin_m",
-    )
-    profile: dict[str, object] = {"attitude_control": attitude_control}
-    for key in required:
+    elif speed_profile == "braking-distance-limited-v1":
+        numeric_fields = (
+            "maximum_translational_speed_mps",
+            "maximum_translational_acceleration_mps2",
+            "velocity_error_gain_per_s",
+            "waypoint_settle_speed_mps",
+            "tracking_clearance_margin_m",
+        )
+    elif speed_profile in {
+        "time-parameterized-trapezoid-v1",
+        "time-parameterized-trapezoid-so3-v2",
+        "time-parameterized-trapezoid-so3-overdamped-v3",
+        "time-parameterized-trapezoid-so3-overdamped-v4",
+        "time-parameterized-trapezoid-so3-guarded-v5",
+    }:
+        numeric_fields = (
+            "maximum_reference_speed_mps",
+            "maximum_reference_acceleration_mps2",
+            "position_error_gain_per_s2",
+            "velocity_error_gain_per_s",
+            "maximum_feedback_acceleration_mps2",
+            "waypoint_settle_speed_mps",
+            "tracking_clearance_margin_m",
+        )
+        if speed_profile in {
+            "time-parameterized-trapezoid-so3-v2",
+            "time-parameterized-trapezoid-so3-overdamped-v3",
+            "time-parameterized-trapezoid-so3-overdamped-v4",
+            "time-parameterized-trapezoid-so3-guarded-v5",
+        }:
+            numeric_fields = (*numeric_fields, "maximum_tilt_rad")
+    else:
+        raise ValueError(
+            f"unsupported controller speed profile {speed_profile!r}: {source}#{record_id}"
+        )
+    profile: dict[str, object] = {}
+    if speed_profile is not None:
+        profile["speed_profile"] = speed_profile
+    if speed_profile in {
+        "time-parameterized-trapezoid-so3-v2",
+        "time-parameterized-trapezoid-so3-overdamped-v3",
+        "time-parameterized-trapezoid-so3-overdamped-v4",
+        "time-parameterized-trapezoid-so3-guarded-v5",
+    }:
+        attitude_control = tracking.get("attitude_control")
+        if attitude_control not in {
+            "force-yaw-so3-v1",
+            "force-rate-limited-yaw-so3-v2",
+        }:
+            raise ValueError(
+                f"unsupported attitude control {attitude_control!r}: {source}#{record_id}"
+            )
+        profile["attitude_control"] = attitude_control
+        if attitude_control == "force-rate-limited-yaw-so3-v2":
+            numeric_fields = (*numeric_fields, "maximum_yaw_rate_deg_s")
+    for key in numeric_fields:
         value = tracking.get(key)
         if isinstance(value, bool):
             raise ValueError(f"controller profile {key} must be numeric: {source}")
@@ -98,6 +180,19 @@ def _controller_tracking_profile(payload: dict[str, Any], source: Path) -> dict[
         if not math.isfinite(number) or number <= 0.0:
             raise ValueError(f"controller profile {key} must be finite and positive: {source}")
         profile[key] = number
+    for key, expected in (
+        ("intermediate_waypoint_requires_settle", False),
+        ("terminal_waypoint_requires_settle", True),
+    ):
+        value = tracking.get(key)
+        if not isinstance(value, bool):
+            raise ValueError(f"controller profile {key} must be boolean: {source}#{record_id}")
+        if value is not expected:
+            raise ValueError(
+                "controller profile uses an unsupported waypoint-settling ABI: "
+                f"{source}#{record_id}"
+            )
+        profile[key] = value
     return profile
 
 
@@ -127,7 +222,10 @@ def _finite_source_number(value: object, label: str, source: Path) -> float:
 
 
 def _validate_source_safety(
-    payload: dict[str, Any], source: Path, minimum_static_clearance_m: float
+    execution: dict[str, Any],
+    source: Path,
+    record_id: str,
+    minimum_static_clearance_m: float,
 ) -> dict[str, object]:
     """Reject every calibration input lacking a successful trace-safety receipt.
 
@@ -137,13 +235,9 @@ def _validate_source_safety(
     variants which did not write per-agent trace-clearance evidence.
     """
 
-    engineering = payload.get("engineering_debug")
-    execution = engineering.get("execution") if isinstance(engineering, dict) else None
-    if not isinstance(execution, dict):
-        raise ValueError(f"input has no execution safety diagnostics: {source}")
     trace = execution.get("static_trace_clearance")
     if not isinstance(trace, dict):
-        raise ValueError(f"input has no static trace-clearance diagnostics: {source}")
+        raise ValueError(f"input has no static trace-clearance diagnostics: {source}#{record_id}")
     if trace.get("static_clearance_contract_passed") is not True:
         raise ValueError(f"input failed static clearance contract: {source}")
     recorded_required = _finite_source_number(
@@ -189,26 +283,37 @@ def _validate_source_safety(
     }
 
 
-def _source_execution_profile(payload: dict[str, Any], source: Path) -> dict[str, object]:
+def _source_execution_profile(
+    payload: dict[str, Any], execution: dict[str, Any], source: Path, record_id: str
+) -> dict[str, object]:
     """Bind timing evidence to the controller, CF2X asset and integration ABI."""
 
     asset_hash = payload.get("cf2x_usd_sha256")
     if not isinstance(asset_hash, str) or len(asset_hash) != 64:
         raise ValueError(f"input has no CF2X asset SHA-256: {source}")
     fleet_size = payload.get("fleet_size")
-    if not isinstance(fleet_size, int) or isinstance(fleet_size, bool) or fleet_size < 1:
-        raise ValueError(f"input fleet_size must be a positive integer: {source}")
+    if fleet_size != FORMAL_FLEET_SIZE:
+        raise ValueError(
+            f"input fleet_size must equal the formal N={FORMAL_FLEET_SIZE} contract: {source}"
+        )
     return {
         "cf2x_usd_sha256": asset_hash,
         "fleet_size": fleet_size,
         "physics_dt_s": _positive_source_number(payload, "physics_dt_s", source),
         "arrival_tolerance_m": _positive_source_number(payload, "arrival_tolerance_m", source),
-        "controller_tracking": _controller_tracking_profile(payload, source),
+        "receipt_time_tolerance_s": _finite_source_number(
+            payload.get("receipt_time_tolerance_s"),
+            "receipt_time_tolerance_s",
+            source,
+        ),
+        "backend_id": execution.get("backend_id", "legacy-unrecorded-backend"),
+        "evidence_class": execution.get("evidence_class", "legacy-unrecorded-evidence"),
+        "controller_tracking": _controller_tracking_profile(execution, source, record_id),
     }
 
 
 def _source_censoring_contract(
-    payload: dict[str, Any], source: Path, action_budget_s: float
+    execution: dict[str, Any], source: Path, record_id: str, action_budget_s: float
 ) -> tuple[float, bool]:
     """Return the real execution horizon used to censor an unfinished transit.
 
@@ -219,22 +324,16 @@ def _source_censoring_contract(
     execution horizon equals the action budget.
     """
 
-    probe = payload.get("calibration_only_timeout_probe", False)
+    probe = execution.get("calibration_only_timeout_probe", False)
     if not isinstance(probe, bool):
         raise ValueError(f"calibration_only_timeout_probe must be boolean: {source}")
     deadline = _positive_source_number(
-        {"execution_deadline_s": payload.get("execution_deadline_s", action_budget_s)},
+        {"execution_deadline_s": execution.get("execution_deadline_s", action_budget_s)},
         "execution_deadline_s",
         source,
     )
-    engineering = payload.get("engineering_debug")
-    execution = engineering.get("execution") if isinstance(engineering, dict) else None
-    recorded_deadline = (
-        execution.get("execution_deadline_s") if isinstance(execution, dict) else None
-    )
-    recorded_probe = (
-        execution.get("calibration_only_timeout_probe") if isinstance(execution, dict) else None
-    )
+    recorded_deadline = execution.get("execution_deadline_s")
+    recorded_probe = execution.get("calibration_only_timeout_probe")
     if recorded_deadline is not None:
         diagnostics_deadline = _finite_source_number(
             recorded_deadline, "execution.execution_deadline_s", source
@@ -251,6 +350,70 @@ def _source_censoring_contract(
     return deadline, probe
 
 
+def _execution_records(
+    payload: dict[str, Any], source: Path
+) -> Iterable[tuple[str, float, dict[str, Any]]]:
+    schema = payload.get("schema_version")
+    if schema == "hm3d-p07-physx-execution-smoke-v1":
+        engineering = payload.get("engineering_debug")
+        execution = engineering.get("execution") if isinstance(engineering, dict) else None
+        if not isinstance(execution, dict):
+            raise ValueError(f"input has no execution diagnostics: {source}")
+        merged = dict(execution)
+        merged.setdefault("execution_deadline_s", payload.get("execution_deadline_s"))
+        merged.setdefault(
+            "calibration_only_timeout_probe", payload.get("calibration_only_timeout_probe", False)
+        )
+        yield (
+            "legacy-execution",
+            _positive_source_number(payload, "action_budget_s", source),
+            merged,
+        )
+        return
+    if schema == "hm3d-cf2x-vectorized-receipt-probe-v1":
+        clusters = payload.get("clusters")
+        if not isinstance(clusters, list) or not clusters:
+            raise ValueError(f"vectorized probe has no cluster records: {source}")
+        action_budget_s = _positive_source_number(payload, "action_budget_s", source)
+        for index, cluster in enumerate(clusters):
+            if not isinstance(cluster, dict):
+                raise ValueError(f"vectorized cluster record is malformed: {source}#{index}")
+            execution = cluster.get("execution_calibration")
+            if not isinstance(execution, dict):
+                raise ValueError(
+                    f"vectorized cluster lacks calibration evidence: {source}#{index}"
+                )
+            yield f"cluster{index}", action_budget_s, execution
+        return
+    if schema != "hm3d-p07-exploration-execution-v1":
+        raise ValueError(f"input is not a supported real P07 execution artifact: {source}")
+    decisions = payload.get("decisions")
+    if not isinstance(decisions, list) or not decisions:
+        raise ValueError(f"multi-decision P07 input has no decisions: {source}")
+    for index, decision in enumerate(decisions):
+        if not isinstance(decision, dict):
+            raise ValueError(f"P07 decision is malformed: {source}#{index}")
+        record_id = str(decision.get("decision_id", f"decision{index}"))
+        execution = decision.get("execution_calibration")
+        if not isinstance(execution, dict):
+            raise ValueError(f"P07 decision lacks calibration evidence: {source}#{record_id}")
+        if execution.get("schema_version") != "hm3d-cf2x-decision-execution-calibration-v1":
+            raise ValueError(f"P07 decision calibration schema mismatch: {source}#{record_id}")
+        recorded_hash = execution.get("summary_sha256")
+        unhashed = {key: value for key, value in execution.items() if key != "summary_sha256"}
+        if recorded_hash != canonical_sha256(unhashed):
+            raise ValueError(f"P07 decision calibration hash mismatch: {source}#{record_id}")
+        yield (
+            record_id,
+            _positive_source_number(
+                {"action_budget_s": execution.get("token_authorization_duration_s")},
+                "action_budget_s",
+                source,
+            ),
+            execution,
+        )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", action="append", required=True, type=Path)
@@ -263,12 +426,28 @@ def _parser() -> argparse.ArgumentParser:
         default=0.55,
         help="Frozen fixed tracking margin. It must be non-negative.",
     )
+    parser.add_argument(
+        "--receipt-time-tolerance-s",
+        type=float,
+        default=0.25,
+        help=(
+            "Frozen P07 receipt timing tolerance added to the physical tracking margin. "
+            "It must match every source execution profile."
+        ),
+    )
     parser.add_argument("--calibration-id", default="cf2x-hm3d-p07-r1")
     parser.add_argument(
         "--minimum-static-clearance-m",
         type=float,
         default=0.30,
         help="Physical static-mesh clearance required of every calibration trace.",
+    )
+    parser.add_argument(
+        "--require-route-class",
+        action="append",
+        choices=("horizontal", "vertical", "turn"),
+        default=None,
+        help="Require observed completed calibration routes of each named class.",
     )
     return parser
 
@@ -279,6 +458,14 @@ def main() -> int:
         raise ValueError("decision budget and observation dwell must be positive")
     if not 0.0 <= args.tracking_margin_s < args.decision_budget_s:
         raise ValueError("tracking margin must be non-negative and below the decision budget")
+    if (
+        not math.isfinite(args.receipt_time_tolerance_s)
+        or args.receipt_time_tolerance_s < 0.0
+    ):
+        raise ValueError("receipt time tolerance must be finite and non-negative")
+    combined_timing_margin_s = args.tracking_margin_s + args.receipt_time_tolerance_s
+    if combined_timing_margin_s + args.observation_dwell_s >= args.decision_budget_s:
+        raise ValueError("combined timing margin and observation dwell exhaust the decision budget")
     if not math.isfinite(args.minimum_static_clearance_m) or args.minimum_static_clearance_m <= 0.0:
         raise ValueError("minimum static clearance must be finite and positive")
     inputs = tuple(path.expanduser().resolve() for path in args.input)
@@ -288,112 +475,153 @@ def main() -> int:
         raise FileNotFoundError("a P07 receipt input is missing")
     rows: list[dict[str, object]] = []
     lower_bounds: list[dict[str, object]] = []
+    excluded_stationary: list[dict[str, object]] = []
     execution_profile: dict[str, object] | None = None
     safety_contract: dict[str, object] | None = None
     for path in inputs:
         payload = json.loads(path.read_text(encoding="utf-8"))
-        accepted_schemas = {
-            "hm3d-p07-physx-execution-smoke-v1",
-            "hm3d-p07-camera-free-exploration-execution-v1",
-        }
         if (
             not isinstance(payload, dict)
-            or payload.get("schema_version") not in accepted_schemas
             or payload.get("synthetic") is not False
             or payload.get("formal_result") is not False
         ):
-            raise ValueError(f"input is not an immutable real P07 execution receipt: {path}")
-        if (
-            payload.get("schema_version") == "hm3d-p07-camera-free-exploration-execution-v1"
-            and payload.get("status") != "P07_EXPLORATION_EXECUTION_COMPLETE"
-        ):
-            raise ValueError(f"current P07 execution receipt is not complete: {path}")
+            raise ValueError(f"input is not an immutable real P07 execution smoke: {path}")
         if "evaluator_private_task_probe" in payload:
             raise ValueError("transit calibration accepts target-free execution evidence only")
-        source_execution_profile = _source_execution_profile(payload, path)
-        if execution_profile is None:
-            execution_profile = source_execution_profile
-        elif source_execution_profile != execution_profile:
-            raise ValueError("calibration inputs use different execution profiles")
-        source_safety_contract = _validate_source_safety(
-            payload, path, args.minimum_static_clearance_m
-        )
-        if safety_contract is None:
-            safety_contract = source_safety_contract
-        elif source_safety_contract != safety_contract:
-            raise ValueError("calibration inputs use different static trace-safety contracts")
-        source_decision_budget_s = _positive_source_number(payload, "action_budget_s", path)
-        source_execution_deadline_s, calibration_only_timeout_probe = _source_censoring_contract(
-            payload, path, source_decision_budget_s
-        )
-        agents = payload.get("engineering_debug", {}).get("execution", {}).get("agents", [])
-        if not isinstance(agents, list):
-            raise ValueError(f"input has no P07 execution-agent diagnostics: {path}")
         source_hash = _sha256(path)
-        for agent in agents:
-            if not isinstance(agent, dict):
-                raise ValueError("execution agent diagnostic must be an object")
-            path_length_m = _path_length_m(agent.get("command_path_m"))
-            transit_completed_at_s = agent.get("transit_completed_at_s")
-            row = {
-                "source_file_sha256": source_hash,
-                "agent_id": agent.get("agent_id"),
-                "command_path_length_m": path_length_m,
-                "waypoint_segments": len(agent["command_path_m"]) - 1,
-                "transit_completed": agent.get("transit_completed") is True,
-                "source_decision_budget_s": source_decision_budget_s,
-                "source_execution_deadline_s": source_execution_deadline_s,
-                "calibration_only_timeout_probe": calibration_only_timeout_probe,
-            }
-            if agent.get("transit_completed") is True:
-                duration_s = float(transit_completed_at_s)
-                if not math.isfinite(duration_s) or duration_s <= args.tracking_margin_s:
-                    raise ValueError("completed transit does not exceed the tracking margin")
-                if duration_s > source_execution_deadline_s + 1.0e-9:
-                    raise ValueError("completed transit extends beyond its execution deadline")
-                row["observed_transit_seconds"] = duration_s
-                rows.append(row)
-            else:
-                # Only an explicit time-limit outcome censors a transit lower
-                # bound. Collision, out-of-bounds and executor failures are
-                # safety/implementation evidence, never speed calibration data.
-                if agent.get("transit_failure_reason") != "transit_timeout":
-                    raise ValueError("unfinished transit lacks an explicit transit_timeout reason")
-                if calibration_only_timeout_probe:
-                    if agent.get("transit_attempted") is not True:
-                        raise ValueError("timeout probe lacks a real attempted-transit receipt")
-                    attempt_end_s = _finite_source_number(
-                        agent.get("transit_attempt_actual_end_s"),
-                        "transit_attempt_actual_end_s",
-                        path,
-                    )
-                    if not math.isclose(attempt_end_s, source_execution_deadline_s, abs_tol=1.0e-9):
-                        raise ValueError(
-                            "timeout probe trace does not end at its execution deadline"
-                        )
-                lower_bounds.append(
-                    {
-                        **row,
-                        "lower_bound_transit_seconds": source_execution_deadline_s,
-                    }
+        for record_id, source_decision_budget_s, execution in _execution_records(payload, path):
+            source_execution_profile = _source_execution_profile(
+                payload, execution, path, record_id
+            )
+            if execution_profile is None:
+                execution_profile = source_execution_profile
+            elif source_execution_profile != execution_profile:
+                raise ValueError("calibration inputs use different execution profiles")
+            if not math.isclose(
+                float(source_execution_profile["receipt_time_tolerance_s"]),
+                args.receipt_time_tolerance_s,
+                abs_tol=1.0e-12,
+            ):
+                raise ValueError(
+                    "calibration receipt-time tolerance differs from the source execution profile"
                 )
+            source_safety_contract = _validate_source_safety(
+                execution, path, record_id, args.minimum_static_clearance_m
+            )
+            if safety_contract is None:
+                safety_contract = source_safety_contract
+            elif source_safety_contract != safety_contract:
+                raise ValueError("calibration inputs use different static trace-safety contracts")
+            source_execution_deadline_s, calibration_only_timeout_probe = (
+                _source_censoring_contract(
+                    execution, path, record_id, source_decision_budget_s
+                )
+            )
+            agents = execution.get("agents")
+            if not isinstance(agents, list):
+                raise ValueError(f"input has no P07 execution-agent diagnostics: {path}")
+            for agent in agents:
+                if not isinstance(agent, dict):
+                    raise ValueError("execution agent diagnostic must be an object")
+                path_length_m = _path_length_m(agent.get("command_path_m"))
+                route_geometry = agent.get("route_geometry")
+                if not isinstance(route_geometry, dict):
+                    route_geometry = _route_geometry(agent.get("command_path_m"))
+                route_classes = route_geometry.get("route_classes")
+                if not isinstance(route_classes, list) or any(
+                    route_class not in {"horizontal", "vertical", "turn", "stationary"}
+                    for route_class in route_classes
+                ):
+                    raise ValueError("execution route classification is malformed")
+                if path_length_m <= 0.05:
+                    excluded_stationary.append(
+                        {
+                            "source_file_sha256": source_hash,
+                            "source_record_id": record_id,
+                            "agent_id": agent.get("agent_id"),
+                            "reason": "stationary_hold_is_not_speed_evidence",
+                        }
+                    )
+                    continue
+                transit_completed_at_s = agent.get("transit_completed_at_s")
+                row = {
+                    "source_file_sha256": source_hash,
+                    "source_record_id": record_id,
+                    "agent_id": agent.get("agent_id"),
+                    "command_path_length_m": path_length_m,
+                    "waypoint_segments": len(agent["command_path_m"]) - 1,
+                    "route_classes": route_classes,
+                    "route_geometry": route_geometry,
+                    "transit_completed": agent.get("transit_completed") is True,
+                    "source_decision_budget_s": source_decision_budget_s,
+                    "source_execution_deadline_s": source_execution_deadline_s,
+                    "calibration_only_timeout_probe": calibration_only_timeout_probe,
+                }
+                if agent.get("transit_completed") is True:
+                    duration_s = float(transit_completed_at_s)
+                    if not math.isfinite(duration_s) or duration_s <= args.tracking_margin_s:
+                        raise ValueError("completed transit does not exceed the tracking margin")
+                    if duration_s > source_execution_deadline_s + 1.0e-9:
+                        raise ValueError("completed transit extends beyond its execution deadline")
+                    row["observed_transit_seconds"] = duration_s
+                    rows.append(row)
+                else:
+                    if agent.get("transit_failure_reason") != "transit_timeout":
+                        raise ValueError(
+                            "unfinished transit lacks an explicit transit_timeout reason"
+                        )
+                    if calibration_only_timeout_probe:
+                        if agent.get("transit_attempted") is not True:
+                            raise ValueError("timeout probe lacks a real attempted-transit receipt")
+                        attempt_end_s = _finite_source_number(
+                            agent.get("transit_attempt_actual_end_s"),
+                            "transit_attempt_actual_end_s",
+                            path,
+                        )
+                        if not math.isclose(
+                            attempt_end_s, source_execution_deadline_s, abs_tol=1.0e-9
+                        ):
+                            raise ValueError(
+                                "timeout probe trace does not end at its execution deadline"
+                            )
+                    lower_bounds.append(
+                        {
+                            **row,
+                            "lower_bound_transit_seconds": source_execution_deadline_s,
+                        }
+                    )
+    # Millimetre-scale coordinate noise must not masquerade as route-length
+    # diversity.  Calibration needs genuinely distinct centimetre-scale paths.
     unique_success_paths = {
-        (round(float(row["command_path_length_m"]), 9), int(row["waypoint_segments"]))
+        (round(float(row["command_path_length_m"]), 2), int(row["waypoint_segments"]))
         for row in rows
     }
     if len(rows) < 3 or len(unique_success_paths) < 3 or not lower_bounds:
         raise ValueError(
             "calibration needs at least three distinct completed paths and one censored timeout"
         )
-    effective_speed_mps = min(
-        float(row["command_path_length_m"])
-        / (float(row["observed_transit_seconds"]) - args.tracking_margin_s)
-        for row in rows
+    covered_route_classes = sorted(
+        {route_class for row in rows for route_class in row["route_classes"]}
     )
+    missing_route_classes = sorted(set(args.require_route_class or ()) - set(covered_route_classes))
+    if missing_route_classes:
+        raise ValueError(
+            "calibration lacks required completed route classes: "
+            + ", ".join(missing_route_classes)
+        )
+    speed_caps_mps = [
+        float(row["command_path_length_m"])
+        / (float(row["observed_transit_seconds"]) - combined_timing_margin_s)
+        for row in rows
+        if float(row["observed_transit_seconds"]) > combined_timing_margin_s
+    ]
+    if not speed_caps_mps:
+        raise ValueError("completed paths do not identify a positive transit-speed envelope")
+    effective_speed_mps = min(speed_caps_mps)
     model = ConservativeTransitTimingModel(
         calibration_id=args.calibration_id,
         effective_speed_mps=effective_speed_mps,
-        tracking_margin_s=args.tracking_margin_s,
+        tracking_margin_s=combined_timing_margin_s,
     )
     completed_checks = [
         {
@@ -404,6 +632,49 @@ def main() -> int:
         }
         for row in rows
     ]
+    for row in completed_checks:
+        if (
+            float(row["predicted_transit_seconds"])
+            + 1.0e-9
+            < float(row["observed_transit_seconds"])
+        ):
+            raise ValueError("calibrated model underestimates a completed calibration path")
+    usable_completed_checks = [
+        row
+        for row in completed_checks
+        if float(row["predicted_transit_seconds"]) + args.observation_dwell_s
+        <= args.decision_budget_s + 1.0e-9
+    ]
+    conservatively_rejected_completed_checks = [
+        {
+            **row,
+            "reason": "conservative_upper_envelope_exceeds_target_decision_budget",
+        }
+        for row in completed_checks
+        if float(row["predicted_transit_seconds"]) + args.observation_dwell_s
+        > args.decision_budget_s + 1.0e-9
+    ]
+    usable_success_lengths = {
+        round(float(row["command_path_length_m"]), 2) for row in usable_completed_checks
+    }
+    if len(usable_success_lengths) < 3:
+        raise ValueError(
+            "calibrated model leaves fewer than three distinct completed paths usable "
+            "under the target decision budget"
+        )
+    required_route_classes = set(args.require_route_class or ())
+    usable_route_classes = {
+        route_class
+        for row in usable_completed_checks
+        for route_class in row["route_classes"]
+    }
+    missing_usable_route_classes = sorted(required_route_classes - usable_route_classes)
+    if missing_usable_route_classes:
+        raise ValueError(
+            "calibrated model leaves no target-budget-usable completed route for required "
+            "classes: "
+            + ", ".join(missing_usable_route_classes)
+        )
     timeout_checks = [
         {
             **row,
@@ -413,12 +684,6 @@ def main() -> int:
         }
         for row in lower_bounds
     ]
-    if any(
-        float(row["predicted_transit_seconds"]) + args.observation_dwell_s
-        > args.decision_budget_s + 1.0e-9
-        for row in completed_checks
-    ):
-        raise ValueError("calibrated model would reject a completed calibration path")
     if not any(
         float(row["predicted_transit_seconds"]) + args.observation_dwell_s
         > float(row["source_execution_deadline_s"]) + 1.0e-9
@@ -444,11 +709,42 @@ def main() -> int:
         "static_trace_safety_contract": safety_contract,
         "decision_budget_s": args.decision_budget_s,
         "observation_dwell_s": args.observation_dwell_s,
+        "base_tracking_margin_s": args.tracking_margin_s,
+        "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "combined_timing_margin_s": combined_timing_margin_s,
         "completed_transit_checks": completed_checks,
+        "target_budget_usable_completed_checks": usable_completed_checks,
+        "conservatively_rejected_completed_checks": (
+            conservatively_rejected_completed_checks
+        ),
         "censored_timeout_checks": timeout_checks,
+        "excluded_stationary_transits": excluded_stationary,
+        "route_class_coverage": {
+            "observed": covered_route_classes,
+            "target_budget_usable": sorted(usable_route_classes),
+            "required": sorted(required_route_classes),
+        },
+        "conservative_false_negative_audit": {
+            "completed_path_count": len(completed_checks),
+            "target_budget_usable_completed_path_count": len(usable_completed_checks),
+            "conservatively_rejected_completed_path_count": len(
+                conservatively_rejected_completed_checks
+            ),
+            "interpretation": (
+                "A completed path may be rejected under the target decision budget when the "
+                "shared upper envelope is slower than that individual trace. This is a safe "
+                "false negative and is reported as candidate-availability cost."
+            ),
+        },
         "timeout_censoring_contract": (
             "A censored transit lower bound is the recorded physical execution deadline. "
-            "Calibration-only timeout probes retain no evaluator truth and cannot enter replay."
+            "Calibration-only timeout probes retain no evaluator-private fields and "
+            "cannot enter replay."
+        ),
+        "timing_margin_contract": (
+            "The model intercept is the sum of the fixed CF2X convergence margin and the "
+            "frozen P07 receipt-time tolerance. The resulting prediction remains an empirical "
+            "upper envelope of every completed calibration transit."
         ),
         "source_evidence": [
             {"path": str(path), "sha256": _sha256(path)} for path in sorted(inputs)

@@ -1,6 +1,6 @@
 """Receipt-complete concurrent execution contract for the HM3D P07 matrix.
 
-This module owns no evaluator truth and contains no simulator-specific control
+This module owns no target truth and contains no simulator-specific control
 code.  It translates a selected, authorized high-level multi-UAV manifest into
 complete ``FragmentReceipt`` records through an injected backend.  A real
 Isaac/CF2X backend must execute the whole manifest concurrently; deterministic
@@ -172,7 +172,7 @@ class HM3DManifestExecutionBackend(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class HM3DExecutionLedger:
-    """Complete P07 execution accounting, without evaluator-owned truth."""
+    """Complete P07 execution accounting, without evaluator-owned target truth."""
 
     backend_id: str
     evidence_class: str
@@ -191,7 +191,7 @@ class HM3DExecutionLedger:
     failed_fragment_count: int
     total_energy_used_j: float
     minimum_clearance_m: float
-    fragment_always_connected_fraction: float
+    fragment_connected_at_all_telemetry_samples_fraction: float
     engineering_only: bool
 
     def __post_init__(self) -> None:
@@ -220,14 +220,16 @@ class HM3DExecutionLedger:
         for name in (
             "total_energy_used_j",
             "minimum_clearance_m",
-            "fragment_always_connected_fraction",
+            "fragment_connected_at_all_telemetry_samples_fraction",
         ):
             value = finite_number(getattr(self, name), name)
             if value < 0.0:
                 raise ValueError(f"{name} must be non-negative")
             object.__setattr__(self, name, value)
-        if self.fragment_always_connected_fraction > 1.0:
-            raise ValueError("fragment_always_connected_fraction must be in [0, 1]")
+        if self.fragment_connected_at_all_telemetry_samples_fraction > 1.0:
+            raise ValueError(
+                "fragment_connected_at_all_telemetry_samples_fraction must be in [0, 1]"
+            )
         for planned_hash, trace_hash in self.trace_hashes + self.actual_path_hashes:
             require_sha256(planned_hash, "planned_fragment_hash")
             require_sha256(trace_hash, "execution_trace_or_path_hash")
@@ -259,10 +261,11 @@ class HM3DExecutionLedger:
             "reusable_fragment_count": self.reusable_fragment_count,
             "total_energy_used_j": self.total_energy_used_j,
             "minimum_clearance_m": self.minimum_clearance_m,
-            # This is a mean of fragment-level "never disconnected" booleans,
-            # not a connected-time fraction.  Keep the name explicit so a
-            # single transient partition cannot be misreported as zero uptime.
-            "fragment_always_connected_fraction": self.fragment_always_connected_fraction,
+            # This is a mean of fragment-level all-samples-connected booleans,
+            # not a connected-time fraction or a continuous-link claim.
+            "fragment_connected_at_all_telemetry_samples_fraction": (
+                self.fragment_connected_at_all_telemetry_samples_fraction
+            ),
             "engineering_only": self.engineering_only,
             "formal_result": False,
         }
@@ -405,6 +408,15 @@ def execute_hm3d_manifest(
     try:
         raw_samples = tuple(backend.execute_manifest(manifest, token))
     except Exception as error:
+        # Preserve the fail-closed unexecuted receipts while retaining the
+        # actual backend cause for an Isaac worker's immutable failure record.
+        # This is diagnostics only; no exception-derived label may reach replay.
+        diagnostics = getattr(backend, "engineering_diagnostics", None)
+        if isinstance(diagnostics, dict):
+            diagnostics["backend_exception"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+            }
         reason = f"backend_{type(error).__name__.lower()}"
         raw_samples = tuple(_unexecuted_sample(fragment, reason) for fragment in manifest.fragments)
     samples_by_hash: Mapping[str, FragmentExecutionSample] = {
@@ -458,11 +470,8 @@ def execute_hm3d_manifest(
         failed_fragment_count=len(samples) - executed,
         total_energy_used_j=sum(sample.energy_used_j for sample in samples),
         minimum_clearance_m=clearance,
-        fragment_always_connected_fraction=(
-            sum(
-                sample.communication_connected_at_every_telemetry_tick
-                for sample in samples
-            )
+        fragment_connected_at_all_telemetry_samples_fraction=(
+            sum(sample.communication_connected_at_every_telemetry_tick for sample in samples)
             / len(samples)
         ),
         engineering_only=backend.evidence_class != "real_isaac_physx_cf2x",

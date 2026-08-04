@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from aerocity_method.runtime.sensors import (
-    FORMAL_SENSOR_PILOT_MODES,
+    SENSOR_PILOT_MODES,
     SensorEntitlement,
     SensorFairnessAdmission,
     SensorProfile,
@@ -26,39 +26,7 @@ def profile(mode: str) -> SensorProfile:
             ("range_points", "source_observation_id"),
             range_enabled=True,
         )
-    if mode == "low_resolution_depth":
-        return SensorProfile(
-            "depth-low",
-            mode,
-            5.0,
-            ("transit", "observe", "dwell"),
-            ("depth", "source_observation_id"),
-            width=96,
-            height=96,
-            depth_enabled=True,
-        )
-    if mode == "depth_256":
-        return SensorProfile(
-            "depth-control",
-            mode,
-            5.0,
-            ("transit", "observe", "dwell"),
-            ("depth", "source_observation_id"),
-            width=256,
-            height=256,
-            depth_enabled=True,
-        )
-    return SensorProfile(
-        "rgbd-event",
-        mode,
-        5.0,
-        ("observe", "dwell"),
-        ("rgb", "depth", "source_observation_id"),
-        width=128,
-        height=128,
-        rgb_enabled=True,
-        depth_enabled=True,
-    )
+    raise ValueError(f"unsupported formal H15 mode: {mode}")
 
 
 def throughput_row(fleet_size: int, mode: str) -> SensorThroughputRecord:
@@ -83,16 +51,14 @@ def throughput_row(fleet_size: int, mode: str) -> SensorThroughputRecord:
         cpu_memory_mb=200.0,
         dropped_frames=0,
         observations_per_agent=observations,
-        explored_free_flight_volume_auc_time=0.5,
-        wall_clock_to_quality_s=2.0,
+        measurement_scope="throughput_only",
+        wall_clock_s=2.0,
     )
 
 
-def test_event_driven_rgbd_is_disabled_during_transit():
-    sensor = profile("event_driven_rgbd")
-    assert not sensor.due(phase="transit", elapsed_since_frame_s=10.0)
-    assert sensor.due(phase="observe", elapsed_since_frame_s=0.2)
-    assert not sensor.due(phase="dwell", elapsed_since_frame_s=0.1)
+def test_formal_sensor_contract_rejects_retired_camera_profiles():
+    with pytest.raises(ValueError, match="unsupported sensor pilot mode"):
+        SensorProfile("retired-camera", "retired_camera", 5.0, ("transit",), ("depth",))
 
 
 def test_sensor_profile_rejects_private_geometry_and_target_distance():
@@ -121,17 +87,13 @@ def test_sensor_fairness_requires_identical_entitlements():
             sensor,
             (
                 SensorEntitlement("ours", sensor.entitlement_hash),
-                SensorEntitlement("frontier", profile("depth_256").entitlement_hash),
+                SensorEntitlement("frontier", profile("physics_only").entitlement_hash),
             ),
         )
 
 
-def test_sensor_pilot_requires_camera_free_formal_modes_for_four_uavs():
-    rows = tuple(
-        throughput_row(fleet_size, mode)
-        for fleet_size in (4,)
-        for mode in FORMAL_SENSOR_PILOT_MODES
-    )
+def test_sensor_pilot_requires_the_camera_free_matrix_for_the_formal_four_cf2x_fleet():
+    rows = tuple(throughput_row(4, mode) for mode in SENSOR_PILOT_MODES)
     assert audit_sensor_throughput_pilot(rows)["status"] == "PASS"
     incomplete = audit_sensor_throughput_pilot(rows[:-1])
     assert incomplete["status"] == "RUNTIME_NOT_READY"
@@ -142,3 +104,9 @@ def test_sensor_pilot_keeps_failures_in_denominator():
     row = throughput_row(4, "sparse_range_3d")
     with pytest.raises(ValueError, match="denominator"):
         replace(row, planned_episodes=3)
+
+
+def test_sensor_pilot_rejects_task_quality_semantics():
+    row = throughput_row(4, "sparse_range_3d")
+    with pytest.raises(ValueError, match="throughput_only"):
+        replace(row, measurement_scope="task_quality")

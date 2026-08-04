@@ -25,7 +25,7 @@ _RFG_REUSE_SCOPES = frozenset({"within_scene", "same_structure", "cross_structur
 
 @dataclass(frozen=True, slots=True)
 class RFGReuseContext:
-    """Public, versioned context required before an RFG retrieval is proposed."""
+    """Public, versioned context required before an RFG retrieval can be proposed."""
 
     domain_id: str
     scene_id: str
@@ -73,8 +73,6 @@ class RFGReuseContext:
 
 @dataclass(frozen=True, slots=True)
 class RFGReuseDecision:
-    """A retrieval decision that never transfers reward labels or suffixes."""
-
     proposal_allowed: bool
     reason_code: str
     residual_replanning_required: bool
@@ -85,7 +83,7 @@ class RFGReuseDecision:
         require_identifier(self.reason_code, "reason_code")
         require_sha256(self.evidence_hash, "evidence_hash")
         if self.supervision_transfer_allowed:
-            raise ValueError("RFG reward labels require a new execution receipt")
+            raise ValueError("RFG reward labels can only come from a new execution receipt")
 
 
 def evaluate_rfg_reuse_context(
@@ -96,7 +94,7 @@ def evaluate_rfg_reuse_context(
     embedding_similarity: float | None = None,
     minimum_similarity: float = 0.0,
 ) -> RFGReuseDecision:
-    """Authorize a fragment proposal, never copied reward or an unexecuted suffix."""
+    """Authorize a fragment *proposal*, never copied reward or an unexecuted suffix."""
 
     if scope not in _RFG_REUSE_SCOPES:
         raise ValueError("unsupported RFG reuse scope")
@@ -112,6 +110,7 @@ def evaluate_rfg_reuse_context(
             "minimum_similarity": minimum,
         }
     )
+
     common_fields = (
         "domain_id",
         "controller_version",
@@ -123,8 +122,17 @@ def evaluate_rfg_reuse_context(
         return RFGReuseDecision(False, "RFG_CONTEXT_MISMATCH", True, False, evidence_hash)
     same_scene = source.scene_id == target.scene_id
     if same_scene:
-        if source.layout_hash != target.layout_hash or source.flight_space_hash != target.flight_space_hash:
-            return RFGReuseDecision(False, "RFG_SCENE_GEOMETRY_REBOUND", True, False, evidence_hash)
+        if (
+            source.layout_hash != target.layout_hash
+            or source.flight_space_hash != target.flight_space_hash
+        ):
+            return RFGReuseDecision(
+                False,
+                "RFG_SCENE_GEOMETRY_REBOUND",
+                True,
+                False,
+                evidence_hash,
+            )
         return RFGReuseDecision(True, "ALLOW_PROPOSAL", False, False, evidence_hash)
     if scope == "within_scene":
         return RFGReuseDecision(False, "RFG_CROSS_SCENE_FORBIDDEN", True, False, evidence_hash)
@@ -137,8 +145,15 @@ def evaluate_rfg_reuse_context(
             False,
             evidence_hash,
         )
+
     if embedding_similarity is None:
-        return RFGReuseDecision(False, "RFG_SIMILARITY_EVIDENCE_MISSING", True, False, evidence_hash)
+        return RFGReuseDecision(
+            False,
+            "RFG_SIMILARITY_EVIDENCE_MISSING",
+            True,
+            False,
+            evidence_hash,
+        )
     similarity = finite_number(embedding_similarity, "embedding_similarity")
     if not 0.0 <= similarity <= 1.0:
         raise ValueError("embedding_similarity must be in [0, 1]")
@@ -149,28 +164,6 @@ def evaluate_rfg_reuse_context(
         True,
         False,
         evidence_hash,
-    )
-
-
-def execution_signature(fragment: FragmentInstance) -> str:
-    """Return the public compatibility key for a realised fragment.
-
-    Episode/decision/agent identifiers are deliberately excluded: they are
-    instance provenance, not evidence that another candidate has the same
-    execution context.  Absolute timing, pose mode and context bucket remain
-    part of the key, so replay cannot silently cross a temporal or sensing
-    context shift.  The key contains no target or evaluator-private fields.
-    """
-
-    return canonical_sha256(
-        {
-            "fragment_type_hash": fragment.type_signature.digest,
-            "context_bucket": fragment.context_bucket,
-            "pose_mode": fragment.pose_mode,
-            "planned_start": fragment.planned_start,
-            "planned_end": fragment.planned_end,
-            "observation_bound": fragment.type_signature.fragment_type == "observation",
-        }
     )
 
 
@@ -226,9 +219,9 @@ def evaluate_provenance(
         return _deny("MISSING_APPLIED_FRAGMENT", receipt.digest)
     if not applied.executed:
         return _deny("APPLIED_FRAGMENT_NOT_MARKED_EXECUTED", applied.digest)
-    # A deadline-truncated transit is a real attempted trace.  Give its
-    # measured outcome priority over route-shape or timing diagnostics, and
-    # exclude it from fragment replay.
+    # A guarded route can still be physically attempted and then time out.
+    # Prefer that runtime outcome to the pre-execution guard label so a
+    # calibration ledger cannot disguise a censored trace as merely rewritten.
     if dict(receipt.outcome_fields).get("transit_timeout", 0.0) > 0.0:
         return _deny("TRANSIT_TIMEOUT", receipt.digest)
     if applied.guard_rewritten or planned.guard_rewritten:
@@ -247,8 +240,9 @@ def evaluate_provenance(
         or receipt.agent_id != planned.agent_id
     ):
         return _deny("EXECUTION_IDENTITY_MISMATCH", receipt.digest, planned.digest)
-    # Physical and guard failures have more diagnostic value than later timing
-    # mismatches.  They remain in the episode denominator but are never replay.
+    # These outcomes have more diagnostic value than a later timing mismatch.
+    # In particular, a deadline-truncated transit is a real attempted trace,
+    # not an absent action, but it must never enter replay.
     early_outcomes = dict(receipt.outcome_fields)
     if early_outcomes.get("collision", 0.0) > 0.0:
         return _deny("PHYSICAL_COLLISION", receipt.digest)
@@ -262,9 +256,10 @@ def evaluate_provenance(
         return _deny("START_TIME_MISMATCH", receipt.digest, planned.digest)
     if abs(receipt.actual_end - planned.planned_end) > time_tolerance:
         return _deny("END_TIME_MISMATCH", receipt.digest, planned.digest)
-    if abs(applied.planned_start - receipt.actual_start) > time_tolerance or abs(
-        applied.planned_end - receipt.actual_end
-    ) > time_tolerance:
+    if (
+        abs(applied.planned_start - receipt.actual_start) > time_tolerance
+        or abs(applied.planned_end - receipt.actual_end) > time_tolerance
+    ):
         return _deny("APPLIED_TIME_MISMATCH", receipt.digest, applied.digest)
     if not _path_close(planned.path, applied.path, path_tolerance):
         return _deny("APPLIED_PATH_MISMATCH", planned.digest, applied.digest)
@@ -282,11 +277,6 @@ def evaluate_provenance(
             return _deny("SOURCE_OBSERVATION_IDENTITY_MISMATCH", receipt.digest)
         if applied.source_observation_id != receipt.source_observation_id:
             return _deny("SOURCE_OBSERVATION_MISMATCH", receipt.digest, applied.digest)
-        if (
-            planned.source_observation_id is not None
-            and planned.source_observation_id != receipt.source_observation_id
-        ):
-            return _deny("PLANNED_SOURCE_OBSERVATION_MISMATCH", planned.digest, receipt.digest)
         evidence = (
             receipt.range_ok,
             receipt.fov_ok,
@@ -351,6 +341,5 @@ def receipt_to_replay(
             context_hash=manifest.context_hash,
             labels=receipt.outcome_fields,
             costs=receipt.cost_fields,
-            execution_signature=execution_signature(planned),
         ),
     )

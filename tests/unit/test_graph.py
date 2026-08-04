@@ -48,4 +48,3 @@ def test_overlapping_same_agent_creates_resource_edge(manifests):
 def test_negative_collision_tolerance_is_rejected(manifests):
     with pytest.raises(ValueError):
         build_candidate_graph(manifests, collision_tolerance=-1)
-

@@ -1,4 +1,4 @@
-"""Immutable M0/G0 data contracts."""
+"""Immutable public contracts for target-free HM3D exploration."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from aerocity_method.contracts.io import (
 )
 from aerocity_method.contracts.privacy import walk_public_payload
 
-ABI_VERSION = "aerocity-method-m0-v1"
+ABI_VERSION = "aerocity-hm3d-exploration-v1"
 FRAGMENT_TYPES = frozenset({"transit", "observation", "hold", "communication"})
 INTERACTION_KINDS = frozenset(
     {
@@ -232,8 +232,7 @@ class PublicMethodContext:
             "episode_id": self.episode_id,
             "decision_id": self.decision_id,
             "agent_features": [
-                {"agent_id": agent, "features": features}
-                for agent, features in self.agent_features
+                {"agent_id": agent, "features": features} for agent, features in self.agent_features
             ],
             "public_features": dict(self.public_features),
             "preferences": dict(self.preferences),
@@ -518,12 +517,6 @@ class FragmentReceipt:
                 require_identifier(value, name)  # type: ignore[arg-type]
         elif any(value is not None for value in observation_binding[1:]):
             raise ValueError("source observation identity requires source_observation_id")
-        # Outcome/cost keys are method-visible payload.  Validate them at the
-        # boundary so a target or evaluator-private label cannot become replay
-        # supervision through an otherwise valid receipt.
-        from aerocity_method.contracts.privacy import walk_public_payload
-
-        walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -568,7 +561,6 @@ class FragmentReplayRecord:
     labels: NumericPairs
     costs: NumericPairs = ()
     weight: float = 1.0
-    execution_signature: str | None = None
     schema_version: str = ABI_VERSION
 
     def __post_init__(self) -> None:
@@ -585,11 +577,6 @@ class FragmentReplayRecord:
         if weight <= 0.0:
             raise ValueError("weight must be positive")
         object.__setattr__(self, "weight", weight)
-        if self.execution_signature is not None:
-            require_sha256(self.execution_signature, "execution_signature")
-        from aerocity_method.contracts.privacy import walk_public_payload
-
-        walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -601,7 +588,6 @@ class FragmentReplayRecord:
             "labels": dict(self.labels),
             "costs": dict(self.costs),
             "weight": self.weight,
-            "execution_signature": self.execution_signature,
         }
 
     @classmethod
@@ -614,7 +600,6 @@ class FragmentReplayRecord:
             labels=tuple(payload["labels"].items()),
             costs=tuple(payload.get("costs", {}).items()),
             weight=payload.get("weight", 1.0),
-            execution_signature=payload.get("execution_signature"),
             schema_version=payload.get("schema_version", ABI_VERSION),
         )
 

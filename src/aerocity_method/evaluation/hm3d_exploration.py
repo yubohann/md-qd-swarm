@@ -140,9 +140,7 @@ def assemble_episode_ledger(
         attempted_messages=attempted_messages,
     )
     status = (
-        "TASK_VALID"
-        if report.final_coverage_at_budget > 0.0
-        else "TASK_INVALID_OR_UNCALIBRATED"
+        "TASK_VALID" if report.final_coverage_at_budget > 0.0 else "TASK_INVALID_OR_UNCALIBRATED"
     )
     return ExplorationEpisodeLedger(
         episode_id=episode_id,

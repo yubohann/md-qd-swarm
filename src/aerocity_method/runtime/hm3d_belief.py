@@ -8,6 +8,7 @@ idempotent, which is required for receipt-grounded replay and fragment reuse.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,6 +23,22 @@ OCCUPIED = 2
 _STATE_NAMES = {UNKNOWN: "unknown", FREE: "free", OCCUPIED: "occupied"}
 
 
+def public_free_voxel_transition(
+    before: Iterable[VoxelKey], after: Iterable[VoxelKey]
+) -> tuple[frozenset[VoxelKey], frozenset[VoxelKey]]:
+    """Return newly public-free voxels and prior free voxels revised away.
+
+    Public occupancy fusion is not monotone in the FREE state: a later
+    occupied observation is allowed to override an earlier free ray.  The
+    decision ledger therefore has to compare the fused maps on both sides of
+    the execution boundary instead of counting only this segment's raw rays.
+    """
+
+    before_keys = frozenset(tuple(int(value) for value in key) for key in before)
+    after_keys = frozenset(tuple(int(value) for value in key) for key in after)
+    return after_keys - before_keys, before_keys - after_keys
+
+
 def _point(values: tuple[float, float, float], name: str) -> Point3:
     if len(values) != 3:
         raise ValueError(f"{name} must contain three coordinates")
@@ -32,20 +49,9 @@ def _distance(left: Point3, right: Point3) -> float:
     return math.sqrt(sum((left[index] - right[index]) ** 2 for index in range(3)))
 
 
-def free_voxel_set_delta(
-    before: set[VoxelKey] | frozenset[VoxelKey],
-    after: set[VoxelKey] | frozenset[VoxelKey],
-) -> tuple[frozenset[VoxelKey], frozenset[VoxelKey]]:
-    """Return newly free and retracted-free public voxels for one update."""
-
-    before_set = frozenset(before)
-    after_set = frozenset(after)
-    return after_set - before_set, before_set - after_set
-
-
 @dataclass(frozen=True, slots=True)
 class PublicRangeRayReceipt:
-    """One public range/depth ray update with a stable source observation ID."""
+    """One public sparse-range ray update with a stable source observation ID."""
 
     observation_id: str
     agent_id: str
@@ -79,6 +85,45 @@ class PublicRangeRayReceipt:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class PublicRangeObservationFrameReceipt:
+    """One emitted sparse-range frame, without target or image semantics."""
+
+    observation_frame_id: str
+    agent_id: str
+    timestamp_s: float
+    sensor_position_m: Point3
+    ray_count: int
+
+    def __post_init__(self) -> None:
+        require_identifier(self.observation_frame_id, "observation_frame_id")
+        require_identifier(self.agent_id, "agent_id")
+        timestamp = finite_number(self.timestamp_s, "timestamp_s")
+        if timestamp < 0.0:
+            raise ValueError("timestamp_s must be non-negative")
+        if (
+            not isinstance(self.ray_count, int)
+            or isinstance(self.ray_count, bool)
+            or self.ray_count <= 0
+        ):
+            raise ValueError("ray_count must be a positive integer")
+        object.__setattr__(self, "timestamp_s", timestamp)
+        object.__setattr__(
+            self,
+            "sensor_position_m",
+            _point(self.sensor_position_m, "sensor_position_m"),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "observation_frame_id": self.observation_frame_id,
+            "agent_id": self.agent_id,
+            "timestamp_s": self.timestamp_s,
+            "sensor_position_m": self.sensor_position_m,
+            "ray_count": self.ray_count,
+        }
+
+
 @dataclass(slots=True)
 class SparseVoxelBelief:
     """Method-visible sparse occupancy map derived only from public receipts."""
@@ -90,9 +135,6 @@ class SparseVoxelBelief:
     origin_m: Point3 = (0.0, 0.0, 0.0)
     _states: dict[VoxelKey, int] = field(default_factory=dict, init=False, repr=False)
     _receipts: set[str] = field(default_factory=set, init=False, repr=False)
-    _voxel_receipts: dict[VoxelKey, set[str]] = field(
-        default_factory=dict, init=False, repr=False
-    )
     _last_timestamp_s: float = field(default=0.0, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -121,8 +163,7 @@ class SparseVoxelBelief:
         if len(key) != 3:
             raise ValueError("voxel key must be 3D")
         return tuple(
-            self.origin_m[index] + (int(key[index]) + 0.5) * self.resolution_m
-            for index in range(3)
+            self.origin_m[index] + (int(key[index]) + 0.5) * self.resolution_m for index in range(3)
         )  # type: ignore[return-value]
 
     def state(self, key: VoxelKey) -> int:
@@ -166,10 +207,8 @@ class SparseVoxelBelief:
         free_keys = keys[:-1] if receipt.hit_occupied else keys
         for key in free_keys:
             self.set_state(key, FREE)
-            self._voxel_receipts.setdefault(key, set()).add(receipt.observation_id)
         if receipt.hit_occupied:
             self.set_state(terminal, OCCUPIED)
-            self._voxel_receipts.setdefault(terminal, set()).add(receipt.observation_id)
         self._receipts.add(receipt.observation_id)
         self._last_timestamp_s = max(self._last_timestamp_s, receipt.timestamp_s)
         return True
@@ -186,8 +225,6 @@ class SparseVoxelBelief:
             raise ValueError("belief maps are not compatible for public merge")
         for key, state in other._states.items():
             self.set_state(key, state)
-        for key, observation_ids in other._voxel_receipts.items():
-            self._voxel_receipts.setdefault(key, set()).update(observation_ids)
         self._receipts.update(other._receipts)
         self._last_timestamp_s = max(self._last_timestamp_s, other._last_timestamp_s)
 
@@ -208,18 +245,6 @@ class SparseVoxelBelief:
 
     def free_keys(self) -> tuple[VoxelKey, ...]:
         return tuple(sorted(key for key, state in self._states.items() if state == FREE))
-
-    def source_observation_ids(self, key: VoxelKey) -> tuple[str, ...]:
-        """Return public receipts that support one observed voxel.
-
-        This is intentionally provenance only: it exposes no mesh, ESDF, or
-        unobserved-voxel information.  Candidate emitters use it to prove a
-        frontier came from actual range sensing rather than a hand-written
-        waypoint list.
-        """
-
-        frozen_key = tuple(int(value) for value in key)
-        return tuple(sorted(self._voxel_receipts.get(frozen_key, set())))
 
     def to_public_dict(self) -> dict[str, Any]:
         return {
@@ -255,7 +280,6 @@ __all__ = [
     "FREE",
     "OCCUPIED",
     "UNKNOWN",
-    "free_voxel_set_delta",
     "Point3",
     "PublicRangeRayReceipt",
     "SparseVoxelBelief",

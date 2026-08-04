@@ -8,7 +8,7 @@ importing City-Lite routes, controllers, targets or performance evidence.
 The module does not execute a flight and cannot produce a P07 result.  It
 builds a common set of high-level multi-UAV waypoint candidates.  A separate
 Isaac/CF2X runtime must authorize and execute one selected candidate before a
-receipt or confirmed-recall score can exist.
+real execution receipt or exploration score can exist.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import math
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import combinations
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
@@ -29,9 +30,7 @@ from aerocity_method.contracts.models import (
 from aerocity_method.contracts.privacy import walk_public_payload
 
 Point3 = tuple[float, float, float]
-BASELINE_STRATEGIES = frozenset(
-    {"random", "frontier_3d", "greedy", "auction", "strong_planner"}
-)
+BASELINE_STRATEGIES = frozenset({"random", "frontier_3d", "auction"})
 TRANSIT_TIMING_SCHEMA_VERSION = "hm3d-conservative-transit-timing-v1"
 
 
@@ -150,26 +149,13 @@ class PublicAgentPose:
 
 @dataclass(frozen=True, slots=True)
 class PublicFrontier:
-    """A public sparse-range candidate observation location.
-
-    ``boundary_frontier`` proposals are free voxels adjacent to unknown space.
-    ``ray_prefix`` proposals are short view locations lying exactly on an
-    executed sparse-range ray.  The latter retain the original ray geometry so
-    a caller cannot silently rebuild an endpoint from a later vehicle pose.
-    Both remain proposals only: the shared PhysX guard is still authoritative
-    for flight feasibility.
-    """
+    """A candidate view location extracted from public sparse-range mapping."""
 
     frontier_id: str
     position_m: Point3
     information_gain: float
     traversal_risk: float
-    source_observation_ids: tuple[str, ...] = ()
-    proposal_kind: str = "boundary_frontier"
-    source_ray_origin_m: Point3 | None = None
-    source_ray_endpoint_m: Point3 | None = None
-    cluster_id: str | None = None
-    cluster_relative_height_band: int | None = None
+    source_agent_id: str | None = None
 
     def __post_init__(self) -> None:
         require_identifier(self.frontier_id, "frontier_id")
@@ -178,42 +164,10 @@ class PublicFrontier:
         risk = finite_number(self.traversal_risk, "traversal_risk")
         if gain < 0.0 or not 0.0 <= risk <= 1.0:
             raise ValueError("frontier gain must be non-negative and risk must be in [0, 1]")
-        source_ids = tuple(sorted(set(self.source_observation_ids)))
-        for observation_id in source_ids:
-            require_identifier(observation_id, "frontier source_observation_id")
-        require_identifier(self.proposal_kind, "frontier proposal_kind")
-        ray_origin = self.source_ray_origin_m
-        ray_endpoint = self.source_ray_endpoint_m
-        if (ray_origin is None) != (ray_endpoint is None):
-            raise ValueError("frontier source-ray origin and endpoint must be supplied together")
-        if ray_origin is not None and ray_endpoint is not None:
-            origin = _point3(ray_origin, "frontier source_ray_origin_m")
-            endpoint = _point3(ray_endpoint, "frontier source_ray_endpoint_m")
-            ray = tuple(endpoint[index] - origin[index] for index in range(3))
-            ray_squared = sum(value * value for value in ray)
-            if ray_squared <= 1.0e-12:
-                raise ValueError("frontier source ray must have non-zero length")
-            position = self.position_m
-            offset = tuple(position[index] - origin[index] for index in range(3))
-            fraction = sum(offset[index] * ray[index] for index in range(3)) / ray_squared
-            projected = tuple(origin[index] + fraction * ray[index] for index in range(3))
-            deviation = _distance(position, projected)
-            if not -1.0e-9 <= fraction <= 1.0 + 1.0e-9 or deviation > 1.0e-6:
-                raise ValueError("frontier position must lie on its original source ray")
-            object.__setattr__(self, "source_ray_origin_m", origin)
-            object.__setattr__(self, "source_ray_endpoint_m", endpoint)
-        elif self.proposal_kind == "ray_prefix":
-            raise ValueError("ray-prefix frontier requires original source-ray geometry")
-        if self.cluster_id is not None:
-            require_identifier(self.cluster_id, "frontier cluster_id")
-        if self.cluster_relative_height_band is not None and (
-            not isinstance(self.cluster_relative_height_band, int)
-            or isinstance(self.cluster_relative_height_band, bool)
-        ):
-            raise ValueError("frontier cluster_relative_height_band must be an integer or None")
+        if self.source_agent_id is not None:
+            require_identifier(self.source_agent_id, "source_agent_id")
         object.__setattr__(self, "information_gain", gain)
         object.__setattr__(self, "traversal_risk", risk)
-        object.__setattr__(self, "source_observation_ids", source_ids)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -221,12 +175,7 @@ class PublicFrontier:
             "position_m": self.position_m,
             "information_gain": self.information_gain,
             "traversal_risk": self.traversal_risk,
-            "source_observation_ids": list(self.source_observation_ids),
-            "proposal_kind": self.proposal_kind,
-            "source_ray_origin_m": self.source_ray_origin_m,
-            "source_ray_endpoint_m": self.source_ray_endpoint_m,
-            "cluster_id": self.cluster_id,
-            "cluster_relative_height_band": self.cluster_relative_height_band,
+            "source_agent_id": self.source_agent_id,
         }
 
 
@@ -247,6 +196,9 @@ class PublicSearchState:
     decision_duration_s: float
     transit_timing_model: ConservativeTransitTimingModel
     observe_dwell_s: float
+    # Isolated unit fixtures retain the development contract default; every
+    # real P07 worker passes the hash-bound communication-contract value.
+    communication_range_m: float = 10.0
 
     def __post_init__(self) -> None:
         agents = tuple(sorted(self.agents, key=lambda item: item.agent_id))
@@ -263,11 +215,17 @@ class PublicSearchState:
             raise ValueError("public search state needs at least one frontier per agent")
         if len({item.frontier_id for item in frontiers}) != len(frontiers):
             raise ValueError("public search state has duplicate frontier IDs")
+        sources = {frontier.source_agent_id for frontier in frontiers}
+        if not {source for source in sources if source is not None} <= set(agent_ids):
+            raise ValueError("public frontier source must match a public agent")
         start = finite_number(self.decision_start_s, "decision_start_s")
         duration = finite_number(self.decision_duration_s, "decision_duration_s")
         dwell = finite_number(self.observe_dwell_s, "observe_dwell_s")
+        communication_range = finite_number(self.communication_range_m, "communication_range_m")
         if start < 0.0 or duration <= 0.0 or dwell <= 0.0:
             raise ValueError("decision timing and dwell must be positive")
+        if communication_range <= 0.0:
+            raise ValueError("communication_range_m must be positive")
         if not isinstance(self.transit_timing_model, ConservativeTransitTimingModel):
             raise TypeError("transit_timing_model must be a ConservativeTransitTimingModel")
         if dwell > duration:
@@ -277,6 +235,7 @@ class PublicSearchState:
         object.__setattr__(self, "decision_start_s", start)
         object.__setattr__(self, "decision_duration_s", duration)
         object.__setattr__(self, "observe_dwell_s", dwell)
+        object.__setattr__(self, "communication_range_m", communication_range)
         walk_public_payload(self.to_dict())
 
     def to_dict(self) -> dict[str, object]:
@@ -288,37 +247,7 @@ class PublicSearchState:
             "decision_duration_s": self.decision_duration_s,
             "transit_timing_model": self.transit_timing_model.to_dict(),
             "observe_dwell_s": self.observe_dwell_s,
-        }
-
-
-@dataclass(frozen=True, slots=True)
-class GuardHit:
-    """One evaluator-side ray-guard observation retained for P07 diagnosis."""
-
-    collider_class: str
-    collider_path: str | None
-    hit_distance_m: float | None
-    ignored: bool = False
-
-    def __post_init__(self) -> None:
-        require_identifier(self.collider_class, "guard collider_class")
-        if self.collider_path is not None:
-            if not isinstance(self.collider_path, str) or not self.collider_path:
-                raise ValueError("guard collider_path must be a non-empty string or None")
-        if self.hit_distance_m is not None:
-            distance = finite_number(self.hit_distance_m, "guard hit_distance_m")
-            if distance < 0.0:
-                raise ValueError("guard hit_distance_m must be non-negative")
-            object.__setattr__(self, "hit_distance_m", distance)
-        if not isinstance(self.ignored, bool):
-            raise ValueError("guard ignored flag must be boolean")
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "collider_class": self.collider_class,
-            "collider_path": self.collider_path,
-            "hit_distance_m": self.hit_distance_m,
-            "ignored": self.ignored,
+            "communication_range_m": self.communication_range_m,
         }
 
 
@@ -330,7 +259,6 @@ class GuardedPath:
     path_m: tuple[Point3, ...]
     rewritten: bool = False
     reason: str = ""
-    diagnostics: tuple[GuardHit, ...] = ()
 
     def __post_init__(self) -> None:
         path = tuple(_point3(point, "guarded_path_m") for point in self.path_m)
@@ -340,24 +268,14 @@ class GuardedPath:
             raise ValueError("guard result flags must be boolean")
         if self.reason:
             require_identifier(self.reason, "guard reason")
-        diagnostics = tuple(self.diagnostics)
-        if not all(isinstance(row, GuardHit) for row in diagnostics):
-            raise TypeError("guard diagnostics must contain GuardHit rows")
         object.__setattr__(self, "path_m", path)
-        object.__setattr__(self, "diagnostics", diagnostics)
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "legal": self.legal,
-            "path_m": self.path_m,
-            "rewritten": self.rewritten,
-            "reason": self.reason,
-            "diagnostics": [row.to_dict() for row in self.diagnostics],
-        }
 
 
 PathGuard = Callable[[str, tuple[Point3, ...]], GuardedPath]
 JointManifestGuard = Callable[[CandidateFragmentManifest], str | None]
+_HOLD_ASSIGNMENT = -1
+_MINIMUM_TEAM_ASSIGNMENT_SEARCH_BUDGET = 128
+_TEAM_ASSIGNMENT_SEARCH_BUDGET_PER_OUTPUT = 32
 
 
 def identity_path_guard(agent_id: str, path_m: tuple[Point3, ...]) -> GuardedPath:
@@ -367,73 +285,103 @@ def identity_path_guard(agent_id: str, path_m: tuple[Point3, ...]) -> GuardedPat
     return GuardedPath(legal=True, path_m=path_m)
 
 
-def _public_distinct_assignments(
+def _cyclic_assignments(
     agent_count: int, frontier_count: int, limit: int
 ) -> tuple[tuple[int, ...], ...]:
-    """Emit a deterministic, dispersion-first public assignment schedule.
+    """Produce deterministic distinct frontier assignments without truth labels."""
 
-    The first implementation used the lexicographic prefix of
-    ``itertools.permutations``.  With two local frontier clusters, that prefix
-    fixes the first agent on frontier zero while only changing the second
-    agent.  A runtime joint guard can then reject nearly every early proposal,
-    leaving no action headroom although several legal team actions exist.
+    if limit < 1:
+        raise ValueError("candidate_limit must be positive")
+    assignments: list[tuple[int, ...]] = []
+    for offset in range(frontier_count):
+        assignment = tuple(
+            (offset + agent_index) % frontier_count for agent_index in range(agent_count)
+        )
+        if len(set(assignment)) == agent_count:
+            assignments.append(assignment)
+        if len(assignments) >= limit:
+            break
+    if not assignments:
+        raise ValueError("could not build a distinct public frontier assignment")
+    return tuple(assignments)
 
-    We instead enumerate cyclic shifts of maximally dispersed index patterns
-    before less-dispersed patterns.  This is strictly a public, deterministic
-    ordering over frontier *indices*: it does not inspect geometry, guard
-    results, a selector, or evaluator truth.  Every agent therefore traverses
-    the frontier index range in the early prefix, while the subsequent runtime
-    guards remain the sole authority on feasibility.
+
+def _shared_assignments(state: PublicSearchState, limit: int) -> tuple[tuple[int, ...], ...]:
+    """Build method-neutral team assignments over every delivered public frontier.
+
+    ``source_agent_id`` records which vehicle produced a sparse-range receipt;
+    it is provenance, not task ownership.  Once that receipt is admitted to the
+    public map, every selector must be able to assign any vehicle to its
+    frontier.  Candidate guards, timing and team separation decide whether the
+    resulting route is legal.
     """
 
     if limit < 1:
-        raise ValueError("candidate proposal limit must be positive")
-    if frontier_count < agent_count:
-        raise ValueError("public candidate emission needs one distinct frontier per agent")
-    # Avoid a factorial blow-up for larger teams while retaining enough alternatives
-    # for guard rejection and behaviour-stratified selection.
-    proposal_limit = max(limit, limit * 16)
-    base_pattern = tuple(
-        (agent_index * frontier_count) // agent_count
-        for agent_index in range(agent_count)
+        raise ValueError("candidate_limit must be positive")
+    if len(state.frontiers) < len(state.agents):
+        raise ValueError("shared frontier assignment needs one frontier per agent")
+    assignments: list[tuple[int, ...]] = []
+
+    def append_once(assignment: tuple[int, ...]) -> None:
+        if assignment not in assignments and len(assignments) < limit:
+            assignments.append(assignment)
+
+    def greedy_distinct(objective: Callable[[int, int], float]) -> tuple[int, ...]:
+        unused = set(range(len(state.frontiers)))
+        selected: list[int] = []
+        for agent_index in range(len(state.agents)):
+            frontier_index = max(
+                unused,
+                key=lambda index: (objective(agent_index, index), -index),
+            )
+            selected.append(frontier_index)
+            unused.remove(frontier_index)
+        return tuple(selected)
+
+    def vertical_delta(agent_index: int, frontier_index: int) -> float:
+        return (
+            state.frontiers[frontier_index].position_m[2] - state.agents[agent_index].position_m[2]
+        )
+
+    def path_distance(agent_index: int, frontier_index: int) -> float:
+        return _distance(
+            state.agents[agent_index].position_m,
+            state.frontiers[frontier_index].position_m,
+        )
+
+    nearest = greedy_distinct(lambda agent, frontier: -path_distance(agent, frontier))
+    gain_per_distance = greedy_distinct(
+        lambda agent, frontier: (
+            state.frontiers[frontier].information_gain
+            * (1.0 - state.frontiers[frontier].traversal_risk)
+            / max(path_distance(agent, frontier), 0.25)
+        )
     )
-    if len(set(base_pattern)) != agent_count:
-        raise ValueError("could not construct distinct public frontier offsets")
+    up = greedy_distinct(vertical_delta)
+    down = greedy_distinct(lambda agent, frontier: -vertical_delta(agent, frontier))
+    level = greedy_distinct(lambda agent, frontier: -abs(vertical_delta(agent, frontier)))
+    high_gain = greedy_distinct(
+        lambda _agent, frontier: state.frontiers[frontier].information_gain
+        * (1.0 - state.frontiers[frontier].traversal_risk)
+    )
 
-    # The evenly spaced pattern comes first.  Additional strides provide
-    # deterministic assignment diversity after every agent has been exposed
-    # to the full frontier index range once.
-    patterns: list[tuple[int, ...]] = [base_pattern]
-    for stride in range(1, frontier_count):
-        pattern = tuple((agent_index * stride) % frontier_count for agent_index in range(agent_count))
-        if len(set(pattern)) == agent_count and pattern not in patterns:
-            patterns.append(pattern)
+    append_once(nearest)
+    append_once(gain_per_distance)
+    append_once(up)
+    append_once(down)
+    append_once(level)
+    append_once(high_gain)
+    append_once(tuple(up[index] if index % 2 == 0 else down[index] for index in range(len(up))))
 
-    rows: list[tuple[int, ...]] = []
-    for pattern in patterns:
-        for phase in range(frontier_count):
-            rows.append(tuple((phase + offset) % frontier_count for offset in pattern))
-            if len(rows) >= proposal_limit:
-                return tuple(rows)
-    if not rows:
-        raise ValueError("could not build a distinct public frontier assignment")
-    return tuple(rows)
-
-
-def _rejection_reason_counts(
-    candidates: Sequence[CandidateFragmentManifest],
-) -> dict[str, int]:
-    """Summarize public admission failures without suppressing their rows."""
-
-    counts: dict[str, int] = {}
-    for manifest in candidates:
-        for reason in manifest.admission_reasons:
-            counts[reason] = counts.get(reason, 0) + 1
-    return counts
-
-
-def _format_rejection_reason_counts(counts: Mapping[str, int]) -> str:
-    return ",".join(f"{reason}:{count}" for reason, count in sorted(counts.items()))
+    for assignment in _cyclic_assignments(
+        len(state.agents), len(state.frontiers), max(limit, len(state.frontiers))
+    ):
+        append_once(assignment)
+        if len(assignments) >= limit:
+            break
+    if not assignments:
+        raise ValueError("could not build shared public frontier assignments")
+    return tuple(assignments)
 
 
 def _duration_for_path(
@@ -442,86 +390,96 @@ def _duration_for_path(
     return timing_model.estimate_seconds(path_m)
 
 
-def _clip_path_to_length(
-    path_m: tuple[Point3, ...], *, maximum_length_m: float
-) -> tuple[tuple[Point3, ...], bool]:
-    """Keep the prefix of an already guarded path that fits a time slice."""
-
-    maximum = finite_number(maximum_length_m, "maximum_length_m")
-    if maximum < 0.0:
-        raise ValueError("maximum_length_m must be non-negative")
-    length = _path_length_m(path_m)
-    if length <= maximum + 1.0e-9:
-        return path_m, False
-    if maximum <= 1.0e-9:
-        return path_m, False
-    remaining = maximum
-    clipped: list[Point3] = [path_m[0]]
-    for start, end in zip(path_m[:-1], path_m[1:], strict=True):
-        segment = _distance(start, end)
-        if segment <= remaining + 1.0e-9:
-            clipped.append(end)
-            remaining -= segment
-            continue
-        fraction = remaining / segment
-        clipped.append(
-            tuple(start[index] + fraction * (end[index] - start[index]) for index in range(3))
-        )
-        return tuple(clipped), True  # type: ignore[return-value]
-    return tuple(clipped), True
-
-
-def _path_length_budget_for_window(
-    state: PublicSearchState,
+def receipt_calibrated_path_length_budget_m(
+    *,
+    decision_duration_s: float,
+    observe_dwell_s: float,
+    transit_timing_model: ConservativeTransitTimingModel,
 ) -> float:
-    """Return the largest guarded transit prefix that preserves observation dwell."""
+    """Return the reachable path length while preserving the sensing dwell.
 
-    transit_seconds = state.decision_duration_s - state.observe_dwell_s
-    usable_seconds = transit_seconds - state.transit_timing_model.tracking_margin_s
-    return max(0.0, usable_seconds * state.transit_timing_model.effective_speed_mps)
-
-
-def candidate_intent_from_public_paths(
-    paths: Sequence[Sequence[Point3]],
-) -> tuple[float, float, float]:
-    """Measure public candidate intent in the same semantics as realised-QD.
-
-    These values are only an *intent* used to retrieve nearby executed
-    receipts.  The archive is still indexed by the post-execution descriptor.
-    Keeping the axes semantically aligned is necessary but deliberately not
-    sufficient: P08 later rejects an emitter whose intended modes do not
-    predict its actual receipt-grounded modes.
+    The calibrated tracking margin is part of transit time. Receipt timestamp
+    tolerance is audit slack, not physical flight time, so it is not deducted.
     """
 
-    rows = tuple(tuple(path) for path in paths)
-    if not rows or any(len(path) < 2 for path in rows):
-        raise ValueError("candidate intent requires a non-empty transit path per agent")
-    lengths = tuple(_path_length_m(path) for path in rows)
-    total_path_m = sum(lengths)
-    vertical_path_m = sum(
-        abs(end[2] - start[2])
-        for path in rows
-        for start, end in zip(path[:-1], path[1:], strict=True)
-    )
+    duration = finite_number(decision_duration_s, "decision_duration_s")
+    dwell = finite_number(observe_dwell_s, "observe_dwell_s")
+    if duration <= 0.0 or dwell <= 0.0:
+        raise ValueError("decision duration and observation dwell must be positive")
+    usable_seconds = duration - dwell - transit_timing_model.tracking_margin_s
+    return max(0.0, usable_seconds * transit_timing_model.effective_speed_mps)
+
+
+def _path_length(path_m: Sequence[Point3]) -> float:
+    return sum(math.dist(start, end) for start, end in zip(path_m, path_m[1:], strict=False))
+
+
+def _public_candidate_intent(
+    paths_m: Sequence[Sequence[Point3]],
+    endpoints: Sequence[Point3],
+    *,
+    spatial_reference_m: float,
+) -> tuple[float, float, float]:
+    """Describe a *publicly intended* mode without treating it as realised.
+
+    These values serve only to make the candidate emitter cover different
+    possibilities and to index historical receipt evidence.  They must never
+    be used as QD archive coordinates: guard rewriting, dynamics and sensing
+    can make the realised descriptor different.
+    """
+
+    total_length_m = 0.0
+    vertical_length_m = 0.0
+    path_lengths: list[float] = []
+    for path in paths_m:
+        points = tuple(path)
+        path_length_m = _path_length(points)
+        path_lengths.append(path_length_m)
+        total_length_m += path_length_m
+        vertical_length_m += sum(
+            abs(end[2] - start[2]) for start, end in zip(points, points[1:], strict=False)
+        )
     vertical_motion_intent = (
-        0.0 if total_path_m <= 1.0e-12 else vertical_path_m / total_path_m
+        0.0 if total_length_m <= 1.0e-12 else vertical_length_m / total_length_m
     )
-    endpoints = tuple(path[-1] for path in rows)
-    distances = tuple(
-        _distance(left, right)
+
+    reference = finite_number(spatial_reference_m, "spatial_reference_m")
+    if reference <= 0.0:
+        raise ValueError("spatial_reference_m must be positive")
+    pair_distances = [
+        math.dist(left, right)
         for index, left in enumerate(endpoints)
         for right in endpoints[index + 1 :]
+    ]
+    mean_pair_distance_m = 0.0 if not pair_distances else sum(pair_distances) / len(pair_distances)
+    endpoint_dispersion_intent = min(1.0, max(0.0, mean_pair_distance_m / reference))
+
+    # A formation that sends every vehicle in the same direction can have
+    # balanced path lengths and still observe the same corridor.  Directional
+    # complementarity instead measures the public planned displacement vectors
+    # before execution; its only authority is to retrieve receipt-backed
+    # history.  The realised archive uses observation complementarity below.
+    directions: list[Point3] = []
+    for path in paths_m:
+        start, end = path[0], path[-1]
+        vector = tuple(end[axis] - start[axis] for axis in range(3))
+        norm = math.sqrt(sum(value * value for value in vector))
+        direction = (0.0, 0.0, 0.0) if norm <= 1.0e-12 else tuple(value / norm for value in vector)
+        directions.append(direction)
+    directional_distances = [
+        (1.0 - sum(left[axis] * right[axis] for axis in range(3))) / 2.0
+        for index, left in enumerate(directions)
+        for right in directions[index + 1 :]
+    ]
+    directional_complementarity_intent = (
+        0.0
+        if not directional_distances
+        else sum(directional_distances) / len(directional_distances)
     )
-    mean_endpoint_distance_m = (
-        0.0 if not distances else sum(distances) / len(distances)
-    )
-    endpoint_dispersion_intent = mean_endpoint_distance_m / (mean_endpoint_distance_m + 1.0)
-    maximum_length = max(lengths)
-    transit_balance_intent = 0.0 if maximum_length <= 1.0e-12 else min(lengths) / maximum_length
     return (
         min(1.0, max(0.0, vertical_motion_intent)),
-        min(1.0, max(0.0, endpoint_dispersion_intent)),
-        min(1.0, max(0.0, transit_balance_intent)),
+        endpoint_dispersion_intent,
+        min(1.0, max(0.0, directional_complementarity_intent)),
     )
 
 
@@ -533,60 +491,48 @@ def _manifest_for_assignment(
     candidate_index: int,
 ) -> CandidateFragmentManifest:
     fragments: list[FragmentInstance] = []
-    transit_paths: list[tuple[Point3, ...]] = []
+    endpoints: list[Point3] = []
+    guarded_paths: list[tuple[Point3, ...]] = []
     total_cost = 0.0
     total_quality = 0.0
     feasible = True
     admission_reasons: list[str] = []
     duration_limit = state.decision_duration_s
-    path_length_budget_m = _path_length_budget_for_window(state)
     for agent_index, (agent, frontier_index) in enumerate(
         zip(state.agents, assignment, strict=True)
     ):
-        frontier = state.frontiers[frontier_index]
-        guarded = guard(agent.agent_id, (agent.position_m, frontier.position_m))
-        clipped_path, budget_trimmed = (
-            _clip_path_to_length(guarded.path_m, maximum_length_m=path_length_budget_m)
-            if guarded.legal
-            else (guarded.path_m, False)
-        )
-        if budget_trimmed:
-            guarded = replace(guarded, path_m=clipped_path, rewritten=True)
+        holding = frontier_index == _HOLD_ASSIGNMENT
+        frontier = None if holding else state.frontiers[frontier_index]
+        target = agent.position_m if holding else frontier.position_m
+        guarded = guard(agent.agent_id, (agent.position_m, target))
         travel_s = _duration_for_path(guarded.path_m, state.transit_timing_model)
         arrival_s = state.decision_start_s + travel_s
+        minimum_observation_end_s = arrival_s + state.observe_dwell_s
         decision_end_s = state.decision_start_s + duration_limit
-        # A high-level selection owns its whole time slice.  Once a vehicle
-        # reaches a legal public frontier it keeps sensing there until the
-        # common decision boundary, rather than silently ending the episode
-        # after one short dwell.  The minimum dwell remains the feasibility
-        # condition; the extended dwell yields real range, communication and
-        # energy receipts for the rest of the physically charged interval.
-        within_window = arrival_s + state.observe_dwell_s <= decision_end_s + 1.0e-9
-        observation_end_s = max(decision_end_s, arrival_s + state.observe_dwell_s)
+        within_window = minimum_observation_end_s <= decision_end_s + 1.0e-9
         legal = guarded.legal and within_window
         feasible = feasible and legal
         if not guarded.legal:
             admission_reasons.append(guarded.reason or "static_path_rejected")
         if not within_window:
             admission_reasons.append("decision_window_exceeded")
+        # A selected fleet stays in the real PhysX episode through the common
+        # decision window. Once a legal route has arrived and completed the
+        # minimum dwell, sparse range remains enabled at that public pose.
+        # This prevents short transits from consuming only a fraction of the
+        # physical-time budget before AUC is evaluated on the full horizon.
+        observation_end_s = decision_end_s if legal else minimum_observation_end_s
         endpoint = guarded.path_m[-1]
-        transit_paths.append(guarded.path_m)
+        endpoints.append(endpoint)
+        guarded_paths.append(guarded.path_m)
         total_cost += travel_s
-        full_path_length_m = _distance(agent.position_m, frontier.position_m)
-        traversed_path_length_m = _path_length_m(guarded.path_m)
-        public_progress = (
-            0.0
-            if full_path_length_m <= 1.0e-9
-            else min(1.0, traversed_path_length_m / full_path_length_m)
-        )
-        total_quality += (
-            frontier.information_gain * (1.0 - frontier.traversal_risk) * public_progress
-        )
+        if frontier is not None:
+            total_quality += frontier.information_gain * (1.0 - frontier.traversal_risk)
         common_features = (
             ("frontier_rank", frontier_index),
             ("guard_rewritten", guarded.rewritten),
-            ("budget_trimmed", budget_trimmed),
             ("vertical_delta_m", endpoint[2] - agent.position_m[2]),
+            ("assignment_role", "hold" if holding else "explore"),
         )
         fragments.append(
             FragmentInstance(
@@ -607,7 +553,11 @@ def _manifest_for_assignment(
             FragmentInstance(
                 instance_fragment_id=f"candidate{candidate_index}-agent{agent_index}-observe",
                 type_signature=FragmentTypeSignature(
-                    "observation", (("frontier_rank", frontier_index),)
+                    "observation",
+                    (
+                        ("frontier_rank", frontier_index),
+                        ("assignment_role", "hold" if holding else "explore"),
+                    ),
                 ),
                 episode_id=state.context.episode_id,
                 decision_id=state.context.decision_id,
@@ -616,11 +566,17 @@ def _manifest_for_assignment(
                 planned_end=observation_end_s,
                 path=(endpoint,),
                 pose_mode="dwell",
-                context_bucket="hm3d-public-frontier",
+                context_bucket=(
+                    "hm3d-public-hold" if holding else "hm3d-public-frontier"
+                ),
                 guard_rewritten=guarded.rewritten,
             )
         )
-    descriptor = candidate_intent_from_public_paths(transit_paths)
+    descriptor = _public_candidate_intent(
+        guarded_paths,
+        endpoints,
+        spatial_reference_m=state.communication_range_m,
+    )
     return CandidateFragmentManifest(
         candidate_id=f"hm3d-public-candidate-{candidate_index}",
         context_hash=state.context.digest,
@@ -629,81 +585,247 @@ def _manifest_for_assignment(
         feasible=feasible,
         quality_hint=total_quality,
         cost_hint=total_cost,
-        source="hm3d-public-candidate-pool-v1",
+        source="hm3d-public-candidate-pool-v3",
         admission_reasons=tuple(admission_reasons),
     )
 
 
-def _intent_cell(descriptor: Sequence[float], *, bins: int = 4) -> tuple[int, int, int]:
-    if len(descriptor) != 3:
-        raise ValueError("candidate intent must have exactly three axes")
-    return tuple(
-        min(bins - 1, max(0, int(float(value) * bins))) for value in descriptor
-    )  # type: ignore[return-value]
+def _feasibility_first_assignments(
+    state: PublicSearchState,
+    guard: PathGuard,
+    *,
+    candidate_limit: int,
+) -> tuple[tuple[int, ...], ...]:
+    """Build a bounded, diverse set of assignments from individually legal edges.
 
+    A bounded list of geometric assignments can be entirely infeasible even
+    when a valid matching exists elsewhere in the public frontier graph.  The
+    shared action authority therefore checks every public robot--frontier edge
+    first and includes a guarded stationary observation edge.  It then retains
+    public utility and descriptor extremes plus deterministic legal matchings.
 
-def _public_utility(manifest: CandidateFragmentManifest) -> float:
-    return manifest.quality_hint / max(manifest.cost_hint, 1.0e-9)
-
-
-def _intent_distance(
-    left: Sequence[float], right: Sequence[float]
-) -> float:
-    return math.sqrt(sum((left[index] - right[index]) ** 2 for index in range(3)))
-
-
-def _select_behaviour_stratified_candidates(
-    candidates: Sequence[CandidateFragmentManifest], *, limit: int
-) -> tuple[CandidateFragmentManifest, ...]:
-    """Keep public candidates that expose genuinely different team intents.
-
-    This is an emitter operation, not archive admission: the selected routes
-    remain only planned intents until a real receipt is collected.  Infeasible
-    proposals are retained only when needed to expose runtime rejection in the
-    shared denominator; legal alternatives are always preferred.
+    Materialising every distinct team permutation is not acceptable: with four
+    vehicles and F frontiers it grows as P(F, 4), even though the public output
+    contains only ``candidate_limit`` rows.  The fixed search budget is shared
+    by every selector and depends only on that output limit, never on a method
+    score or evaluator truth.
     """
 
-    if limit < 1:
+    if candidate_limit < 1:
         raise ValueError("candidate_limit must be positive")
-    remaining = list(candidates)
-    selected: list[CandidateFragmentManifest] = []
-    occupied_cells: set[tuple[int, int, int]] = set()
-    occupied_axis_bins: list[set[int]] = [set(), set(), set()]
-    while remaining and len(selected) < limit:
-        def rank(manifest: CandidateFragmentManifest) -> tuple[object, ...]:
-            cell = _intent_cell(manifest.planned_descriptor)
-            axis_novelty = sum(
-                bin_index not in occupied_axis_bins[axis]
-                for axis, bin_index in enumerate(cell)
-            )
-            cell_novelty = 1 if cell not in occupied_cells else 0
-            distance = (
-                1.0
-                if not selected
-                else min(
-                    _intent_distance(manifest.planned_descriptor, row.planned_descriptor)
-                    for row in selected
-                )
-            )
-            # ``feasible`` is known from the public guard, while quality/cost
-            # are public candidate estimates.  No evaluator truth is used.
-            return (
-                float(manifest.feasible),
-                float(cell_novelty),
-                float(axis_novelty),
-                distance,
-                _public_utility(manifest),
-                manifest.candidate_id,
-            )
+    assignment_limit = max(
+        _MINIMUM_TEAM_ASSIGNMENT_SEARCH_BUDGET,
+        candidate_limit * _TEAM_ASSIGNMENT_SEARCH_BUDGET_PER_OUTPUT,
+    )
 
-        chosen = max(remaining, key=rank)
-        remaining.remove(chosen)
-        selected.append(chosen)
-        cell = _intent_cell(chosen.planned_descriptor)
-        occupied_cells.add(cell)
-        for axis, bin_index in enumerate(cell):
-            occupied_axis_bins[axis].add(bin_index)
-    return tuple(selected)
+    guarded_edges: dict[tuple[int, int], GuardedPath] = {}
+    choices: list[tuple[int, ...]] = []
+    for agent_index, agent in enumerate(state.agents):
+        legal: list[int] = []
+        for frontier_index, frontier in enumerate(state.frontiers):
+            direct_lower_bound = (agent.position_m, frontier.position_m)
+            if (
+                state.decision_start_s
+                + _duration_for_path(direct_lower_bound, state.transit_timing_model)
+                + state.observe_dwell_s
+                > state.decision_start_s + state.decision_duration_s + 1.0e-9
+            ):
+                # Any guarded route is at least as long as the direct Euclidean
+                # segment.  Rejecting an impossible lower bound avoids an
+                # expensive routed collision query without removing a feasible
+                # edge from the shared candidate graph.
+                continue
+            guarded = guard(agent.agent_id, (agent.position_m, frontier.position_m))
+            guarded_edges[(agent_index, frontier_index)] = guarded
+            within_window = (
+                state.decision_start_s
+                + _duration_for_path(guarded.path_m, state.transit_timing_model)
+                + state.observe_dwell_s
+                <= state.decision_start_s + state.decision_duration_s + 1.0e-9
+            )
+            if guarded.legal and within_window:
+                legal.append(frontier_index)
+        hold = guard(agent.agent_id, (agent.position_m, agent.position_m))
+        guarded_edges[(agent_index, _HOLD_ASSIGNMENT)] = hold
+        hold_within_window = (
+            state.decision_start_s
+            + _duration_for_path(hold.path_m, state.transit_timing_model)
+            + state.observe_dwell_s
+            <= state.decision_start_s + state.decision_duration_s + 1.0e-9
+        )
+        if hold.legal and hold_within_window:
+            legal.append(_HOLD_ASSIGNMENT)
+        if not legal:
+            raise ValueError(f"public guard exposes no movement or hold edge for {agent.agent_id}")
+        choices.append(tuple(legal))
+
+    assignments: list[tuple[int, ...]] = []
+    seen: set[tuple[int, ...]] = set()
+
+    def append_if_legal(assignment: tuple[int, ...], *, limit: int) -> None:
+        if len(assignments) >= limit or assignment in seen:
+            return
+        if len(assignment) != len(state.agents):
+            return
+        explored = tuple(index for index in assignment if index != _HOLD_ASSIGNMENT)
+        if not explored or len(explored) != len(set(explored)):
+            return
+        if any(index not in choices[agent] for agent, index in enumerate(assignment)):
+            return
+        seen.add(assignment)
+        assignments.append(assignment)
+
+    def edge_distance(agent_index: int, frontier_index: int) -> float:
+        return _path_length(guarded_edges[(agent_index, frontier_index)].path_m)
+
+    def edge_gain(frontier_index: int) -> float:
+        frontier = state.frontiers[frontier_index]
+        return frontier.information_gain * (1.0 - frontier.traversal_risk)
+
+    def vertical_delta(agent_index: int, frontier_index: int) -> float:
+        return (
+            guarded_edges[(agent_index, frontier_index)].path_m[-1][2]
+            - state.agents[agent_index].position_m[2]
+        )
+
+    def greedy_legal(objective: Callable[[int, int], float]) -> tuple[int, ...]:
+        used: set[int] = set()
+        selected: list[int] = []
+        for agent_index, legal_choices in enumerate(choices):
+            available = tuple(
+                index
+                for index in legal_choices
+                if index != _HOLD_ASSIGNMENT and index not in used
+            )
+            if not available:
+                selected.append(_HOLD_ASSIGNMENT)
+                continue
+            frontier_index = max(
+                available,
+                key=lambda index: (objective(agent_index, index), -index),
+            )
+            selected.append(frontier_index)
+            used.add(frontier_index)
+        return tuple(selected)
+
+    objectives: tuple[Callable[[int, int], float], ...] = (
+        lambda agent, frontier: -edge_distance(agent, frontier),
+        lambda agent, frontier: edge_gain(frontier)
+        / max(edge_distance(agent, frontier), 0.25),
+        vertical_delta,
+        lambda agent, frontier: -vertical_delta(agent, frontier),
+        lambda agent, frontier: -abs(vertical_delta(agent, frontier)),
+        lambda _agent, frontier: edge_gain(frontier),
+        lambda agent, frontier: (
+            vertical_delta(agent, frontier)
+            if agent % 2 == 0
+            else -vertical_delta(agent, frontier)
+        ),
+    )
+    seed_limit = assignment_limit // 2
+    for objective in objectives:
+        base = greedy_legal(objective)
+        append_if_legal(base, limit=seed_limit)
+        for hold_count in range(1, min(2, len(state.agents) - 1) + 1):
+            for held_agents in combinations(range(len(state.agents)), hold_count):
+                held = tuple(
+                    _HOLD_ASSIGNMENT if index in held_agents else frontier
+                    for index, frontier in enumerate(base)
+                )
+                append_if_legal(held, limit=seed_limit)
+
+    ordered_choices = tuple(
+        tuple(
+            sorted(
+                legal_choices,
+                key=lambda frontier: (
+                    frontier == _HOLD_ASSIGNMENT,
+                    0.0
+                    if frontier == _HOLD_ASSIGNMENT
+                    else -edge_gain(frontier)
+                    / max(edge_distance(agent_index, frontier), 0.25),
+                    frontier,
+                ),
+            )
+        )
+        for agent_index, legal_choices in enumerate(choices)
+    )
+
+    def extend(prefix: tuple[int, ...], used_frontiers: frozenset[int]) -> None:
+        if len(assignments) >= assignment_limit:
+            return
+        agent_index = len(prefix)
+        if agent_index == len(state.agents):
+            append_if_legal(prefix, limit=assignment_limit)
+            return
+        for frontier_index in ordered_choices[agent_index]:
+            if frontier_index != _HOLD_ASSIGNMENT and frontier_index in used_frontiers:
+                continue
+            extend(
+                prefix + (frontier_index,),
+                (
+                    used_frontiers
+                    if frontier_index == _HOLD_ASSIGNMENT
+                    else used_frontiers | {frontier_index}
+                ),
+            )
+            if len(assignments) >= assignment_limit:
+                return
+
+    extend((), frozenset())
+    if not assignments:
+        raise ValueError("public feasible-edge graph has no non-trivial team matching")
+
+    def assignment_metrics(assignment: tuple[int, ...]) -> tuple[float, ...]:
+        paths = tuple(
+            guarded_edges[(agent_index, frontier_index)].path_m
+            for agent_index, frontier_index in enumerate(assignment)
+        )
+        endpoints = tuple(path[-1] for path in paths)
+        descriptor = _public_candidate_intent(
+            paths,
+            endpoints,
+            spatial_reference_m=state.communication_range_m,
+        )
+        quality = sum(
+            state.frontiers[frontier_index].information_gain
+            * (1.0 - state.frontiers[frontier_index].traversal_risk)
+            for frontier_index in assignment
+            if frontier_index != _HOLD_ASSIGNMENT
+        )
+        cost = sum(
+            _duration_for_path(path, state.transit_timing_model) for path in paths
+        )
+        hold_count = sum(index == _HOLD_ASSIGNMENT for index in assignment)
+        return (float(hold_count), *descriptor, quality, cost)
+
+    metrics = {assignment: assignment_metrics(assignment) for assignment in assignments}
+    ordered: list[tuple[int, ...]] = []
+
+    def append_once(assignment: tuple[int, ...]) -> None:
+        if assignment not in ordered:
+            ordered.append(assignment)
+
+    # Preserve at least one high-utility coordination mode for each practical
+    # hold count, then expose descriptor extremes for QD and selector contrast.
+    for hold_count in range(min(2, len(state.agents) - 1) + 1):
+        same_role = [row for row in assignments if metrics[row][0] == hold_count]
+        if same_role:
+            append_once(max(same_role, key=lambda row: (metrics[row][4], -metrics[row][5], row)))
+    for descriptor_axis in (1, 2, 3):
+        append_once(min(assignments, key=lambda row: (metrics[row][descriptor_axis], row)))
+        append_once(max(assignments, key=lambda row: (metrics[row][descriptor_axis], row)))
+    for assignment in sorted(
+        assignments,
+        key=lambda row: (
+            metrics[row][0],
+            -metrics[row][4],
+            metrics[row][5],
+            row,
+        ),
+    ):
+        append_once(assignment)
+    return tuple(ordered)
 
 
 def build_public_candidate_pool(
@@ -713,7 +835,6 @@ def build_public_candidate_pool(
     candidate_limit: int = 8,
     joint_guard: JointManifestGuard | None = None,
     minimum_feasible_candidates: int = 1,
-    require_qd_intent_richness: bool = False,
 ) -> tuple[CandidateFragmentManifest, ...]:
     """Build the shared P07 action authority before any baseline ranks it.
 
@@ -734,201 +855,113 @@ def build_public_candidate_pool(
         raise ValueError("minimum_feasible_candidates must be a positive integer")
     if minimum_feasible_candidates > candidate_limit:
         raise ValueError("minimum_feasible_candidates cannot exceed candidate_limit")
-    if require_qd_intent_richness and candidate_limit < 6:
-        raise ValueError("QD candidate emission needs a candidate_limit of at least six")
-    assignments = _public_distinct_assignments(
-        len(state.agents), len(state.frontiers), candidate_limit
+    assignments = _feasibility_first_assignments(
+        state,
+        guard,
+        candidate_limit=candidate_limit,
     )
-    raw_pool = tuple(
-        _manifest_for_assignment(state, assignment, guard, candidate_index=index)
-        for index, assignment in enumerate(assignments)
-    )
-    if joint_guard is None:
-        pool = raw_pool
-    else:
-        admitted: list[CandidateFragmentManifest] = []
-        for manifest in raw_pool:
-            if not manifest.feasible:
-                admitted.append(manifest)
-                continue
-            reason = joint_guard(manifest)
-            if reason is None:
-                admitted.append(manifest)
-                continue
+    admitted: list[CandidateFragmentManifest] = []
+    rejected: list[CandidateFragmentManifest] = []
+    for assignment_index, assignment in enumerate(assignments):
+        manifest = _manifest_for_assignment(
+            state,
+            assignment,
+            guard,
+            candidate_index=assignment_index,
+        )
+        reason = None if joint_guard is None or not manifest.feasible else joint_guard(manifest)
+        if reason is not None:
             require_identifier(reason, "joint candidate admission reason")
-            admitted.append(
+            rejected.append(
                 replace(
                     manifest,
                     feasible=False,
                     admission_reasons=manifest.admission_reasons + (reason,),
                 )
             )
-        pool = tuple(admitted)
-    # The output is an *action authority*, not a raw proposal log.  It must
-    # therefore contain as many distinct guard-admitted actions as possible
-    # before retaining rejected rows.  Otherwise a lexicographic or cyclic
-    # prefix can make every selector share only one action (or none) despite
-    # legal alternatives later in the public proposal schedule.  This ranking
-    # sees only common public intents, public quality/cost hints, and the same
-    # runtime guard outcome for every method; it never reads a baseline score
-    # or evaluator truth.  If legal headroom is genuinely unavailable, the
-    # failure below still reports every rejection reason retained in the pool.
-    pool = _select_behaviour_stratified_candidates(pool, limit=candidate_limit)
+            continue
+        if manifest.feasible:
+            admitted.append(manifest)
+            if len(admitted) >= candidate_limit:
+                break
+        else:
+            rejected.append(manifest)
+    pool = tuple((admitted + rejected)[:candidate_limit])
     feasible_count = sum(manifest.feasible for manifest in pool)
     if feasible_count == 0:
-        raise ValueError(
-            "runtime guard rejected every public candidate; reasons="
-            + _format_rejection_reason_counts(_rejection_reason_counts(pool))
+        diagnostics = "; ".join(
+            f"{manifest.candidate_id}={','.join(manifest.admission_reasons) or 'rejected'}"
+            for manifest in pool
         )
+        raise ValueError(f"runtime guard rejected every public candidate: {diagnostics}")
     if feasible_count < minimum_feasible_candidates:
+        diagnostics = "; ".join(
+            f"{manifest.candidate_id}={','.join(manifest.admission_reasons) or 'admitted'}"
+            for manifest in pool
+        )
         raise ValueError(
             "public candidate pool lacks strategy headroom: "
-            f"feasible={feasible_count}, required={minimum_feasible_candidates}; reasons="
-            + _format_rejection_reason_counts(_rejection_reason_counts(pool))
+            f"feasible={feasible_count}, required={minimum_feasible_candidates}; {diagnostics}"
         )
     for manifest in pool:
         walk_public_payload(manifest.to_dict())
-    if require_qd_intent_richness:
-        # Imported locally to keep the base candidate contract independent of
-        # archive implementation details for non-QD baselines.
-        from aerocity_method.runtime.hm3d_realised_qd import (
-            audit_public_candidate_intent_richness,
-        )
-
-        audit = audit_public_candidate_intent_richness(
-            pool,
-            minimum_feasible_candidates=max(6, minimum_feasible_candidates),
-        )
-        if audit.status != "QD_CANDIDATE_INTENT_ADMITTED":
-            raise ValueError(
-                "public emitter failed QD intent richness admission: "
-                + ",".join(audit.reasons)
-            )
     return pool
 
 
 def _auction_score(manifest: CandidateFragmentManifest) -> float:
-    """Compatibility fallback when no public search state is available.
+    """Score a joint assignment with dimensionless public gain and effort.
 
-    P07 always supplies the state to the RACER-inspired scorer below.  The
-    fallback retains the old public quality/cost semantics for small unit
-    callers rather than silently reading absent geometry.
+    Transit fragments execute concurrently.  Subtracting their raw durations
+    from information gain made a four-agent assignment look four times more
+    expensive than a one-agent assignment and systematically selected one
+    explorer plus three holds.  Normalize aggregate effort by the common team
+    decision budget instead; this retains an explicit travel penalty without
+    charging parallel flight as sequential wall time.
     """
 
-    return manifest.quality_hint - manifest.cost_hint
-
-
-def _manifest_frontiers(
-    manifest: CandidateFragmentManifest, state: PublicSearchState
-) -> tuple[PublicFrontier, ...]:
-    """Recover the public frontiers selected by one joint manifest.
-
-    The candidate manifest stores the shared, deterministic frontier index as
-    a scalar feature.  Resolving it against the same public state lets the
-    weak baselines inspect gain, risk and source overlap without receiving
-    evaluator geometry or a selector-private map.
-    """
-
-    rows: list[PublicFrontier] = []
-    for fragment in manifest.fragments:
-        if fragment.type_signature.fragment_type != "transit":
-            continue
-        rank = dict(fragment.type_signature.public_features).get("frontier_rank")
-        if not isinstance(rank, int) or isinstance(rank, bool):
-            raise ValueError("public transit omits its integer frontier_rank")
-        if not 0 <= rank < len(state.frontiers):
-            raise ValueError("public transit frontier_rank is outside the common frontier set")
-        rows.append(state.frontiers[rank])
-    if len(rows) != len(state.agents):
-        raise ValueError("joint candidate must assign exactly one public frontier per agent")
-    return tuple(rows)
-
-
-def _frontier_overlap_penalty(frontiers: Sequence[PublicFrontier]) -> float:
-    """Penalize assigning two vehicles the same public information source.
-
-    RACER partitions frontier-bearing regions before allocation.  We cannot
-    import its private-map grids, but clusters and receipt provenance are
-    already public in this task.  A repeated FUEL-style cluster is the
-    strongest duplicate signal; raw-ray candidates fall back to source-ray
-    overlap.  The result is normalized to [0, 1].
-    """
-
-    pairs = 0
-    duplicate_pairs = 0
-    for left_index, left in enumerate(frontiers):
-        for right in frontiers[left_index + 1 :]:
-            pairs += 1
-            same_cluster = (
-                left.cluster_id is not None
-                and left.cluster_id == right.cluster_id
-            )
-            shared_receipt = bool(
-                set(left.source_observation_ids) & set(right.source_observation_ids)
-            )
-            if same_cluster or shared_receipt:
-                duplicate_pairs += 1
-    return 0.0 if pairs == 0 else duplicate_pairs / pairs
-
-
-def _frontier_3d_score(
-    manifest: CandidateFragmentManifest, state: PublicSearchState | None
-) -> float:
-    """FUEL-inspired one-step 3D frontier utility from public evidence only."""
-
-    if state is None:
-        return _public_utility(manifest)
-    frontiers = _manifest_frontiers(manifest, state)
-    gain = sum(row.information_gain * (1.0 - row.traversal_risk) for row in frontiers)
-    transit_ends = [
-        fragment.planned_end - fragment.planned_start
+    transits = tuple(
+        fragment
         for fragment in manifest.fragments
         if fragment.type_signature.fragment_type == "transit"
-    ]
-    if not transit_ends:
+    )
+    observations = tuple(
+        fragment
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "observation"
+    )
+    if not transits or not observations:
         return float("-inf")
-    makespan_s = max(transit_ends)
-    return gain / max(1.0e-9, makespan_s) - 0.25 * _frontier_overlap_penalty(frontiers)
+    decision_start_s = min(fragment.planned_start for fragment in transits)
+    decision_end_s = max(fragment.planned_end for fragment in observations)
+    team_budget_s = len(transits) * max(decision_end_s - decision_start_s, 1.0e-9)
+    normalized_effort = manifest.cost_hint / team_budget_s
+    return manifest.quality_hint - normalized_effort
 
 
-def _racer_inspired_auction_score(
-    manifest: CandidateFragmentManifest, state: PublicSearchState | None
-) -> float:
-    """Score a public team allocation after RACER's allocation principles.
+def _frontier_3d_score(manifest: CandidateFragmentManifest) -> float:
+    """Rank frontier gain over the *shared decision window*.
 
-    RACER allocates frontier-bearing regions using shared task costs and tries
-    to avoid both redundant coverage and a straggling vehicle.  Its ROS/mTSP
-    runtime cannot be transplanted into this PhysX contract, so this compact
-    score applies the same public principles to the *already common* set of
-    feasible joint assignments: information gain, travel makespan, workload
-    balance, duplicate-region penalty and current relay fragility.  It is
-    intentionally labelled RACER-inspired, not a RACER reproduction.
+    The fleet flies concurrently.  Dividing by the last transit arrival time
+    silently rewards one-explorer/three-hold assignments: a shorter candidate
+    can beat a higher-throughput team simply because its denominator stops when
+    the first vehicle arrives.  Public observation fragments already carry the
+    common decision end for every legal assignment, so use that fixed window as
+    the denominator.  This keeps the planner's meaning aligned with the P07
+    objective (team information gained per decision interval) and prevents a
+    method-specific serial-flight penalty.
     """
 
-    if state is None:
-        return _auction_score(manifest)
-    frontiers = _manifest_frontiers(manifest, state)
-    transit_times = [
-        fragment.planned_end - fragment.planned_start
+    observations = tuple(
+        fragment
         for fragment in manifest.fragments
-        if fragment.type_signature.fragment_type == "transit"
-    ]
-    if not transit_times:
+        if fragment.type_signature.fragment_type == "observation"
+    )
+    if not observations:
         return float("-inf")
-    gain = sum(row.information_gain * (1.0 - row.traversal_risk) for row in frontiers)
-    makespan_s = max(transit_times)
-    mean_time_s = sum(transit_times) / len(transit_times)
-    workload_balance = 0.0 if mean_time_s <= 1.0e-9 else min(transit_times) / mean_time_s
-    relay_fragility = sum(agent.communication_degree == 0 for agent in state.agents) / len(
-        state.agents
-    )
-    return (
-        gain
-        - makespan_s
-        + 0.5 * workload_balance
-        - _frontier_overlap_penalty(frontiers)
-        - 0.25 * relay_fragility
-    )
+    decision_start_s = min(fragment.planned_start for fragment in observations)
+    decision_end_s = max(fragment.planned_end for fragment in observations)
+    decision_window_s = decision_end_s - decision_start_s
+    return manifest.quality_hint / max(decision_window_s, 1.0e-9)
 
 
 def _strong_planner_score(manifest: CandidateFragmentManifest) -> float:
@@ -957,7 +990,6 @@ class BaselineSelection:
     selected_manifest_hash: str
     selected_candidate_id: str
     scores: tuple[tuple[str, float], ...]
-    scoring_model: str = "public_candidate_score"
 
     def __post_init__(self) -> None:
         if self.strategy not in BASELINE_STRATEGIES:
@@ -967,7 +999,6 @@ class BaselineSelection:
             raise ValueError("selected_manifest_hash must be a SHA-256 digest")
         if not self.scores:
             raise ValueError("baseline selection needs candidate scores")
-        require_identifier(self.scoring_model, "baseline scoring_model")
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -975,7 +1006,6 @@ class BaselineSelection:
             "selected_manifest_hash": self.selected_manifest_hash,
             "selected_candidate_id": self.selected_candidate_id,
             "scores": list(self.scores),
-            "scoring_model": self.scoring_model,
         }
 
 
@@ -984,7 +1014,6 @@ def select_public_baseline(
     pool: Sequence[CandidateFragmentManifest],
     *,
     random_key: int = 0,
-    state: PublicSearchState | None = None,
 ) -> tuple[CandidateFragmentManifest, BaselineSelection]:
     """Choose from a common candidate pool without exposing evaluator truth."""
 
@@ -1002,11 +1031,11 @@ def select_public_baseline(
         scores = tuple((manifest.candidate_id, 1.0) for manifest in legal)
     elif strategy == "frontier_3d":
         scores = tuple(
-            (manifest.candidate_id, _frontier_3d_score(manifest, state)) for manifest in legal
+            (manifest.candidate_id, _frontier_3d_score(manifest)) for manifest in legal
         )
         selected = max(
             legal,
-            key=lambda manifest: (_frontier_3d_score(manifest, state), manifest.candidate_id),
+            key=lambda manifest: (_frontier_3d_score(manifest), manifest.candidate_id),
         )
     elif strategy == "greedy":
         scores = tuple(
@@ -1021,16 +1050,9 @@ def select_public_baseline(
             ),
         )
     elif strategy == "auction":
-        scores = tuple(
-            (manifest.candidate_id, _racer_inspired_auction_score(manifest, state))
-            for manifest in legal
-        )
+        scores = tuple((manifest.candidate_id, _auction_score(manifest)) for manifest in legal)
         selected = max(
-            legal,
-            key=lambda manifest: (
-                _racer_inspired_auction_score(manifest, state),
-                manifest.candidate_id,
-            ),
+            legal, key=lambda manifest: (_auction_score(manifest), manifest.candidate_id)
         )
     else:
         scores = tuple(
@@ -1044,10 +1066,6 @@ def select_public_baseline(
         selected_manifest_hash=selected.manifest_hash,
         selected_candidate_id=selected.candidate_id,
         scores=tuple(sorted(scores)),
-        scoring_model={
-            "frontier_3d": "fuel_inspired_cluster_gain_per_makespan",
-            "auction": "racer_inspired_public_assignment",
-        }.get(strategy, "public_candidate_score"),
     )
     walk_public_payload(selection.to_dict())
     return selected, selection
@@ -1070,18 +1088,6 @@ def fixed_altitude_frontiers(
             position_m=(frontier.position_m[0], frontier.position_m[1], altitude),
             information_gain=frontier.information_gain,
             traversal_risk=frontier.traversal_risk,
-            source_observation_ids=frontier.source_observation_ids,
-            # Projecting a ray-prefix off its original observed ray invalidates
-            # that geometry claim.  The fixed-height control keeps public
-            # provenance but is explicitly a projected proposal, with the
-            # common guard again responsible for physical feasibility.
-            proposal_kind=(
-                "fixed_altitude_projection"
-                if frontier.proposal_kind == "ray_prefix"
-                else frontier.proposal_kind
-            ),
-            cluster_id=frontier.cluster_id,
-            cluster_relative_height_band=frontier.cluster_relative_height_band,
         )
         for frontier in frontiers
     )
@@ -1105,7 +1111,6 @@ __all__ = [
     "PublicSearchState",
     "TRANSIT_TIMING_SCHEMA_VERSION",
     "build_public_candidate_pool",
-    "candidate_intent_from_public_paths",
     "fixed_altitude_frontiers",
     "identity_path_guard",
     "public_candidate_pool_hash",

@@ -1,6 +1,6 @@
 """Convert one official HM3D GLB to a static triangle-mesh collision USD.
 
-This is intentionally separate from ``convert_hm3d_glb_to_usd.py``.  The
+This is intentionally separate from the archived visual-preview converter. The
 latter creates review-only visual USD files for videos; this tool creates a
 separate candidate for physical-runtime admission and verifies that every
 converted mesh has collision enabled and a PhysX triangle-mesh collider.
@@ -188,7 +188,7 @@ def main() -> int:
             "required_next_evidence": [
                 "real CF2X A-B-A reset",
                 "PhysX collision replay",
-                "mesh/collider/depth consistency audit",
+                "mesh/collider/sparse-range consistency audit",
                 "3D flight-space admission",
             ],
         },

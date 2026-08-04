@@ -4,6 +4,7 @@ import pytest
 
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.models import FragmentReplayRecord
+from aerocity_method.learning.masked_ppo import MaskedPPO, MaskedPPOConfig
 from aerocity_method.learning.rb_sf_sac import RBSFSAC, RBSFSACConfig
 from aerocity_method.learning.replay import (
     CandidateTransition,
@@ -11,6 +12,7 @@ from aerocity_method.learning.replay import (
     ReplayBuffer,
     pad_candidate_batch,
 )
+from aerocity_method.learning.vanilla_sac import VanillaMaskedDiscreteSAC, vanilla_sac_config
 
 try:
     import torch
@@ -93,80 +95,38 @@ def test_fragment_replay_deduplicates_receipt_binding():
     assert len(replay) == 1
 
 
-def test_fragment_replay_requires_exact_public_context_for_sampling():
-    context_hash = canonical_sha256({"context": 1})
-    fragment_type_hash = canonical_sha256({"type": 1})
-    signature = canonical_sha256({"execution": "nominal"})
-    record = FragmentReplayRecord(
-        instance_fragment_id="f",
-        fragment_type_hash=fragment_type_hash,
-        receipt_hash=canonical_sha256({"receipt": 1}),
-        context_hash=context_hash,
-        labels=(("coverage", 1.0),),
-        execution_signature=signature,
-    )
-    replay = FragmentReplayBuffer(4)
-    replay.add(record)
-    assert replay.sample_compatible(
-        1,
-        context_hash=context_hash,
-        fragment_type_hash=fragment_type_hash,
-        execution_signature=signature,
-    ) == (record,)
-    assert replay.compatible_snapshot(
-        context_hash=canonical_sha256({"context": "shifted"}),
-        fragment_type_hash=fragment_type_hash,
-        execution_signature=signature,
-    ) == ()
-    with pytest.raises(ValueError, match="not enough compatible"):
-        replay.sample_compatible(
-            1,
-            context_hash=context_hash,
-            fragment_type_hash=fragment_type_hash,
-            execution_signature=canonical_sha256({"execution": "shifted"}),
-        )
-
-
-def test_legacy_record_without_signature_is_not_reused():
-    record = FragmentReplayRecord(
-        instance_fragment_id="legacy",
-        fragment_type_hash=canonical_sha256({"type": "legacy"}),
-        receipt_hash=canonical_sha256({"receipt": "legacy"}),
-        context_hash=canonical_sha256({"context": "legacy"}),
-        labels=(("coverage", 1.0),),
-    )
-    replay = FragmentReplayBuffer(2)
-    replay.add(record)
-    assert replay.compatible_snapshot(
-        context_hash=record.context_hash,
-        fragment_type_hash=record.fragment_type_hash,
-        execution_signature=canonical_sha256({"execution": "legacy"}),
-    ) == ()
-
-
 def test_config_validation():
     with pytest.raises(ValueError):
         RBSFSACConfig(context_dim=0, candidate_dim=2)
     with pytest.raises(ValueError):
         RBSFSACConfig(context_dim=2, candidate_dim=2, gamma=1.1)
+    with pytest.raises(ValueError):
+        RBSFSACConfig(context_dim=2, candidate_dim=2, cost_limit=-1.0)
+    with pytest.raises(ValueError):
+        RBSFSACConfig(
+            context_dim=2,
+            candidate_dim=2,
+            cost_multiplier_learning_rate=0.0,
+        )
+    with pytest.raises(ValueError):
+        RBSFSACConfig(
+            context_dim=2,
+            candidate_dim=2,
+            enable_cost_critics=False,
+            cost_weight=0.1,
+        )
 
 
 def test_masked_actor_assigns_exact_zero_probability():
     method = RBSFSAC(RBSFSACConfig(context_dim=2, candidate_dim=2, hidden_dim=16), seed=1)
-    probabilities = method.action_probabilities(
-        (0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, False)
-    )
+    probabilities = method.action_probabilities((0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, False))
     assert probabilities == (1.0, 0.0)
 
 
 def test_candidate_permutation_equivariance():
     method = RBSFSAC(RBSFSACConfig(context_dim=2, candidate_dim=2, hidden_dim=16), seed=2)
-    left = method.action_probabilities(
-        (0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, True)
-    )
-    right = method.action_probabilities(
-        (0.0, 1.0), ((1.0, 1.0), (0.0, 0.0)), (True, True)
-    )
+    left = method.action_probabilities((0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, True))
+    right = method.action_probabilities((0.0, 1.0), ((1.0, 1.0), (0.0, 0.0)), (True, True))
     assert right == pytest.approx(tuple(reversed(left)), abs=1e-7)
 
 
@@ -176,6 +136,57 @@ def test_update_returns_finite_task_cost_diagnostics():
     assert diagnostics["critic_loss"] >= 0.0
     assert diagnostics["cost_loss"] >= 0.0
     assert diagnostics["alpha"] > 0.0
+
+
+def test_vanilla_masked_discrete_sac_has_no_cost_or_sf_heads():
+    config = vanilla_sac_config(context_dim=2, candidate_dim=2, hidden_dim=16)
+    method = VanillaMaskedDiscreteSAC(config, seed=13)
+    diagnostics = method.update((transition(),))
+    assert method.cost1 is None
+    assert method.cost2 is None
+    assert diagnostics["cost_loss"] == 0.0
+    assert diagnostics["cost_multiplier"] == 0.0
+    restored = VanillaMaskedDiscreteSAC(config, seed=14)
+    restored.load_state_dict(method.state_dict())
+    assert restored.cost1 is None
+
+
+def test_masked_ppo_updates_on_the_same_candidate_transition_contract():
+    method = MaskedPPO(MaskedPPOConfig(context_dim=2, candidate_dim=2, hidden_dim=16), seed=15)
+    probabilities = method.action_probabilities((0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, False))
+    assert probabilities == (1.0, 0.0)
+    diagnostics = method.update((transition(), transition(receipt_hash=canonical_sha256({"p": 2}))))
+    assert diagnostics["entropy"] >= 0.0
+
+
+def test_adaptive_cost_multiplier_is_checkpointed_and_reported():
+    config = RBSFSACConfig(
+        context_dim=2,
+        candidate_dim=2,
+        hidden_dim=16,
+        cost_limit=0.0,
+        initial_cost_multiplier=0.2,
+    )
+    method = RBSFSAC(config, seed=31)
+    with torch.no_grad():
+        for network in (method.cost1, method.cost2, method.target_cost1, method.target_cost2):
+            for parameter in network.parameters():
+                parameter.zero_()
+            network.network[-1].bias.fill_(1.0)
+    diagnostics = method.update(
+        (
+            transition(cost=1.0),
+            transition(cost=1.0, receipt_hash=canonical_sha256({"t": 31})),
+        )
+    )
+    assert diagnostics["cost_multiplier"] > 0.2
+    assert diagnostics["cost_violation"] > 0.0
+    restored = RBSFSAC(config, seed=32)
+    restored.load_state_dict(method.state_dict())
+    assert restored.cost_multiplier is not None
+    assert float(restored.cost_multiplier.detach()) == pytest.approx(
+        diagnostics["cost_multiplier"], rel=1e-6
+    )
 
 
 def test_sf_compatibility_head_updates_without_direct_actor_projection():
@@ -203,14 +214,10 @@ def test_checkpoint_restores_action_rng_and_update_step():
     method = RBSFSAC(config, seed=6)
     method.update((transition(),))
     state = method.state_dict()
-    expected = [
-        method.select_action((0, 1), ((0, 0), (1, 1)), (True, True)) for _ in range(5)
-    ]
+    expected = [method.select_action((0, 1), ((0, 0), (1, 1)), (True, True)) for _ in range(5)]
     restored = RBSFSAC(config, seed=999)
     restored.load_state_dict(state)
-    actual = [
-        restored.select_action((0, 1), ((0, 0), (1, 1)), (True, True)) for _ in range(5)
-    ]
+    actual = [restored.select_action((0, 1), ((0, 0), (1, 1)), (True, True)) for _ in range(5)]
     assert actual == expected
     assert restored.update_step == method.update_step
 

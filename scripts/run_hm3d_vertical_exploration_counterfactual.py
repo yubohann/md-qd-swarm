@@ -1,6 +1,6 @@
 """Measure a target-free vertical-exploration counterfactual in Isaac Sim.
 
-This P03 probe is deliberately independent from the retired target-opportunity
+This P03 probe is deliberately independent from the retired target-search
 pipeline.  It uses matched, target-free ESDF routes and PhysX range receipts to
 compare free-height sensing with a fixed-height control.  The ESDF mask is used
 only by the evaluator to score real ray-confirmed free cells; policies never
@@ -27,9 +27,6 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf  # noqa: E402
 from aerocity_method.contracts.io import canonical_sha256  # noqa: E402
-from aerocity_method.evaluation.hm3d_exploration_geometry import (  # noqa: E402
-    farthest_spread_indices,
-)
 from aerocity_method.evaluation.hm3d_exploration_metrics import (  # noqa: E402
     ExplorationMetricSample,
     score_exploration_episode,
@@ -38,6 +35,7 @@ from aerocity_method.runtime.hm3d_belief import (  # noqa: E402
     PublicRangeRayReceipt,
     SparseVoxelBelief,
 )
+from aerocity_method.runtime.hm3d_calibration_geometry import farthest_spread_indices  # noqa: E402
 
 RUNNER_VERSION = "hm3d-p03-target-free-vertical-counterfactual-v1"
 _DIRECTIONS = (

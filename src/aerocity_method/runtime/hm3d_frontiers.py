@@ -21,8 +21,7 @@ _NEIGHBORS_6: tuple[VoxelKey, ...] = (
 
 def neighbors_6(key: VoxelKey) -> tuple[VoxelKey, ...]:
     return tuple(
-        (key[0] + delta[0], key[1] + delta[1], key[2] + delta[2])
-        for delta in _NEIGHBORS_6
+        (key[0] + delta[0], key[1] + delta[1], key[2] + delta[2]) for delta in _NEIGHBORS_6
     )
 
 

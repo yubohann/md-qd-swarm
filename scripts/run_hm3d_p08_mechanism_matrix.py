@@ -17,6 +17,16 @@ def audit_p08_admission(
     chain = mechanism_matrix.get("adjacent_ablation_chain")
     if not isinstance(chain, list) or len(chain) < 4:
         reasons.append("ADJACENT_ABLATION_CHAIN_INCOMPLETE")
+    if mechanism_matrix.get("schema_version") != "hm3d-exploration-mechanism-matrix-v4":
+        reasons.append("QD_MECHANISM_MATRIX_SCHEMA_OUTDATED")
+    if mechanism_matrix.get("qd_controls") != [
+        "no_qd",
+        "planned_qd",
+        "receipt_grounded_realised_qd",
+    ]:
+        reasons.append("QD_CONTROL_CHAIN_INCOMPLETE")
+    if not isinstance(mechanism_matrix.get("qd_admission_rule"), str):
+        reasons.append("QD_ADMISSION_RULE_MISSING")
     allowed_statuses = {"NOT_FORMAL_RESULT", "ACTIVE_PROTOCOL_NOT_FORMAL_RESULT"}
     if mechanism_matrix.get("status") not in allowed_statuses:
         reasons.append("MECHANISM_MATRIX_STATUS_UNEXPECTED")

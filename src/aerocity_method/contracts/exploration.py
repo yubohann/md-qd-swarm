@@ -22,9 +22,7 @@ EXPLORATION_SCHEMA_VERSION = "hm3d-multi-uav-exploration-v1"
 Point3 = tuple[float, float, float]
 NumericPairs = tuple[tuple[str, float], ...]
 _ROLES = frozenset({"explore", "relay", "rendezvous", "return", "hold"})
-_TERMINAL_STATUSES = frozenset(
-    {"RUNNING", "SUCCESS", "BUDGET_EXHAUSTED", "UNRECOVERABLE_FAILURE"}
-)
+_TERMINAL_STATUSES = frozenset({"RUNNING", "SUCCESS", "BUDGET_EXHAUSTED", "UNRECOVERABLE_FAILURE"})
 
 
 def _schema(value: str) -> None:
@@ -192,9 +190,7 @@ class FrontierCluster:
         require_identifier(self.frontier_id, "frontier_id")
         require_sha256(self.belief_version_sha256, "belief_version_sha256")
         object.__setattr__(self, "centroid_m", _point(self.centroid_m, "centroid_m"))
-        object.__setattr__(
-            self, "outward_normal", _point(self.outward_normal, "outward_normal")
-        )
+        object.__setattr__(self, "outward_normal", _point(self.outward_normal, "outward_normal"))
         viewpoints = _points(self.viewpoint_candidates_m, "viewpoint_candidates_m")
         if not viewpoints:
             raise ValueError("frontier cluster requires at least one public viewpoint")
@@ -423,8 +419,7 @@ class ExplorationExecutionReceipt:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
         descriptor = tuple(
-            finite_number(value, "realised_descriptor")
-            for value in self.realised_descriptor
+            finite_number(value, "realised_descriptor") for value in self.realised_descriptor
         )
         if len(descriptor) < 2:
             raise ValueError("realised_descriptor requires at least two dimensions")

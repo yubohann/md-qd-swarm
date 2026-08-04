@@ -16,8 +16,7 @@ from aerocity_method.contracts.models import (
 def _overlap(left: FragmentInstance, right: FragmentInstance) -> float:
     return max(
         0.0,
-        min(left.planned_end, right.planned_end)
-        - max(left.planned_start, right.planned_start),
+        min(left.planned_end, right.planned_end) - max(left.planned_start, right.planned_start),
     )
 
 

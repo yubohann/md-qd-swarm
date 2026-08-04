@@ -15,6 +15,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     build_public_candidate_pool,
     identity_path_guard,
 )
+from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.models import PublicMethodContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,10 +59,12 @@ def _agent(
     incomplete_reason: str | None = "transit_timeout",
     minimum_static_mesh_clearance_m: float = 0.40,
     static_clearance_contract_violation: bool = False,
+    command_path_m: list[list[float]] | None = None,
 ) -> dict[str, object]:
+    path = command_path_m or [[0.0, 0.0, 0.0], [endpoint_x, 0.0, 0.0]]
     return {
         "agent_id": agent_id,
-        "command_path_m": [[0.0, 0.0, 0.0], [endpoint_x, 0.0, 0.0]],
+        "command_path_m": path,
         "transit_completed": completed_at_s is not None,
         "transit_completed_at_s": completed_at_s,
         "transit_failure_reason": (None if completed_at_s is not None else incomplete_reason),
@@ -81,20 +84,21 @@ def _receipt_payload(
     horizontal_approach_speed_gain_mps_per_m: float = 0.4,
     waypoint_settle_speed_mps: float = 0.3,
     tracking_clearance_margin_m: float = 0.15,
-    maximum_yaw_rate_deg_s: float = 10.0,
     execution_deadline_s: float = 20.0,
     calibration_only_timeout_probe: bool = False,
+    intermediate_waypoint_requires_settle: bool = False,
 ) -> dict[str, object]:
     return {
         "schema_version": "hm3d-p07-physx-execution-smoke-v1",
         "synthetic": False,
         "formal_result": False,
         "cf2x_usd_sha256": "f" * 64,
-        "fleet_size": 2,
+        "fleet_size": 4,
         "action_budget_s": 20.0,
         "execution_deadline_s": execution_deadline_s,
         "calibration_only_timeout_probe": calibration_only_timeout_probe,
         "arrival_tolerance_m": 0.1,
+        "receipt_time_tolerance_s": 0.25,
         "physics_dt_s": 1.0 / 120.0,
         "engineering_debug": {
             "execution": {
@@ -102,12 +106,14 @@ def _receipt_payload(
                 "calibration_only_timeout_probe": calibration_only_timeout_probe,
                 "agents": agents,
                 "controller_tracking": {
-                    "attitude_control": "force-rate-limited-yaw-so3-v2",
-                    "maximum_yaw_rate_deg_s": maximum_yaw_rate_deg_s,
                     "horizontal_approach_speed_gain_mps_per_m": (
                         horizontal_approach_speed_gain_mps_per_m
                     ),
                     "waypoint_settle_speed_mps": waypoint_settle_speed_mps,
+                    "intermediate_waypoint_requires_settle": (
+                        intermediate_waypoint_requires_settle
+                    ),
+                    "terminal_waypoint_requires_settle": True,
                     "tracking_clearance_margin_m": tracking_clearance_margin_m,
                 },
                 "static_trace_clearance": {
@@ -184,17 +190,20 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     assert timeout[0]["predicted_transit_seconds"] + 0.5 > 20.0
     assert calibration["identifiability"]["turn_penalty"] == "unidentified_not_imputed"
     assert calibration["controller_tracking_profile"] == {
-        "attitude_control": "force-rate-limited-yaw-so3-v2",
-        "maximum_yaw_rate_deg_s": 10.0,
         "horizontal_approach_speed_gain_mps_per_m": 0.4,
         "waypoint_settle_speed_mps": 0.3,
+        "intermediate_waypoint_requires_settle": False,
+        "terminal_waypoint_requires_settle": True,
         "tracking_clearance_margin_m": 0.15,
     }
     assert calibration["execution_profile"] == {
         "cf2x_usd_sha256": "f" * 64,
-        "fleet_size": 2,
+        "fleet_size": 4,
         "physics_dt_s": 1.0 / 120.0,
         "arrival_tolerance_m": 0.1,
+        "receipt_time_tolerance_s": 0.25,
+        "backend_id": "legacy-unrecorded-backend",
+        "evidence_class": "legacy-unrecorded-evidence",
         "controller_tracking": calibration["controller_tracking_profile"],
     }
     assert calibration["static_trace_safety_contract"] == {
@@ -202,56 +211,9 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
         "source_trace_method": "unit-exact-static-mesh-trace-v1",
         "source_trace_scope": "unit physics trace",
     }
-
-
-def test_calibrator_accepts_the_current_camera_free_execution_receipt_schema(
-    tmp_path: Path,
-) -> None:
-    first = tmp_path / "current-first.json"
-    second = tmp_path / "current-second.json"
-    output = tmp_path / "timing.json"
-    for path, agents in (
-        (
-            first,
-            [
-                _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
-                _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
-            ],
-        ),
-        (
-            second,
-            [
-                _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
-                _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
-            ],
-        ),
-    ):
-        payload = _receipt_payload(agents)
-        payload["schema_version"] = "hm3d-p07-camera-free-exploration-execution-v1"
-        payload["status"] = "P07_EXPLORATION_EXECUTION_COMPLETE"
-        path.write_text(json.dumps(payload), encoding="utf-8")
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(CALIBRATOR),
-            "--input",
-            str(first),
-            "--input",
-            str(second),
-            "--output",
-            str(output),
-            "--decision-budget-s",
-            "20",
-            "--observation-dwell-s",
-            "0.5",
-        ],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert "CALIBRATION_PASS" in result.stdout
-    assert json.loads(output.read_text(encoding="utf-8"))["status"] == "CALIBRATION_PASS"
+    assert calibration["base_tracking_margin_s"] == pytest.approx(0.5)
+    assert calibration["receipt_time_tolerance_s"] == pytest.approx(0.25)
+    assert calibration["time_model"]["tracking_margin_s"] == pytest.approx(0.75)
 
 
 def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
@@ -334,6 +296,79 @@ def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
     assert timeout[0]["calibration_only_timeout_probe"] is True
 
 
+def test_calibrator_reports_safe_false_negatives_without_rejecting_the_model(
+    tmp_path: Path,
+) -> None:
+    completed = tmp_path / "completed.json"
+    timeout_path = tmp_path / "timeout.json"
+    output = tmp_path / "timing.json"
+    completed.write_text(
+        json.dumps(
+            _receipt_payload(
+                [
+                    _agent(agent_id="uav0", endpoint_x=0.1, completed_at_s=1.2),
+                    _agent(agent_id="uav1", endpoint_x=0.2, completed_at_s=1.5),
+                    _agent(agent_id="uav2", endpoint_x=0.3, completed_at_s=2.8),
+                    _agent(agent_id="uav3", endpoint_x=0.6, completed_at_s=5.0),
+                ]
+            )
+        ),
+        encoding="utf-8",
+    )
+    timeout = _agent(agent_id="uav0", endpoint_x=0.8, completed_at_s=None)
+    timeout["transit_attempted"] = True
+    timeout["transit_attempt_actual_end_s"] = 4.0
+    timeout_path.write_text(
+        json.dumps(
+            _receipt_payload(
+                [timeout],
+                execution_deadline_s=4.0,
+                calibration_only_timeout_probe=True,
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    subprocess.run(
+        [
+            sys.executable,
+            str(CALIBRATOR),
+            "--input",
+            str(completed),
+            "--input",
+            str(timeout_path),
+            "--output",
+            str(output),
+            "--decision-budget-s",
+            "5",
+            "--observation-dwell-s",
+            "0.5",
+            "--tracking-margin-s",
+            "0.5",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    calibration = json.loads(output.read_text(encoding="utf-8"))
+    assert len(calibration["target_budget_usable_completed_checks"]) == 3
+    rejected = calibration["conservatively_rejected_completed_checks"]
+    assert len(rejected) == 1
+    assert rejected[0]["agent_id"] == "uav3"
+    assert calibration["conservative_false_negative_audit"] == {
+        "completed_path_count": 4,
+        "target_budget_usable_completed_path_count": 3,
+        "conservatively_rejected_completed_path_count": 1,
+        "interpretation": (
+            "A completed path may be rejected under the target decision budget when the "
+            "shared upper envelope is slower than that individual trace. This is a safe "
+            "false negative and is reported as candidate-availability cost."
+        ),
+    }
+
+
 def test_calibrator_rejects_mixed_controller_tracking_profiles(tmp_path: Path) -> None:
     first = tmp_path / "first.json"
     second = tmp_path / "second.json"
@@ -383,6 +418,239 @@ def test_calibrator_rejects_mixed_controller_tracking_profiles(tmp_path: Path) -
     assert result.returncode != 0
     assert "different execution profiles" in result.stderr
     assert not output.exists()
+
+
+def test_calibrator_rejects_the_old_intermediate_waypoint_settling_abi(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    output = tmp_path / "timing.json"
+    first.write_text(
+        json.dumps(
+            _receipt_payload(
+                [
+                    _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
+                    _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
+                ]
+            )
+        ),
+        encoding="utf-8",
+    )
+    second.write_text(
+        json.dumps(
+            _receipt_payload(
+                [
+                    _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
+                    _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
+                ],
+                intermediate_waypoint_requires_settle=True,
+            )
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CALIBRATOR),
+            "--input",
+            str(first),
+            "--input",
+            str(second),
+            "--output",
+            str(output),
+            "--decision-budget-s",
+            "20",
+            "--observation-dwell-s",
+            "0.5",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "unsupported waypoint-settling ABI" in result.stderr
+    assert not output.exists()
+
+
+def _route_geometry(path: list[list[float]], classes: list[str]) -> dict[str, object]:
+    return {
+        "command_path_length_m": sum(
+            sum((right[axis] - left[axis]) ** 2 for axis in range(3)) ** 0.5
+            for left, right in zip(path[:-1], path[1:], strict=True)
+        ),
+        "route_classes": classes,
+    }
+
+
+def _decision_calibration(
+    decision_id: str,
+    agents: list[dict[str, object]],
+    *,
+    execution_deadline_s: float = 20.0,
+    timeout_probe: bool = False,
+) -> dict[str, object]:
+    for agent in agents:
+        path = agent["command_path_m"]
+        assert isinstance(path, list)
+        if path == [[0.0, 0.0, 0.0], [0.0, 0.0, 6.0]]:
+            classes = ["vertical"]
+        elif len(path) == 3:
+            classes = ["horizontal", "turn"]
+        elif path[0] == path[-1]:
+            classes = ["stationary"]
+        else:
+            classes = ["horizontal"]
+        agent["route_geometry"] = _route_geometry(path, classes)
+    summary = {
+        "schema_version": "hm3d-cf2x-decision-execution-calibration-v1",
+        "decision_id": decision_id,
+        "backend_id": "isaac-physx-cf2x-waypoint-executor-v1",
+        "evidence_class": "real_isaac_physx_cf2x",
+        "token_authorization_duration_s": 20.0,
+        "execution_deadline_s": execution_deadline_s,
+        "calibration_only_timeout_probe": timeout_probe,
+        "controller_tracking": {
+            "horizontal_approach_speed_gain_mps_per_m": 0.4,
+            "waypoint_settle_speed_mps": 0.3,
+            "intermediate_waypoint_requires_settle": False,
+            "terminal_waypoint_requires_settle": True,
+            "tracking_clearance_margin_m": 0.15,
+        },
+        "static_trace_clearance": {
+            "method": "unit-exact-static-mesh-trace-v1",
+            "scope": "unit physics trace",
+            "static_clearance_contract_required_m": 0.30,
+            "static_clearance_contract_passed": True,
+        },
+        "agents": agents,
+    }
+    summary["summary_sha256"] = canonical_sha256(summary)
+    return summary
+
+
+def _multi_decision_payload(decisions: list[dict[str, object]]) -> dict[str, object]:
+    return {
+        "schema_version": "hm3d-p07-exploration-execution-v1",
+        "synthetic": False,
+        "formal_result": False,
+        "cf2x_usd_sha256": "f" * 64,
+        "fleet_size": 4,
+        "action_budget_s": 40.0,
+        "arrival_tolerance_m": 0.1,
+        "physics_dt_s": 1.0 / 120.0,
+        "receipt_time_tolerance_s": 0.25,
+        "decisions": decisions,
+    }
+
+
+def test_calibrator_reads_multi_decision_routes_and_requires_3d_class_coverage(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    output = tmp_path / "timing.json"
+    horizontal = _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5)
+    vertical = _agent(
+        agent_id="uav1",
+        endpoint_x=0.0,
+        completed_at_s=10.0,
+        command_path_m=[[0.0, 0.0, 0.0], [0.0, 0.0, 6.0]],
+    )
+    turning = _agent(
+        agent_id="uav2",
+        endpoint_x=0.0,
+        completed_at_s=8.0,
+        command_path_m=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0]],
+    )
+    stationary = _agent(
+        agent_id="uav3",
+        endpoint_x=0.0,
+        completed_at_s=1.0,
+        command_path_m=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+    )
+    first.write_text(
+        json.dumps(
+            _multi_decision_payload(
+                [
+                    {
+                        "decision_id": "decision0",
+                        "execution_calibration": _decision_calibration(
+                            "decision0", [horizontal, vertical]
+                        ),
+                    },
+                    {
+                        "decision_id": "decision1",
+                        "execution_calibration": _decision_calibration(
+                            "decision1", [turning, stationary]
+                        ),
+                    },
+                ]
+            )
+        ),
+        encoding="utf-8",
+    )
+    timeout = _agent(agent_id="uav0", endpoint_x=12.0, completed_at_s=None)
+    timeout["transit_attempted"] = True
+    timeout["transit_attempt_actual_end_s"] = 10.0
+    second.write_text(
+        json.dumps(
+            _multi_decision_payload(
+                [
+                    {
+                        "decision_id": "decision2",
+                        "execution_calibration": _decision_calibration(
+                            "decision2",
+                            [timeout],
+                            execution_deadline_s=10.0,
+                            timeout_probe=True,
+                        ),
+                    }
+                ]
+            )
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CALIBRATOR),
+            "--input",
+            str(first),
+            "--input",
+            str(second),
+            "--output",
+            str(output),
+            "--decision-budget-s",
+            "25",
+            "--observation-dwell-s",
+            "0.5",
+            "--tracking-margin-s",
+            "0.5",
+            "--require-route-class",
+            "horizontal",
+            "--require-route-class",
+            "vertical",
+            "--require-route-class",
+            "turn",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "CALIBRATION_PASS" in result.stdout
+    calibration = json.loads(output.read_text(encoding="utf-8"))
+    assert calibration["route_class_coverage"] == {
+        "observed": ["horizontal", "turn", "vertical"],
+        "target_budget_usable": ["horizontal", "turn", "vertical"],
+        "required": ["horizontal", "turn", "vertical"],
+    }
+    assert {row["source_record_id"] for row in calibration["completed_transit_checks"]} == {
+        "decision0",
+        "decision1",
+    }
+    assert calibration["excluded_stationary_transits"][0]["agent_id"] == "uav3"
 
 
 def test_calibrator_rejects_non_timeout_as_a_speed_censor(tmp_path: Path) -> None:

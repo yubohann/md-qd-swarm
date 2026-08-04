@@ -184,6 +184,37 @@ class TimedPolyline:
 
 
 @dataclass(frozen=True, slots=True)
+class TimedStationary:
+    """A stationary agent that still occupies space over a planned interval."""
+
+    agent_id: str
+    position_m: Point3
+    start_s: float
+    end_s: float
+
+    def __post_init__(self) -> None:
+        if not self.agent_id:
+            raise ValueError("timed stationary agent ID must be non-empty")
+        position = _point(self.position_m, "timed_stationary_position")
+        start = float(self.start_s)
+        end = float(self.end_s)
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0.0 or end <= start:
+            raise ValueError("timed stationary route requires 0 <= start < end")
+        object.__setattr__(self, "position_m", position)
+        object.__setattr__(self, "start_s", start)
+        object.__setattr__(self, "end_s", end)
+
+    def _breakpoints(self) -> tuple[float, float]:
+        return (self.start_s, self.end_s)
+
+    def position_at(self, timestamp_s: float) -> Point3:
+        timestamp = float(timestamp_s)
+        if not math.isfinite(timestamp):
+            raise ValueError("trajectory timestamp must be finite")
+        return self.position_m
+
+
+@dataclass(frozen=True, slots=True)
 class SynchronizedSeparationAssessment:
     """Exact piecewise-linear minimum separation over all simultaneous routes."""
 
@@ -207,7 +238,7 @@ class SynchronizedSeparationAssessment:
 
 
 def assess_synchronized_separation(
-    routes: Sequence[TimedPolyline], *, minimum_separation_m: float
+    routes: Sequence[TimedPolyline | TimedStationary], *, minimum_separation_m: float
 ) -> SynchronizedSeparationAssessment:
     """Check continuous planned separation, including wait-at-endpoint intervals."""
 
@@ -241,12 +272,9 @@ def assess_synchronized_separation(
                 left_end = left.position_at(end)
                 right_start = right.position_at(start)
                 right_end = right.position_at(end)
-                relative_start = tuple(
-                    left_start[axis] - right_start[axis] for axis in range(3)
-                )
+                relative_start = tuple(left_start[axis] - right_start[axis] for axis in range(3))
                 relative_delta = tuple(
-                    (left_end[axis] - left_start[axis])
-                    - (right_end[axis] - right_start[axis])
+                    (left_end[axis] - left_start[axis]) - (right_end[axis] - right_start[axis])
                     for axis in range(3)
                 )
                 denominator = sum(value * value for value in relative_delta)
@@ -257,10 +285,7 @@ def assess_synchronized_separation(
                         1.0,
                         max(
                             0.0,
-                            -sum(
-                                relative_start[axis] * relative_delta[axis]
-                                for axis in range(3)
-                            )
+                            -sum(relative_start[axis] * relative_delta[axis] for axis in range(3))
                             / denominator,
                         ),
                     )
@@ -285,6 +310,7 @@ __all__ = [
     "ConservativeVoxelClearance",
     "SynchronizedSeparationAssessment",
     "TimedPolyline",
+    "TimedStationary",
     "assess_synchronized_separation",
     "required_segment_sample_clearance_m",
 ]

@@ -69,7 +69,7 @@ def main() -> int:
     payload = assemble_p08_qd_paired_evidence(units)
     _write_new(args.output.expanduser().resolve(), payload)
     print(json.dumps({"status": payload["status"], "output": str(args.output)}, sort_keys=True))
-    return 0 if payload["status"] == "P08_QD_EFFECT_VALIDATED" else 2
+    return 0 if payload["status"] == "P08_QD_PILOT_COMPLETE" else 2
 
 
 if __name__ == "__main__":

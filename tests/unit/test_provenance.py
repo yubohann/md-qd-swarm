@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import pytest
-
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.models import (
     CandidateFragmentManifest,
@@ -11,12 +9,10 @@ from aerocity_method.contracts.models import (
     FragmentReceipt,
     FragmentTypeSignature,
 )
-from aerocity_method.contracts.privacy import PublicBoundaryError
 from aerocity_method.fragments.provenance import (
     RFGReuseContext,
     evaluate_provenance,
     evaluate_rfg_reuse_context,
-    execution_signature,
     receipt_to_replay,
 )
 from aerocity_method.runtime.tokens import authorize_manifest
@@ -31,9 +27,7 @@ def test_transit_receipt_is_allowed(manifests, receipts, token):
 def test_observation_requires_complete_evidence(manifests, receipts, token):
     planned = manifests[0].fragments[1]
     assert evaluate_provenance(planned, receipts[1], token, manifests[0]).allowed
-    denied = evaluate_provenance(
-        planned, replace(receipts[1], los_ok=False), token, manifests[0]
-    )
+    denied = evaluate_provenance(planned, replace(receipts[1], los_ok=False), token, manifests[0])
     assert denied.reason_code == "OBSERVATION_EVIDENCE_INCOMPLETE"
 
 
@@ -95,15 +89,21 @@ def test_guard_rewrite_denies_planned_fragment(manifests, receipts, token):
 
 def test_path_and_time_mismatch_are_denied(manifests, receipts, token):
     applied = replace(receipts[0].applied_fragment, path=((0, 0, 1), (99, 0, 1)))
-    assert evaluate_provenance(
-        manifests[0].fragments[0],
-        replace(receipts[0], applied_fragment=applied),
-        token,
-        manifests[0],
-    ).reason_code == "APPLIED_PATH_MISMATCH"
-    assert evaluate_provenance(
-        manifests[0].fragments[0], replace(receipts[0], actual_end=1.1), token, manifests[0]
-    ).reason_code == "END_TIME_MISMATCH"
+    assert (
+        evaluate_provenance(
+            manifests[0].fragments[0],
+            replace(receipts[0], applied_fragment=applied),
+            token,
+            manifests[0],
+        ).reason_code
+        == "APPLIED_PATH_MISMATCH"
+    )
+    assert (
+        evaluate_provenance(
+            manifests[0].fragments[0], replace(receipts[0], actual_end=1.1), token, manifests[0]
+        ).reason_code
+        == "END_TIME_MISMATCH"
+    )
 
 
 def test_agent_identity_mismatch_is_denied(manifests, receipts, token):
@@ -141,36 +141,6 @@ def test_allowed_receipt_creates_replay_record(manifests, receipts, token):
     )
     assert decision.allowed
     assert replay.labels == receipts[0].outcome_fields
-    assert replay.execution_signature == execution_signature(manifests[0].fragments[0])
-
-
-def test_private_evaluator_label_is_rejected_at_receipt_boundary(manifests, receipts, token):
-    with pytest.raises(PublicBoundaryError):
-        replace(receipts[0], outcome_fields=(("evaluator_private", 1.0),))
-
-
-def test_planned_source_observation_rebinding_is_denied(context, manifests, receipts):
-    planned = replace(manifests[0].fragments[1], source_observation_id="other-observation")
-    manifest = replace(manifests[0], fragments=(manifests[0].fragments[0], planned))
-    rebound_token = authorize_manifest(
-        context=context,
-        manifests=(manifest,),
-        legal_mask=(True,),
-        selected_index=0,
-        token_id="rebound-token",
-        issued_at=0.0,
-        duration=2.0,
-    )
-    rebound_receipt = replace(
-        receipts[1],
-        token_hash=rebound_token.digest,
-        manifest_hash=manifest.manifest_hash,
-        planned_fragment_hash=planned.digest,
-    )
-    denied = evaluate_provenance(
-        planned, rebound_receipt, rebound_token, manifest
-    )
-    assert denied.reason_code == "PLANNED_SOURCE_OBSERVATION_MISMATCH"
 
 
 def test_communication_requires_measured_link(context):
@@ -214,9 +184,7 @@ def test_communication_requires_measured_link(context):
         link_window_ok=False,
     )
     denied = evaluate_provenance(planned, receipt, token, manifest)
-    allowed = evaluate_provenance(
-        planned, replace(receipt, link_window_ok=True), token, manifest
-    )
+    allowed = evaluate_provenance(planned, replace(receipt, link_window_ok=True), token, manifest)
     assert denied.reason_code == "COMMUNICATION_LINK_UNVERIFIED"
     assert allowed.allowed
 

@@ -22,16 +22,10 @@ from aerocity_method.contracts.io import (
 from aerocity_method.contracts.privacy import walk_public_payload
 
 SENSOR_CONTRACT_SCHEMA_VERSION = "multi-uav-sensor-contract-v1"
-SENSOR_PILOT_MODES = (
-    "physics_only",
-    "sparse_range_3d",
-    "low_resolution_depth",
-    "depth_256",
-    "event_driven_rgbd",
-)
-# Formal P06 freezes the camera-free profile. The remaining modes stay
-# available for optional diagnostics but are not required to start training.
-FORMAL_SENSOR_PILOT_MODES = ("physics_only", "sparse_range_3d")
+FORMAL_H15_SENSOR_PILOT_MODES = ("physics_only", "sparse_range_3d")
+# HM3D's active contract is camera-free.  Historical camera pilots live in the
+# dated archive and cannot be scheduled through this module.
+SENSOR_PILOT_MODES = FORMAL_H15_SENSOR_PILOT_MODES
 _PHASES = frozenset({"transit", "observe", "dwell", "map_update"})
 _DROP_POLICIES = frozenset({"block", "drop_oldest", "mark_missing"})
 _PRIVATE_POLICY_FIELDS = frozenset(
@@ -91,8 +85,7 @@ class SensorProfile:
         forbidden = {field.casefold() for field in fields} & _PRIVATE_POLICY_FIELDS
         if forbidden:
             raise ValueError(
-                "private geometry/truth cannot enter a sensor profile: "
-                f"{sorted(forbidden)}"
+                f"private geometry/truth cannot enter a sensor profile: {sorted(forbidden)}"
             )
         walk_public_payload({field: True for field in fields})
         object.__setattr__(self, "public_fields", fields)
@@ -116,25 +109,8 @@ class SensorProfile:
         else:
             if update_hz <= 0.0 or not phases or not fields:
                 raise ValueError("active sensor profiles need rate, phase and public fields")
-        if self.mode == "sparse_range_3d" and (
-            not self.range_enabled or camera_enabled
-        ):
+        if self.mode == "sparse_range_3d" and (not self.range_enabled or camera_enabled):
             raise ValueError("sparse_range_3d must use range without a camera")
-        if self.mode in {"low_resolution_depth", "depth_256"} and (
-            not self.depth_enabled or self.rgb_enabled or self.range_enabled
-        ):
-            raise ValueError("depth-only pilot modes cannot expose RGB or range")
-        if self.mode == "depth_256" and (self.width, self.height) != (256, 256):
-            raise ValueError("depth_256 must use the frozen 256 x 256 control")
-        if self.mode == "low_resolution_depth" and max(self.width, self.height) >= 256:
-            raise ValueError("low_resolution_depth must remain below the 256 control")
-        if self.mode == "event_driven_rgbd":
-            if not self.rgb_enabled or not self.depth_enabled:
-                raise ValueError("event_driven_rgbd requires RGB and depth")
-            if "transit" in phases or not {"observe", "dwell"}.issubset(phases):
-                raise ValueError(
-                    "event-driven RGB-D must be off in transit and on for observe/dwell"
-                )
 
     @property
     def entitlement_hash(self) -> str:
@@ -236,7 +212,7 @@ class SensorFairnessAdmission:
 
 @dataclass(frozen=True, slots=True)
 class SensorThroughputRecord:
-    """One measured H15 pilot row; failures remain in the denominator."""
+    """One measured H15 throughput row; it is not a task-quality result."""
 
     comparison_id: str
     scene_id: str
@@ -256,14 +232,14 @@ class SensorThroughputRecord:
     cpu_memory_mb: float
     dropped_frames: int
     observations_per_agent: tuple[int, ...]
-    explored_free_flight_volume_auc_time: float
-    wall_clock_to_quality_s: float
+    measurement_scope: str
+    wall_clock_s: float
 
     def __post_init__(self) -> None:
         for name in ("comparison_id", "scene_id", "episode_id"):
             require_identifier(getattr(self, name), name)
         if self.fleet_size != FORMAL_FLEET_SIZE:
-            raise ValueError(f"sensor pilot fleet_size must be {FORMAL_FLEET_SIZE}")
+            raise ValueError(f"formal sensor pilot fleet_size must be {FORMAL_FLEET_SIZE}")
         for name in ("planned_episodes", "executed_episodes", "failed_episodes", "dropped_frames"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -281,15 +257,14 @@ class SensorThroughputRecord:
             "transfer_time_s",
             "gpu_memory_mb",
             "cpu_memory_mb",
-            "explored_free_flight_volume_auc_time",
-            "wall_clock_to_quality_s",
+            "wall_clock_s",
         ):
             value = _nonnegative(getattr(self, name), name)
             object.__setattr__(self, name, value)
         if self.physics_dt_s <= 0.0:
             raise ValueError("physics_dt_s must be positive")
-        if not 0.0 <= self.explored_free_flight_volume_auc_time <= 1.0:
-            raise ValueError("explored free-flight volume AUC must be in [0, 1]")
+        if self.measurement_scope != "throughput_only":
+            raise ValueError("H15 records must be limited to throughput_only measurement")
         observations = tuple(self.observations_per_agent)
         if len(observations) != self.fleet_size or any(
             not isinstance(value, int) or isinstance(value, bool) or value < 0
@@ -324,8 +299,8 @@ class SensorThroughputRecord:
             "cpu_memory_mb",
             "dropped_frames",
             "observations_per_agent",
-            "explored_free_flight_volume_auc_time",
-            "wall_clock_to_quality_s",
+            "measurement_scope",
+            "wall_clock_s",
         }
         if not isinstance(payload, dict) or set(payload) != expected:
             raise ValueError("sensor throughput record fields mismatch")
@@ -351,10 +326,8 @@ class SensorThroughputRecord:
             cpu_memory_mb=payload["cpu_memory_mb"],
             dropped_frames=payload["dropped_frames"],
             observations_per_agent=tuple(payload["observations_per_agent"]),
-            explored_free_flight_volume_auc_time=payload[
-                "explored_free_flight_volume_auc_time"
-            ],
-            wall_clock_to_quality_s=payload["wall_clock_to_quality_s"],
+            measurement_scope=str(payload["measurement_scope"]),
+            wall_clock_s=payload["wall_clock_s"],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -377,18 +350,23 @@ class SensorThroughputRecord:
             "cpu_memory_mb": self.cpu_memory_mb,
             "dropped_frames": self.dropped_frames,
             "observations_per_agent": self.observations_per_agent,
-            "explored_free_flight_volume_auc_time": self.explored_free_flight_volume_auc_time,
-            "wall_clock_to_quality_s": self.wall_clock_to_quality_s,
+            "measurement_scope": self.measurement_scope,
+            "wall_clock_s": self.wall_clock_s,
         }
 
 
 def audit_sensor_throughput_pilot(
     records: tuple[SensorThroughputRecord, ...],
+    *,
+    modes: tuple[str, ...] = SENSOR_PILOT_MODES,
 ) -> dict[str, Any]:
     """Require the complete paired H15 matrix before freezing a sensor profile."""
 
     rows = tuple(records)
-    required = {(FORMAL_FLEET_SIZE, mode) for mode in FORMAL_SENSOR_PILOT_MODES}
+    modes_are_supported = all(mode in SENSOR_PILOT_MODES for mode in modes)
+    if not modes or len(set(modes)) != len(modes) or not modes_are_supported:
+        raise ValueError("H15 modes must be a non-empty unique subset of supported sensor modes")
+    required = {(FORMAL_FLEET_SIZE, mode) for mode in modes}
     actual = {(row.fleet_size, row.profile.mode) for row in rows}
     duplicates = len(actual) != len(rows)
     missing = sorted(required - actual)
@@ -397,12 +375,8 @@ def audit_sensor_throughput_pilot(
     scene_episode = {(row.scene_id, row.episode_id) for row in rows}
     physics_steps = {row.physics_dt_s for row in rows}
     profile_hashes_by_mode = {
-        mode: {
-            row.profile.entitlement_hash
-            for row in rows
-            if row.profile.mode == mode
-        }
-        for mode in FORMAL_SENSOR_PILOT_MODES
+        mode: {row.profile.entitlement_hash for row in rows if row.profile.mode == mode}
+        for mode in modes
     }
     reasons: list[str] = []
     if duplicates:
@@ -418,7 +392,7 @@ def audit_sensor_throughput_pilot(
     if len(physics_steps) != 1:
         reasons.append("PHYSICS_STEP_MISMATCH")
     if any(len(hashes) > 1 for hashes in profile_hashes_by_mode.values()):
-        reasons.append("PROFILE_CHANGED_ACROSS_FLEET_SIZES")
+        reasons.append("PROFILE_CHANGED_ACROSS_FORMAL_FLEET")
     return {
         "schema_version": SENSOR_CONTRACT_SCHEMA_VERSION,
         "status": "PASS" if not reasons else "RUNTIME_NOT_READY",
@@ -432,8 +406,8 @@ def audit_sensor_throughput_pilot(
 
 __all__ = [
     "SENSOR_CONTRACT_SCHEMA_VERSION",
+    "FORMAL_H15_SENSOR_PILOT_MODES",
     "SENSOR_PILOT_MODES",
-    "FORMAL_SENSOR_PILOT_MODES",
     "SensorEntitlement",
     "SensorFairnessAdmission",
     "SensorProfile",

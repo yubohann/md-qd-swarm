@@ -29,9 +29,7 @@ def build_selection_set(
         manifest = catalog.get(elite.manifest_hash)
         if manifest is None:
             raise ValueError("archive elite is missing from the executable candidate catalog")
-        options[elite.manifest_hash] = SelectionOption(
-            manifest, True, elite.corrected_quality
-        )
+        options[elite.manifest_hash] = SelectionOption(manifest, True, elite.corrected_quality)
     resolved = tuple(sorted(options.values(), key=lambda option: option.manifest.manifest_hash))
     if not resolved or not any(option.manifest.feasible for option in resolved):
         raise ValueError("selection set requires a feasible candidate")
@@ -72,12 +70,14 @@ class UnifiedSelector:
         rows = tuple(options)
         legal = tuple(option.manifest.feasible for option in rows)
         if self.model is not None:
-            probabilities = tuple(self.model.action_probabilities(
-                context,
-                [self._feature(option) for option in rows],
-                legal,
-                preference,
-            ))
+            probabilities = tuple(
+                self.model.action_probabilities(
+                    context,
+                    [self._feature(option) for option in rows],
+                    legal,
+                    preference,
+                )
+            )
             if len(probabilities) != len(rows):
                 raise ValueError("probability model returned the wrong action count")
             if any(not math.isfinite(value) or value < 0.0 for value in probabilities):
@@ -93,7 +93,8 @@ class UnifiedSelector:
                 raise ValueError("probability model assigned mass to an illegal candidate")
             return probabilities
         scores = [
-            option.manifest.quality_hint - option.manifest.cost_hint
+            option.manifest.quality_hint
+            - option.manifest.cost_hint
             + (0.0 if option.archive_quality is None else option.archive_quality)
             if option.manifest.feasible
             else float("-inf")

@@ -176,9 +176,7 @@ class MaskedPPO:
         value_loss = torch.nn.functional.mse_loss(values, target_returns)
         entropy = -(probs * logs).sum(dim=1).mean()
         loss = (
-            policy_loss
-            + self.config.value_coef * value_loss
-            - self.config.entropy_coef * entropy
+            policy_loss + self.config.value_coef * value_loss - self.config.entropy_coef * entropy
         )
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()

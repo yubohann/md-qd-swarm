@@ -1,5 +1,15 @@
-"""Evaluation primitives for the active target-free exploration route."""
+"""Evaluation modules for the active target-free HM3D protocol."""
 
-from aerocity_method.evaluation.gate import G0Evidence, G0Report, evaluate_g0
+from aerocity_method.evaluation.hm3d_preflight import (
+    HM3DFormalPreflightEvidence,
+    HM3DFormalPreflightProtocol,
+    audit_hm3d_formal_preflight,
+    audit_preflight_contract,
+)
 
-__all__ = ["G0Evidence", "G0Report", "evaluate_g0"]
+__all__ = [
+    "HM3DFormalPreflightEvidence",
+    "HM3DFormalPreflightProtocol",
+    "audit_hm3d_formal_preflight",
+    "audit_preflight_contract",
+]
