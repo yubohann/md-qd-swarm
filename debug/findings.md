@@ -479,8 +479,8 @@ catalog now retains cached rows, prefers a non-cache row when both describe
 the same frontier, and records `route_guard_cache_hit` for auditability. This
 does not change candidate ranking, safety, execution, reward or metrics.
 
-The following file is a retired historical follow-up plan (not an active or
-rerunnable collection entry):
+The following file is explicitly retired historical material (not an active
+or rerunnable collection entry):
 `configs/experiments/hm3d_p07_route_opportunity_smoke_20260806.json`, with
 outputs under `E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\`. M3
 remains open; its outputs distinguish a missing team-feasible route from a
@@ -691,3 +691,164 @@ route profile, but did not actually execute a recovery action. They must not be
 described as evidence that the recovery path has flown successfully. A future
 forced-deadlock smoke must produce a non-null admitted recovery receipt before
 that claim is made; it will still be excluded from exploration gain and replay.
+
+### Iteration 19: timing-contract extrapolation repair
+
+Fresh-process `00803` ended with no collision, no out-of-bounds event and no
+separation violation, but `uav3` completed a three-segment transit at `10.6000 s`
+inside a `10.85 s` decision horizon. The candidate's public timing prediction
+was `10.8303368 s` including the one-second dwell, leaving only `0.0197 s` in
+the token. The required dwell could not complete, so the correct status was
+`P07_EXECUTION_SMOKE_FAILED` and the receipt was excluded from formal metrics,
+replay and QD history.
+
+The timing calibration had only completed routes with at most two segments.
+The timing model now records `calibrated_max_segment_count=2` and an explicit
+`uncovered_segment_reserve_s`. The active v6 artifact uses `1.0 s` per segment
+beyond that calibrated range. This reserve is derived from the observed
+approximately `0.77 s` long-route residual, rounded upward for fail-closed
+admission; it is not a route-length target, reward term, controller change or
+safety-threshold relaxation. One- and two-segment routes preserve the previous
+prediction. The artifact record hash was recomputed after the contract update.
+
+The calibration script now accepts `--uncovered-segment-reserve-s`, derives the
+maximum calibrated segment count from the completed receipts, and serializes
+both values. Candidate receipts include the active values in
+`candidate_reachability` for later auditing.
+
+Focused tests passed with `env_isaaclab`; the direct model test verifies that a
+three-segment route becomes inadmissible when the reserve would consume the
+required observation dwell. The P0 gate remains open until fresh-process
+`00626` and `00803` reruns both finish with budget exhaustion, zero failed
+fragments and admitted stationarity supervision.
+
+### Iteration 20: timing-v4 clean 00803 and constrained 00626 reset
+
+The active timing artifact was checked in a fresh Isaac process rather than by
+reusing the stale eligibility evidence. The `00803` eligibility audit passed
+with an all-active first pool:
+
+```text
+E:\\asset\\hm3d_p0_timing_admission_smoke_20260806\\00803_start_eligibility_timing_v4_seed20260806.json
+```
+
+The full fresh `00803` smoke then completed as:
+
+```text
+E:\\asset\\hm3d_p0_timing_admission_smoke_20260806\\00803_frontier3d_v6_timing_admission_seed20260806.json
+```
+
+Receipt-backed facts are `status=P07_EXECUTION_SMOKE_COMPLETE`,
+`terminal_outcome=budget_exhausted`, `elapsed_physics_s=39.25`, 40 receipts,
+zero failed fragments, zero collisions, zero out-of-bounds events and zero
+inter-agent separation violations. Stationarity supervision is admitted with
+no violations. The engineering metric reports AUC `0.0324722036`, final
+confirmed coverage `0.0512163731`, 18.9886 m realised fleet path and one
+agent crossing a relative height band. This validates the timing-admission
+repair and one clean M5 execution, but it is not a formal holdout result.
+
+The same active-profile audit did not find a four-active first pool for the
+current `00626` quartet. `uav3` had zero continuous-clearance-admitted edges;
+all first-pool rows held it as `no_reachable_viewpoint`. Replacing the fourth
+pre-registered candidate with `candidate-15` and `candidate-03` reproduced the
+same result. These records are engineering diagnostics only:
+
+```text
+E:\\asset\\hm3d_p0_timing_admission_smoke_20260806\\00626_start_eligibility_timing_v4_seed20260806.json
+E:\\asset\\hm3d_p0_timing_admission_smoke_20260806\\00626_start_eligibility_timing_v4_swap15_seed20260806.json
+E:\\asset\\hm3d_p0_timing_admission_smoke_20260806\\00626_start_eligibility_timing_v4_swap03_seed20260806.json
+```
+
+This is a start/reset and continuous-clearance limitation, not evidence of a
+controller crash or a reason to lower physical safety thresholds. The clean
+pair gate is still open: either a different pre-registered `00626` reset must
+provide an all-active first pool, or `00626` must remain a constrained-route
+diagnostic while another pre-registered multi-layer scene supplies the second
+clean smoke. No 300-decision, RL, QD or formal metric ingestion is authorized
+from the single clean `00803` episode.
+
+### Iteration 21: fail-closed status and stationarity admission
+
+The active evidence boundary now distinguishes physical usefulness from
+scoreability in code as well as in the written contract. `P07ProbeRecord` accepts
+both `P07_EXECUTION_SMOKE_COMPLETE` and `P07_EXECUTION_SMOKE_FAILED` so a failed
+or timeout episode can remain in the explicit denominator, but it rejects a
+`COMPLETE` status when the terminal outcome or fragment counts show a failure.
+This closes the old runner bug in which a failed fragment could be serialized as
+`COMPLETE` and reach the P07 matrix path.
+
+The evidence classifier also requires
+`EPISODE_STATIONARITY_SUPERVISION_ADMITTED` for coverage, formal-performance and
+trainable-receipt use. A missing or non-admitted stationarity audit remains
+eligible only for execution-dynamics/engineering diagnosis. No failure record
+was deleted or hidden; the change prevents an incomplete receipt from crossing
+the replay or formal-score boundary.
+
+Validation used the project interpreter, not the Inkscape Python:
+
+```text
+C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe -m pytest -q \
+  tests/unit/test_hm3d_p07_matrix.py \
+  tests/unit/test_hm3d_single_rl_training.py \
+  tests/unit/test_hm3d_p07_persistent_collection.py \
+  tests/unit/test_hm3d_p07_exploration_runner.py \
+  tests/unit/test_hm3d_transit_timing.py \
+  tests/unit/test_hm3d_public_baselines.py \
+  tests/unit/test_hm3d_safety.py
+```
+
+The focused suite passed. This is a contract repair, not a P0 pass; the clean
+two-scene fresh-process smoke and the `00626` constrained-start decision remain
+the next experimental boundary.
+
+### Iteration 22: stale timing artifact and unexercised recovery boundary
+
+The active P07 loader now requires the long-route extrapolation fields
+`calibrated_max_segment_count` and `uncovered_segment_reserve_s` in the
+serialized v4 `time_model`, and checks that the duplicated artifact summary
+matches those values. A pre-reserve v4 file can no longer be accepted through
+the model's old zero-reserve defaults. This is a production-input guard, not a
+change to the calibrated v6 controller or to physical safety thresholds.
+
+The envelope-recovery outputs at
+`E:\\asset\\hm3d_p0_envelope_recovery_20260805\\` contain no non-null
+`collision_avoidance_recovery` execution record. They therefore show only that
+the guard was admitted/available in the route profile; they do not show that a
+recovery action was flown. Their dynamics and collision evidence remain useful,
+but their coverage, formal, RL, QD and RFG eligibility remains false. A future
+forced-deadlock smoke must exercise the path and emit an admitted recovery
+receipt before that narrower implementation claim is made.
+
+The runner and timing tests passed with `env_isaaclab`. The P0 gate remains
+open until the clean two-scene fresh-process smoke is complete.
+
+### Iteration 23: reset inventory is not an admission
+
+The pre-registered asset inventory was checked before selecting another smoke
+scene. `00459-Ze6tkhg7Wvc` has a reset-candidate JSON but no matching current
+P03/P04/P06 contract rows, so it is not a drop-in P0 reset. `00821-eF36g7L6Z9M`
+has P03 geometry and evaluator-only position candidates, but its available
+`reset_aba_b.json` records one physical instance and the older
+`hm3d-cf2x-real-reset-probe-v1` schema. It is not a four-agent P07 reset
+manifest.
+
+Neither file may be substituted for `00626` without a new deterministic
+four-agent reset manifest, contract hashes, clearance witness and first-pool
+eligibility audit. This prevents a convenient but scientifically unqualified
+reset from closing M5. No PhysX episode was launched from either asset during
+this audit.
+
+### Iteration 24: persistent-collection completion is fail-closed
+
+The persistent collector now derives its final manifest status from the
+worker summaries as well as the failure counter. `COLLECTION_COMPLETE` is
+emitted only when every planned run has a validated output, every summary has
+`completed=true`, and `failed_episode_count=0`. A missing output, malformed
+summary or aborted run produces `COLLECTION_HAS_FAILURES` and a non-zero exit
+code even if a stale caller supplied a zero failure count. The manifest also
+records `clean_worker_count` and a `completion_audit` so downstream tools can
+distinguish an in-progress manifest from a genuinely complete collection.
+
+This is a bookkeeping boundary repair. It does not promote the existing
+single clean `00803` smoke, does not alter P07 execution, and does not permit
+300-decision collection while the second fresh-process M5 smoke is absent.

@@ -304,6 +304,11 @@ def _raw(
             "receipt_hashes": execution["receipt_hashes"] + ["3" * 64],
             "total_energy_used_j": execution["total_energy_used_j"] + 1.0,
         },
+        "stationarity_supervision": {
+            "schema_version": "hm3d-episode-stationarity-supervision-v1",
+            "status": "EPISODE_STATIONARITY_SUPERVISION_ADMITTED",
+            "violations": [],
+        },
         "single_rl_training_transitions": [emitted, emitted_second],
         "metric_report": {
             "schema_version": "hm3d-exploration-metrics-v2",
@@ -402,6 +407,19 @@ def test_field_level_evidence_rejects_sensor_contamination_from_training_only() 
     assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["use_cases"]["engineering_diagnostic_evidence"]["eligible"] is True
+
+
+def test_missing_stationarity_supervision_stays_diagnostic_only() -> None:
+    payload = _raw()
+    payload.pop("stationarity_supervision")
+    _rewrite_record_hash(payload)
+
+    audit = audit_p07_record_evidence(payload)
+
+    assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
+    assert audit["fields"]["coverage_metric"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert "STATIONARITY_SUPERVISION_MISSING" in audit["fields"]["coverage_metric"]["reasons"]
 
 
 def test_engineering_smoke_is_preserved_but_excluded_from_train_and_qd() -> None:

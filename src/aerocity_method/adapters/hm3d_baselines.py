@@ -83,6 +83,11 @@ class ConservativeTransitTimingModel:
     max_accel_mps2: float
     terminal_tracking_margin_s: float
     intermediate_waypoint_settle_margin_s: float = 0.0
+    # The calibration artifact currently contains completed routes with at
+    # most this many line segments.  Longer public polylines are still legal,
+    # but their unobserved controller residual must be reserved explicitly.
+    calibrated_max_segment_count: int = 2
+    uncovered_segment_reserve_s: float = 0.0
     schema_version: str = TRANSIT_TIMING_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -98,6 +103,15 @@ class ConservativeTransitTimingModel:
             self.intermediate_waypoint_settle_margin_s,
             "intermediate_waypoint_settle_margin_s",
         )
+        if isinstance(self.calibrated_max_segment_count, bool) or not isinstance(
+            self.calibrated_max_segment_count, int
+        ):
+            raise TypeError("calibrated_max_segment_count must be an integer")
+        calibrated_max_segments = self.calibrated_max_segment_count
+        uncovered_reserve = finite_number(
+            self.uncovered_segment_reserve_s,
+            "uncovered_segment_reserve_s",
+        )
         if speed <= 0.0:
             raise ValueError("cruise_speed_mps must be positive")
         if acceleration <= 0.0:
@@ -106,10 +120,16 @@ class ConservativeTransitTimingModel:
             raise ValueError("terminal_tracking_margin_s must be non-negative")
         if intermediate_margin < 0.0:
             raise ValueError("intermediate_waypoint_settle_margin_s must be non-negative")
+        if calibrated_max_segments < 1:
+            raise ValueError("calibrated_max_segment_count must be positive")
+        if uncovered_reserve < 0.0:
+            raise ValueError("uncovered_segment_reserve_s must be non-negative")
         object.__setattr__(self, "cruise_speed_mps", speed)
         object.__setattr__(self, "max_accel_mps2", acceleration)
         object.__setattr__(self, "terminal_tracking_margin_s", terminal_margin)
         object.__setattr__(self, "intermediate_waypoint_settle_margin_s", intermediate_margin)
+        object.__setattr__(self, "calibrated_max_segment_count", calibrated_max_segments)
+        object.__setattr__(self, "uncovered_segment_reserve_s", uncovered_reserve)
 
     def motion_seconds_for_distance(self, distance_m: float) -> float:
         return minimum_rest_to_rest_duration_s(
@@ -131,7 +151,9 @@ class ConservativeTransitTimingModel:
 
         path = tuple(path_m)
         _path_length_m(path)
+        segment_count = len(path) - 1
         intermediate_waypoint_count = len(path) - 2
+        uncovered_segment_count = max(0, segment_count - self.calibrated_max_segment_count)
         return (
             sum(
                 self.motion_seconds_for_distance(_distance(start, end))
@@ -139,6 +161,7 @@ class ConservativeTransitTimingModel:
             )
             + self.terminal_tracking_margin_s
             + intermediate_waypoint_count * self.intermediate_waypoint_settle_margin_s
+            + uncovered_segment_count * self.uncovered_segment_reserve_s
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -149,24 +172,41 @@ class ConservativeTransitTimingModel:
             "max_accel_mps2": self.max_accel_mps2,
             "terminal_tracking_margin_s": self.terminal_tracking_margin_s,
             "intermediate_waypoint_settle_margin_s": self.intermediate_waypoint_settle_margin_s,
+            "calibrated_max_segment_count": self.calibrated_max_segment_count,
+            "uncovered_segment_reserve_s": self.uncovered_segment_reserve_s,
             "formula": (
                 "sum(rest_to_rest_triangular_or_trapezoidal_segment_time) + "
                 "terminal_tracking_margin_s + intermediate_waypoint_count * "
-                "intermediate_waypoint_settle_margin_s"
+                "intermediate_waypoint_settle_margin_s + "
+                "max(0, segment_count - calibrated_max_segment_count) * "
+                "uncovered_segment_reserve_s"
             ),
-            "executor_alignment": "shared_reference_speed_and_acceleration_limits",
+            "executor_alignment": (
+                "shared_reference_speed_and_acceleration_limits; "
+                "uncovered-route-segment reserve is an admission margin, not a "
+                "controller command"
+            ),
         }
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> ConservativeTransitTimingModel:
         if not isinstance(payload, Mapping):
             raise TypeError("transit timing model payload must be a mapping")
+        # v4 artifacts must bind the route-length extrapolation contract. Do
+        # not silently restore the old zero-reserve behavior when a stale
+        # artifact is loaded into the active runner.
+        if "calibrated_max_segment_count" not in payload:
+            raise ValueError("transit timing model omits calibrated_max_segment_count")
+        if "uncovered_segment_reserve_s" not in payload:
+            raise ValueError("transit timing model omits uncovered_segment_reserve_s")
         return cls(
             calibration_id=payload["calibration_id"],
             cruise_speed_mps=payload["cruise_speed_mps"],
             max_accel_mps2=payload["max_accel_mps2"],
             terminal_tracking_margin_s=payload["terminal_tracking_margin_s"],
             intermediate_waypoint_settle_margin_s=payload["intermediate_waypoint_settle_margin_s"],
+            calibrated_max_segment_count=payload["calibrated_max_segment_count"],
+            uncovered_segment_reserve_s=payload["uncovered_segment_reserve_s"],
             schema_version=payload.get("schema_version", ""),
         )
 

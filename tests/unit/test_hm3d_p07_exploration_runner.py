@@ -37,7 +37,9 @@ def test_online_p07_loads_only_passed_transit_timing_calibration(tmp_path: Path)
         '"schema_version":"hm3d-kinematic-transit-timing-v4",'
         '"calibration_id":"unit","cruise_speed_mps":0.5,'
         '"max_accel_mps2":0.4,"terminal_tracking_margin_s":0.2,'
-        '"intermediate_waypoint_settle_margin_s":0.1},'
+        '"intermediate_waypoint_settle_margin_s":0.1,'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0},'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
         '"observation_dwell_s":1.0}',
         encoding="utf-8",
     )
@@ -47,6 +49,24 @@ def test_online_p07_loads_only_passed_transit_timing_calibration(tmp_path: Path)
     assert model.calibration_id == "unit"
     assert model.cruise_speed_mps == 0.5
     assert model.max_accel_mps2 == 0.4
+
+
+def test_online_p07_rejects_v4_timing_artifact_without_long_route_reserve(tmp_path: Path) -> None:
+    runner = _load_runner_module()
+    path = tmp_path / "stale-timing.json"
+    path.write_text(
+        '{"schema_version":"hm3d-cf2x-transit-timing-calibration-v4",'
+        '"status":"CALIBRATION_PASS","time_model":{'
+        '"schema_version":"hm3d-kinematic-transit-timing-v4",'
+        '"calibration_id":"stale","cruise_speed_mps":0.5,'
+        '"max_accel_mps2":0.4,"terminal_tracking_margin_s":0.2,'
+        '"intermediate_waypoint_settle_margin_s":0.1},'
+        '"observation_dwell_s":1.0}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="required v4 fields"):
+        runner._load_transit_timing_contract(path)
 
 
 def test_online_p07_uses_a_physical_budget_not_fixed_decision_windows() -> None:
@@ -629,7 +649,9 @@ def test_online_p07_loads_the_calibrated_observation_dwell(tmp_path: Path) -> No
         '"schema_version":"hm3d-kinematic-transit-timing-v4",'
         '"calibration_id":"unit","cruise_speed_mps":0.5,'
         '"max_accel_mps2":0.4,"terminal_tracking_margin_s":0.2,'
-        '"intermediate_waypoint_settle_margin_s":0.1},'
+        '"intermediate_waypoint_settle_margin_s":0.1,'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0},'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
         '"observation_dwell_s":1.25}',
         encoding="utf-8",
     )
@@ -679,7 +701,11 @@ def test_online_p07_rejects_a_timing_model_from_a_different_execution_profile(
                     "max_accel_mps2": 0.4,
                     "terminal_tracking_margin_s": 0.2,
                     "intermediate_waypoint_settle_margin_s": 0.1,
+                    "calibrated_max_segment_count": 2,
+                    "uncovered_segment_reserve_s": 1.0,
                 },
+                "calibrated_max_segment_count": 2,
+                "uncovered_segment_reserve_s": 1.0,
                 "observation_dwell_s": 1.0,
                 "execution_profile": calibrated,
                 "execution_profile_sha256": runner.canonical_sha256(calibrated),
@@ -719,7 +745,11 @@ def test_online_p07_matches_calibration_abi_but_rejects_a_different_controller(
                     "max_accel_mps2": 0.4,
                     "terminal_tracking_margin_s": 0.2,
                     "intermediate_waypoint_settle_margin_s": 0.1,
+                    "calibrated_max_segment_count": 2,
+                    "uncovered_segment_reserve_s": 1.0,
                 },
+                "calibrated_max_segment_count": 2,
+                "uncovered_segment_reserve_s": 1.0,
                 "observation_dwell_s": 1.0,
                 "execution_profile": mellinger_profile,
                 "execution_profile_sha256": runner.canonical_sha256(mellinger_profile),

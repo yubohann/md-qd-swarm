@@ -15,10 +15,15 @@ from typing import Any
 
 from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
+from aerocity_method.contracts.hm3d_public_schema import (
+    PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION,
+    PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
+    require_current_public_schema,
+)
 from aerocity_method.evaluation.hm3d_communication_contract import HM3DCommunicationContract
 from aerocity_method.evaluation.hm3d_preflight import PRIMARY_METRIC, TASK_VALIDITY_METHODS
 
-P07_MATRIX_PILOT_SCHEMA_VERSION = "hm3d-p07-exploration-pilot-v2"
+P07_MATRIX_PILOT_SCHEMA_VERSION = "hm3d-p07-exploration-pilot-v3"
 MINIMUM_ACTION_BUDGET_UTILIZATION = 0.95
 _RAW_SCHEMA_VERSIONS = frozenset(
     {
@@ -26,9 +31,10 @@ _RAW_SCHEMA_VERSIONS = frozenset(
     }
 )
 _COMPLETE_STATUS = "P07_EXECUTION_SMOKE_COMPLETE"
+_FAILED_STATUS = "P07_EXECUTION_SMOKE_FAILED"
 _BUDGET_EXHAUSTED = "budget_exhausted"
-_EXECUTED_TERMINAL_FRAGMENT_FAILURE = "executed_terminal_fragment_failure"
-_TERMINAL_OUTCOMES = frozenset({_BUDGET_EXHAUSTED, _EXECUTED_TERMINAL_FRAGMENT_FAILURE})
+_EXECUTED_TERMINAL_SAFETY_FAILURE = "executed_terminal_safety_failure"
+_TERMINAL_OUTCOMES = frozenset({_BUDGET_EXHAUSTED, _EXECUTED_TERMINAL_SAFETY_FAILURE})
 # These names are fail-closed input guards, not a compatibility path.
 _FORBIDDEN_RETIRED_FIELDS = frozenset(
     {
@@ -167,8 +173,11 @@ class P07ProbeRecord:
     public_episode_id: str
     public_context_hash: str
     public_candidate_pool_hash: str
+    candidate_pool_schema_version: str
+    task_reservation_schema_version: str
     public_contract_sha256: str
     evaluation_denominator_sha256: str
+    evaluation_geometry_denominator_sha256: str
     fleet_size: int
     action_budget_s: float
     elapsed_physics_s: float
@@ -213,6 +222,7 @@ class P07ProbeRecord:
             "public_candidate_pool_hash",
             "public_contract_sha256",
             "evaluation_denominator_sha256",
+            "evaluation_geometry_denominator_sha256",
             "communication_contract_sha256",
         ):
             value = getattr(self, name)
@@ -220,6 +230,10 @@ class P07ProbeRecord:
                 _sha(value, name)
             else:
                 require_identifier(value, name)
+        if self.candidate_pool_schema_version != PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION:
+            raise ValueError("P07 probes require the current public candidate-pool schema")
+        if self.task_reservation_schema_version != PUBLIC_TASK_RESERVATION_SCHEMA_VERSION:
+            raise ValueError("P07 probes require the current public task-reservation schema")
         if _integer(self.fleet_size, "fleet_size", minimum=1) != FORMAL_FLEET_SIZE:
             raise ValueError(f"P07 probes must use the formal N={FORMAL_FLEET_SIZE} fleet")
         _integer(self.candidate_limit, "candidate_limit", minimum=self.fleet_size)
@@ -307,7 +321,7 @@ class P07ProbeRecord:
         if not isinstance(terminal_outcome, str):
             raise ValueError("P07 terminal_outcome must be a string")
         decision_count = _integer(payload.get("decision_count"), "decision_count")
-        minimum_decisions = 1 if terminal_outcome == _EXECUTED_TERMINAL_FRAGMENT_FAILURE else 2
+        minimum_decisions = 1 if terminal_outcome == _EXECUTED_TERMINAL_SAFETY_FAILURE else 2
         if decision_count < minimum_decisions:
             raise ValueError("P07 exploration probes require at least two online decisions")
         context = _mapping(payload.get("public_context"), "public_context")
@@ -319,8 +333,58 @@ class P07ProbeRecord:
         unsigned.pop("runtime_record_sha256", None)
         if canonical_sha256(unsigned) != raw_hash:
             raise ValueError("P07 worker record SHA-256 does not match its contents")
-        if payload.get("status") != _COMPLETE_STATUS:
-            raise ValueError("a failed Isaac worker is not a scoreable P07 probe")
+        require_current_public_schema(payload, context="P07 worker record")
+        status = payload.get("status")
+        if status not in {_COMPLETE_STATUS, _FAILED_STATUS}:
+            raise ValueError("P07 worker status is not a recognized execution status")
+        denominator = _mapping(payload.get("evaluation_denominator"), "evaluation_denominator")
+        if denominator.get("schema_version") != "hm3d-reachable-evaluation-denominator-v1":
+            raise ValueError("P07 worker does not use the reachable-component denominator schema")
+        denominator_hash = _sha(
+            payload.get("evaluation_denominator_sha256"), "evaluation_denominator_sha256"
+        )
+        if denominator.get("denominator_sha256") != denominator_hash:
+            raise ValueError("P07 reachable denominator payload does not match its hash")
+        for field in (
+            "metadata_sha256",
+            "mask_sha256",
+            "geometry_evaluation_denominator_sha256",
+            "flight_space_manifest_hash",
+            "source_geometry_sha256",
+            "collision_geometry_sha256",
+            "start_reset_manifest_sha256",
+        ):
+            _sha(denominator.get(field), f"evaluation_denominator.{field}")
+        geometry_denominator_hash = _sha(
+            payload.get("evaluation_geometry_denominator_sha256"),
+            "evaluation_geometry_denominator_sha256",
+        )
+        if denominator.get("geometry_evaluation_denominator_sha256") != geometry_denominator_hash:
+            raise ValueError("P07 episode denominator does not bind its P04 geometry denominator")
+        component_ids = denominator.get("component_ids")
+        start_component_ids = denominator.get("start_component_ids")
+        component_counts = denominator.get("component_voxel_counts")
+        if (
+            not isinstance(component_ids, list)
+            or not component_ids
+            or not isinstance(start_component_ids, list)
+            or not start_component_ids
+            or not isinstance(component_counts, Mapping)
+        ):
+            raise ValueError("P07 reachable denominator component provenance is incomplete")
+        if set(component_ids) != set(start_component_ids):
+            raise ValueError("P07 start components disagree with the reachable denominator")
+        reachable_voxels = _integer(
+            denominator.get("reachable_voxel_count"), "reachable denominator voxel count", minimum=1
+        )
+        reachable_volume_m3 = finite_number(
+            denominator.get("reachable_volume_m3"), "reachable denominator volume"
+        )
+        resolution_m = finite_number(denominator.get("resolution_m"), "reachable denominator resolution")
+        if resolution_m <= 0.0 or reachable_volume_m3 <= 0.0:
+            raise ValueError("P07 reachable denominator geometry must be positive")
+        if abs(reachable_volume_m3 - reachable_voxels * resolution_m**3) > 1.0e-9:
+            raise ValueError("P07 reachable denominator volume disagrees with voxel count")
         contract_payload = _mapping(payload.get("communication_contract"), "communication_contract")
         contract = HM3DCommunicationContract(contract_payload)
         contract_hash = _sha(
@@ -339,6 +403,15 @@ class P07ProbeRecord:
         failed_fragments = _integer(
             execution.get("failed_fragment_count", 0), "failed_fragment_count"
         )
+        has_failure = terminal_outcome != _BUDGET_EXHAUSTED or failed_fragments > 0
+        if status == _COMPLETE_STATUS and has_failure:
+            raise ValueError(
+                "P07 COMPLETE status conflicts with terminal outcome or failed fragments"
+            )
+        if status == _FAILED_STATUS and not has_failure:
+            raise ValueError(
+                "P07 FAILED status lacks a terminal failure or failed fragment"
+            )
         timeout = int(failed_fragments > 0 and out_of_bounds == 0 and collision_count == 0)
         failed = int(
             collision_count > 0 or out_of_bounds > 0 or (failed_fragments > 0 and not timeout)
@@ -354,12 +427,15 @@ class P07ProbeRecord:
             public_candidate_pool_hash=_sha(
                 payload.get("public_candidate_pool_hash"), "public_candidate_pool_hash"
             ),
+            candidate_pool_schema_version=str(payload.get("candidate_pool_schema_version")),
+            task_reservation_schema_version=str(payload.get("task_reservation_schema_version")),
             public_contract_sha256=_sha(
                 payload.get("public_contract_sha256"), "public_contract_sha256"
             ),
             evaluation_denominator_sha256=_sha(
                 payload.get("evaluation_denominator_sha256"), "evaluation_denominator_sha256"
             ),
+            evaluation_geometry_denominator_sha256=geometry_denominator_hash,
             fleet_size=_integer(payload.get("fleet_size"), "fleet_size", minimum=1),
             action_budget_s=finite_number(payload.get("action_budget_s"), "action_budget_s"),
             elapsed_physics_s=finite_number(payload.get("elapsed_physics_s"), "elapsed_physics_s"),
@@ -466,7 +542,10 @@ class P07ProbeRecord:
             "budget_sha256": _sha(budget_sha256, "budget_sha256"),
             "sensor_profile_sha256": _sha(sensor_profile_sha256, "sensor_profile_sha256"),
             "public_contract_sha256": self.public_contract_sha256,
+            "candidate_pool_schema_version": self.candidate_pool_schema_version,
+            "task_reservation_schema_version": self.task_reservation_schema_version,
             "evaluation_denominator_sha256": self.evaluation_denominator_sha256,
+            "evaluation_geometry_denominator_sha256": self.evaluation_geometry_denominator_sha256,
             "communication_contract_sha256": self.communication_contract_sha256,
             "communication_contract_passed": self.communication_contract_passed,
             "relay_connected_telemetry_sample_fraction": (
@@ -494,7 +573,10 @@ class P07ProbeRecord:
             "method_id": self.method_id,
             "raw_record_sha256": self.raw_record_sha256,
             "public_contract_sha256": self.public_contract_sha256,
+            "candidate_pool_schema_version": self.candidate_pool_schema_version,
+            "task_reservation_schema_version": self.task_reservation_schema_version,
             "evaluation_denominator_sha256": self.evaluation_denominator_sha256,
+            "evaluation_geometry_denominator_sha256": self.evaluation_geometry_denominator_sha256,
             "metric": PRIMARY_METRIC,
             "auc": self.explored_free_flight_volume_auc_time,
             "final_coverage": self.final_coverage_at_budget,
@@ -527,8 +609,11 @@ def assemble_p07_task_validity_pilot(
         "public_episode_id",
         "public_context_hash",
         "public_candidate_pool_hash",
+        "candidate_pool_schema_version",
+        "task_reservation_schema_version",
         "public_contract_sha256",
         "evaluation_denominator_sha256",
+        "evaluation_geometry_denominator_sha256",
         "fleet_size",
         "action_budget_s",
         "candidate_limit",
@@ -568,6 +653,7 @@ def assemble_p07_task_validity_pilot(
         "sensor_profile_sha256": sensor_hash,
         "public_contract_sha256": anchor.public_contract_sha256,
         "evaluation_denominator_sha256": anchor.evaluation_denominator_sha256,
+        "evaluation_geometry_denominator_sha256": anchor.evaluation_geometry_denominator_sha256,
         "primary_metric": PRIMARY_METRIC,
         "rows": [
             row.to_preflight_row(budget_sha256=budget_sha256, sensor_profile_sha256=sensor_hash)
@@ -592,8 +678,11 @@ def assemble_p07_task_validity_pilot(
             "public_episode_id": anchor.public_episode_id,
             "public_context_hash": anchor.public_context_hash,
             "public_candidate_pool_hash": anchor.public_candidate_pool_hash,
+            "candidate_pool_schema_version": anchor.candidate_pool_schema_version,
+            "task_reservation_schema_version": anchor.task_reservation_schema_version,
             "public_contract_sha256": anchor.public_contract_sha256,
             "evaluation_denominator_sha256": anchor.evaluation_denominator_sha256,
+            "evaluation_geometry_denominator_sha256": anchor.evaluation_geometry_denominator_sha256,
         },
         "budget_contract": {**budget_payload, "budget_sha256": budget_sha256},
         "preflight_payload_candidate": preflight_payload,

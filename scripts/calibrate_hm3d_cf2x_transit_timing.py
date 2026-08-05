@@ -27,6 +27,11 @@ sys.path.insert(0, str(ROOT / "src"))
 from aerocity_method.adapters.hm3d_baselines import ConservativeTransitTimingModel
 from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256
+from aerocity_method.runtime.hm3d_cf2x_execution import (
+    BITCRAZE_LEE_CONTROLLER_ID,
+    BITCRAZE_MELLINGER_CONTROLLER_ID,
+    CF2X_DEFAULT_CONTROLLER_ID,
+)
 
 
 def _sha256(path: Path) -> str:
@@ -46,7 +51,7 @@ def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
-def _path_length_m(path: Any) -> float:
+def _path_points(path: Any) -> tuple[tuple[float, float, float], ...]:
     if not isinstance(path, list) or len(path) < 2:
         raise ValueError("execution path must contain at least two points")
     points: list[tuple[float, float, float]] = []
@@ -57,20 +62,21 @@ def _path_length_m(path: Any) -> float:
         if not all(math.isfinite(value) for value in row):
             raise ValueError("execution path contains a non-finite point")
         points.append(row)
+    return tuple(points)
+
+
+def _path_length_m(path: Any) -> float:
+    points = _path_points(path)
     return sum(math.dist(left, right) for left, right in zip(points[:-1], points[1:], strict=True))
 
 
 def _route_geometry(path: Any) -> dict[str, object]:
-    if not isinstance(path, list) or len(path) < 2:
-        raise ValueError("execution path must contain at least two points")
-    points = [tuple(float(value) for value in point) for point in path]
+    points = _path_points(path)
     horizontal_m = sum(
-        math.dist(left[:2], right[:2])
-        for left, right in zip(points[:-1], points[1:], strict=True)
+        math.dist(left[:2], right[:2]) for left, right in zip(points[:-1], points[1:], strict=True)
     )
     vertical_m = sum(
-        abs(right[2] - left[2])
-        for left, right in zip(points[:-1], points[1:], strict=True)
+        abs(right[2] - left[2]) for left, right in zip(points[:-1], points[1:], strict=True)
     )
     route_classes: list[str] = []
     if horizontal_m > 0.05:
@@ -105,6 +111,9 @@ def _controller_tracking_profile(
     tracking = execution.get("controller_tracking")
     if not isinstance(tracking, dict):
         raise ValueError(f"input has no controller-tracking profile: {source}#{record_id}")
+    controller_id = tracking.get("controller_id")
+    if not isinstance(controller_id, str) or not controller_id:
+        raise ValueError(f"controller profile lacks controller_id: {source}#{record_id}")
     speed_profile = tracking.get("speed_profile")
     if speed_profile is None:
         # Historical proportional-controller evidence remains readable, but
@@ -128,28 +137,60 @@ def _controller_tracking_profile(
         "time-parameterized-trapezoid-so3-overdamped-v3",
         "time-parameterized-trapezoid-so3-overdamped-v4",
         "time-parameterized-trapezoid-so3-guarded-v5",
+        "time-parameterized-trapezoid-so3-guarded-v6",
+        "time-parameterized-trapezoid-so3-guarded-v7",
+        "time-parameterized-trapezoid-so3-guarded-v8",
     }:
         numeric_fields = (
             "maximum_reference_speed_mps",
             "maximum_reference_acceleration_mps2",
             "position_error_gain_per_s2",
             "velocity_error_gain_per_s",
-            "maximum_feedback_acceleration_mps2",
             "waypoint_settle_speed_mps",
             "tracking_clearance_margin_m",
         )
+        if controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+            numeric_fields = (
+                *numeric_fields,
+                "position_error_limit_m",
+                "velocity_error_limit_mps",
+                "maximum_feedback_acceleration_mps2",
+                "effective_control_rate_hz",
+                "official_control_rate_hz",
+            )
+        elif controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+            numeric_fields = (
+                "maximum_reference_speed_mps",
+                "maximum_reference_acceleration_mps2",
+                "waypoint_settle_speed_mps",
+                "tracking_clearance_margin_m",
+                "effective_control_rate_hz",
+                "official_control_rate_hz",
+            )
+        else:
+            numeric_fields = (*numeric_fields, "maximum_feedback_acceleration_mps2")
+            if controller_id == CF2X_DEFAULT_CONTROLLER_ID:
+                numeric_fields = (*numeric_fields, "effective_control_rate_hz")
+        if speed_profile in {
+            "time-parameterized-trapezoid-so3-guarded-v7",
+            "time-parameterized-trapezoid-so3-guarded-v8",
+        }:
+            numeric_fields = (*numeric_fields, "waypoint_settle_position_tolerance_m")
         if speed_profile in {
             "time-parameterized-trapezoid-so3-v2",
             "time-parameterized-trapezoid-so3-overdamped-v3",
             "time-parameterized-trapezoid-so3-overdamped-v4",
             "time-parameterized-trapezoid-so3-guarded-v5",
+            "time-parameterized-trapezoid-so3-guarded-v6",
+            "time-parameterized-trapezoid-so3-guarded-v7",
+            "time-parameterized-trapezoid-so3-guarded-v8",
         }:
             numeric_fields = (*numeric_fields, "maximum_tilt_rad")
     else:
         raise ValueError(
             f"unsupported controller speed profile {speed_profile!r}: {source}#{record_id}"
         )
-    profile: dict[str, object] = {}
+    profile: dict[str, object] = {"controller_id": controller_id}
     if speed_profile is not None:
         profile["speed_profile"] = speed_profile
     if speed_profile in {
@@ -157,19 +198,31 @@ def _controller_tracking_profile(
         "time-parameterized-trapezoid-so3-overdamped-v3",
         "time-parameterized-trapezoid-so3-overdamped-v4",
         "time-parameterized-trapezoid-so3-guarded-v5",
+        "time-parameterized-trapezoid-so3-guarded-v6",
+        "time-parameterized-trapezoid-so3-guarded-v7",
+        "time-parameterized-trapezoid-so3-guarded-v8",
     }:
         attitude_control = tracking.get("attitude_control")
-        if attitude_control not in {
+        supported_attitude_controls = {
             "force-yaw-so3-v1",
             "force-rate-limited-yaw-so3-v2",
-        }:
+        }
+        if controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+            supported_attitude_controls.add("bitcraze-lee-se3-decision-core-guarded-isaac-v4")
+        if controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+            supported_attitude_controls.add("bitcraze-mellinger-legacy-mixer-adapted-v1")
+        if attitude_control not in supported_attitude_controls:
             raise ValueError(
                 f"unsupported attitude control {attitude_control!r}: {source}#{record_id}"
             )
         profile["attitude_control"] = attitude_control
         if attitude_control == "force-rate-limited-yaw-so3-v2":
             numeric_fields = (*numeric_fields, "maximum_yaw_rate_deg_s")
-    for key in numeric_fields:
+        elif attitude_control == "bitcraze-lee-se3-decision-core-guarded-isaac-v4":
+            numeric_fields = (*numeric_fields, "maximum_yaw_rate_deg_s")
+        elif attitude_control == "bitcraze-mellinger-legacy-mixer-adapted-v1":
+            numeric_fields = (*numeric_fields, "maximum_yaw_rate_deg_s")
+    for key in dict.fromkeys(numeric_fields):
         value = tracking.get(key)
         if isinstance(value, bool):
             raise ValueError(f"controller profile {key} must be numeric: {source}")
@@ -180,8 +233,96 @@ def _controller_tracking_profile(
         if not math.isfinite(number) or number <= 0.0:
             raise ValueError(f"controller profile {key} must be finite and positive: {source}")
         profile[key] = number
+    if controller_id in {
+        CF2X_DEFAULT_CONTROLLER_ID,
+        BITCRAZE_LEE_CONTROLLER_ID,
+        BITCRAZE_MELLINGER_CONTROLLER_ID,
+    }:
+        for key in (
+            "rotor_xy_lever_arm_m",
+            "yaw_torque_to_thrust_m",
+            "initial_rotor_rps",
+            "thrust_constant_n_per_rps2",
+        ):
+            value = tracking.get(key)
+            try:
+                number = float(value)
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"controller profile {key} must be numeric: {source}") from error
+            if not math.isfinite(number) or number <= 0.0:
+                raise ValueError(f"controller profile {key} must be finite and positive: {source}")
+            profile[key] = number
+        for key in ("rotor_allocation_id", "actuator_initialization_id"):
+            value = tracking.get(key)
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"controller profile {key} must be a non-empty string: {source}")
+            profile[key] = value
+        rotor_order = tracking.get("rotor_order")
+        if rotor_order != ["m1_prop", "m2_prop", "m3_prop", "m4_prop"]:
+            raise ValueError(f"controller profile rotor_order is incompatible: {source}")
+        profile["rotor_order"] = list(rotor_order)
+        yaw_signs = tracking.get("rotor_yaw_reaction_signs")
+        if yaw_signs != [-1, 1, -1, 1]:
+            raise ValueError(
+                f"controller profile rotor_yaw_reaction_signs is incompatible: {source}"
+            )
+        profile["rotor_yaw_reaction_signs"] = list(yaw_signs)
+        for key in ("tau_inc_range_s", "tau_dec_range_s"):
+            raw_range = tracking.get(key)
+            if not isinstance(raw_range, list) or len(raw_range) != 2:
+                raise ValueError(f"controller profile {key} is incompatible: {source}")
+            try:
+                values = [float(value) for value in raw_range]
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"controller profile {key} must contain numeric values: {source}"
+                ) from error
+            if (
+                any(not math.isfinite(value) or value <= 0.0 for value in values)
+                or values[0] > values[1]
+            ):
+                raise ValueError(
+                    f"controller profile {key} must be a positive ordered range: {source}"
+                )
+            profile[key] = values
+    if controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+        limit_mode = tracking.get("feedback_acceleration_limit_mode")
+        if limit_mode != "norm_limited_isaac_adapter_v1":
+            raise ValueError(
+                f"Lee controller profile has unsupported feedback limit mode: {source}"
+            )
+        profile["feedback_acceleration_limit_mode"] = limit_mode
+        for key in ("source_url", "source_commit", "source_file", "adaptation_scope"):
+            value = tracking.get(key)
+            if not isinstance(value, str) or not value:
+                raise ValueError(
+                    f"Lee controller profile {key} must be a non-empty string: {source}"
+                )
+            profile[key] = value
+    if controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+        for key in (
+            "source_url",
+            "source_commit",
+            "source_file",
+            "firmware_power_distribution",
+            "actuator_translation",
+        ):
+            value = tracking.get(key)
+            if not isinstance(value, str) or not value:
+                raise ValueError(
+                    f"Mellinger controller profile {key} must be a non-empty string: {source}"
+                )
+            profile[key] = value
     for key, expected in (
-        ("intermediate_waypoint_requires_settle", False),
+        (
+            "intermediate_waypoint_requires_settle",
+            speed_profile
+            in {
+                "time-parameterized-trapezoid-so3-guarded-v6",
+                "time-parameterized-trapezoid-so3-guarded-v7",
+                "time-parameterized-trapezoid-so3-guarded-v8",
+            },
+        ),
         ("terminal_waypoint_requires_settle", True),
     ):
         value = tracking.get(key)
@@ -380,9 +521,7 @@ def _execution_records(
                 raise ValueError(f"vectorized cluster record is malformed: {source}#{index}")
             execution = cluster.get("execution_calibration")
             if not isinstance(execution, dict):
-                raise ValueError(
-                    f"vectorized cluster lacks calibration evidence: {source}#{index}"
-                )
+                raise ValueError(f"vectorized cluster lacks calibration evidence: {source}#{index}")
             yield f"cluster{index}", action_budget_s, execution
         return
     if schema != "hm3d-p07-exploration-execution-v1":
@@ -421,10 +560,33 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--decision-budget-s", required=True, type=float)
     parser.add_argument("--observation-dwell-s", required=True, type=float)
     parser.add_argument(
-        "--tracking-margin-s",
+        "--minimum-terminal-tracking-margin-s",
         type=float,
-        default=0.55,
-        help="Frozen fixed tracking margin. It must be non-negative.",
+        default=0.0,
+        help=(
+            "Optional non-negative lower bound for the fitted terminal tracking margin. "
+            "The final value is the larger of this bound and the receipt-derived value."
+        ),
+    )
+    parser.add_argument(
+        "--minimum-intermediate-waypoint-settle-margin-s",
+        type=float,
+        default=0.0,
+        help=(
+            "Optional non-negative lower bound for the fitted per-intermediate-waypoint "
+            "settle margin. The final value is the larger of this bound and the receipt fit."
+        ),
+    )
+    parser.add_argument(
+        "--uncovered-segment-reserve-s",
+        type=float,
+        default=0.0,
+        help=(
+            "Per-segment admission reserve for routes longer than the maximum "
+            "completed route in this calibration set. This is not a controller "
+            "command; it prevents an unvalidated long polyline from consuming "
+            "the observation dwell at the action deadline."
+        ),
     )
     parser.add_argument(
         "--receipt-time-tolerance-s",
@@ -456,16 +618,19 @@ def main() -> int:
     args = _parser().parse_args()
     if args.decision_budget_s <= 0.0 or args.observation_dwell_s <= 0.0:
         raise ValueError("decision budget and observation dwell must be positive")
-    if not 0.0 <= args.tracking_margin_s < args.decision_budget_s:
-        raise ValueError("tracking margin must be non-negative and below the decision budget")
-    if (
-        not math.isfinite(args.receipt_time_tolerance_s)
-        or args.receipt_time_tolerance_s < 0.0
-    ):
+    if not 0.0 <= args.minimum_terminal_tracking_margin_s < args.decision_budget_s:
+        raise ValueError(
+            "minimum terminal tracking margin must be non-negative and below the decision budget"
+        )
+    if not 0.0 <= args.minimum_intermediate_waypoint_settle_margin_s < args.decision_budget_s:
+        raise ValueError(
+            "minimum intermediate waypoint settle margin must be non-negative and below "
+            "the decision budget"
+        )
+    if not math.isfinite(args.uncovered_segment_reserve_s) or args.uncovered_segment_reserve_s < 0.0:
+        raise ValueError("uncovered segment reserve must be finite and non-negative")
+    if not math.isfinite(args.receipt_time_tolerance_s) or args.receipt_time_tolerance_s < 0.0:
         raise ValueError("receipt time tolerance must be finite and non-negative")
-    combined_timing_margin_s = args.tracking_margin_s + args.receipt_time_tolerance_s
-    if combined_timing_margin_s + args.observation_dwell_s >= args.decision_budget_s:
-        raise ValueError("combined timing margin and observation dwell exhaust the decision budget")
     if not math.isfinite(args.minimum_static_clearance_m) or args.minimum_static_clearance_m <= 0.0:
         raise ValueError("minimum static clearance must be finite and positive")
     inputs = tuple(path.expanduser().resolve() for path in args.input)
@@ -513,9 +678,7 @@ def main() -> int:
             elif source_safety_contract != safety_contract:
                 raise ValueError("calibration inputs use different static trace-safety contracts")
             source_execution_deadline_s, calibration_only_timeout_probe = (
-                _source_censoring_contract(
-                    execution, path, record_id, source_decision_budget_s
-                )
+                _source_censoring_contract(execution, path, record_id, source_decision_budget_s)
             )
             agents = execution.get("agents")
             if not isinstance(agents, list):
@@ -548,6 +711,7 @@ def main() -> int:
                     "source_file_sha256": source_hash,
                     "source_record_id": record_id,
                     "agent_id": agent.get("agent_id"),
+                    "command_path_m": agent["command_path_m"],
                     "command_path_length_m": path_length_m,
                     "waypoint_segments": len(agent["command_path_m"]) - 1,
                     "route_classes": route_classes,
@@ -559,8 +723,8 @@ def main() -> int:
                 }
                 if agent.get("transit_completed") is True:
                     duration_s = float(transit_completed_at_s)
-                    if not math.isfinite(duration_s) or duration_s <= args.tracking_margin_s:
-                        raise ValueError("completed transit does not exceed the tracking margin")
+                    if not math.isfinite(duration_s) or duration_s <= 0.0:
+                        raise ValueError("completed transit must have a positive duration")
                     if duration_s > source_execution_deadline_s + 1.0e-9:
                         raise ValueError("completed transit extends beyond its execution deadline")
                     row["observed_transit_seconds"] = duration_s
@@ -600,43 +764,141 @@ def main() -> int:
         raise ValueError(
             "calibration needs at least three distinct completed paths and one censored timeout"
         )
+    if execution_profile is None:
+        raise ValueError("calibration inputs do not identify an execution profile")
+    controller_tracking = execution_profile["controller_tracking"]
+    if not isinstance(controller_tracking, dict):
+        raise ValueError("calibration execution profile has no controller timing limits")
+    cruise_speed_mps = controller_tracking.get(
+        "maximum_reference_speed_mps",
+        controller_tracking.get("maximum_translational_speed_mps"),
+    )
+    max_accel_mps2 = controller_tracking.get(
+        "maximum_reference_acceleration_mps2",
+        controller_tracking.get("maximum_translational_acceleration_mps2"),
+    )
+    if cruise_speed_mps is None or max_accel_mps2 is None:
+        raise ValueError(
+            "transit timing v4 requires an executor profile with speed and acceleration limits"
+        )
+    intermediate_waypoint_requires_settle = controller_tracking.get(
+        "intermediate_waypoint_requires_settle"
+    )
+    if not isinstance(intermediate_waypoint_requires_settle, bool):
+        raise ValueError("controller timing profile omits intermediate waypoint settling semantics")
+    required_route_classes = set(args.require_route_class or ())
+    if intermediate_waypoint_requires_settle:
+        # A terminal-plus-intermediate model cannot be admitted for the current
+        # executor until a completed corner route has tested that exact ABI.
+        required_route_classes.add("turn")
     covered_route_classes = sorted(
         {route_class for row in rows for route_class in row["route_classes"]}
     )
-    missing_route_classes = sorted(set(args.require_route_class or ()) - set(covered_route_classes))
+    missing_route_classes = sorted(required_route_classes - set(covered_route_classes))
     if missing_route_classes:
         raise ValueError(
             "calibration lacks required completed route classes: "
             + ", ".join(missing_route_classes)
         )
-    speed_caps_mps = [
-        float(row["command_path_length_m"])
-        / (float(row["observed_transit_seconds"]) - combined_timing_margin_s)
-        for row in rows
-        if float(row["observed_transit_seconds"]) > combined_timing_margin_s
-    ]
-    if not speed_caps_mps:
-        raise ValueError("completed paths do not identify a positive transit-speed envelope")
-    effective_speed_mps = min(speed_caps_mps)
+    reference_model = ConservativeTransitTimingModel(
+        calibration_id=f"{args.calibration_id}-zero-margin-reference",
+        cruise_speed_mps=cruise_speed_mps,
+        max_accel_mps2=max_accel_mps2,
+        terminal_tracking_margin_s=0.0,
+        intermediate_waypoint_settle_margin_s=0.0,
+    )
+    direct_margin_rows = []
+    for row in rows:
+        path_m = _path_points(row["command_path_m"])
+        segment_count = len(path_m) - 1
+        if segment_count != 1:
+            continue
+        reference_motion_s = reference_model.estimate_seconds(path_m)
+        observed_s = float(row["observed_transit_seconds"])
+        receipt_adjusted_s = observed_s + args.receipt_time_tolerance_s
+        direct_margin_rows.append(
+            {
+                "source_file_sha256": row["source_file_sha256"],
+                "source_record_id": row["source_record_id"],
+                "agent_id": row["agent_id"],
+                "waypoint_segments": segment_count,
+                "reference_motion_seconds": reference_motion_s,
+                "observed_transit_seconds": observed_s,
+                "receipt_adjusted_transit_seconds": receipt_adjusted_s,
+                "required_terminal_tracking_margin_s": max(
+                    0.0, receipt_adjusted_s - reference_motion_s
+                ),
+            }
+        )
+    if not direct_margin_rows:
+        raise ValueError("calibration needs at least one completed direct route")
+    receipt_fitted_terminal_tracking_margin_s = max(
+        float(row["required_terminal_tracking_margin_s"]) for row in direct_margin_rows
+    )
+    terminal_tracking_margin_s = max(
+        args.minimum_terminal_tracking_margin_s,
+        receipt_fitted_terminal_tracking_margin_s,
+    )
+    intermediate_margin_rows = []
+    for row in rows:
+        path_m = _path_points(row["command_path_m"])
+        intermediate_waypoint_count = len(path_m) - 2
+        if intermediate_waypoint_count == 0:
+            continue
+        reference_motion_s = reference_model.estimate_seconds(path_m)
+        observed_s = float(row["observed_transit_seconds"])
+        receipt_adjusted_s = observed_s + args.receipt_time_tolerance_s
+        intermediate_margin_rows.append(
+            {
+                "source_file_sha256": row["source_file_sha256"],
+                "source_record_id": row["source_record_id"],
+                "agent_id": row["agent_id"],
+                "intermediate_waypoint_count": intermediate_waypoint_count,
+                "reference_motion_seconds": reference_motion_s,
+                "observed_transit_seconds": observed_s,
+                "receipt_adjusted_transit_seconds": receipt_adjusted_s,
+                "terminal_tracking_margin_s": terminal_tracking_margin_s,
+                "required_intermediate_waypoint_settle_margin_s": max(
+                    0.0,
+                    (receipt_adjusted_s - reference_motion_s - terminal_tracking_margin_s)
+                    / intermediate_waypoint_count,
+                ),
+            }
+        )
+    if intermediate_waypoint_requires_settle and not intermediate_margin_rows:
+        raise ValueError("intermediate-settling executor needs a completed multi-waypoint route")
+    receipt_fitted_intermediate_waypoint_settle_margin_s = max(
+        (
+            float(row["required_intermediate_waypoint_settle_margin_s"])
+            for row in intermediate_margin_rows
+        ),
+        default=0.0,
+    )
+    intermediate_waypoint_settle_margin_s = max(
+        args.minimum_intermediate_waypoint_settle_margin_s,
+        receipt_fitted_intermediate_waypoint_settle_margin_s,
+    )
     model = ConservativeTransitTimingModel(
         calibration_id=args.calibration_id,
-        effective_speed_mps=effective_speed_mps,
-        tracking_margin_s=combined_timing_margin_s,
+        cruise_speed_mps=cruise_speed_mps,
+        max_accel_mps2=max_accel_mps2,
+        terminal_tracking_margin_s=terminal_tracking_margin_s,
+        intermediate_waypoint_settle_margin_s=intermediate_waypoint_settle_margin_s,
+        calibrated_max_segment_count=max(int(row["waypoint_segments"]) for row in rows),
+        uncovered_segment_reserve_s=args.uncovered_segment_reserve_s,
     )
     completed_checks = [
         {
             **row,
             "predicted_transit_seconds": model.estimate_seconds(
-                ((0.0, 0.0, 0.0), (float(row["command_path_length_m"]), 0.0, 0.0))
+                _path_points(row["command_path_m"])
             ),
         }
         for row in rows
     ]
     for row in completed_checks:
-        if (
-            float(row["predicted_transit_seconds"])
-            + 1.0e-9
-            < float(row["observed_transit_seconds"])
+        if float(row["predicted_transit_seconds"]) + 1.0e-9 < float(
+            row["observed_transit_seconds"]
         ):
             raise ValueError("calibrated model underestimates a completed calibration path")
     usable_completed_checks = [
@@ -662,24 +924,20 @@ def main() -> int:
             "calibrated model leaves fewer than three distinct completed paths usable "
             "under the target decision budget"
         )
-    required_route_classes = set(args.require_route_class or ())
     usable_route_classes = {
-        route_class
-        for row in usable_completed_checks
-        for route_class in row["route_classes"]
+        route_class for row in usable_completed_checks for route_class in row["route_classes"]
     }
     missing_usable_route_classes = sorted(required_route_classes - usable_route_classes)
     if missing_usable_route_classes:
         raise ValueError(
             "calibrated model leaves no target-budget-usable completed route for required "
-            "classes: "
-            + ", ".join(missing_usable_route_classes)
+            "classes: " + ", ".join(missing_usable_route_classes)
         )
     timeout_checks = [
         {
             **row,
             "predicted_transit_seconds": model.estimate_seconds(
-                ((0.0, 0.0, 0.0), (float(row["command_path_length_m"]), 0.0, 0.0))
+                _path_points(row["command_path_m"])
             ),
         }
         for row in lower_bounds
@@ -691,7 +949,7 @@ def main() -> int:
     ):
         raise ValueError("calibrated model does not reject any observed censoring deadline")
     payload = {
-        "schema_version": "hm3d-cf2x-transit-timing-calibration-v1",
+        "schema_version": "hm3d-cf2x-transit-timing-calibration-v4",
         "status": "CALIBRATION_PASS",
         "formal_result": False,
         "p07_task_validity_closed": False,
@@ -709,14 +967,22 @@ def main() -> int:
         "static_trace_safety_contract": safety_contract,
         "decision_budget_s": args.decision_budget_s,
         "observation_dwell_s": args.observation_dwell_s,
-        "base_tracking_margin_s": args.tracking_margin_s,
         "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
-        "combined_timing_margin_s": combined_timing_margin_s,
+        "minimum_terminal_tracking_margin_s": args.minimum_terminal_tracking_margin_s,
+        "receipt_fitted_terminal_tracking_margin_s": receipt_fitted_terminal_tracking_margin_s,
+        "terminal_tracking_margin_fit_rows": direct_margin_rows,
+        "minimum_intermediate_waypoint_settle_margin_s": (
+            args.minimum_intermediate_waypoint_settle_margin_s
+        ),
+        "calibrated_max_segment_count": model.calibrated_max_segment_count,
+        "uncovered_segment_reserve_s": model.uncovered_segment_reserve_s,
+        "receipt_fitted_intermediate_waypoint_settle_margin_s": (
+            receipt_fitted_intermediate_waypoint_settle_margin_s
+        ),
+        "intermediate_waypoint_settle_margin_fit_rows": intermediate_margin_rows,
         "completed_transit_checks": completed_checks,
         "target_budget_usable_completed_checks": usable_completed_checks,
-        "conservatively_rejected_completed_checks": (
-            conservatively_rejected_completed_checks
-        ),
+        "conservatively_rejected_completed_checks": (conservatively_rejected_completed_checks),
         "censored_timeout_checks": timeout_checks,
         "excluded_stationary_transits": excluded_stationary,
         "route_class_coverage": {
@@ -742,18 +1008,24 @@ def main() -> int:
             "cannot enter replay."
         ),
         "timing_margin_contract": (
-            "The model intercept is the sum of the fixed CF2X convergence margin and the "
-            "frozen P07 receipt-time tolerance. The resulting prediction remains an empirical "
-            "upper envelope of every completed calibration transit."
+            "The terminal tracking margin is fit from direct route residuals after "
+            "executor-aligned rest-to-rest motion time. The intermediate waypoint margin is "
+            "fit from completed multi-waypoint residuals after subtracting that terminal "
+            "margin, normalized by intermediate waypoint count. The resulting prediction "
+            "remains an empirical upper envelope of every completed calibration transit."
         ),
         "source_evidence": [
             {"path": str(path), "sha256": _sha256(path)} for path in sorted(inputs)
         ],
         "identifiability": {
-            "three_dimensional_length": "identified_by_upper_envelope",
-            "turn_penalty": "unidentified_not_imputed",
-            "vertical_penalty": "unidentified_not_imputed",
-            "controller_convergence": "absorbed_in_tracking_margin_and_length_envelope",
+            "reference_speed_and_acceleration": "bound_to_executor_profile",
+            "three_dimensional_segments": "executor_aligned_rest_to_rest_profile",
+            "controller_terminal_convergence": "receipt_validated_terminal_tracking_margin",
+            "intermediate_waypoint_settling": "receipt_validated_turn_margin",
+            "multi_waypoint_route": (
+                "completed_turn_required_when_executor_requires_intermediate_settling"
+            ),
+            "short_route_average_speed": "not_extrapolated",
         },
     }
     payload["calibration_record_sha256"] = canonical_sha256(payload)

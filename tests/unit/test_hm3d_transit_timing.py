@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     PublicAgentPose,
     PublicFrontier,
     PublicSearchState,
+    _manifest_for_assignment,
     build_public_candidate_pool,
     identity_path_guard,
 )
@@ -20,6 +22,16 @@ from aerocity_method.contracts.models import PublicMethodContext
 
 ROOT = Path(__file__).resolve().parents[2]
 CALIBRATOR = ROOT / "scripts" / "calibrate_hm3d_cf2x_transit_timing.py"
+VECTORIZED_PROBE = ROOT / "scripts" / "run_hm3d_cf2x_vectorized_receipt_probe.py"
+
+
+def _load_vectorized_probe():
+    spec = importlib.util.spec_from_file_location("hm3d_vectorized_probe", VECTORIZED_PROBE)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load vectorized CF2X receipt probe")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _context() -> PublicMethodContext:
@@ -32,7 +44,7 @@ def _context() -> PublicMethodContext:
 
 
 def test_public_candidate_timing_uses_the_receipt_calibrated_upper_envelope() -> None:
-    model = ConservativeTransitTimingModel("unit-timing", 1.0, 0.5)
+    model = ConservativeTransitTimingModel("unit-timing", 1.0, 1.0, 0.5)
     state = PublicSearchState(
         context=_context(),
         agents=(PublicAgentPose("uav0", (0.0, 0.0, 1.0), 1.0, 0),),
@@ -46,9 +58,101 @@ def test_public_candidate_timing_uses_the_receipt_calibrated_upper_envelope() ->
     transit = next(
         row for row in manifest.fragments if row.type_signature.fragment_type == "transit"
     )
-    assert transit.planned_end == pytest.approx(4.5)
-    assert manifest.cost_hint == pytest.approx(4.5)
+    assert transit.planned_end == pytest.approx(5.5)
+    assert manifest.cost_hint == pytest.approx(5.5)
     assert "transit_timing_model" in state.to_dict()
+
+
+def test_transit_timing_charges_terminal_and_intermediate_settling_separately() -> None:
+    model = ConservativeTransitTimingModel("turn-aware", 1.0, 1.0, 0.5, 0.5)
+    direct = model.estimate_seconds(((0.0, 0.0, 0.0), (2.0, 0.0, 0.0)))
+    turning = model.estimate_seconds(((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)))
+
+    assert direct == pytest.approx(model.motion_seconds_for_distance(2.0) + 0.5)
+    assert turning == pytest.approx(2.0 * model.motion_seconds_for_distance(1.0) + 1.0)
+    assert turning > direct
+
+
+def test_uncovered_route_segments_reserve_observation_dwell() -> None:
+    path = (
+        (0.0, 0.0, 1.0),
+        (1.0, 0.0, 1.0),
+        (2.0, 0.0, 1.0),
+        (3.0, 0.0, 1.0),
+    )
+    base = ConservativeTransitTimingModel(
+        "base",
+        1.0,
+        1.0,
+        0.0,
+        calibrated_max_segment_count=2,
+        uncovered_segment_reserve_s=0.0,
+    )
+    guarded = ConservativeTransitTimingModel(
+        "guarded",
+        1.0,
+        1.0,
+        0.0,
+        calibrated_max_segment_count=2,
+        uncovered_segment_reserve_s=1.0,
+    )
+    assert guarded.estimate_seconds(path) == pytest.approx(base.estimate_seconds(path) + 1.0)
+
+    frontier = PublicFrontier(
+        "long-frontier",
+        path[-1],
+        1.0,
+        0.0,
+        access_paths_m=(("uav0", path),),
+    )
+    common = dict(
+        context=_context(),
+        agents=(PublicAgentPose("uav0", path[0], 1.0, 0),),
+        frontiers=(frontier,),
+        decision_start_s=0.0,
+        decision_duration_s=7.0,
+        observe_dwell_s=1.0,
+    )
+    admitted = build_public_candidate_pool(
+        PublicSearchState(transit_timing_model=base, **common),
+        identity_path_guard,
+        candidate_limit=1,
+    )[0]
+    rejected = _manifest_for_assignment(
+        PublicSearchState(transit_timing_model=guarded, **common),
+        (0,),
+        identity_path_guard,
+        candidate_index=0,
+    )
+    assert admitted.feasible is True
+    assert rejected.feasible is False
+    assert "decision_window_exceeded" in rejected.admission_reasons
+
+
+def test_vectorized_probe_preserves_an_explicit_multi_waypoint_command_path() -> None:
+    probe = _load_vectorized_probe()
+    first_path = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0))
+    paths = (
+        first_path,
+        ((2.0, 0.0, 0.0), (2.0, 0.0, 0.5)),
+        ((4.0, 0.0, 0.0), (4.3, 0.0, 0.0)),
+        ((6.0, 0.0, 0.0), (6.0, 0.4, 0.0)),
+    )
+
+    _, manifest = probe._manifest(
+        cluster_id=0,
+        transit_paths_m=paths,
+        transit_end_s=6.0,
+        horizon_s=8.0,
+    )
+    transit = next(
+        fragment
+        for fragment in manifest.fragments
+        if fragment.agent_id == "uav0" and fragment.type_signature.fragment_type == "transit"
+    )
+
+    assert transit.path == first_path
+    assert manifest.cost_hint == pytest.approx(3.2)
 
 
 def _agent(
@@ -81,13 +185,16 @@ def _agent(
 def _receipt_payload(
     agents: list[dict[str, object]],
     *,
-    horizontal_approach_speed_gain_mps_per_m: float = 0.4,
+    maximum_reference_speed_mps: float = 0.65,
     waypoint_settle_speed_mps: float = 0.3,
     tracking_clearance_margin_m: float = 0.15,
     execution_deadline_s: float = 20.0,
     calibration_only_timeout_probe: bool = False,
     intermediate_waypoint_requires_settle: bool = False,
 ) -> dict[str, object]:
+    # These rows exercise the still-readable pre-v8 direct-route ABI.  They
+    # deliberately omit turn settling; the v8 multi-waypoint ABI is covered by
+    # _decision_calibration below with an explicit completed turn.
     return {
         "schema_version": "hm3d-p07-physx-execution-smoke-v1",
         "synthetic": False,
@@ -106,13 +213,18 @@ def _receipt_payload(
                 "calibration_only_timeout_probe": calibration_only_timeout_probe,
                 "agents": agents,
                 "controller_tracking": {
-                    "horizontal_approach_speed_gain_mps_per_m": (
-                        horizontal_approach_speed_gain_mps_per_m
-                    ),
+                    "controller_id": "isaac-so3-feedback-v5",
+                    "speed_profile": "time-parameterized-trapezoid-so3-guarded-v5",
+                    "attitude_control": "force-rate-limited-yaw-so3-v2",
+                    "maximum_reference_speed_mps": maximum_reference_speed_mps,
+                    "maximum_reference_acceleration_mps2": 0.8,
+                    "position_error_gain_per_s2": 4.0,
+                    "velocity_error_gain_per_s": 7.0,
+                    "maximum_feedback_acceleration_mps2": 3.0,
                     "waypoint_settle_speed_mps": waypoint_settle_speed_mps,
-                    "intermediate_waypoint_requires_settle": (
-                        intermediate_waypoint_requires_settle
-                    ),
+                    "maximum_tilt_rad": 0.25,
+                    "maximum_yaw_rate_deg_s": 10.0,
+                    "intermediate_waypoint_requires_settle": intermediate_waypoint_requires_settle,
                     "terminal_waypoint_requires_settle": True,
                     "tracking_clearance_margin_m": tracking_clearance_margin_m,
                 },
@@ -171,7 +283,7 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
             "20",
             "--observation-dwell-s",
             "0.5",
-            "--tracking-margin-s",
+            "--minimum-terminal-tracking-margin-s",
             "0.5",
             "--calibration-id",
             "unit-calibration",
@@ -188,10 +300,19 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     timeout = calibration["censored_timeout_checks"]
     assert len(timeout) == 1
     assert timeout[0]["predicted_transit_seconds"] + 0.5 > 20.0
-    assert calibration["identifiability"]["turn_penalty"] == "unidentified_not_imputed"
+    assert calibration["identifiability"]["short_route_average_speed"] == "not_extrapolated"
     assert calibration["controller_tracking_profile"] == {
-        "horizontal_approach_speed_gain_mps_per_m": 0.4,
+        "controller_id": "isaac-so3-feedback-v5",
+        "speed_profile": "time-parameterized-trapezoid-so3-guarded-v5",
+        "attitude_control": "force-rate-limited-yaw-so3-v2",
+        "maximum_reference_speed_mps": 0.65,
+        "maximum_reference_acceleration_mps2": 0.8,
+        "position_error_gain_per_s2": 4.0,
+        "velocity_error_gain_per_s": 7.0,
+        "maximum_feedback_acceleration_mps2": 3.0,
         "waypoint_settle_speed_mps": 0.3,
+        "maximum_tilt_rad": 0.25,
+        "maximum_yaw_rate_deg_s": 10.0,
         "intermediate_waypoint_requires_settle": False,
         "terminal_waypoint_requires_settle": True,
         "tracking_clearance_margin_m": 0.15,
@@ -211,9 +332,9 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
         "source_trace_method": "unit-exact-static-mesh-trace-v1",
         "source_trace_scope": "unit physics trace",
     }
-    assert calibration["base_tracking_margin_s"] == pytest.approx(0.5)
+    assert calibration["minimum_terminal_tracking_margin_s"] == pytest.approx(0.5)
     assert calibration["receipt_time_tolerance_s"] == pytest.approx(0.25)
-    assert calibration["time_model"]["tracking_margin_s"] == pytest.approx(0.75)
+    assert calibration["time_model"]["terminal_tracking_margin_s"] >= 0.5
 
 
 def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
@@ -276,7 +397,7 @@ def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
             "21",
             "--observation-dwell-s",
             "0.5",
-            "--tracking-margin-s",
+            "--minimum-terminal-tracking-margin-s",
             "0.5",
             "--calibration-id",
             "unit-short-deadline",
@@ -308,14 +429,14 @@ def test_calibrator_reports_safe_false_negatives_without_rejecting_the_model(
                 [
                     _agent(agent_id="uav0", endpoint_x=0.1, completed_at_s=1.2),
                     _agent(agent_id="uav1", endpoint_x=0.2, completed_at_s=1.5),
-                    _agent(agent_id="uav2", endpoint_x=0.3, completed_at_s=2.8),
-                    _agent(agent_id="uav3", endpoint_x=0.6, completed_at_s=5.0),
+                    _agent(agent_id="uav2", endpoint_x=1.0, completed_at_s=3.0),
+                    _agent(agent_id="uav3", endpoint_x=2.5, completed_at_s=5.0),
                 ]
             )
         ),
         encoding="utf-8",
     )
-    timeout = _agent(agent_id="uav0", endpoint_x=0.8, completed_at_s=None)
+    timeout = _agent(agent_id="uav0", endpoint_x=3.0, completed_at_s=None)
     timeout["transit_attempted"] = True
     timeout["transit_attempt_actual_end_s"] = 4.0
     timeout_path.write_text(
@@ -343,7 +464,7 @@ def test_calibrator_reports_safe_false_negatives_without_rejecting_the_model(
             "5",
             "--observation-dwell-s",
             "0.5",
-            "--tracking-margin-s",
+            "--minimum-terminal-tracking-margin-s",
             "0.5",
         ],
         cwd=ROOT,
@@ -391,7 +512,7 @@ def test_calibrator_rejects_mixed_controller_tracking_profiles(tmp_path: Path) -
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
                 ],
-                horizontal_approach_speed_gain_mps_per_m=0.8,
+                maximum_reference_speed_mps=0.8,
             )
         ),
         encoding="utf-8",
@@ -511,11 +632,32 @@ def _decision_calibration(
         "execution_deadline_s": execution_deadline_s,
         "calibration_only_timeout_probe": timeout_probe,
         "controller_tracking": {
-            "horizontal_approach_speed_gain_mps_per_m": 0.4,
+            "controller_id": "isaac-so3-feedback-v6",
+            "speed_profile": "time-parameterized-trapezoid-so3-guarded-v8",
+            "attitude_control": "force-rate-limited-yaw-so3-v2",
+            "maximum_reference_speed_mps": 0.65,
+            "maximum_reference_acceleration_mps2": 0.8,
+            "position_error_gain_per_s2": 4.0,
+            "velocity_error_gain_per_s": 7.0,
+            "maximum_feedback_acceleration_mps2": 3.0,
+            "effective_control_rate_hz": 120.0,
             "waypoint_settle_speed_mps": 0.3,
-            "intermediate_waypoint_requires_settle": False,
+            "waypoint_settle_position_tolerance_m": 0.03,
+            "maximum_tilt_rad": 0.25,
+            "maximum_yaw_rate_deg_s": 10.0,
+            "intermediate_waypoint_requires_settle": True,
             "terminal_waypoint_requires_settle": True,
             "tracking_clearance_margin_m": 0.15,
+            "rotor_allocation_id": "cf2x-usd-m1-m4-0p031m-reaction-yaw-v2",
+            "rotor_order": ["m1_prop", "m2_prop", "m3_prop", "m4_prop"],
+            "rotor_xy_lever_arm_m": 0.031,
+            "yaw_torque_to_thrust_m": 0.006,
+            "rotor_yaw_reaction_signs": [-1, 1, -1, 1],
+            "actuator_initialization_id": "hover-equilibrium-rps-v1",
+            "initial_rotor_rps": 263.3438816452738,
+            "thrust_constant_n_per_rps2": 1.0e-6,
+            "tau_inc_range_s": [0.04, 0.06],
+            "tau_dec_range_s": [0.02, 0.03],
         },
         "static_trace_clearance": {
             "method": "unit-exact-static-mesh-trace-v1",
@@ -625,7 +767,7 @@ def test_calibrator_reads_multi_decision_routes_and_requires_3d_class_coverage(
             "25",
             "--observation-dwell-s",
             "0.5",
-            "--tracking-margin-s",
+            "--minimum-terminal-tracking-margin-s",
             "0.5",
             "--require-route-class",
             "horizontal",
@@ -650,6 +792,16 @@ def test_calibrator_reads_multi_decision_routes_and_requires_3d_class_coverage(
         "decision0",
         "decision1",
     }
+    turning_row = next(
+        row for row in calibration["completed_transit_checks"] if row["agent_id"] == "uav2"
+    )
+    model = ConservativeTransitTimingModel.from_dict(calibration["time_model"])
+    turning_path = tuple(tuple(point) for point in turning_row["command_path_m"])
+    straight_path = ((0.0, 0.0, 0.0), (5.0, 0.0, 0.0))
+    assert turning_row["predicted_transit_seconds"] == pytest.approx(
+        model.estimate_seconds(turning_path)
+    )
+    assert turning_row["predicted_transit_seconds"] > model.estimate_seconds(straight_path)
     assert calibration["excluded_stationary_transits"][0]["agent_id"] == "uav3"
 
 

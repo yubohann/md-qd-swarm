@@ -5,6 +5,7 @@ from copy import deepcopy
 import pytest
 
 from aerocity_method.contracts.io import canonical_sha256
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 from aerocity_method.evaluation.hm3d_communication_contract import HM3DCommunicationContract
 from aerocity_method.evaluation.hm3d_p07_matrix import (
     P07ProbeRecord,
@@ -70,8 +71,27 @@ def _raw(method: str, *, metric: float = 0.25, timeout: bool = False) -> dict[st
         "public_context": public_context,
         "public_context_hash": canonical_sha256(public_context),
         "public_candidate_pool_hash": "b" * 64,
+        **public_schema_fields(),
         "public_contract_sha256": "c" * 64,
         "evaluation_denominator_sha256": "d" * 64,
+        "evaluation_geometry_denominator_sha256": "1" * 64,
+        "evaluation_denominator": {
+            "schema_version": "hm3d-reachable-evaluation-denominator-v1",
+            "denominator_sha256": "d" * 64,
+            "metadata_sha256": "e" * 64,
+            "mask_sha256": "f" * 64,
+            "geometry_evaluation_denominator_sha256": "1" * 64,
+            "flight_space_manifest_hash": "2" * 64,
+            "source_geometry_sha256": "3" * 64,
+            "collision_geometry_sha256": "4" * 64,
+            "start_reset_manifest_sha256": "5" * 64,
+            "component_ids": [7],
+            "start_component_ids": [7, 7, 7, 7],
+            "component_voxel_counts": {"7": 64},
+            "reachable_voxel_count": 64,
+            "reachable_volume_m3": 1.0,
+            "resolution_m": 0.25,
+        },
         "fleet_size": 4,
         "decision_count": 2,
         "action_budget_s": 40.0,
@@ -183,9 +203,23 @@ def test_p07_rejects_unhashed_public_context() -> None:
         P07ProbeRecord.from_raw("random", raw)
 
 
-def test_timeout_remains_a_complete_episode_denominator() -> None:
-    record = P07ProbeRecord.from_raw("random", _raw("random", timeout=True))
+def test_failed_timeout_remains_an_episode_denominator() -> None:
+    raw = _raw("random", timeout=True)
+    raw["status"] = "P07_EXECUTION_SMOKE_FAILED"
+    raw["runtime_record_sha256"] = canonical_sha256(
+        {key: value for key, value in raw.items() if key != "runtime_record_sha256"}
+    )
+    record = P07ProbeRecord.from_raw("random", raw)
     assert (record.planned, record.executed, record.failed, record.timeout) == (1, 0, 0, 1)
+
+
+def test_complete_status_cannot_mask_a_failed_fragment() -> None:
+    raw = _raw("random", timeout=True)
+    raw["runtime_record_sha256"] = canonical_sha256(
+        {key: value for key, value in raw.items() if key != "runtime_record_sha256"}
+    )
+    with pytest.raises(ValueError, match="COMPLETE status conflicts"):
+        P07ProbeRecord.from_raw("random", raw)
 
 
 def test_p07_rejects_single_decision_engineering_smoke() -> None:
@@ -211,10 +245,11 @@ def test_p07_rejects_a_worker_that_did_not_use_its_physical_time_budget() -> Non
 
 def test_p07_keeps_a_receipt_backed_early_terminal_failure_in_the_denominator() -> None:
     raw = _raw("random")
+    raw["status"] = "P07_EXECUTION_SMOKE_FAILED"
     raw["decision_count"] = 1
     raw["elapsed_physics_s"] = 10.21
     raw["action_budget_utilization"] = 10.21 / 40.0
-    raw["terminal_outcome"] = "executed_terminal_fragment_failure"
+    raw["terminal_outcome"] = "executed_terminal_safety_failure"
     execution = raw["execution"]
     assert isinstance(execution, dict)
     execution["collision_count"] = 1
@@ -225,5 +260,5 @@ def test_p07_keeps_a_receipt_backed_early_terminal_failure_in_the_denominator() 
 
     record = P07ProbeRecord.from_raw("random", raw)
 
-    assert record.terminal_outcome == "executed_terminal_fragment_failure"
+    assert record.terminal_outcome == "executed_terminal_safety_failure"
     assert (record.planned, record.executed, record.failed, record.timeout) == (1, 0, 1, 0)

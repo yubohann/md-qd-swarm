@@ -215,6 +215,69 @@ def test_incremental_manifest_is_resume_aware() -> None:
     assert "worker output already exists; inspect it or pass --resume" in source
 
 
+def test_final_manifest_is_fail_closed_for_missing_worker_rows() -> None:
+    module = _module()
+    run = module.CollectionRun("run0", ("--output", "unused"), Path("unused"))
+
+    manifest = module._build_manifest(
+        plan_sha256="a" * 64,
+        runs=(run,),
+        rows=[],
+        failed=0,
+        started=module.time.perf_counter(),
+        final=True,
+        allow_cross_scene_process=False,
+    )
+
+    assert manifest["status"] == module.COLLECTION_HAS_FAILURES_STATUS
+    assert manifest["clean_worker_count"] == 0
+    assert manifest["completion_audit"]["all_planned_runs_present"] is False
+
+
+def test_final_manifest_requires_every_worker_to_be_clean() -> None:
+    module = _module()
+    run = module.CollectionRun("run0", ("--output", "unused"), Path("unused"))
+
+    manifest = module._build_manifest(
+        plan_sha256="a" * 64,
+        runs=(run,),
+        rows=[{"completed": False}],
+        failed=1,
+        started=module.time.perf_counter(),
+        final=True,
+        allow_cross_scene_process=False,
+    )
+
+    assert manifest["status"] == module.COLLECTION_HAS_FAILURES_STATUS
+    assert manifest["completion_audit"]["all_workers_clean"] is False
+
+
+def test_final_manifest_is_complete_only_for_a_clean_full_plan() -> None:
+    module = _module()
+    run = module.CollectionRun("run0", ("--output", "unused"), Path("unused"))
+
+    manifest = module._build_manifest(
+        plan_sha256="a" * 64,
+        runs=(run,),
+        rows=[{"completed": True}],
+        failed=0,
+        started=module.time.perf_counter(),
+        final=True,
+        allow_cross_scene_process=False,
+    )
+
+    assert manifest["status"] == module.COLLECTION_COMPLETE_STATUS
+    assert manifest["clean_worker_count"] == 1
+    assert manifest["completion_audit"] == {
+        "all_planned_runs_present": True,
+        "all_workers_clean": True,
+        "requires": (
+            "final=true, failed_episode_count=0, every planned run present, "
+            "and every worker summary completed=true"
+        ),
+    }
+
+
 def test_coverage_audit_counts_scenes_separately_from_repeated_episodes() -> None:
     module = _module()
     rows = [

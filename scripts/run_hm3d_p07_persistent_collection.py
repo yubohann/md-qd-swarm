@@ -37,6 +37,9 @@ PLAN_SCHEMA_VERSION = "hm3d-p07-persistent-collection-plan-v1"
 RESULT_SCHEMA_VERSION = "hm3d-p07-persistent-collection-v1"
 P07_EXECUTION_SMOKE_COMPLETE_STATUS = "P07_EXECUTION_SMOKE_COMPLETE"
 P07_EXECUTION_SMOKE_FAILED_STATUS = "P07_EXECUTION_SMOKE_FAILED"
+COLLECTION_IN_PROGRESS_STATUS = "COLLECTION_IN_PROGRESS"
+COLLECTION_COMPLETE_STATUS = "COLLECTION_COMPLETE"
+COLLECTION_HAS_FAILURES_STATUS = "COLLECTION_HAS_FAILURES"
 _FORBIDDEN_WORKER_ARGUMENTS = {
     "--headless",
     "--device",
@@ -299,9 +302,24 @@ def _build_manifest(
     final: bool,
     allow_cross_scene_process: bool,
 ) -> dict[str, Any]:
-    status = "COLLECTION_IN_PROGRESS"
+    if failed < 0:
+        raise ValueError("collection failure count cannot be negative")
+    # Do not let a caller mark a collection complete merely because its local
+    # failure counter is zero.  A missing worker output or a malformed summary
+    # is itself a failed collection, and must remain visible to resume/audit
+    # tooling instead of crossing the completion boundary.
+    complete_workers = sum(row.get("completed") is True for row in rows)
+    all_runs_present = len(rows) == len(runs)
+    all_workers_clean = all_runs_present and all(
+        row.get("completed") is True for row in rows
+    )
+    status = COLLECTION_IN_PROGRESS_STATUS
     if final:
-        status = "COLLECTION_COMPLETE" if failed == 0 else "COLLECTION_HAS_FAILURES"
+        status = (
+            COLLECTION_COMPLETE_STATUS
+            if failed == 0 and all_runs_present and all_workers_clean
+            else COLLECTION_HAS_FAILURES_STATUS
+        )
     planned_scene_ids = sorted(
         {
             scene_id
@@ -329,6 +347,15 @@ def _build_manifest(
         "planned_episode_count": len(runs),
         "aborted_episode_count": len(runs) - len(rows),
         "failed_episode_count": failed,
+        "clean_worker_count": complete_workers,
+        "completion_audit": {
+            "all_planned_runs_present": all_runs_present,
+            "all_workers_clean": all_workers_clean,
+            "requires": (
+                "final=true, failed_episode_count=0, every planned run present, "
+                "and every worker summary completed=true"
+            ),
+        },
         "real_decision_count": sum(int(row.get("transition_count", 0)) for row in rows),
         "total_physics_s": sum(float(row.get("elapsed_physics_s", 0.0)) for row in rows),
         "total_worker_wall_s": sum(float(row.get("wall_s", 0.0)) for row in rows),
@@ -461,7 +488,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     )
     write_json_atomic(manifest_output, manifest)
     print(json.dumps({"status": manifest["status"], "manifest": str(manifest_output)}))
-    return 0 if failed == 0 else 2
+    return 0 if manifest["status"] == COLLECTION_COMPLETE_STATUS else 2
 
 
 def _entrypoint() -> int:

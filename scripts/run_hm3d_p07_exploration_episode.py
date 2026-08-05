@@ -1981,6 +1981,32 @@ def _load_transit_timing_contract(
         raise ValueError("transit calibration omits a positive observation dwell")
     execution_profile = payload.get("execution_profile")
     execution_profile_sha256 = payload.get("execution_profile_sha256")
+    timing_model_payload = payload["time_model"]
+    # The active v4 contract must carry the long-route extrapolation fields in
+    # both the artifact summary and the serialized model.  This prevents a
+    # stale pre-reserve artifact from silently re-entering candidate admission.
+    required_timing_fields = (
+        "calibrated_max_segment_count",
+        "uncovered_segment_reserve_s",
+    )
+    missing_model_fields = [
+        field for field in required_timing_fields if field not in timing_model_payload
+    ]
+    if missing_model_fields:
+        raise ValueError(
+            "transit calibration time_model omits required v4 fields: "
+            + ", ".join(missing_model_fields)
+        )
+    mismatched_summary_fields = [
+        field
+        for field in required_timing_fields
+        if payload.get(field) != timing_model_payload.get(field)
+    ]
+    if mismatched_summary_fields:
+        raise ValueError(
+            "transit calibration summary does not match time_model: "
+            + ", ".join(mismatched_summary_fields)
+        )
     if expected_execution_profile is not None:
         if not isinstance(execution_profile, dict):
             raise ValueError("transit calibration omits its execution profile")
@@ -1997,7 +2023,7 @@ def _load_transit_timing_contract(
                 "runtime: " + ", ".join(mismatches)
             )
     return (
-        ConservativeTransitTimingModel.from_dict(payload["time_model"]),
+        ConservativeTransitTimingModel.from_dict(timing_model_payload),
         float(observation_dwell_s),
     )
 
@@ -6522,6 +6548,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "intermediate_waypoint_settle_margin_s": (
                         transit_timing.intermediate_waypoint_settle_margin_s
                     ),
+                    "calibrated_max_segment_count": transit_timing.calibrated_max_segment_count,
+                    "uncovered_segment_reserve_s": transit_timing.uncovered_segment_reserve_s,
                     "public_frontier_count": len(state.frontiers),
                     "ordinary_public_frontier_count": sum(
                         frontier.task_kind == "explore" for frontier in state.frontiers

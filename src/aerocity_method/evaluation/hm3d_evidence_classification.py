@@ -239,7 +239,12 @@ def _successful_execution_reasons(
             reasons.append("FAILED_FRAGMENTS_PRESENT")
 
     stationarity = _mapping(payload.get("stationarity_supervision"))
-    if stationarity is not None and stationarity.get("status") != (
+    if stationarity is None:
+        # A successful status without the episode-level stationarity audit is
+        # an incomplete/legacy receipt.  It may still support dynamics
+        # diagnostics, but it cannot cross the score or replay boundary.
+        reasons.append("STATIONARITY_SUPERVISION_MISSING")
+    elif stationarity.get("status") != (
         "EPISODE_STATIONARITY_SUPERVISION_ADMITTED"
     ):
         reasons.append("STATIONARITY_SUPERVISION_NOT_ADMITTED")
