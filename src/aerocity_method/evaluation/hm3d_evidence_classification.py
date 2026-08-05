@@ -13,9 +13,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, require_sha256
+from aerocity_method.contracts.hm3d_public_schema import (
+    PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION,
+    PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
+    require_current_public_schema,
+)
 
 P07_EVIDENCE_INTEGRITY_SCHEMA_VERSION = "hm3d-p07-evidence-integrity-v1"
-P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION = "hm3d-p07-evidence-classification-v1"
+P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION = "hm3d-p07-evidence-classification-v4"
 
 PUBLIC_RANGE_QUERY_CONTRACT = "static_hm3d_collision_only_dynamic_agents_skipped_v1"
 PUBLIC_CANDIDATE_SOURCE_CONTRACT = "public_sparse_voxel_frontier_and_guard_v1"
@@ -23,6 +28,9 @@ DECISION_REWARD_CONTRACT = "time_integral_increment_conservation_v1"
 REALISED_QD_SOURCE_CONTRACT = "post_execution_public_receipt_v1"
 INITIAL_MAP_CONTRACT = "episode_local_empty_then_bootstrap_receipts_v1"
 REAL_EXECUTION_EVIDENCE_CLASS = "real_isaac_physx_cf2x"
+P07_RECORD_PURPOSES = frozenset(
+    {"engineering_smoke", "train_receipt", "qd_calibration"}
+)
 
 _KNOWN_DEFECT_FIELDS = {
     "PUBLIC_RANGE_DYNAMIC_BODY_CONTAMINATION": {
@@ -77,6 +85,8 @@ def build_current_evidence_integrity_contract(
         "decision_reward_contract": DECISION_REWARD_CONTRACT,
         "realised_qd_source_contract": REALISED_QD_SOURCE_CONTRACT,
         "initial_map_contract": INITIAL_MAP_CONTRACT,
+        "candidate_pool_schema_version": PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION,
+        "task_reservation_schema_version": PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
         "runner_source_sha256": require_sha256(
             runner_source_sha256, "runner_source_sha256"
         ),
@@ -122,6 +132,8 @@ def _integrity_contract_reasons(payload: Mapping[str, Any]) -> list[str]:
         "decision_reward_contract": DECISION_REWARD_CONTRACT,
         "realised_qd_source_contract": REALISED_QD_SOURCE_CONTRACT,
         "initial_map_contract": INITIAL_MAP_CONTRACT,
+        "candidate_pool_schema_version": PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION,
+        "task_reservation_schema_version": PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
     }
     reasons = [
         f"EVIDENCE_CONTRACT_MISMATCH:{name}"
@@ -141,10 +153,38 @@ def _integrity_contract_reasons(payload: Mapping[str, Any]) -> list[str]:
     return reasons
 
 
+def _public_schema_reasons(payload: Mapping[str, Any]) -> list[str]:
+    """Keep old lifecycle receipts useful for dynamics, but out of selection evidence."""
+
+    reasons: list[str] = []
+    try:
+        require_current_public_schema(payload, context="P07 record")
+    except ValueError:
+        reasons.append("PUBLIC_TASK_LIFECYCLE_SCHEMA_MISMATCH")
+    decisions = payload.get("decisions")
+    if not isinstance(decisions, list) or not decisions:
+        return reasons + ["PUBLIC_TASK_DECISION_SCHEMA_MISSING"]
+    for index, raw_decision in enumerate(decisions):
+        if not isinstance(raw_decision, Mapping):
+            reasons.append(f"PUBLIC_TASK_DECISION_SCHEMA_MALFORMED:{index}")
+            continue
+        try:
+            require_current_public_schema(raw_decision, context=f"decision[{index}]")
+        except ValueError:
+            reasons.append(f"PUBLIC_TASK_DECISION_SCHEMA_MISMATCH:{index}")
+    return reasons
+
+
 def _real_execution_reasons(payload: Mapping[str, Any]) -> list[str]:
     reasons: list[str] = []
-    if payload.get("status") != "P07_EXECUTION_SMOKE_COMPLETE":
-        reasons.append("P07_EXECUTION_NOT_COMPLETE")
+    # A failed worker can still provide valid controller, trajectory, speed,
+    # collision and sensor evidence.  Completion is deliberately checked by
+    # _successful_execution_reasons for score/training uses instead of here.
+    if payload.get("status") not in {
+        "P07_EXECUTION_SMOKE_COMPLETE",
+        "P07_EXECUTION_SMOKE_FAILED",
+    }:
+        reasons.append("UNKNOWN_P07_EXECUTION_STATUS")
     if payload.get("synthetic") is not False:
         reasons.append("SYNTHETIC_OR_UNKNOWN_EXECUTION")
     elapsed = _finite(payload.get("elapsed_physics_s"))
@@ -168,6 +208,41 @@ def _real_execution_reasons(payload: Mapping[str, Any]) -> list[str]:
             reasons.append(f"MISSING_DECISION_RECEIPTS:{index}")
         if not isinstance(trace_hashes, (list, Mapping)) or not trace_hashes:
             reasons.append(f"MISSING_DECISION_TRACES:{index}")
+    return reasons
+
+
+def _successful_execution_reasons(
+    payload: Mapping[str, Any], physical_reasons: Sequence[str]
+) -> list[str]:
+    """Return reasons a real execution cannot enter score or learning data.
+
+    This is intentionally stricter than _real_execution_reasons.  A legacy
+    record may claim COMPLETE while its terminal receipt contains a failure;
+    the receipt remains useful for engineering diagnostics but is rejected
+    from coverage, QD, replay and formal comparisons.
+    """
+
+    reasons = list(physical_reasons)
+    if payload.get("status") != "P07_EXECUTION_SMOKE_COMPLETE":
+        reasons.append("P07_EXECUTION_NOT_COMPLETE")
+    if payload.get("terminal_outcome") != "budget_exhausted":
+        reasons.append("TERMINAL_OUTCOME_NOT_BUDGET_EXHAUSTED")
+
+    execution = _mapping(payload.get("execution"))
+    if execution is None:
+        reasons.append("MISSING_EPISODE_EXECUTION_SUMMARY")
+    else:
+        failed = _finite(execution.get("failed_fragment_count"))
+        if failed is None:
+            reasons.append("MISSING_FAILED_FRAGMENT_COUNT")
+        elif failed != 0.0:
+            reasons.append("FAILED_FRAGMENTS_PRESENT")
+
+    stationarity = _mapping(payload.get("stationarity_supervision"))
+    if stationarity is not None and stationarity.get("status") != (
+        "EPISODE_STATIONARITY_SUPERVISION_ADMITTED"
+    ):
+        reasons.append("STATIONARITY_SUPERVISION_NOT_ADMITTED")
     return reasons
 
 
@@ -214,10 +289,23 @@ def _transition_reasons(payload: Mapping[str, Any]) -> list[str]:
         unsigned.pop("transition_sha256", None)
         if not isinstance(supplied, str) or canonical_sha256(unsigned) != supplied:
             reasons.append(f"INVALID_RL_TRANSITION_HASH:{index}")
-        for field in ("decision_id", "public_context_hash", "public_candidate_pool_hash"):
+        for field in (
+            "decision_id",
+            "public_context_hash",
+            "public_candidate_pool_hash",
+            "candidate_pool_schema_version",
+            "task_reservation_schema_version",
+        ):
             if transition.get(field) != decision.get(field):
                 reasons.append(f"RL_TRANSITION_DECISION_BINDING_MISMATCH:{index}:{field}")
     return reasons
+
+
+def _record_purpose(payload: Mapping[str, Any]) -> str | None:
+    """Return the declared downstream-use class without guessing from a claim string."""
+
+    purpose = payload.get("record_purpose")
+    return purpose if purpose in P07_RECORD_PURPOSES else None
 
 
 def _entry(eligible: bool, reasons: Sequence[str]) -> dict[str, Any]:
@@ -236,21 +324,51 @@ def audit_p07_record_evidence(
     unknown_defects = sorted(defects.difference(_KNOWN_DEFECT_FIELDS))
     hash_reasons = [] if _record_hash_valid(payload) else ["RUNTIME_RECORD_HASH_INVALID"]
     contract_reasons = _integrity_contract_reasons(payload)
+    public_schema_reasons = _public_schema_reasons(payload)
     execution_reasons = _real_execution_reasons(payload)
+    successful_execution_reasons = _successful_execution_reasons(
+        payload, execution_reasons
+    )
     reward_reasons = _reward_conservation_reasons(payload)
     transition_reasons = _transition_reasons(payload)
+    record_purpose = _record_purpose(payload)
+    train_purpose_reasons = (
+        []
+        if record_purpose == "train_receipt"
+        else ["RECORD_PURPOSE_NOT_TRAIN_RECEIPT"]
+    )
+    qd_purpose_reasons = (
+        []
+        if record_purpose in {"train_receipt", "qd_calibration"}
+        else ["RECORD_PURPOSE_EXCLUDES_QD_HISTORY"]
+    )
 
-    common_metric_reasons = hash_reasons + contract_reasons + execution_reasons
+    common_metric_reasons = (
+        hash_reasons + contract_reasons + successful_execution_reasons
+    )
     fields: dict[str, dict[str, Any]] = {}
     base_field_reasons = {
         "coverage_metric": common_metric_reasons,
         "decision_reward": common_metric_reasons + reward_reasons,
-        "realised_qd_descriptor": common_metric_reasons + reward_reasons,
-        "rl_transition": common_metric_reasons + reward_reasons + transition_reasons,
+        "realised_qd_descriptor": (
+            common_metric_reasons
+            + reward_reasons
+            + qd_purpose_reasons
+            + public_schema_reasons
+        ),
+        "rl_transition": (
+            common_metric_reasons
+            + reward_reasons
+            + transition_reasons
+            + train_purpose_reasons
+            + public_schema_reasons
+        ),
         "execution_dynamics": hash_reasons + execution_reasons,
-        "paired_method_comparison": common_metric_reasons,
-        "formal_performance": common_metric_reasons,
-        "qd_mechanism_claim": common_metric_reasons,
+        "paired_method_comparison": common_metric_reasons + public_schema_reasons,
+        "formal_performance": common_metric_reasons + public_schema_reasons,
+        "qd_mechanism_claim": (
+            common_metric_reasons + qd_purpose_reasons + public_schema_reasons
+        ),
     }
     for name, reasons in base_field_reasons.items():
         affected = sorted(defect for defect in defects if name in _KNOWN_DEFECT_FIELDS[defect])
@@ -279,6 +397,7 @@ def audit_p07_record_evidence(
     result = {
         "schema_version": P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION,
         "runtime_record_sha256": payload.get("runtime_record_sha256"),
+        "record_purpose": record_purpose,
         "known_defects": sorted(defects),
         "unknown_defects": unknown_defects,
         "fields": fields,
@@ -325,6 +444,7 @@ __all__ = [
     "INITIAL_MAP_CONTRACT",
     "P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION",
     "P07_EVIDENCE_INTEGRITY_SCHEMA_VERSION",
+    "P07_RECORD_PURPOSES",
     "PUBLIC_CANDIDATE_SOURCE_CONTRACT",
     "PUBLIC_RANGE_QUERY_CONTRACT",
     "REALISED_QD_SOURCE_CONTRACT",

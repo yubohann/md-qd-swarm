@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 
 import pytest
 
 from aerocity_method.contracts.io import canonical_sha256
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 from aerocity_method.evaluation.hm3d_communication_contract import (
     HM3DCommunicationContract,
 )
@@ -14,6 +16,10 @@ from aerocity_method.evaluation.hm3d_evidence_classification import (
 )
 from aerocity_method.evaluation.hm3d_marl_ipp_training import (
     sample_from_p07_training_record as sample_marl_ipp_training_record,
+)
+from aerocity_method.evaluation.hm3d_receipt_dataset import (
+    RECEIPT_DATASET_SCHEMA_VERSION,
+    build_receipt_dataset_manifest,
 )
 from aerocity_method.evaluation.hm3d_marvel_training import (
     sample_from_p07_training_record as sample_marvel_training_record,
@@ -72,6 +78,7 @@ def _raw(
     action: int = 0,
     strategy: str = "random",
 ) -> dict[str, object]:
+    schema_fields = public_schema_fields()
     public_context = {
         "schema_version": "aerocity-hm3d-exploration-v1",
         "context_id": "rl-train-context",
@@ -87,6 +94,7 @@ def _raw(
     }
     selection = {
         "strategy": strategy,
+        "runner_version": "hm3d-p07-runner-current",
         "selected_candidate_id": f"candidate-{action}",
         "selected_manifest_hash": ("d" if action == 0 else "e") * 64,
     }
@@ -108,12 +116,13 @@ def _raw(
     )
     second_pool_hash = "a" * 64
     emitted: dict[str, object] = {
-        "schema_version": "hm3d-p07-single-rl-train-transition-v2",
+        "schema_version": "hm3d-p07-single-rl-train-transition-v4",
         "claim_limit": "test-only public decision transition",
         "scene_id": scene_id,
         "decision_id": "decision0",
         "public_context_hash": canonical_sha256(public_context),
         "public_candidate_pool_hash": "b" * 64,
+        **schema_fields,
         "context_features": [0.5, 1.0, 1.0, 2.0 / 6.0],
         "candidate_features": [[0.1, 0.2, 0.3, 1.0, 2.0], [0.2, 0.3, 0.4, 0.5, 3.0]],
         "legal_mask": [True, True],
@@ -123,7 +132,8 @@ def _raw(
         "reward_explored_free_flight_volume_auc_time_contribution": 0.10,
         "cost_energy_j": execution["total_energy_used_j"],
         "duration_s": 20.0,
-        "done": False,
+        "terminated": False,
+        "truncated": False,
         "next_public_context_hash": second_context_hash,
         "next_public_candidate_pool_hash": second_pool_hash,
         "next_context_features": [0.25, 1.0, 1.0, 2.0 / 6.0],
@@ -163,7 +173,8 @@ def _raw(
             "selected_manifest_hash": second_selection["selected_manifest_hash"],
             "reward_explored_free_flight_volume_auc_time_contribution": 0.15,
             "cost_energy_j": second_execution["total_energy_used_j"],
-            "done": True,
+            "terminated": False,
+            "truncated": True,
             "next_public_context_hash": second_context_hash,
             "next_public_candidate_pool_hash": second_pool_hash,
             "receipt_hash": canonical_sha256(
@@ -177,11 +188,33 @@ def _raw(
     emitted_second["transition_sha256"] = canonical_sha256(
         {key: value for key, value in emitted_second.items() if key != "transition_sha256"}
     )
+    evaluation_denominator: dict[str, object] = {
+        "schema_version": "hm3d-reachable-evaluation-denominator-v1",
+        "connectivity": 26,
+        "origin_center_m": [0.0, 0.0, 0.0],
+        "resolution_m": 0.5,
+        "start_positions_m": [[0.25, 0.25, 0.25]] * 4,
+        "start_voxel_indices": [[0, 0, 0]] * 4,
+        "start_component_ids": [7] * 4,
+        "component_ids": [7],
+        "component_voxel_counts": {"7": 8},
+        "reachable_voxel_count": 8,
+        "reachable_volume_m3": 1.0,
+        "mask_sha256": "0" * 64,
+        "metadata_sha256": "f" * 64,
+        "geometry_evaluation_denominator_sha256": "1" * 64,
+        "flight_space_manifest_hash": "2" * 64,
+        "source_geometry_sha256": "3" * 64,
+        "collision_geometry_sha256": "4" * 64,
+        "start_reset_manifest_sha256": "5" * 64,
+    }
+    evaluation_denominator["denominator_sha256"] = canonical_sha256(evaluation_denominator)
     payload: dict[str, object] = {
         "schema_version": "hm3d-p07-exploration-execution-v1",
         "status": "P07_EXECUTION_SMOKE_COMPLETE",
         "synthetic": False,
         "formal_result": False,
+        "record_purpose": "train_receipt",
         "p07_task_validity_closed": False,
         "evidence_integrity_contract": build_current_evidence_integrity_contract(
             runner_source_sha256="7" * 64,
@@ -194,16 +227,28 @@ def _raw(
         "public_context": public_context,
         "public_context_hash": canonical_sha256(public_context),
         "public_candidate_pool_hash": "b" * 64,
+        **schema_fields,
         "public_contract_sha256": "c" * 64,
-        "evaluation_denominator_sha256": "d" * 64,
+        "evaluation_denominator_sha256": evaluation_denominator["denominator_sha256"],
+        "evaluation_geometry_denominator_sha256": "1" * 64,
+        "evaluation_denominator": evaluation_denominator,
         "fleet_size": 4,
         "decision_count": 2,
         "action_budget_s": 40.0,
         "elapsed_physics_s": 40.0,
         "action_budget_utilization": 1.0,
+        "terminal_outcome": "budget_exhausted",
         "candidate_limit": 4,
         "physics_dt_s": 1.0 / 120.0,
+        "arrival_tolerance_m": 0.1,
         "receipt_time_tolerance_s": 0.25,
+        "controller_id": "isaac-so3-feedback-v6",
+        "action_completion_mode": "event_driven_all_routes_completed_plus_minimum_dwell",
+        "execution_profile_sha256": "9" * 64,
+        "cf2x_usd_sha256": "a" * 64,
+        "sensor_profile_sha256": "b" * 64,
+        "split_manifest_sha256": "6" * 64,
+        "transit_time_model_sha256": "c" * 64,
         "communication_contract": _communication_contract(),
         "communication_contract_sha256": canonical_sha256(_communication_contract()),
         "engineering_debug": {
@@ -233,6 +278,7 @@ def _raw(
                 "decision_id": "decision0",
                 "public_context_hash": canonical_sha256(public_context),
                 "public_candidate_pool_hash": "b" * 64,
+                **schema_fields,
                 "selection": selection,
                 "execution": execution,
                 "reward_explored_free_flight_volume_auc_time_contribution": 0.10,
@@ -242,6 +288,7 @@ def _raw(
                 "decision_id": "decision1",
                 "public_context_hash": second_context_hash,
                 "public_candidate_pool_hash": second_pool_hash,
+                **schema_fields,
                 "selection": second_selection,
                 "execution": second_execution,
                 "reward_explored_free_flight_volume_auc_time_contribution": 0.15,
@@ -274,6 +321,70 @@ def _raw(
     return payload
 
 
+def _rewrite_record_hash(payload: dict[str, object]) -> None:
+    payload["runtime_record_sha256"] = canonical_sha256(
+        {key: value for key, value in payload.items() if key != "runtime_record_sha256"}
+    )
+
+
+def test_receipt_dataset_indexes_event_driven_reachable_component_records(tmp_path) -> None:
+    split_manifest = _split_manifest()
+    payload = _raw()
+    payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
+    _rewrite_record_hash(payload)
+    record_path = tmp_path / "p07_event_driven.json"
+    record_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    dataset = build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+
+    assert dataset["schema_version"] == RECEIPT_DATASET_SCHEMA_VERSION
+    assert dataset["real_decision_count"] == 2
+    row = dataset["records"][0]
+    assert row["evaluation_denominator_sha256"] == payload["evaluation_denominator_sha256"]
+    assert (
+        row["evaluation_geometry_denominator_sha256"]
+        == payload["evaluation_geometry_denominator_sha256"]
+    )
+    assert row["reachable_component_ids"] == [7]
+
+
+def test_receipt_dataset_rejects_legacy_completion_and_split_mismatch(tmp_path) -> None:
+    split_manifest = _split_manifest()
+    payload = _raw()
+    payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
+    payload["action_completion_mode"] = "legacy_planned_fragment_boundary"
+    _rewrite_record_hash(payload)
+    record_path = tmp_path / "legacy_completion.json"
+    record_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="event-driven"):
+        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+
+    payload["action_completion_mode"] = "event_driven_all_routes_completed_plus_minimum_dwell"
+    payload["split_manifest_sha256"] = "0" * 64
+    _rewrite_record_hash(payload)
+    record_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="split manifest differs"):
+        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+
+
+def test_receipt_dataset_rejects_mixed_execution_profiles(tmp_path) -> None:
+    split_manifest = _split_manifest()
+    first = _raw(episode_id="p07-receipt-a")
+    second = _raw(episode_id="p07-receipt-b")
+    for payload in (first, second):
+        payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
+        _rewrite_record_hash(payload)
+    second["execution_profile_sha256"] = "7" * 64
+    _rewrite_record_hash(second)
+    first_path = tmp_path / "first.json"
+    second_path = tmp_path / "second.json"
+    first_path.write_text(json.dumps(first), encoding="utf-8")
+    second_path.write_text(json.dumps(second), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="different frozen collection contracts"):
+        build_receipt_dataset_manifest([first_path, second_path], split_manifest=split_manifest)
+
+
 def test_field_level_evidence_keeps_dynamics_when_qd_is_degenerate() -> None:
     payload = _raw()
     audit = audit_p07_record_evidence(payload, known_defects=["QD_DESCRIPTOR_DEGENERATE"])
@@ -291,6 +402,106 @@ def test_field_level_evidence_rejects_sensor_contamination_from_training_only() 
     assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["use_cases"]["engineering_diagnostic_evidence"]["eligible"] is True
+
+
+def test_engineering_smoke_is_preserved_but_excluded_from_train_and_qd() -> None:
+    payload = _raw()
+    payload["record_purpose"] = "engineering_smoke"
+    _rewrite_record_hash(payload)
+
+    audit = audit_p07_record_evidence(payload)
+
+    assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
+    assert audit["use_cases"]["engineering_diagnostic_evidence"]["eligible"] is True
+    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert "RECORD_PURPOSE_NOT_TRAIN_RECEIPT" in audit["use_cases"][
+        "trainable_real_receipt"
+    ]["reasons"]
+    assert audit["fields"]["realised_qd_descriptor"]["eligible"] is False
+    assert "RECORD_PURPOSE_EXCLUDES_QD_HISTORY" in audit["fields"][
+        "realised_qd_descriptor"
+    ]["reasons"]
+
+
+def test_receipt_backed_failed_status_keeps_dynamics_but_not_score_or_learning() -> None:
+    """A physical failure is diagnostic evidence, never a successful sample."""
+
+    payload = _raw()
+    payload["status"] = "P07_EXECUTION_SMOKE_FAILED"
+    payload["terminal_outcome"] = "executed_terminal_safety_failure"
+    execution = payload["execution"]
+    assert isinstance(execution, dict)
+    execution["failed_fragment_count"] = 1
+    _rewrite_record_hash(payload)
+
+    audit = audit_p07_record_evidence(payload)
+
+    assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
+    assert audit["fields"]["execution_dynamics"]["eligible"] is True
+    assert audit["fields"]["formal_performance"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["fields"]["realised_qd_descriptor"]["eligible"] is False
+    assert "P07_EXECUTION_NOT_COMPLETE" in audit["fields"][
+        "formal_performance"
+    ]["reasons"]
+    assert "FAILED_FRAGMENTS_PRESENT" in audit["use_cases"][
+        "trainable_real_receipt"
+    ]["reasons"]
+
+
+def test_legacy_complete_status_cannot_mask_a_failed_terminal_receipt() -> None:
+    """Old hard-coded COMPLETE statuses must fail closed for downstream use."""
+
+    payload = _raw()
+    payload["terminal_outcome"] = "executed_terminal_safety_failure"
+    execution = payload["execution"]
+    assert isinstance(execution, dict)
+    execution["failed_fragment_count"] = 1
+    _rewrite_record_hash(payload)
+
+    audit = audit_p07_record_evidence(payload)
+
+    assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
+    assert audit["fields"]["formal_performance"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert "TERMINAL_OUTCOME_NOT_BUDGET_EXHAUSTED" in audit["fields"][
+        "formal_performance"
+    ]["reasons"]
+    assert "FAILED_FRAGMENTS_PRESENT" in audit["fields"][
+        "formal_performance"
+    ]["reasons"]
+
+
+@pytest.mark.parametrize("record_purpose", ("engineering_smoke", None))
+def test_receipt_dataset_rejects_non_training_record_purpose(
+    tmp_path, record_purpose: str | None
+) -> None:
+    """Legacy and engineering records cannot cross the real replay boundary."""
+
+    split_manifest = _split_manifest()
+    payload = _raw()
+    payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
+    if record_purpose is None:
+        payload.pop("record_purpose")
+    else:
+        payload["record_purpose"] = record_purpose
+    _rewrite_record_hash(payload)
+    record_path = tmp_path / "non_training_record.json"
+    record_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="RECORD_PURPOSE_NOT_TRAIN_RECEIPT"):
+        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+
+
+def test_qd_calibration_purpose_allows_qd_but_not_rl_transitions() -> None:
+    payload = _raw()
+    payload["record_purpose"] = "qd_calibration"
+    _rewrite_record_hash(payload)
+
+    audit = audit_p07_record_evidence(payload)
+
+    assert audit["fields"]["realised_qd_descriptor"]["eligible"] is True
+    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
 
 
 def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[str, object]:
@@ -340,12 +551,13 @@ def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[
         next_decision = decisions[min(index + 1, len(decisions) - 1)]
         assert isinstance(next_decision, dict)
         transition: dict[str, object] = {
-            "schema_version": "hm3d-marvel-author-sac-transition-v3",
+            "schema_version": "hm3d-marvel-author-sac-transition-v5",
             "author_model_commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
             "scene_id": payload["scene_id"],
             "decision_id": raw_decision["decision_id"],
             "public_context_hash": raw_decision["public_context_hash"],
             "public_candidate_pool_hash": raw_decision["public_candidate_pool_hash"],
+            **public_schema_fields(),
             "context_features": [0.5, 1.0, 1.0, 0.5],
             "agent_features": agent_features,
             "communication_adjacency": adjacency,
@@ -360,7 +572,8 @@ def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[
             ],
             "cost_energy_j": execution["total_energy_used_j"],
             "duration_s": raw_decision["duration_s"],
-            "done": index == len(decisions) - 1,
+            "terminated": False,
+            "truncated": index == len(decisions) - 1,
             "next_public_context_hash": next_decision["public_context_hash"],
             "next_public_candidate_pool_hash": next_decision["public_candidate_pool_hash"],
             "next_context_features": [0.5, 1.0, 1.0, 0.5],
@@ -406,11 +619,12 @@ def _with_marl_ipp_transition(payload: dict[str, object], *, action: int) -> dic
         next_decision = decisions[min(index + 1, len(decisions) - 1)]
         assert isinstance(next_decision, dict)
         transition: dict[str, object] = {
-            "schema_version": "hm3d-marl-ipp-train-transition-v2",
+            "schema_version": "hm3d-marl-ipp-train-transition-v4",
             "scene_id": payload["scene_id"],
             "decision_id": raw_decision["decision_id"],
             "public_context_hash": raw_decision["public_context_hash"],
             "public_candidate_pool_hash": raw_decision["public_candidate_pool_hash"],
+            **public_schema_fields(),
             "node_features": nodes,
             "adjacency": adjacency,
             "budget_features": budgets,
@@ -424,7 +638,8 @@ def _with_marl_ipp_transition(payload: dict[str, object], *, action: int) -> dic
             ],
             "cost_energy_j": execution["total_energy_used_j"],
             "duration_s": raw_decision["duration_s"],
-            "done": index == len(decisions) - 1,
+            "terminated": False,
+            "truncated": index == len(decisions) - 1,
             "next_public_context_hash": next_decision["public_context_hash"],
             "next_public_candidate_pool_hash": next_decision["public_candidate_pool_hash"],
             "next_node_features": nodes,
@@ -490,6 +705,62 @@ def test_training_ingestion_rejects_tampered_first_decision_binding() -> None:
         {key: value for key, value in payload.items() if key != "runtime_record_sha256"}
     )
     with pytest.raises(ValueError, match="candidate differs from execution"):
+        sample_from_p07_training_record(
+            payload,
+            allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest),
+        )
+
+
+def test_training_ingestion_rejects_missing_public_task_schema_even_with_new_hash() -> None:
+    """A rehashed legacy receipt must not cross the current training boundary."""
+
+    manifest = _split_manifest()
+    payload = deepcopy(_raw())
+    payload.pop("candidate_pool_schema_version")
+    _rewrite_record_hash(payload)
+
+    with pytest.raises(ValueError, match="PUBLIC_TASK_LIFECYCLE_SCHEMA_MISMATCH"):
+        sample_from_p07_training_record(
+            payload,
+            allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest),
+        )
+
+
+def test_training_ingestion_rejects_decision_schema_drift() -> None:
+    """Every decision must remain in the same public-task semantic domain as its root receipt."""
+
+    manifest = _split_manifest()
+    payload = deepcopy(_raw())
+    decisions = payload["decisions"]
+    assert isinstance(decisions, list)
+    first = decisions[0]
+    assert isinstance(first, dict)
+    first["task_reservation_schema_version"] = "hm3d-public-task-reservation-legacy"
+    _rewrite_record_hash(payload)
+
+    with pytest.raises(ValueError, match="PUBLIC_TASK_DECISION_SCHEMA_MISMATCH"):
+        sample_from_p07_training_record(
+            payload,
+            allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest),
+        )
+
+
+def test_training_ingestion_rejects_transition_schema_drift() -> None:
+    """A transition cannot silently bind a different task-lifecycle schema."""
+
+    manifest = _split_manifest()
+    payload = deepcopy(_raw())
+    transitions = payload["single_rl_training_transitions"]
+    assert isinstance(transitions, list)
+    first = transitions[0]
+    assert isinstance(first, dict)
+    first["candidate_pool_schema_version"] = "hm3d-public-candidate-pool-legacy"
+    first["transition_sha256"] = canonical_sha256(
+        {key: value for key, value in first.items() if key != "transition_sha256"}
+    )
+    _rewrite_record_hash(payload)
+
+    with pytest.raises(ValueError, match="RL_TRANSITION_DECISION_BINDING_MISMATCH"):
         sample_from_p07_training_record(
             payload,
             allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest),

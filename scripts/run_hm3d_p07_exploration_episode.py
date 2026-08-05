@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import functools
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -22,8 +23,8 @@ import sys
 import time
 import traceback
 import uuid
-from collections import Counter
-from collections.abc import Sequence
+from collections import Counter, deque
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -33,14 +34,24 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from aerocity_method.adapters.hm3d_baselines import (
+    MINIMUM_MEANINGFUL_EXPLORATION_PATH_M,
+    PUBLIC_ENDPOINT_ALIAS_TOLERANCE_M,
+    PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M,
+    PUBLIC_TASK_RESERVATION_MIN_NORMAL_ALIGNMENT,
+    PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
+    PUBLIC_TASK_RESERVATION_SWITCH_MARGIN_GAIN,
     ConservativeTransitTimingModel,
+    GuardedPath,
     PublicAgentPose,
     PublicFrontier,
     PublicSearchState,
+    PublicTaskReservation,
     build_public_candidate_pool,
+    is_non_alias_exploration_path,
     public_candidate_pool_hash,
     receipt_calibrated_path_length_budget_m,
     select_public_baseline,
+    task_reservation_matches_frontier,
 )
 from aerocity_method.adapters.hm3d_execution import execute_hm3d_manifest
 from aerocity_method.adapters.hm3d_external_baselines import select_gvp_mrep_port
@@ -48,17 +59,14 @@ from aerocity_method.adapters.hm3d_marl_ipp import (
     build_marl_ipp_training_transition,
     select_marl_ipp_port,
 )
-from aerocity_method.adapters.hm3d_marvel import (
-    build_marvel_training_transition,
-    select_marvel_port,
-)
-from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf
+from aerocity_method.adapters.hm3d_runtime import build_enclosed_esdf, reachable_component_mask
 from aerocity_method.adapters.hm3d_single_rl import (
     build_single_rl_training_transition,
     select_single_rl,
 )
-from aerocity_method.archives.qd import Elite, QDArchive
+from aerocity_method.archives.qd import AdmissionDecision, Elite, QDArchive
 from aerocity_method.contracts import FORMAL_FLEET_SIZE
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 from aerocity_method.contracts.io import canonical_sha256, write_json_atomic
 from aerocity_method.contracts.models import (
     CandidateFragmentManifest,
@@ -68,6 +76,7 @@ from aerocity_method.contracts.models import (
 )
 from aerocity_method.evaluation.hm3d_communication_contract import HM3DCommunicationContract
 from aerocity_method.evaluation.hm3d_evidence_classification import (
+    P07_RECORD_PURPOSES,
     build_current_evidence_integrity_contract,
     require_p07_evidence_field,
 )
@@ -78,10 +87,13 @@ from aerocity_method.evaluation.hm3d_exploration_metrics import (
 from aerocity_method.evaluation.hm3d_safety import (
     TimedPolyline,
     TimedStationary,
+    assess_collision_avoidance_recovery,
+    assess_route_tube_separation,
     assess_synchronized_separation,
 )
 from aerocity_method.runtime import hm3d_cf2x_execution as cf2x
 from aerocity_method.runtime.hm3d_belief import (
+    FREE,
     PublicRangeRayReceipt,
     SparseVoxelBelief,
     public_free_voxel_transition,
@@ -89,6 +101,7 @@ from aerocity_method.runtime.hm3d_belief import (
 from aerocity_method.runtime.hm3d_frontiers import (
     FrontierExtractionConfig,
     extract_frontier_clusters,
+    neighbors_26,
 )
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_QD_CALIBRATION_INTENT_MODES,
@@ -118,6 +131,7 @@ from aerocity_method.runtime.hm3d_start_resets import P07_START_RESET_SCHEMA_VER
 from aerocity_method.runtime.hm3d_team_collaboration import (
     audit_translation_invariant_team_trajectories,
 )
+from aerocity_method.runtime.hm3d_trajectory import maximum_rest_to_rest_distance_m
 from aerocity_method.runtime.physx_query_cache import MemoizedRaycastClosestQuery
 from aerocity_method.runtime.sensors import SensorProfile
 from aerocity_method.runtime.tokens import authorize_manifest
@@ -131,27 +145,309 @@ class CandidateRouteGuardError(RuntimeError):
         self.diagnostics = diagnostics
 
 
+VERTICAL_OPPORTUNITY_THRESHOLD_M = 0.50
+MOBILITY_HEIGHT_BAND_M = 1.0
+# FUEL samples observation poses 1.5--2.5 m around a frontier instead of
+# commanding the vehicle centre to the free/unknown boundary itself.  These
+# are sensor standoff variants, not route-length targets.
+FRONTIER_OBSERVATION_STANDOFF_M = 1.5
+FRONTIER_OBSERVATION_MAX_STANDOFF_M = 2.5
+FRONTIER_OBSERVATION_STANDOFF_VARIANTS_M = (1.5, 2.0, 2.5)
+# A received-free centre voxel alone does not establish enough local evidence
+# to nominate a CF2X observation point.  The radius is only the query window;
+# sparse range data need not classify every voxel in that window.  The exact
+# collision guard remains the authority for continuous physical clearance.
+PUBLIC_ROUTE_SUPPORT_RADIUS_M = cf2x.REQUIRED_TERMINAL_CLEARANCE_M
+PUBLIC_ROUTE_SUPPORT_MIN_FREE_VOXELS = 3
+# A count of three received-free cells can still be a one-dimensional grazing
+# ray.  Route-progress alternatives use the stronger, public-only condition
+# that free evidence spans both signs of at least two axes.  This is a ranking
+# and candidate-generation proxy, never a substitute for the shared PhysX
+# clearance guard.
+PUBLIC_ROUTE_PROGRESS_MIN_BALANCED_AXES = 2
+PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT = 6
+PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH = 2
+# Keep several route-prefix alternatives for each originating vehicle.  The
+# count is intentionally smaller than the total public-frontier budget: this
+# protects a long, spatially distinct route when the most efficient prefix is
+# later rejected by the common static guard, while leaving room for frontier
+# observation poses shared by the whole team.
+PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
+# Route prefixes and the common candidate authority use the same two-voxel
+# movement threshold.  A route that cannot clear this distance is a sensing
+# hold, never an exploration action.
+PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M = MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+# Candidate admission is intentionally bounded, but the pre-guard viewpoint
+# set must leave enough spatial alternatives after the shared static guard
+# rejects wall-adjacent poses. The selector still receives at most eight legal
+# team candidates.
+PUBLIC_FRONTIER_VIEWPOINTS_PER_AGENT = 16
+# A target that produced no new *public* free voxels is not immediately
+# retried from the same received-free neighbourhood.  The one-decision TTL is
+# deliberately short: it prevents a micro-motion/dwell loop without declaring
+# an online, partially observed frontier permanently exhausted.
+PUBLIC_NO_GAIN_VIEWPOINT_COOLDOWN_DECISIONS = 1
+PUBLIC_NO_GAIN_VIEWPOINT_COOLDOWN_CHEBYSHEV_RADIUS_VOXELS = 1
+# A recovery route must be a previously completed exploration command.  It is
+# intentionally no shorter than a normal meaningful exploration edge, so the
+# matcher cannot replace a hold with settling noise.
+RECEIPT_BACKTRACK_MIN_PATH_M = MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+
+
+class _ReceiptBacktrackRoute(NamedTuple):
+    """One own-history route that may be reversed once after its success."""
+
+    route_id: str
+    agent_id: str
+    source_decision_id: str
+    source_manifest_hash: str
+    source_transit_receipt_sha256: str
+    source_minimum_static_mesh_clearance_m: float
+    source_static_clearance_contract_required_m: float
+    path_m: tuple[tuple[float, float, float], ...]
+
+
+def _path_length_m(path_m: Sequence[tuple[float, float, float]]) -> float:
+    return sum(math.dist(left, right) for left, right in zip(path_m, path_m[1:], strict=False))
+
+
+def _receipt_backtrack_frontier(
+    *,
+    current_position_m: tuple[float, float, float],
+    route: _ReceiptBacktrackRoute,
+    arrival_tolerance_m: float,
+    occupied_endpoints_m: Sequence[tuple[float, float, float]],
+) -> tuple[PublicFrontier, tuple[tuple[float, float, float], ...]] | None:
+    """Expose one exact reverse route without promoting it to map evidence.
+
+    The current physical root may be slightly offset from the last receipt
+    sample.  Replacing only the first point keeps all historical interior
+    vertices intact; source-clearance slack later certifies this short join.
+    """
+
+    if arrival_tolerance_m <= 0.0:
+        raise ValueError("receipt-backtrack arrival tolerance must be positive")
+    if len(route.path_m) < 2:
+        raise ValueError("receipt-backtrack source path needs at least two points")
+    if math.dist(current_position_m, route.path_m[-1]) > arrival_tolerance_m:
+        return None
+    path_m = (current_position_m, *tuple(reversed(route.path_m[:-1])))
+    if _path_length_m(path_m) + 1.0e-9 < RECEIPT_BACKTRACK_MIN_PATH_M:
+        return None
+    endpoint = path_m[-1]
+    # RouteGuard identifies recovery by the requested endpoint.  Do not create
+    # an ambiguous route if a normal viewpoint has exactly the same endpoint.
+    if any(math.dist(endpoint, other) <= 1.0e-9 for other in occupied_endpoints_m):
+        return None
+    frontier = PublicFrontier(
+        frontier_id=f"receipt-backtrack-{route.route_id}",
+        position_m=endpoint,
+        information_gain=0.0,
+        traversal_risk=0.0,
+        source_agent_id=route.agent_id,
+        task_kind="backtrack",
+        exclusive_agent_id=route.agent_id,
+        viewpoint_kind="receipt_backtrack",
+    )
+    return frontier, path_m
+
+
+def _receipt_backtrack_clearance_reuse_audit(
+    *,
+    current_position_m: tuple[float, float, float],
+    route: _ReceiptBacktrackRoute,
+    requested_path_m: Sequence[tuple[float, float, float]],
+) -> dict[str, object]:
+    """Prove a receipt-backtrack stays inside its source clearance envelope.
+
+    The collision USD is immutable within an episode.  Distance to a closed
+    static mesh is 1-Lipschitz, so a current root offset no greater than the
+    source receipt's observed clearance slack preserves the source clearance
+    requirement for the entire reversed path.  This avoids re-querying the
+    native triangle index for geometry that the source receipt already
+    certified, while retaining a conservative, auditable safety condition.
+    """
+
+    source_minimum = float(route.source_minimum_static_mesh_clearance_m)
+    required = float(route.source_static_clearance_contract_required_m)
+    if not math.isfinite(source_minimum) or not math.isfinite(required) or required <= 0.0:
+        return {
+            "admitted": False,
+            "reason": "source_clearance_receipt_malformed",
+        }
+    expected_tail = tuple(reversed(route.path_m[:-1]))
+    path = tuple(tuple(point) for point in requested_path_m)
+    if len(path) < 2 or path[0] != current_position_m or path[1:] != expected_tail:
+        return {
+            "admitted": False,
+            "reason": "source_route_reversal_mismatch",
+        }
+    endpoint_offset_m = math.dist(current_position_m, route.path_m[-1])
+    clearance_slack_m = source_minimum - required
+    if clearance_slack_m < -1.0e-9:
+        return {
+            "admitted": False,
+            "reason": "source_receipt_failed_clearance_contract",
+            "source_minimum_static_mesh_clearance_m": source_minimum,
+            "source_static_clearance_contract_required_m": required,
+        }
+    admitted = endpoint_offset_m <= clearance_slack_m + 1.0e-9
+    return {
+        "admitted": admitted,
+        "reason": "source_receipt_clearance_slack" if admitted else "endpoint_offset_exceeds_source_clearance_slack",
+        "endpoint_offset_m": endpoint_offset_m,
+        "source_minimum_static_mesh_clearance_m": source_minimum,
+        "source_static_clearance_contract_required_m": required,
+        "source_clearance_slack_m": clearance_slack_m,
+    }
+
+
+class _PublicObservationCooldown:
+    """Receipt-only, short-lived suppression of repeated empty observations."""
+
+    def __init__(
+        self,
+        *,
+        duration_decisions: int = PUBLIC_NO_GAIN_VIEWPOINT_COOLDOWN_DECISIONS,
+        chebyshev_radius_voxels: int = PUBLIC_NO_GAIN_VIEWPOINT_COOLDOWN_CHEBYSHEV_RADIUS_VOXELS,
+    ) -> None:
+        if duration_decisions < 1:
+            raise ValueError("public observation cooldown must last at least one decision")
+        if chebyshev_radius_voxels < 0:
+            raise ValueError("public observation cooldown radius must be non-negative")
+        self.duration_decisions = duration_decisions
+        self.chebyshev_radius_voxels = chebyshev_radius_voxels
+        self._expires_after_decision: dict[tuple[int, int, int], int] = {}
+        self._filtered_viewpoint_count = 0
+
+    def begin_decision(self, decision_index: int) -> None:
+        if decision_index < 0:
+            raise ValueError("decision index must be non-negative")
+        self._expires_after_decision = {
+            key: expires_after
+            for key, expires_after in self._expires_after_decision.items()
+            if expires_after >= decision_index
+        }
+        self._filtered_viewpoint_count = 0
+
+    def blocks(self, key: tuple[int, int, int], *, decision_index: int) -> bool:
+        radius = self.chebyshev_radius_voxels
+        blocked = any(
+            expires_after >= decision_index
+            and all(abs(key[axis] - target[axis]) <= radius for axis in range(3))
+            for target, expires_after in self._expires_after_decision.items()
+        )
+        if blocked:
+            self._filtered_viewpoint_count += 1
+        return blocked
+
+    def observe_empty_targets(
+        self,
+        keys: Sequence[tuple[int, int, int]],
+        *,
+        decision_index: int,
+        public_new_free_voxel_count: int,
+    ) -> dict[str, object]:
+        if public_new_free_voxel_count < 0:
+            raise ValueError("public new-free voxel count must be non-negative")
+        unique_keys = tuple(sorted(set(keys)))
+        applied = public_new_free_voxel_count == 0 and bool(unique_keys)
+        if applied:
+            expires_after = decision_index + self.duration_decisions
+            for key in unique_keys:
+                self._expires_after_decision[key] = max(
+                    expires_after,
+                    self._expires_after_decision.get(key, -1),
+                )
+        return {
+            "source": "actual_public_range_receipt_transition",
+            "public_new_free_voxel_count": public_new_free_voxel_count,
+            "selected_exploration_target_voxel_keys": [list(key) for key in unique_keys],
+            "applied": applied,
+            "expires_after_decision": (decision_index + self.duration_decisions if applied else None),
+        }
+
+    def audit(self, *, decision_index: int) -> dict[str, object]:
+        active = tuple(
+            sorted(
+                key
+                for key, expires_after in self._expires_after_decision.items()
+                if expires_after >= decision_index
+            )
+        )
+        return {
+            "schema_version": "hm3d-public-empty-observation-cooldown-v1",
+            "decision_index": decision_index,
+            "duration_decisions": self.duration_decisions,
+            "chebyshev_radius_voxels": self.chebyshev_radius_voxels,
+            "active_target_voxel_keys": [list(key) for key in active],
+            "active_target_count": len(active),
+            "filtered_viewpoint_count": self._filtered_viewpoint_count,
+            "claim_limit": (
+                "Uses only selected public target cells and the previous decision's "
+                "fused public new-free transition; it never reads evaluator geometry."
+            ),
+        }
+
+
 def _route_guard_record(
     *,
     agent_id: str,
     requested_path_m: tuple[tuple[float, float, float], ...],
     guarded: Any,
     events: list[dict[str, object]],
+    public_route_status: str | None = None,
 ) -> dict[str, object]:
-    hit_classes = Counter(str(event["hit_class"]) for event in events)
-    hit_prims = Counter(str(event["hit_prim_path"]) for event in events)
+    raycast_hits = tuple(event for event in events if event.get("event_type") == "raycast_hit")
+    clearance_rejections = tuple(
+        event for event in events if event.get("event_type") == "static_clearance_rejection"
+    )
+    hit_classes = Counter(str(event["hit_class"]) for event in raycast_hits)
+    hit_prims = Counter(str(event["hit_prim_path"]) for event in raycast_hits)
+    clearance_stages = Counter(str(event["stage"]) for event in clearance_rejections)
+    exact_clearances = tuple(
+        float(event["minimum_static_mesh_clearance_m"])
+        for event in clearance_rejections
+        if isinstance(event.get("minimum_static_mesh_clearance_m"), (int, float))
+    )
+    clearance_rejections_by_stage: dict[str, dict[str, object]] = {}
+    for stage in sorted(clearance_stages):
+        stage_events = tuple(
+            event for event in clearance_rejections if str(event["stage"]) == stage
+        )
+        stage_distances = tuple(
+            (float(event["minimum_static_mesh_clearance_m"]), event)
+            for event in stage_events
+            if isinstance(event.get("minimum_static_mesh_clearance_m"), (int, float))
+        )
+        minimum = min(stage_distances, default=None, key=lambda row: row[0])
+        clearance_rejections_by_stage[stage] = {
+            "rejection_count": len(stage_events),
+            "required_clearance_m": float(stage_events[0]["required_clearance_m"]),
+            "minimum_static_mesh_clearance_m": None if minimum is None else minimum[0],
+            "minimum_clearance_position_m": (
+                None if minimum is None else minimum[1]["minimum_clearance_position_m"]
+            ),
+        }
     return {
         "agent_id": agent_id,
         "requested_path_m": requested_path_m,
+        "public_route_status": public_route_status,
         "legal": bool(guarded.legal),
         "reason": guarded.reason,
         "guarded_path_m": guarded.path_m,
-        "blocked_segment_count": len(events),
+        "blocked_segment_count": len(raycast_hits),
         "hit_class_counts": dict(sorted(hit_classes.items())),
         "hit_prim_path_counts": dict(sorted(hit_prims.items())),
-        "first_blocking_hit": events[0] if events else None,
-        "representative_blocking_hits": events[:32],
-        "omitted_blocking_hit_count": max(0, len(events) - 32),
+        "first_blocking_hit": raycast_hits[0] if raycast_hits else None,
+        "representative_blocking_hits": list(raycast_hits[:32]),
+        "omitted_blocking_hit_count": max(0, len(raycast_hits) - 32),
+        "clearance_rejection_count": len(clearance_rejections),
+        "clearance_rejection_stage_counts": dict(sorted(clearance_stages.items())),
+        "clearance_rejections_by_stage": clearance_rejections_by_stage,
+        "minimum_rejected_static_mesh_clearance_m": min(exact_clearances, default=None),
+        "representative_clearance_rejections": list(clearance_rejections[:32]),
+        "omitted_clearance_rejection_count": max(0, len(clearance_rejections) - 32),
     }
 
 
@@ -179,9 +475,7 @@ def _route_geometry_summary(path: Any) -> dict[str, object]:
     for (left, left_length), (right, right_length) in zip(
         moving_segments[:-1], moving_segments[1:], strict=True
     ):
-        cosine = sum(a * b for a, b in zip(left, right, strict=True)) / (
-            left_length * right_length
-        )
+        cosine = sum(a * b for a, b in zip(left, right, strict=True)) / (left_length * right_length)
         turn_angles_deg.append(math.degrees(math.acos(max(-1.0, min(1.0, cosine)))))
     classes: list[str] = []
     if horizontal_m > 0.05:
@@ -203,9 +497,7 @@ def _route_geometry_summary(path: Any) -> dict[str, object]:
     }
 
 
-def _decision_execution_calibration_summary(
-    backend: Any, *, decision_id: str
-) -> dict[str, object]:
+def _decision_execution_calibration_summary(backend: Any, *, decision_id: str) -> dict[str, object]:
     """Keep only the physical evidence needed to recalibrate candidate timing."""
 
     diagnostics = backend.engineering_diagnostics
@@ -231,11 +523,14 @@ def _decision_execution_calibration_summary(
         "transit_attempt_actual_end_s",
         "transit_execution_deadline_s",
         "transit_failure_reason",
+        "observation_started_at_s",
+        "observation_completed_at_s",
         "transit_collision",
         "transit_out_of_bounds",
         "observation_collision",
         "observation_out_of_bounds",
         "minimum_static_mesh_clearance_m",
+        "minimum_clearance_position_m",
         "static_clearance_contract_required_m",
         "static_clearance_contract_violation",
         "waypoint_settle_speed_mps",
@@ -270,16 +565,1160 @@ def _decision_execution_calibration_summary(
         "evidence_class": backend.evidence_class,
         "token_authorization_duration_s": diagnostics.get("token_authorization_duration_s"),
         "execution_deadline_s": diagnostics.get("execution_deadline_s"),
+        "execution_elapsed_physics_s": diagnostics.get("execution_elapsed_physics_s"),
+        "action_completion_mode": diagnostics.get("action_completion_mode"),
         "calibration_only_timeout_probe": diagnostics.get("calibration_only_timeout_probe"),
         "controller_tracking": tracking,
         "static_trace_clearance": selected_clearance,
         "agents": selected_agents,
     }
+    visualization_trace = diagnostics.get("physics_visualization_trace")
+    if isinstance(visualization_trace, dict) and visualization_trace.get("sample_hz") is not None:
+        if visualization_trace.get("purpose") != "engineering_visual_audit_only":
+            raise RuntimeError("CF2X visualization trace has an invalid purpose")
+        summary["physics_visualization_trace"] = visualization_trace
     summary["summary_sha256"] = canonical_sha256(summary)
     return summary
 
 
+def _selected_exploration_target_keys(
+    manifest: CandidateFragmentManifest,
+    belief: SparseVoxelBelief,
+) -> tuple[tuple[int, int, int], ...]:
+    """Return current, public-map target cells for non-stationary assignments."""
+
+    keys: list[tuple[int, int, int]] = []
+    for fragment in manifest.fragments:
+        if fragment.type_signature.fragment_type != "transit":
+            continue
+        features = dict(fragment.type_signature.public_features)
+        role = features.get("assignment_role")
+        if role not in {"explore", "backtrack", "hold"}:
+            raise RuntimeError("selected public transit omits its assignment role")
+        if role == "explore":
+            if not is_non_alias_exploration_path(fragment.path):
+                raise RuntimeError(
+                    "selected exploration transit aliases the current settled endpoint"
+                )
+            keys.append(belief.world_to_voxel(fragment.path[-1]))
+    return tuple(sorted(set(keys)))
+
+
+def _decision_stationarity_supervision(
+    manifest: CandidateFragmentManifest,
+    execution_calibration: dict[str, object],
+) -> dict[str, object]:
+    """Audit every agent-second as transit, dwell, synchronization wait or hold.
+
+    This is an execution receipt audit, not a control input.  Selection remains
+    fair because every method receives the same candidate movement floor and
+    cooldown.  The report makes any residual stationary time actionable for
+    common route generation and assignment instead of hiding it in an episode
+    duration.
+    """
+
+    elapsed = execution_calibration.get("execution_elapsed_physics_s")
+    if (
+        not isinstance(elapsed, (int, float))
+        or isinstance(elapsed, bool)
+        or not math.isfinite(float(elapsed))
+        or float(elapsed) <= 0.0
+    ):
+        raise RuntimeError("execution calibration omits a positive physical elapsed time")
+    elapsed_s = float(elapsed)
+    transit_by_agent = {
+        fragment.agent_id: fragment
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    }
+    agents = execution_calibration.get("agents")
+    if not isinstance(agents, list) or set(transit_by_agent) != {
+        row.get("agent_id") for row in agents if isinstance(row, dict)
+    }:
+        raise RuntimeError("stationarity audit cannot align selected and executed agents")
+
+    rows: list[dict[str, object]] = []
+    violations: list[str] = []
+    for raw_agent in agents:
+        assert isinstance(raw_agent, dict)
+        agent_id = raw_agent["agent_id"]
+        if not isinstance(agent_id, str):
+            raise RuntimeError("stationarity audit agent identifier is malformed")
+        fragment = transit_by_agent[agent_id]
+        features = dict(fragment.type_signature.public_features)
+        role = features.get("assignment_role")
+        hold_reason = features.get("hold_reason")
+        if role not in {"explore", "backtrack", "hold"}:
+            raise RuntimeError("stationarity audit transit omits its assignment role")
+        geometry = raw_agent.get("route_geometry")
+        if not isinstance(geometry, dict):
+            raise RuntimeError("stationarity audit agent omits route geometry")
+        planned_length_m = float(geometry["command_path_length_m"])
+        realised_length_m = float(raw_agent["realized_transit_path_length_m"])
+        transit_completed_at_s = raw_agent.get("transit_completed_at_s")
+        transit_phase_s = (
+            elapsed_s
+            if not isinstance(transit_completed_at_s, (int, float))
+            else min(elapsed_s, max(0.0, float(transit_completed_at_s)))
+        )
+        observation_started_at_s = raw_agent.get("observation_started_at_s")
+        observation_completed_at_s = raw_agent.get("observation_completed_at_s")
+        dwell_s = 0.0
+        synchronization_wait_s = 0.0
+        if isinstance(observation_started_at_s, (int, float)) and isinstance(
+            observation_completed_at_s, (int, float)
+        ):
+            observation_start_s = min(elapsed_s, max(0.0, float(observation_started_at_s)))
+            observation_end_s = min(elapsed_s, max(observation_start_s, float(observation_completed_at_s)))
+            dwell_s = observation_end_s - observation_start_s
+            synchronization_wait_s = elapsed_s - observation_end_s
+        elif raw_agent.get("transit_completed") is True:
+            violations.append(f"{agent_id}:completed_transit_without_observation_timing")
+        meaningful_planned_exploration = role == "explore" and is_non_alias_exploration_path(
+            fragment.path
+        )
+        # The realised trajectory has no planned endpoint sequence here, so
+        # this only rejects a numerical no-motion receipt. It deliberately
+        # does not reintroduce a fixed 0.50 m eligibility threshold.
+        meaningful_realised_exploration = (
+            role == "explore"
+            and raw_agent.get("transit_completed") is True
+            and realised_length_m > PUBLIC_ENDPOINT_ALIAS_TOLERANCE_M
+        )
+        valid_hold = (
+            role != "hold"
+            or (
+                hold_reason
+                in {
+                    "relay_required",
+                    "collision_avoidance",
+                    "collision_avoidance_recovery",
+                    "no_reachable_viewpoint",
+                    "waiting_for_team_completion",
+                    "controller_failure",
+                }
+                and planned_length_m <= 1.0e-9
+            )
+        )
+        meaningful_planned_backtrack = (
+            role == "backtrack"
+            and planned_length_m + 1.0e-9 >= RECEIPT_BACKTRACK_MIN_PATH_M
+        )
+        meaningful_realised_backtrack = (
+            role == "backtrack"
+            and raw_agent.get("transit_completed") is True
+            and realised_length_m + 1.0e-9 >= RECEIPT_BACKTRACK_MIN_PATH_M / 2.0
+        )
+        if role == "explore" and not meaningful_planned_exploration:
+            violations.append(f"{agent_id}:subthreshold_planned_exploration")
+        if role == "explore" and raw_agent.get("transit_completed") is True and not meaningful_realised_exploration:
+            violations.append(f"{agent_id}:subthreshold_realised_exploration")
+        if role == "backtrack" and not meaningful_planned_backtrack:
+            violations.append(f"{agent_id}:subthreshold_planned_backtrack")
+        if (
+            role == "backtrack"
+            and raw_agent.get("transit_completed") is True
+            and not meaningful_realised_backtrack
+        ):
+            violations.append(f"{agent_id}:subthreshold_realised_backtrack")
+        if not valid_hold:
+            violations.append(f"{agent_id}:invalid_hold_semantics")
+        rows.append(
+            {
+                "agent_id": agent_id,
+                "assignment_role": role,
+                "hold_reason": hold_reason,
+                "planned_transit_path_length_m": planned_length_m,
+                "realised_transit_path_length_m": realised_length_m,
+                "transit_phase_s": transit_phase_s,
+                "observation_dwell_s": dwell_s,
+                "post_observation_synchronization_wait_s": synchronization_wait_s,
+                "meaningful_planned_exploration": meaningful_planned_exploration,
+                "meaningful_realised_exploration": meaningful_realised_exploration,
+                "meaningful_planned_backtrack": meaningful_planned_backtrack,
+                "meaningful_realised_backtrack": meaningful_realised_backtrack,
+                "valid_hold_semantics": valid_hold,
+            }
+        )
+    total_agent_seconds = elapsed_s * len(rows)
+    return {
+        "schema_version": "hm3d-decision-stationarity-supervision-v1",
+        "execution_elapsed_physics_s": elapsed_s,
+        "total_agent_seconds": total_agent_seconds,
+        "exploration_transit_phase_agent_seconds": sum(
+            float(row["transit_phase_s"])
+            for row in rows
+            if row["assignment_role"] == "explore"
+        ),
+        "backtrack_transit_phase_agent_seconds": sum(
+            float(row["transit_phase_s"])
+            for row in rows
+            if row["assignment_role"] == "backtrack"
+        ),
+        "observation_dwell_agent_seconds": sum(float(row["observation_dwell_s"]) for row in rows),
+        "synchronization_wait_agent_seconds": sum(
+            float(row["post_observation_synchronization_wait_s"]) for row in rows
+        ),
+        "intentional_hold_agent_seconds": sum(
+            elapsed_s for row in rows if row["assignment_role"] == "hold"
+        ),
+        "synchronization_wait_fraction": (
+            sum(float(row["post_observation_synchronization_wait_s"]) for row in rows)
+            / total_agent_seconds
+        ),
+        "status": (
+            "STATIONARITY_SUPERVISION_ADMITTED"
+            if not violations
+            else "STATIONARITY_SUPERVISION_NOT_ADMITTED"
+        ),
+        "violations": violations,
+        "agents": rows,
+        "claim_limit": (
+            "Minimum dwell, auditable holds and post-observation synchronization wait "
+            "are reported separately. Synchronization wait is not relabelled as exploration."
+        ),
+    }
+
+
+def _vertical_opportunity_summary(
+    frontiers: Sequence[PublicFrontier],
+    positions: Sequence[tuple[float, float, float]],
+    execution_calibration: dict[str, object],
+    *,
+    threshold_m: float = VERTICAL_OPPORTUNITY_THRESHOLD_M,
+) -> dict[str, object]:
+    """Report whether vertical choices existed, were selected and were completed."""
+
+    starts = {f"uav{index}": tuple(position) for index, position in enumerate(positions)}
+    frontier_deltas: list[float] = []
+    direct_distances: list[float] = []
+    for frontier in frontiers:
+        if frontier.task_kind != "explore":
+            continue
+        if frontier.source_agent_id is None or frontier.source_agent_id not in starts:
+            continue
+        start = starts[frontier.source_agent_id]
+        frontier_deltas.append(frontier.position_m[2] - start[2])
+        direct_distances.append(math.dist(start, frontier.position_m))
+
+    agents = execution_calibration.get("agents")
+    if not isinstance(agents, list):
+        raise RuntimeError("execution calibration omits agents for vertical audit")
+    selected_deltas: list[float] = []
+    realised_deltas: list[float] = []
+    completed_vertical_count = 0
+    for agent in agents:
+        if not isinstance(agent, dict):
+            raise RuntimeError("execution calibration agent is malformed")
+        path = agent.get("command_path_m")
+        if not isinstance(path, (list, tuple)) or len(path) < 2:
+            raise RuntimeError("execution calibration agent omits command path")
+        delta = float(path[-1][2]) - float(path[0][2])
+        selected_deltas.append(delta)
+        samples = agent.get("controller_tracking_samples")
+        if not isinstance(samples, list) or not samples:
+            raise RuntimeError("execution calibration agent omits realised tracking samples")
+        final_sample = samples[-1]
+        if not isinstance(final_sample, dict):
+            raise RuntimeError("execution calibration tracking sample is malformed")
+        realised_position = final_sample.get("post_step_position_m")
+        if not isinstance(realised_position, (list, tuple)) or len(realised_position) != 3:
+            raise RuntimeError("execution calibration tracking sample omits realised position")
+        realised_delta = float(realised_position[2]) - float(path[0][2])
+        realised_deltas.append(realised_delta)
+        completed_in_commanded_direction = (
+            delta >= threshold_m and realised_delta >= threshold_m
+        ) or (delta <= -threshold_m and realised_delta <= -threshold_m)
+        if completed_in_commanded_direction and agent.get("transit_completed") is True:
+            completed_vertical_count += 1
+
+    return {
+        "vertical_displacement_threshold_m": threshold_m,
+        "exposed_upward_frontier_count": sum(delta >= threshold_m for delta in frontier_deltas),
+        "exposed_downward_frontier_count": sum(delta <= -threshold_m for delta in frontier_deltas),
+        "maximum_exposed_upward_displacement_m": max(frontier_deltas, default=0.0),
+        "maximum_exposed_downward_displacement_m": min(frontier_deltas, default=0.0),
+        "maximum_exposed_direct_distance_m": max(direct_distances, default=0.0),
+        "selected_upward_agent_count": sum(delta >= threshold_m for delta in selected_deltas),
+        "selected_downward_agent_count": sum(delta <= -threshold_m for delta in selected_deltas),
+        "completed_vertical_agent_count": completed_vertical_count,
+        "maximum_realised_upward_displacement_m": max(realised_deltas, default=0.0),
+        "maximum_realised_downward_displacement_m": min(realised_deltas, default=0.0),
+    }
+
+
+def _candidate_role_summary(
+    pool: Sequence[CandidateFragmentManifest],
+    *,
+    selected_manifest_hash: str,
+) -> list[dict[str, object]]:
+    """Expose active-team capacity and explicit non-relay hold reasons."""
+
+    rows: list[dict[str, object]] = []
+    for candidate in pool:
+        roles: dict[str, str] = {}
+        hold_reasons: dict[str, str] = {}
+        viewpoint_kinds: dict[str, str] = {}
+        path_lengths_m: dict[str, float] = {}
+        expected_gain_proxy_by_agent: dict[str, float] = {}
+        task_reservation_match_by_agent: dict[str, bool] = {}
+        task_reservation_heading_alignment_by_agent: dict[str, float] = {}
+        task_reservation_switch_cost_by_agent: dict[str, float] = {}
+        predicted_makespans_s: list[float] = []
+        for fragment in candidate.fragments:
+            if fragment.type_signature.fragment_type != "transit":
+                continue
+            public_features = dict(fragment.type_signature.public_features)
+            role = public_features.get("assignment_role")
+            if role not in {"explore", "backtrack", "hold"}:
+                raise RuntimeError("public candidate transit omits its assignment role")
+            roles[fragment.agent_id] = str(role)
+            viewpoint_kind = public_features.get("viewpoint_kind")
+            if viewpoint_kind not in {
+                "observation",
+                "route_progress",
+                "receipt_backtrack",
+                "hold",
+            }:
+                raise RuntimeError("public candidate transit omits its viewpoint kind")
+            viewpoint_kinds[fragment.agent_id] = str(viewpoint_kind)
+            if role == "hold":
+                hold_reason = public_features.get("hold_reason")
+                if hold_reason not in {
+                    "relay_required",
+                    "collision_avoidance",
+                    "collision_avoidance_recovery",
+                    "no_reachable_viewpoint",
+                    "waiting_for_team_completion",
+                    "controller_failure",
+                }:
+                    raise RuntimeError("public hold transit omits an auditable hold reason")
+                hold_reasons[fragment.agent_id] = str(hold_reason)
+            path_lengths_m[fragment.agent_id] = _path_length_m(fragment.path)
+            expected_gain_proxy_by_agent[fragment.agent_id] = float(
+                public_features.get("expected_public_gain_proxy", 0.0)
+            )
+            task_reservation_match_by_agent[fragment.agent_id] = bool(
+                public_features.get("task_reservation_matched", False)
+            )
+            task_reservation_heading_alignment_by_agent[fragment.agent_id] = float(
+                public_features.get("task_reservation_heading_alignment", 0.0)
+            )
+            task_reservation_switch_cost_by_agent[fragment.agent_id] = float(
+                public_features.get("task_reservation_switch_cost", 0.0)
+            )
+            predicted_makespans_s.append(
+                float(public_features.get("predicted_physical_makespan_s", 0.0))
+            )
+        if not roles:
+            raise RuntimeError("public candidate contains no transit assignment")
+        rows.append(
+            {
+                "candidate_id": candidate.candidate_id,
+                "feasible": candidate.feasible,
+                "selected": candidate.manifest_hash == selected_manifest_hash,
+                "moving_explorer_count": sum(role == "explore" for role in roles.values()),
+                "backtrack_count": sum(role == "backtrack" for role in roles.values()),
+                "backtrack_agent_ids": sorted(
+                    agent_id for agent_id, role in roles.items() if role == "backtrack"
+                ),
+                "moving_agent_count": sum(
+                    role in {"explore", "backtrack"} for role in roles.values()
+                ),
+                "hold_count": sum(role == "hold" for role in roles.values()),
+                "hold_agent_ids": sorted(
+                    agent_id for agent_id, role in roles.items() if role == "hold"
+                ),
+                "hold_reasons_by_agent": dict(sorted(hold_reasons.items())),
+                "viewpoint_kinds_by_agent": dict(sorted(viewpoint_kinds.items())),
+                "quality_hint": candidate.quality_hint,
+                "cost_hint": candidate.cost_hint,
+                "planned_path_length_m_by_agent": dict(sorted(path_lengths_m.items())),
+                "team_planned_path_length_m": sum(path_lengths_m.values()),
+                "expected_public_gain_proxy_by_agent": dict(
+                    sorted(expected_gain_proxy_by_agent.items())
+                ),
+                "team_expected_public_gain_proxy": sum(expected_gain_proxy_by_agent.values()),
+                "task_reservation_match_by_agent": dict(
+                    sorted(task_reservation_match_by_agent.items())
+                ),
+                "task_reservation_heading_alignment_by_agent": dict(
+                    sorted(task_reservation_heading_alignment_by_agent.items())
+                ),
+                "task_reservation_switch_cost_by_agent": dict(
+                    sorted(task_reservation_switch_cost_by_agent.items())
+                ),
+                "task_reservation_switch_cost_total": sum(
+                    task_reservation_switch_cost_by_agent.values()
+                ),
+                "predicted_physical_makespan_s": max(predicted_makespans_s, default=0.0),
+            }
+        )
+    return rows
+
+
+def _per_agent_candidate_edge_diagnostics(
+    state: PublicSearchState,
+    belief: SparseVoxelBelief,
+    route_guard_records: Sequence[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Explain whether each robot had a public, time-feasible exploration edge.
+
+    Candidate selection must not turn a route-generation limitation into an
+    unexplained ``hold``.  The feasibility matcher intentionally omits edges
+    whose straight-line lower bound cannot fit the current action deadline;
+    it also calls the route guard repeatedly while forming manifests.  This
+    receipt-only summary separates those two facts from rejected public paths.
+    It consumes no evaluator geometry and has no authority over selection.
+    """
+
+    frontier_by_endpoint = {
+        tuple(frontier.position_m): frontier for frontier in state.frontiers
+    }
+    frontier_by_id = {frontier.frontier_id: frontier for frontier in state.frontiers}
+    records_by_agent: dict[str, dict[str, dict[str, object]]] = {
+        agent.agent_id: {} for agent in state.agents
+    }
+    for record in route_guard_records:
+        agent_id = record.get("agent_id")
+        requested_path = record.get("requested_path_m")
+        if (
+            not isinstance(agent_id, str)
+            or agent_id not in records_by_agent
+            or not isinstance(requested_path, (list, tuple))
+            or len(requested_path) < 2
+        ):
+            continue
+        start = tuple(requested_path[0])
+        endpoint = tuple(requested_path[-1])
+        if len(start) != 3 or len(endpoint) != 3 or math.dist(start, endpoint) <= 1.0e-9:
+            continue
+        frontier = frontier_by_endpoint.get(endpoint)
+        if frontier is not None:
+            prior = records_by_agent[agent_id].get(frontier.frontier_id)
+            # A cached guard result is still an observed route opportunity.
+            # Prefer the original query when both forms are present so the
+            # diagnostic retains the first blocking-hit details without
+            # counting duplicate cache lookups as separate edges.
+            if prior is None or (
+                bool(prior.get("cache_hit")) and not bool(record.get("cache_hit"))
+            ):
+                records_by_agent[agent_id][frontier.frontier_id] = record
+
+    deadline_s = state.decision_start_s + state.decision_duration_s
+    rows: list[dict[str, object]] = []
+    for agent in state.agents:
+        lower_bound_rejected = 0
+        lower_bound_admitted = 0
+        for frontier in state.frontiers:
+            if frontier.task_kind != "explore":
+                continue
+            lower_bound_s = (
+                state.decision_start_s
+                + state.transit_timing_model.estimate_seconds(
+                    (agent.position_m, frontier.position_m)
+                )
+                + state.observe_dwell_s
+            )
+            if lower_bound_s <= deadline_s + 1.0e-9:
+                lower_bound_admitted += 1
+            else:
+                lower_bound_rejected += 1
+
+        unique_records = tuple(
+            record
+            for frontier_id, record in records_by_agent[agent.agent_id].items()
+            if frontier_by_id[frontier_id].task_kind == "explore"
+        )
+        recovery_unique_records = tuple(
+            record
+            for frontier_id, record in records_by_agent[agent.agent_id].items()
+            if frontier_by_id[frontier_id].task_kind == "backtrack"
+        )
+        legal_records = tuple(record for record in unique_records if record.get("legal") is True)
+        reason_counts = Counter(
+            str(record.get("reason") or "admitted") for record in unique_records
+        )
+        clearance_stage_counts = Counter(
+            str(stage)
+            for record in unique_records
+            for stage, count in dict(record.get("clearance_rejection_stage_counts") or {}).items()
+            for _ in range(int(count))
+        )
+        clearance_rejections_by_stage: dict[str, dict[str, object]] = {}
+        for record in unique_records:
+            stage_rows = record.get("clearance_rejections_by_stage")
+            if not isinstance(stage_rows, dict):
+                continue
+            for stage, raw_summary in stage_rows.items():
+                if not isinstance(stage, str) or not isinstance(raw_summary, dict):
+                    continue
+                count = raw_summary.get("rejection_count")
+                required = raw_summary.get("required_clearance_m")
+                minimum = raw_summary.get("minimum_static_mesh_clearance_m")
+                position = raw_summary.get("minimum_clearance_position_m")
+                if not isinstance(count, int) or count < 1:
+                    raise RuntimeError("clearance rejection summary has an invalid count")
+                if not isinstance(required, (int, float)):
+                    raise RuntimeError("clearance rejection summary omits its threshold")
+                summary = clearance_rejections_by_stage.setdefault(
+                    stage,
+                    {
+                        "rejection_count": 0,
+                        "required_clearance_m": float(required),
+                        "minimum_static_mesh_clearance_m": None,
+                        "minimum_clearance_position_m": None,
+                    },
+                )
+                if not math.isclose(
+                    float(summary["required_clearance_m"]), float(required), abs_tol=1.0e-12
+                ):
+                    raise RuntimeError("clearance rejection stage changed its threshold")
+                summary["rejection_count"] = int(summary["rejection_count"]) + count
+                if isinstance(minimum, (int, float)) and (
+                    summary["minimum_static_mesh_clearance_m"] is None
+                    or float(minimum) < float(summary["minimum_static_mesh_clearance_m"])
+                ):
+                    summary["minimum_static_mesh_clearance_m"] = float(minimum)
+                    summary["minimum_clearance_position_m"] = position
+        public_route_status_counts = Counter(
+            str(record.get("public_route_status") or "not_applicable") for record in unique_records
+        )
+        guard_legal_distances: list[tuple[float, str, bool]] = []
+        backtrack_records: list[tuple[float, str, bool, str]] = []
+        for frontier_id, record in records_by_agent[agent.agent_id].items():
+            frontier = frontier_by_id[frontier_id]
+            guarded_path = record.get("guarded_path_m")
+            if not isinstance(guarded_path, (list, tuple)) or len(guarded_path) < 2:
+                continue
+            length_m = sum(
+                math.dist(tuple(left), tuple(right))
+                for left, right in zip(guarded_path, guarded_path[1:], strict=False)
+            )
+            if frontier.task_kind == "explore":
+                if record.get("legal") is True:
+                    guard_legal_distances.append(
+                        (
+                            length_m,
+                            frontier_id,
+                            is_non_alias_exploration_path(
+                                tuple(tuple(point) for point in guarded_path)
+                            ),
+                        )
+                    )
+            else:
+                backtrack_records.append(
+                    (length_m, frontier_id, bool(record.get("legal")), str(record.get("reason") or ""))
+                )
+        meaningful_guard_legal_distances = tuple(
+            row
+            for row in guard_legal_distances
+            if row[0] >= MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+        )
+        non_alias_guard_legal_distances = tuple(
+            row for row in guard_legal_distances if row[2]
+        )
+        legacy_subhalfmetre_guard_legal = tuple(
+            row
+            for row in guard_legal_distances
+            if row[0] < MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+        )
+        endpoint_alias_rejected = tuple(
+            row for row in guard_legal_distances if not row[2]
+        )
+        nearest_guard_legal = min(guard_legal_distances, default=None)
+        nearest_meaningful_guard_legal = min(meaningful_guard_legal_distances, default=None)
+        start_anchor = _nearest_public_free_key(
+            belief,
+            agent.position_m,
+            maximum_distance_m=belief.resolution_m * 1.5,
+        )
+        rows.append(
+            {
+                "agent_id": agent.agent_id,
+                "public_free_start_anchor_present": start_anchor is not None,
+                "public_frontier_edge_count": sum(
+                    frontier.task_kind == "explore" for frontier in state.frontiers
+                ),
+                "time_lower_bound_admitted_edge_count": lower_bound_admitted,
+                "time_lower_bound_rejected_edge_count": lower_bound_rejected,
+                "route_guard_unique_frontier_query_count": len(unique_records),
+                "receipt_backtrack_route_guard_query_count": len(recovery_unique_records),
+                "guard_legal_frontier_edge_count": len(guard_legal_distances),
+                "meaningful_guard_legal_exploration_edge_count": len(
+                    meaningful_guard_legal_distances
+                ),
+                "non_alias_guard_legal_exploration_edge_count": len(
+                    non_alias_guard_legal_distances
+                ),
+                "endpoint_alias_rejected_edge_count": len(endpoint_alias_rejected),
+                # This legacy 0.50 m statistic remains useful for diagnosing
+                # compact public maps, but it no longer determines ordinary
+                # observation-edge eligibility.
+                "legacy_subhalfmetre_guard_legal_exploration_edge_count": len(
+                    legacy_subhalfmetre_guard_legal
+                ),
+                "legal_frontier_edge_count": len(legal_records),
+                "rejected_frontier_edge_count": len(unique_records) - len(legal_records),
+                "route_guard_reason_counts": dict(sorted(reason_counts.items())),
+                "clearance_rejection_stage_counts": dict(sorted(clearance_stage_counts.items())),
+                "clearance_rejections_by_stage": dict(
+                    sorted(clearance_rejections_by_stage.items())
+                ),
+                "public_route_status_counts": dict(sorted(public_route_status_counts.items())),
+                # Retain the legacy names for old receipt readers.  New code
+                # must use the explicit guard/legal names above.
+                "nearest_legal_frontier_id": (
+                    None if nearest_guard_legal is None else nearest_guard_legal[1]
+                ),
+                "nearest_legal_path_length_m": (
+                    None if nearest_guard_legal is None else nearest_guard_legal[0]
+                ),
+                "nearest_guard_legal_frontier_id": (
+                    None if nearest_guard_legal is None else nearest_guard_legal[1]
+                ),
+                "nearest_guard_legal_path_length_m": (
+                    None if nearest_guard_legal is None else nearest_guard_legal[0]
+                ),
+                "nearest_meaningful_guard_legal_frontier_id": (
+                    None
+                    if nearest_meaningful_guard_legal is None
+                    else nearest_meaningful_guard_legal[1]
+                ),
+                "nearest_meaningful_guard_legal_path_length_m": (
+                    None
+                    if nearest_meaningful_guard_legal is None
+                    else nearest_meaningful_guard_legal[0]
+                ),
+                "receipt_backtrack_available": bool(backtrack_records),
+                "receipt_backtrack_guard_legal": any(row[2] for row in backtrack_records),
+                "receipt_backtrack_frontier_ids": [row[1] for row in backtrack_records],
+                "receipt_backtrack_path_lengths_m": [row[0] for row in backtrack_records],
+            }
+        )
+    return rows
+
+
+def _catalog_initial_heading(
+    path_m: Sequence[tuple[float, float, float]],
+) -> tuple[float, float, float] | None:
+    """Return the first meaningful direction in one already guarded path."""
+
+    for left, right in zip(path_m, path_m[1:], strict=False):
+        length_m = math.dist(left, right)
+        if length_m > PUBLIC_ENDPOINT_ALIAS_TOLERANCE_M:
+            return tuple(
+                (right[axis] - left[axis]) / length_m for axis in range(3)
+            )  # type: ignore[return-value]
+    return None
+
+
+def _candidate_route_opportunity_catalog(
+    state: PublicSearchState,
+    route_guard_records: Sequence[dict[str, object]],
+    pool: Sequence[CandidateFragmentManifest],
+    *,
+    selected: CandidateFragmentManifest | None = None,
+) -> dict[str, object]:
+    """Audit the current public route graph without changing any selection.
+
+    The old route-cap record cannot answer whether the current physical-time
+    horizon exposes a longer legal direction.  This catalog keeps that
+    question falsifiable for each decision: it separates public-frontier
+    availability, individual static-guard admission, and admission into a
+    jointly safe team manifest.  It deliberately defines no minimum or target
+    route length; ``longest`` is a descriptive maximum over the state that was
+    actually offered to the selector.
+    """
+
+    frontier_by_id = {frontier.frontier_id: frontier for frontier in state.frontiers}
+    frontier_by_endpoint = {
+        tuple(frontier.position_m): frontier for frontier in state.frontiers
+    }
+    records_by_agent: dict[str, dict[str, dict[str, object]]] = {
+        agent.agent_id: {} for agent in state.agents
+    }
+    for record in route_guard_records:
+        agent_id = record.get("agent_id")
+        if not isinstance(agent_id, str) or agent_id not in records_by_agent:
+            continue
+        frontier_id = record.get("public_access_frontier_id")
+        frontier = frontier_by_id.get(frontier_id) if isinstance(frontier_id, str) else None
+        if frontier is None:
+            requested_path = record.get("requested_path_m")
+            if isinstance(requested_path, (list, tuple)) and len(requested_path) >= 2:
+                endpoint = tuple(requested_path[-1])
+                frontier = frontier_by_endpoint.get(endpoint)
+        if frontier is not None:
+            prior = records_by_agent[agent_id].get(frontier.frontier_id)
+            if prior is None or (
+                bool(prior.get("cache_hit")) and not bool(record.get("cache_hit"))
+            ):
+                records_by_agent[agent_id][frontier.frontier_id] = record
+
+    team_feasible_endpoints: dict[str, set[tuple[float, float, float]]] = {
+        agent.agent_id: set() for agent in state.agents
+    }
+    for manifest in pool:
+        if not manifest.feasible:
+            continue
+        for fragment in manifest.fragments:
+            if fragment.type_signature.fragment_type != "transit":
+                continue
+            features = dict(fragment.type_signature.public_features)
+            if features.get("assignment_role") != "explore" or len(fragment.path) < 2:
+                continue
+            if fragment.agent_id in team_feasible_endpoints:
+                team_feasible_endpoints[fragment.agent_id].add(tuple(fragment.path[-1]))
+
+    selected_paths = {
+        fragment.agent_id: tuple(tuple(point) for point in fragment.path)
+        for fragment in (() if selected is None else selected.fragments)
+        if fragment.type_signature.fragment_type == "transit"
+    }
+    deadline_s = state.decision_start_s + state.decision_duration_s
+    agent_rows: list[dict[str, object]] = []
+
+    def route_summary(row: dict[str, object] | None) -> dict[str, object] | None:
+        if row is None:
+            return None
+        return {
+            "frontier_id": row["frontier_id"],
+            "frontier_cluster_id": row["frontier_cluster_id"],
+            "viewpoint_kind": row["viewpoint_kind"],
+            "guarded_path_length_m": row["guarded_path_length_m"],
+            "task_reservation_matched": row["task_reservation_matched"],
+            "task_reservation_direction": row["task_reservation_direction"],
+            "task_reservation_heading_alignment": row[
+                "task_reservation_heading_alignment"
+            ],
+            "appears_in_feasible_team_candidate": row[
+                "appears_in_feasible_team_candidate"
+            ],
+            "route_path_sha256": row["route_path_sha256"],
+        }
+
+    def longest(rows: Sequence[dict[str, object]]) -> dict[str, object] | None:
+        if not rows:
+            return None
+        return max(
+            rows,
+            key=lambda row: (
+                float(row["guarded_path_length_m"]),
+                float(row["information_gain"]),
+                -float(row["traversal_risk"]),
+                str(row["frontier_id"]),
+            ),
+        )
+
+    for agent in state.agents:
+        reservation = next(
+            (
+                row
+                for row in state.task_reservations
+                if row.agent_id == agent.agent_id
+            ),
+            None,
+        )
+        rows: list[dict[str, object]] = []
+        for frontier in state.frontiers:
+            direct_path = (agent.position_m, frontier.position_m)
+            direct_lower_bound_s = (
+                state.decision_start_s
+                + state.transit_timing_model.estimate_seconds(direct_path)
+                + state.observe_dwell_s
+            )
+            record = records_by_agent[agent.agent_id].get(frontier.frontier_id)
+            guarded_path: tuple[tuple[float, float, float], ...] | None = None
+            if record is not None:
+                raw_path = record.get("guarded_path_m")
+                if isinstance(raw_path, (list, tuple)) and len(raw_path) >= 2:
+                    candidate_path = tuple(tuple(point) for point in raw_path)
+                    if all(len(point) == 3 for point in candidate_path):
+                        guarded_path = candidate_path
+            guarded_length_m = (
+                None if guarded_path is None else _path_length_m(guarded_path)
+            )
+            within_window = (
+                guarded_path is not None
+                and state.decision_start_s
+                + state.transit_timing_model.estimate_seconds(guarded_path)
+                + state.observe_dwell_s
+                <= deadline_s + 1.0e-9
+            )
+            non_alias = (
+                guarded_path is not None and is_non_alias_exploration_path(guarded_path)
+            )
+            heading = (
+                None if guarded_path is None else _catalog_initial_heading(guarded_path)
+            )
+            (
+                task_reservation_matched,
+                task_reservation_anchor_distance_m,
+                task_reservation_normal_alignment,
+            ) = task_reservation_matches_frontier(reservation, frontier)
+            task_reservation_heading_alignment = (
+                None
+                if reservation is None or heading is None
+                else min(
+                    1.0,
+                    max(
+                        -1.0,
+                        sum(
+                            reservation.terminal_heading_unit[axis] * heading[axis]
+                            for axis in range(3)
+                        ),
+                    ),
+                )
+            )
+            task_reservation_direction = (
+                "no_active_task_reservation"
+                if reservation is None
+                else (
+                    "different_public_task"
+                    if not task_reservation_matched
+                    else (
+                        "path_heading_unavailable"
+                        if task_reservation_heading_alignment is None
+                        else (
+                            "task_forward"
+                            if task_reservation_heading_alignment >= 0.0
+                            else "task_reverse"
+                        )
+                    )
+                )
+            )
+            static_guard_legal = record is not None and record.get("legal") is True
+            exploration_edge_admitted = (
+                frontier.task_kind == "explore"
+                and static_guard_legal
+                and bool(within_window)
+                and bool(non_alias)
+            )
+            selected_path = selected_paths.get(agent.agent_id)
+            selected_here = guarded_path is not None and selected_path == guarded_path
+            rows.append(
+                {
+                    "frontier_id": frontier.frontier_id,
+                    "frontier_cluster_id": frontier.frontier_cluster_id,
+                    "viewpoint_kind": frontier.viewpoint_kind,
+                    "task_kind": frontier.task_kind,
+                    "information_gain": frontier.information_gain,
+                    "traversal_risk": frontier.traversal_risk,
+                    "endpoint_m": list(frontier.position_m),
+                    "task_anchor_m": list(frontier.task_anchor_m),
+                    "direct_distance_m": math.dist(*direct_path),
+                    "direct_time_lower_bound_s": direct_lower_bound_s,
+                    "direct_time_lower_bound_admitted": direct_lower_bound_s
+                    <= deadline_s + 1.0e-9,
+                    "route_guard_queried": record is not None,
+                    "route_guard_cache_hit": (
+                        None if record is None else bool(record.get("cache_hit"))
+                    ),
+                    "static_guard_legal": static_guard_legal,
+                    "static_guard_reason": None if record is None else record.get("reason"),
+                    "public_route_status": (
+                        None if record is None else record.get("public_route_status")
+                    ),
+                    "guarded_path_length_m": guarded_length_m,
+                    "guarded_path_waypoint_count": (
+                        None if guarded_path is None else len(guarded_path)
+                    ),
+                    "route_path_sha256": (
+                        None if guarded_path is None else canonical_sha256(guarded_path)
+                    ),
+                    "within_decision_window": bool(within_window),
+                    "non_alias_exploration_route": bool(non_alias),
+                    "individual_exploration_edge_admitted": exploration_edge_admitted,
+                    "task_reservation_matched": task_reservation_matched,
+                    "task_reservation_anchor_distance_m": task_reservation_anchor_distance_m,
+                    "task_reservation_normal_alignment": task_reservation_normal_alignment,
+                    "task_reservation_heading_alignment": task_reservation_heading_alignment,
+                    "task_reservation_direction": task_reservation_direction,
+                    "appears_in_feasible_team_candidate": (
+                        guarded_path is not None
+                        and tuple(guarded_path[-1])
+                        in team_feasible_endpoints[agent.agent_id]
+                    ),
+                    "selected": selected_here,
+                }
+            )
+        eligible = [
+            row
+            for row in rows
+            if row["individual_exploration_edge_admitted"] is True
+        ]
+        team_feasible = [
+            row for row in eligible if row["appears_in_feasible_team_candidate"] is True
+        ]
+        reserved_task_edges = [
+            row for row in eligible if row["task_reservation_matched"] is True
+        ]
+        team_feasible_reserved_task_edges = [
+            row
+            for row in team_feasible
+            if row["task_reservation_matched"] is True
+        ]
+        selected_row = next((row for row in rows if row["selected"] is True), None)
+        agent_rows.append(
+            {
+                "agent_id": agent.agent_id,
+                "task_reservation": (
+                    None if reservation is None else reservation.to_dict()
+                ),
+                "frontier_edges": rows,
+                "summary": {
+                    "ordinary_explore_frontier_count": sum(
+                        frontier.task_kind == "explore" for frontier in state.frontiers
+                    ),
+                    "route_guard_queried_count": sum(
+                        row["route_guard_queried"] is True for row in rows
+                    ),
+                    "individual_exploration_edge_count": len(eligible),
+                    "individual_reserved_task_edge_count": len(reserved_task_edges),
+                    "team_feasible_exploration_edge_count": len(team_feasible),
+                    "team_feasible_reserved_task_edge_count": len(
+                        team_feasible_reserved_task_edges
+                    ),
+                    "longest_individual_exploration_edge": route_summary(longest(eligible)),
+                    "longest_individual_reserved_task_edge": route_summary(
+                        longest(reserved_task_edges)
+                    ),
+                    "longest_team_feasible_edge": route_summary(longest(team_feasible)),
+                    "longest_team_feasible_reserved_task_edge": route_summary(
+                        longest(team_feasible_reserved_task_edges)
+                    ),
+                    "selected_edge": route_summary(selected_row),
+                },
+            }
+        )
+    payload = {
+        "schema_version": "hm3d-candidate-route-opportunity-catalog-v2",
+        "claim_limit": (
+            "Engineering diagnosis only. This catalog reads the current public frontier "
+            "graph, individual static-guard outcomes, and already admitted team manifests; "
+            "it does not alter candidate construction, ranking, safety, execution, rewards, "
+            "training, QD, or RFG. A team-feasible endpoint only proves membership in at "
+            "least one jointly admitted candidate, not that the current selector chose it."
+        ),
+        "decision_id": state.context.decision_id,
+        "decision_duration_s": state.decision_duration_s,
+        "public_frontier_count": len(state.frontiers),
+        "candidate_pool_hash": public_candidate_pool_hash(pool),
+        "selected_manifest_hash": None if selected is None else selected.manifest_hash,
+        "agents": agent_rows,
+    }
+    payload["catalog_sha256"] = canonical_sha256(payload)
+    return payload
+
+
+def _relative_height_band(delta_m: float, band_m: float) -> int:
+    """Quantize relative height without turning millimetre drift into a new band."""
+
+    scaled = delta_m / band_m
+    if scaled >= 0.0:
+        return math.floor(scaled + 0.5)
+    return math.ceil(scaled - 0.5)
+
+
+def _episode_mobility_summary(
+    decisions: Sequence[dict[str, object]],
+    initial_positions: Sequence[tuple[float, float, float]],
+    *,
+    height_band_m: float = MOBILITY_HEIGHT_BAND_M,
+) -> dict[str, object]:
+    """Aggregate realised speed, distance and inter-height activity."""
+
+    if height_band_m <= 0.0:
+        raise ValueError("mobility height band must be positive")
+    initial_by_agent = {
+        f"uav{index}": tuple(position) for index, position in enumerate(initial_positions)
+    }
+    per_agent = {
+        agent_id: {
+            "realised_path_length_m": 0.0,
+            "maximum_linear_speed_mps": 0.0,
+            "height_samples_m": [position[2]],
+        }
+        for agent_id, position in initial_by_agent.items()
+    }
+    planned_path_length_m = 0.0
+    attempted_count = 0
+    completed_count = 0
+    exposed_vertical_count = 0
+    selected_vertical_count = 0
+    completed_vertical_count = 0
+    for decision in decisions:
+        reachability = decision.get("candidate_reachability")
+        if not isinstance(reachability, dict):
+            raise RuntimeError("decision omits candidate reachability diagnostics")
+        opportunity = reachability.get("vertical_opportunity")
+        if not isinstance(opportunity, dict):
+            raise RuntimeError("decision omits vertical opportunity diagnostics")
+        exposed_vertical_count += int(opportunity["exposed_upward_frontier_count"])
+        exposed_vertical_count += int(opportunity["exposed_downward_frontier_count"])
+        selected_vertical_count += int(opportunity["selected_upward_agent_count"])
+        selected_vertical_count += int(opportunity["selected_downward_agent_count"])
+        completed_vertical_count += int(opportunity["completed_vertical_agent_count"])
+
+        calibration = decision.get("execution_calibration")
+        if not isinstance(calibration, dict) or not isinstance(calibration.get("agents"), list):
+            raise RuntimeError("decision omits execution calibration for mobility summary")
+        for agent in calibration["agents"]:
+            if not isinstance(agent, dict):
+                raise RuntimeError("mobility summary received a malformed agent row")
+            agent_id = str(agent["agent_id"])
+            if agent_id not in per_agent:
+                raise RuntimeError(f"unexpected mobility agent {agent_id!r}")
+            geometry = agent.get("route_geometry")
+            if not isinstance(geometry, dict):
+                raise RuntimeError("mobility agent omits route geometry")
+            planned_path_length_m += float(geometry["command_path_length_m"])
+            per_agent[agent_id]["realised_path_length_m"] += float(
+                agent["realized_transit_path_length_m"]
+            )
+            per_agent[agent_id]["maximum_linear_speed_mps"] = max(
+                float(per_agent[agent_id]["maximum_linear_speed_mps"]),
+                float(agent["maximum_linear_speed_mps"]),
+            )
+            attempted_count += int(agent["transit_attempted"] is True)
+            completed_count += int(agent["transit_completed"] is True)
+            samples = agent.get("controller_tracking_samples")
+            if not isinstance(samples, list):
+                raise RuntimeError("mobility agent omits controller tracking samples")
+            for sample in samples:
+                if not isinstance(sample, dict):
+                    raise RuntimeError("controller tracking sample is malformed")
+                position = sample.get("post_step_position_m")
+                if not isinstance(position, (list, tuple)) or len(position) != 3:
+                    raise RuntimeError("controller tracking sample omits realised position")
+                per_agent[agent_id]["height_samples_m"].append(float(position[2]))
+
+    agent_rows: list[dict[str, object]] = []
+    for agent_id, values in sorted(per_agent.items()):
+        heights = values.pop("height_samples_m")
+        assert isinstance(heights, list)
+        initial_z = initial_by_agent[agent_id][2]
+        bands = sorted(
+            {_relative_height_band(height - initial_z, height_band_m) for height in heights}
+        )
+        agent_rows.append(
+            {
+                "agent_id": agent_id,
+                **values,
+                "minimum_realised_height_m": min(heights),
+                "maximum_realised_height_m": max(heights),
+                "maximum_absolute_height_displacement_m": max(
+                    abs(height - initial_z) for height in heights
+                ),
+                "visited_relative_height_bands": bands,
+                "visited_relative_height_band_count": len(bands),
+            }
+        )
+    realised_path_length_m = sum(float(row["realised_path_length_m"]) for row in agent_rows)
+    return {
+        "schema_version": "hm3d-p07-mobility-summary-v1",
+        "height_band_m": height_band_m,
+        "planned_fleet_path_length_m": planned_path_length_m,
+        "realised_fleet_path_length_m": realised_path_length_m,
+        "mean_realised_path_length_per_agent_m": realised_path_length_m / max(len(agent_rows), 1),
+        "maximum_realised_speed_mps": max(
+            (float(row["maximum_linear_speed_mps"]) for row in agent_rows),
+            default=0.0,
+        ),
+        "transit_attempt_count": attempted_count,
+        "transit_completed_count": completed_count,
+        "transit_completion_fraction": completed_count / max(attempted_count, 1),
+        "exposed_vertical_frontier_count": exposed_vertical_count,
+        "selected_vertical_agent_count": selected_vertical_count,
+        "completed_vertical_agent_count": completed_vertical_count,
+        "cross_height_band_agent_count": sum(
+            int(row["visited_relative_height_band_count"]) > 1 for row in agent_rows
+        ),
+        "agents": agent_rows,
+    }
+
+
+def _episode_stationarity_summary(decisions: Sequence[dict[str, object]]) -> dict[str, object]:
+    """Aggregate the decision-level no-idle supervision without hiding waits."""
+
+    audits: list[dict[str, object]] = []
+    for decision in decisions:
+        audit = decision.get("stationarity_supervision")
+        if not isinstance(audit, dict):
+            raise RuntimeError("decision omits stationarity supervision")
+        audits.append(audit)
+    aggregate_fields = (
+        "total_agent_seconds",
+        "exploration_transit_phase_agent_seconds",
+        "observation_dwell_agent_seconds",
+        "synchronization_wait_agent_seconds",
+        "intentional_hold_agent_seconds",
+    )
+    totals = {field: sum(float(audit[field]) for audit in audits) for field in aggregate_fields}
+    violations = [
+        violation
+        for audit in audits
+        for violation in audit.get("violations", [])
+        if isinstance(violation, str)
+    ]
+    return {
+        "schema_version": "hm3d-episode-stationarity-supervision-v1",
+        **totals,
+        "exploration_transit_phase_fraction": (
+            totals["exploration_transit_phase_agent_seconds"] / totals["total_agent_seconds"]
+            if totals["total_agent_seconds"] > 0.0
+            else 0.0
+        ),
+        "synchronization_wait_fraction": (
+            totals["synchronization_wait_agent_seconds"] / totals["total_agent_seconds"]
+            if totals["total_agent_seconds"] > 0.0
+            else 0.0
+        ),
+        "intentional_hold_fraction": (
+            totals["intentional_hold_agent_seconds"] / totals["total_agent_seconds"]
+            if totals["total_agent_seconds"] > 0.0
+            else 0.0
+        ),
+        "decision_count": len(audits),
+        "not_admitted_decision_count": sum(
+            audit.get("status") != "STATIONARITY_SUPERVISION_ADMITTED" for audit in audits
+        ),
+        "violations": violations,
+        "status": (
+            "EPISODE_STATIONARITY_SUPERVISION_ADMITTED"
+            if not violations
+            else "EPISODE_STATIONARITY_SUPERVISION_NOT_ADMITTED"
+        ),
+        "claim_limit": (
+            "A high synchronization-wait fraction is an actionable route-assignment result, "
+            "not evidence that the time was spent exploring."
+        ),
+    }
+
+
 RUNNER_VERSION = "hm3d-p07-target-free-online-exploration-v4"
+P07_EXECUTION_SMOKE_COMPLETE_STATUS = "P07_EXECUTION_SMOKE_COMPLETE"
+P07_EXECUTION_SMOKE_FAILED_STATUS = "P07_EXECUTION_SMOKE_FAILED"
+
+
+def _classify_execution_status(
+    *, terminal_outcome: str, failed_fragment_count: int
+) -> tuple[str, str | None]:
+    """Classify a physically executed episode without hiding receipt failures.
+
+    A budget-exhausted episode is scoreable only when every executed fragment
+    completed under the safety/timing contract.  A receipt-backed terminal
+    failure remains a useful engineering artifact, but it must never look like
+    a completed smoke to collectors or downstream evidence readers.
+    """
+
+    if terminal_outcome == "budget_exhausted" and failed_fragment_count == 0:
+        return P07_EXECUTION_SMOKE_COMPLETE_STATUS, None
+    reasons = [f"terminal_outcome={terminal_outcome}"]
+    if failed_fragment_count:
+        reasons.append(f"failed_fragment_count={failed_fragment_count}")
+    return P07_EXECUTION_SMOKE_FAILED_STATUS, ";".join(reasons)
 MINIMUM_ACTION_BUDGET_UTILIZATION = 0.95
 QD_UTILITY_SLACK = 0.10
 _LATTICE_DIRECTIONS = (
@@ -526,7 +1965,7 @@ def _load_transit_timing_contract(
 ) -> tuple[ConservativeTransitTimingModel, float]:
     payload = _read_object(path)
     if (
-        payload.get("schema_version") != "hm3d-cf2x-transit-timing-calibration-v1"
+        payload.get("schema_version") != "hm3d-cf2x-transit-timing-calibration-v4"
         or payload.get("status") != "CALIBRATION_PASS"
         or not isinstance(payload.get("time_model"), dict)
     ):
@@ -554,8 +1993,7 @@ def _load_transit_timing_contract(
             )
             raise ValueError(
                 "transit calibration execution profile does not match the current P07 "
-                "runtime: "
-                + ", ".join(mismatches)
+                "runtime: " + ", ".join(mismatches)
             )
     return (
         ConservativeTransitTimingModel.from_dict(payload["time_model"]),
@@ -576,6 +2014,7 @@ def _current_transit_execution_profile(
     physics_dt_s: float,
     arrival_tolerance_m: float,
     receipt_time_tolerance_s: float,
+    controller_id: str = cf2x.CF2X_DEFAULT_CONTROLLER_ID,
 ) -> dict[str, object]:
     return {
         "cf2x_usd_sha256": _sha256(cf2x_usd_path),
@@ -585,7 +2024,10 @@ def _current_transit_execution_profile(
         "receipt_time_tolerance_s": receipt_time_tolerance_s,
         "backend_id": cf2x.CF2X_EXECUTION_BACKEND_ID,
         "evidence_class": cf2x.CF2X_EXECUTION_EVIDENCE_CLASS,
-        "controller_tracking": cf2x._controller_tracking_profile(),
+        "controller_tracking": cf2x._transit_timing_controller_tracking_profile(
+            controller_id,
+            physics_dt_s=physics_dt_s,
+        ),
     }
 
 
@@ -854,6 +2296,103 @@ def _select_connected_initial_positions(
     raise ValueError("public initial-position source has no relay-connected fleet reset")
 
 
+def _select_explicit_initial_positions(
+    candidates: tuple[tuple[float, float, float], ...],
+    candidate_ids: tuple[str, ...],
+    selected_candidate_ids: Sequence[str],
+    graph_for_positions: Any,
+) -> tuple[tuple[float, float, float], ...]:
+    """Return one auditable P0 reset without falling back to greedy selection.
+
+    P0 eligibility audits need to test a pre-declared fleet placement under
+    the exact later bootstrap and route guards.  This helper merely resolves
+    IDs from the immutable reset manifest and retains the regular separation
+    and relay checks; it never uses the evaluation ESDF or target geometry.
+    """
+
+    if len(candidates) != len(candidate_ids):
+        raise ValueError("P07 start candidates and IDs are misaligned")
+    if len(selected_candidate_ids) != FORMAL_FLEET_SIZE:
+        raise ValueError("explicit P0 reset must name every formal fleet member")
+    if len(set(selected_candidate_ids)) != FORMAL_FLEET_SIZE:
+        raise ValueError("explicit P0 reset candidate IDs must be unique")
+    positions_by_id = dict(zip(candidate_ids, candidates, strict=True))
+    unknown_ids = sorted(set(selected_candidate_ids).difference(positions_by_id))
+    if unknown_ids:
+        raise ValueError(f"explicit P0 reset names unknown candidate IDs: {unknown_ids}")
+    selected = tuple(positions_by_id[candidate_id] for candidate_id in selected_candidate_ids)
+    if any(
+        math.dist(left, right) < 0.75 - 1.0e-9
+        for index, left in enumerate(selected)
+        for right in selected[index + 1 :]
+    ):
+        raise ValueError("explicit P0 reset violates minimum fleet separation")
+    if not graph_for_positions(selected).fully_relay_connected:
+        raise ValueError("explicit P0 reset is not relay connected")
+    return selected
+
+
+def _relay_connected_start_id_combinations(
+    candidates: tuple[tuple[float, float, float], ...],
+    candidate_ids: tuple[str, ...],
+    graph_for_positions: Any,
+) -> tuple[tuple[str, ...], ...]:
+    """Enumerate only pre-registered start quartets admitted by the real relay query."""
+
+    if len(candidates) != len(candidate_ids):
+        raise ValueError("P07 start candidates and IDs are misaligned")
+    if len(candidates) < FORMAL_FLEET_SIZE:
+        raise ValueError("P07 start candidates cannot form the formal fleet")
+    admitted: list[tuple[str, ...]] = []
+    for indices in itertools.combinations(range(len(candidates)), FORMAL_FLEET_SIZE):
+        positions = tuple(candidates[index] for index in indices)
+        if graph_for_positions(positions).fully_relay_connected:
+            admitted.append(tuple(candidate_ids[index] for index in indices))
+    return tuple(admitted)
+
+
+def _validated_p0_start_eligibility_evidence(
+    payload: dict[str, Any],
+    *,
+    scene_id: str,
+    start_reset_manifest_sha256: str,
+    controller_id: str,
+    transit_time_model_sha256: str,
+    requested_candidate_ids: Sequence[str],
+) -> tuple[str, ...]:
+    """Validate that a P0 full episode reuses an all-active audited reset."""
+
+    supplied_hash = payload.get("audit_record_sha256")
+    unsigned = dict(payload)
+    unsigned.pop("audit_record_sha256", None)
+    if not isinstance(supplied_hash, str) or canonical_sha256(unsigned) != supplied_hash:
+        raise ValueError("P0 start eligibility evidence hash is invalid")
+    if payload.get("schema_version") != "hm3d-p07-start-eligibility-audit-v1":
+        raise ValueError("P0 start eligibility evidence schema is invalid")
+    if payload.get("status") != "P07_START_ELIGIBILITY_AUDIT_COMPLETE":
+        raise ValueError("P0 start eligibility evidence did not complete")
+    if payload.get("scene_id") != scene_id:
+        raise ValueError("P0 start eligibility evidence scene differs from the episode")
+    if payload.get("controller_id") != controller_id:
+        raise ValueError("P0 start eligibility evidence controller differs from the episode")
+    if payload.get("transit_time_model_sha256") != transit_time_model_sha256:
+        raise ValueError("P0 start eligibility evidence timing profile differs from the episode")
+    if payload.get("start_reset_manifest_sha256") != start_reset_manifest_sha256:
+        raise ValueError("P0 start eligibility evidence reset manifest differs from the episode")
+    initial = payload.get("initial_start_reset")
+    first_pool = payload.get("first_pool")
+    if not isinstance(initial, dict) or not isinstance(first_pool, dict):
+        raise ValueError("P0 start eligibility evidence is incomplete")
+    audited_ids = initial.get("selected_start_candidate_ids")
+    if not isinstance(audited_ids, list) or not all(isinstance(value, str) for value in audited_ids):
+        raise ValueError("P0 start eligibility evidence has invalid candidate IDs")
+    if tuple(audited_ids) != tuple(requested_candidate_ids):
+        raise ValueError("P0 episode start candidate IDs differ from eligibility evidence")
+    if first_pool.get("all_agents_active_candidate_exists") is not True:
+        raise ValueError("P0 start eligibility evidence lacks an all-active candidate")
+    return tuple(audited_ids)
+
+
 def _bootstrap_manifest(
     context: PublicMethodContext,
     positions: tuple[tuple[float, float, float], ...],
@@ -918,23 +2457,773 @@ def _bootstrap_manifest(
     )
 
 
+def _budget_tail_manifest(
+    context: PublicMethodContext,
+    positions: tuple[tuple[float, float, float], ...],
+    *,
+    duration_s: float,
+    observe_dwell_s: float,
+) -> CandidateFragmentManifest:
+    """Spend an unrouteable final budget remainder with a shared physical hold.
+
+    Event-driven execution may leave enough time for a valid observation but
+    not enough for the smallest admitted frontier leg.  This action is not a
+    candidate or a method decision: every method holds at its realised final
+    positions until the common episode horizon, and its map update remains
+    receipt-bound.  The scheduled boundary is deliberate here; otherwise an
+    event-driven stationary hold would immediately finish and recreate the
+    discarded tail.
+    """
+
+    if not math.isfinite(duration_s) or duration_s < observe_dwell_s:
+        raise ValueError("budget tail must accommodate the frozen observation dwell")
+    transit_end_s = duration_s - observe_dwell_s
+    fragments: list[FragmentInstance] = []
+    for index, position in enumerate(positions):
+        agent_id = f"uav{index}"
+        fragments.extend(
+            (
+                FragmentInstance(
+                    instance_fragment_id=f"budget-tail-{agent_id}-hold",
+                    type_signature=FragmentTypeSignature("transit", (("budget_tail", 1.0),)),
+                    episode_id=context.episode_id,
+                    decision_id=context.decision_id,
+                    agent_id=agent_id,
+                    planned_start=0.0,
+                    planned_end=transit_end_s,
+                    path=(position, position),
+                    pose_mode="guarded_waypoint",
+                    context_bucket="hm3d-public-budget-tail",
+                ),
+                FragmentInstance(
+                    instance_fragment_id=f"budget-tail-{agent_id}-observe",
+                    type_signature=FragmentTypeSignature("observation", (("budget_tail", 1.0),)),
+                    episode_id=context.episode_id,
+                    decision_id=context.decision_id,
+                    agent_id=agent_id,
+                    planned_start=transit_end_s,
+                    planned_end=duration_s,
+                    path=(position,),
+                    pose_mode="dwell",
+                    context_bucket="hm3d-public-budget-tail",
+                ),
+            )
+        )
+    return CandidateFragmentManifest(
+        candidate_id="hm3d-public-budget-tail",
+        context_hash=context.digest,
+        fragments=tuple(fragments),
+        planned_descriptor=(0.0, 1.0, 0.0),
+        feasible=True,
+        quality_hint=0.0,
+        cost_hint=0.0,
+        source="hm3d-public-budget-tail-v1",
+        admission_reasons=(),
+    )
+
+
+def _unexecuted_budget_tail_record(
+    *,
+    duration_s: float,
+    observe_dwell_s: float,
+) -> dict[str, object]:
+    """Record a final remainder that is too short to authorize an observation.
+
+    This is deliberately not a manifest.  The remainder is accounted for by
+    the fixed-horizon metric, but no physical observation, reward, or receipt
+    may be fabricated for it.  ``_budget_tail_manifest`` remains strict for
+    the executable case where the frozen dwell can actually be completed.
+    """
+
+    if (
+        not math.isfinite(duration_s)
+        or duration_s < 0.0
+        or not math.isfinite(observe_dwell_s)
+        or observe_dwell_s <= 0.0
+        or duration_s >= observe_dwell_s
+    ):
+        raise ValueError("unexecuted budget tail must be non-negative and shorter than dwell")
+    return {
+        "manifest_hash": None,
+        "elapsed_physics_s": 0.0,
+        "unexecuted_remainder_s": duration_s,
+        "scheduled_completion_mode": "unexecuted_budget_remainder_below_observation_dwell",
+        "execution": None,
+    }
+
+
+def _nearest_public_free_key(
+    belief: SparseVoxelBelief,
+    point_m: tuple[float, float, float],
+    *,
+    maximum_distance_m: float,
+) -> tuple[int, int, int] | None:
+    """Resolve a physical point to an observed-free voxel without evaluator truth."""
+
+    direct = belief.world_to_voxel(point_m)
+    if belief.state(direct) == FREE:
+        return direct
+    radius = max(1, math.ceil(maximum_distance_m / belief.resolution_m))
+    nearest: tuple[float, tuple[int, int, int]] | None = None
+    for dx in range(-radius, radius + 1):
+        for dy in range(-radius, radius + 1):
+            for dz in range(-radius, radius + 1):
+                key = (direct[0] + dx, direct[1] + dy, direct[2] + dz)
+                if belief.state(key) != FREE:
+                    continue
+                distance = math.dist(point_m, belief.voxel_center(key))
+                if distance > maximum_distance_m + 1.0e-9:
+                    continue
+                candidate = (distance, key)
+                if nearest is None or candidate < nearest:
+                    nearest = candidate
+    return None if nearest is None else nearest[1]
+
+
+class _ReceivedFreeSupport(NamedTuple):
+    """Local public-map support summary for one received-free voxel."""
+
+    free_voxel_count: int
+    signed_axis_count: int
+    balanced_axis_count: int
+
+
+_ReceivedFreeSupportCache = dict[
+    tuple[tuple[int, int, int], float], _ReceivedFreeSupport
+]
+
+
+def _received_free_support(
+    belief: SparseVoxelBelief,
+    key: tuple[int, int, int],
+    *,
+    radius_m: float,
+    cache: _ReceivedFreeSupportCache | None = None,
+) -> _ReceivedFreeSupport:
+    """Summarize spatially distributed received-free evidence around ``key``.
+
+    Sparse range data cannot certify collision clearance. It can still reject
+    a candidate whose command centre is only supported by a single free ray.
+    The runtime guard remains the only authority that grants a route access to
+    collision geometry. This helper intentionally sees only the team belief.
+    """
+
+    if not math.isfinite(radius_m) or radius_m < 0.0:
+        raise ValueError("received-free support radius must be finite and non-negative")
+    cache_key = (key, radius_m)
+    if cache is not None:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+    if belief.state(key) != FREE:
+        result = _ReceivedFreeSupport(0, 0, 0)
+        if cache is not None:
+            cache[cache_key] = result
+        return result
+    radius_cells = math.ceil(radius_m / belief.resolution_m)
+    radius_squared = radius_m * radius_m + 1.0e-12
+    free_voxel_count = 0
+    signed_axes: set[tuple[int, int]] = set()
+    for dx in range(-radius_cells, radius_cells + 1):
+        for dy in range(-radius_cells, radius_cells + 1):
+            for dz in range(-radius_cells, radius_cells + 1):
+                if (dx * belief.resolution_m) ** 2 + (dy * belief.resolution_m) ** 2 + (
+                    dz * belief.resolution_m
+                ) ** 2 > radius_squared:
+                    continue
+                neighbor = (key[0] + dx, key[1] + dy, key[2] + dz)
+                if belief.state(neighbor) == FREE:
+                    free_voxel_count += 1
+                    for axis, offset in enumerate((dx, dy, dz)):
+                        if offset:
+                            signed_axes.add((axis, 1 if offset > 0 else -1))
+    balanced_axis_count = sum(
+        (axis, -1) in signed_axes and (axis, 1) in signed_axes for axis in range(3)
+    )
+    result = _ReceivedFreeSupport(
+        free_voxel_count=free_voxel_count,
+        signed_axis_count=len(signed_axes),
+        balanced_axis_count=balanced_axis_count,
+    )
+    if cache is not None:
+        cache[cache_key] = result
+    return result
+
+
+def _has_received_free_interior_support(
+    belief: SparseVoxelBelief,
+    key: tuple[int, int, int],
+    *,
+    radius_m: float,
+    cache: _ReceivedFreeSupportCache | None = None,
+) -> bool:
+    """Require a minimum local received-free neighborhood around a route voxel."""
+
+    return (
+        _received_free_support(belief, key, radius_m=radius_m, cache=cache).free_voxel_count
+        >= PUBLIC_ROUTE_SUPPORT_MIN_FREE_VOXELS
+    )
+
+
+class _PublicFreePathResult(NamedTuple):
+    path_m: tuple[tuple[float, float, float], ...] | None
+    status: str
+
+
+class _PublicFreeReachabilityCache:
+    """Decision-scoped component cache for public FREE path diagnostics.
+
+    A bounded public route search needs to distinguish a target outside the
+    receding horizon from one in a disconnected received-free component.  The
+    old implementation repeated an unbounded 26-neighbour flood for every
+    bounded miss.  This cache performs that flood at most once for each source
+    component in one immutable belief version.  It is a diagnostic cache only:
+    the bounded BFS and its reconstructed path remain the path authority.
+    """
+
+    def __init__(self, belief: SparseVoxelBelief) -> None:
+        self._belief = belief
+        self._belief_version_sha256 = belief.version().digest
+        self._component_ids: dict[tuple[int, int, int], int] = {}
+        self._next_component_id = 0
+        self._component_flood_count = 0
+        self._cached_disconnected_rejection_count = 0
+
+    def _require_same_belief(self, belief: SparseVoxelBelief) -> None:
+        if belief is not self._belief:
+            raise ValueError("public FREE reachability cache belongs to a different belief")
+
+    def source_and_goal_share_component(
+        self,
+        start_key: tuple[int, int, int],
+        goal_key: tuple[int, int, int],
+    ) -> bool:
+        """Return component connectivity after flooding an uncached source once."""
+
+        start_component = self._component_ids.get(start_key)
+        source_component_was_cached = start_component is not None
+        if start_component is None:
+            component_id = self._next_component_id
+            self._next_component_id += 1
+            queue: deque[tuple[int, int, int]] = deque((start_key,))
+            self._component_ids[start_key] = component_id
+            self._component_flood_count += 1
+            while queue:
+                current = queue.popleft()
+                for neighbor in neighbors_26(current):
+                    if neighbor in self._component_ids or self._belief.state(neighbor) != FREE:
+                        continue
+                    self._component_ids[neighbor] = component_id
+                    queue.append(neighbor)
+            start_component = component_id
+        goal_component = self._component_ids.get(goal_key)
+        connected = goal_component == start_component
+        if not connected and source_component_was_cached:
+            self._cached_disconnected_rejection_count += 1
+        return connected
+
+    def audit(self) -> dict[str, object]:
+        return {
+            "schema_version": "hm3d-public-free-reachability-cache-v1",
+            "belief_version_sha256": self._belief_version_sha256,
+            "component_flood_count": self._component_flood_count,
+            "component_cache_free_voxel_count": len(self._component_ids),
+            "component_cached_disconnected_rejections": self._cached_disconnected_rejection_count,
+            "claim_limit": (
+                "Decision-scoped public FREE connectivity diagnostic cache. It does not "
+                "alter bounded route search, candidate ranking, safety, reward, or execution."
+            ),
+        }
+
+
+class _PublicFrontierViewpoint(NamedTuple):
+    """One observation point derived solely from the shared sparse belief.
+
+    ``route_lengths_m`` is public-map reachability evidence, not a collision
+    clearance estimate. The common PhysX guard remains the only authority
+    that can certify a route.
+    """
+
+    information_gain: float
+    traversal_risk: float
+    position_m: tuple[float, float, float]
+    source_agent_index: int
+    route_lengths_m: tuple[float | None, ...]
+    # Each non-null route is constructed from this exact decision's public
+    # belief and starts at the corresponding public agent pose.  It is carried
+    # through into the common candidate pool instead of being reduced to a
+    # scalar length and re-derived from the endpoint later.
+    route_paths_m: tuple[tuple[tuple[float, float, float], ...] | None, ...]
+    viewpoint_kind: str
+    frontier_cluster_id: str = "legacy-unclustered"
+    task_anchor_m: tuple[float, float, float] | None = None
+    task_normal_unit: tuple[float, float, float] | None = None
+    observation_standoff_m: float | None = None
+
+
+def _retain_route_progress_viewpoints(
+    source_rows: Sequence[tuple[tuple[int, int, int], _PublicFrontierViewpoint]],
+    *,
+    source_position_m: tuple[float, float, float],
+    source_agent_index: int,
+    maximum_count: int,
+    resolution_m: float,
+) -> tuple[tuple[tuple[int, int, int], _PublicFrontierViewpoint], ...]:
+    """Keep efficient, long, and spatially distinct public route prefixes.
+
+    A route-progress point is only a public-map proposal; the common static
+    guard remains its physical admission authority.  Retaining a single
+    pre-guard proposal per source caused one rejected endpoint to erase other
+    supported prefixes from the bounded action authority.  This helper keeps
+    a small deterministic hedge without assigning a target to that source
+    vehicle or increasing the final frontier budget.
+    """
+
+    if maximum_count < 1:
+        return ()
+    if resolution_m <= 0.0:
+        raise ValueError("resolution_m must be positive")
+
+    def route_length(item: tuple[tuple[int, int, int], _PublicFrontierViewpoint]) -> float:
+        length_m = item[1].route_lengths_m[source_agent_index]
+        if length_m is None or length_m <= 0.0:
+            raise RuntimeError("route-progress source omits its source-route length")
+        return float(length_m)
+
+    def stable_key(item: tuple[tuple[int, int, int], _PublicFrontierViewpoint]) -> tuple[int, int, int]:
+        # ``max`` is used below, so negate the key to choose lexicographically
+        # smaller voxel keys for otherwise exact ties.
+        return tuple(-coordinate for coordinate in item[0])
+
+    remaining = list(source_rows)
+    retained: list[tuple[tuple[int, int, int], _PublicFrontierViewpoint]] = []
+
+    def take_best(key: Callable[[tuple[tuple[int, int, int], _PublicFrontierViewpoint]], tuple[object, ...]]) -> None:
+        if remaining and len(retained) < maximum_count:
+            chosen = max(remaining, key=key)
+            retained.append(chosen)
+            remaining.remove(chosen)
+
+    # The first prefix retains gain-efficient local progress; it is allowed to
+    # be short, because the next two selections protect non-local alternatives.
+    take_best(
+        lambda item: (
+            item[1].information_gain / max(route_length(item), resolution_m),
+            item[1].information_gain,
+            route_length(item),
+            -item[1].traversal_risk,
+            stable_key(item),
+        )
+    )
+    # Preserve a genuine route extension even when it has lower gain density.
+    take_best(
+        lambda item: (
+            route_length(item),
+            item[1].information_gain,
+            -item[1].traversal_risk,
+            stable_key(item),
+        )
+    )
+    # Prefer an independently directed/vertical observation opportunity.  If
+    # the scene is planar, endpoint separation still avoids a duplicate route.
+    while remaining and len(retained) < maximum_count:
+        take_best(
+            lambda item: (
+                abs(item[1].position_m[2] - source_position_m[2]),
+                min(math.dist(item[1].position_m, prior[1].position_m) for prior in retained),
+                item[1].information_gain / max(route_length(item), resolution_m),
+                route_length(item),
+                -item[1].traversal_risk,
+                stable_key(item),
+            )
+        )
+    return tuple(retained)
+
+
+def _compress_public_voxel_path(
+    belief: SparseVoxelBelief,
+    keys: Sequence[tuple[int, int, int]],
+    *,
+    start_m: tuple[float, float, float],
+    goal_m: tuple[float, float, float],
+) -> tuple[tuple[float, float, float], ...]:
+    """Keep voxel turns while removing grid sampling noise from a public route."""
+
+    if len(keys) < 1:
+        raise ValueError("public voxel route must contain at least one key")
+    points: list[tuple[float, float, float]] = [start_m]
+    previous_direction: tuple[int, int, int] | None = None
+    for index, (left, right) in enumerate(zip(keys, keys[1:], strict=False), start=1):
+        direction = tuple(right[axis] - left[axis] for axis in range(3))
+        if previous_direction is not None and direction != previous_direction:
+            turn = belief.voxel_center(keys[index - 1])
+            if math.dist(points[-1], turn) > 1.0e-9:
+                points.append(turn)
+        previous_direction = direction
+    if math.dist(points[-1], goal_m) > 1.0e-9:
+        points.append(goal_m)
+    if len(points) == 1:
+        points.append(goal_m)
+    return tuple(points)
+
+
+def _public_free_space_path_result(
+    belief: SparseVoxelBelief,
+    start_m: tuple[float, float, float],
+    goal_m: tuple[float, float, float],
+    *,
+    maximum_path_length_m: float,
+    minimum_received_free_support_m: float = 0.0,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+    reachability_cache: _PublicFreeReachabilityCache | None = None,
+) -> _PublicFreePathResult:
+    """Plan a bounded received-free route and expose the public failure class.
+
+    Sparse range rays can advance diagonally through the voxel grid.  The
+    route graph therefore uses 26-connectivity so an observed free chain is
+    not relabelled as disconnected before the shared continuous PhysX guard
+    has a chance to evaluate its geometry.  This changes public graph
+    connectivity only; it never authorizes a route past the static-clearance
+    or fleet-separation contracts.
+    """
+
+    if not math.isfinite(minimum_received_free_support_m) or minimum_received_free_support_m < 0.0:
+        raise ValueError("minimum received-free support must be finite and non-negative")
+    if reachability_cache is not None:
+        reachability_cache._require_same_belief(belief)
+
+    start_key = _nearest_public_free_key(
+        belief,
+        start_m,
+        maximum_distance_m=belief.resolution_m * 1.5,
+    )
+    goal_key = _nearest_public_free_key(
+        belief,
+        goal_m,
+        maximum_distance_m=belief.resolution_m * 1.5,
+    )
+    if start_key is None:
+        return _PublicFreePathResult(None, "start_anchor_missing")
+    if goal_key is None:
+        return _PublicFreePathResult(None, "goal_anchor_missing")
+    maximum_steps = max(1, math.floor(maximum_path_length_m / belief.resolution_m))
+    queue: deque[tuple[int, int, int]] = deque((start_key,))
+    parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {start_key: None}
+    depth: dict[tuple[int, int, int], int] = {start_key: 0}
+    while queue:
+        current = queue.popleft()
+        if current == goal_key:
+            break
+        if depth[current] >= maximum_steps:
+            continue
+        for neighbor in neighbors_26(current):
+            if neighbor in parent or belief.state(neighbor) != FREE:
+                continue
+            parent[neighbor] = current
+            depth[neighbor] = depth[current] + 1
+            queue.append(neighbor)
+    if goal_key not in parent:
+        if reachability_cache is not None:
+            if reachability_cache.source_and_goal_share_component(start_key, goal_key):
+                return _PublicFreePathResult(None, "path_exceeds_step_budget")
+            return _PublicFreePathResult(None, "public_free_component_disconnected")
+        # The bounded result alone cannot distinguish a genuinely disconnected
+        # public graph from a route that needs more than this receding-horizon
+        # action.  The second traversal is receipt-map only and produces a
+        # diagnostic label; it never authorizes the longer route.
+        connected: set[tuple[int, int, int]] = {start_key}
+        unbounded_queue: deque[tuple[int, int, int]] = deque((start_key,))
+        while unbounded_queue:
+            current = unbounded_queue.popleft()
+            if current == goal_key:
+                return _PublicFreePathResult(None, "path_exceeds_step_budget")
+            for neighbor in neighbors_26(current):
+                if neighbor in connected or belief.state(neighbor) != FREE:
+                    continue
+                connected.add(neighbor)
+                unbounded_queue.append(neighbor)
+        return _PublicFreePathResult(None, "public_free_component_disconnected")
+    keys: list[tuple[int, int, int]] = []
+    cursor: tuple[int, int, int] | None = goal_key
+    while cursor is not None:
+        keys.append(cursor)
+        cursor = parent[cursor]
+    keys.reverse()
+    # The reset pose has already passed its own physical admission contract.
+    # Every *new* route voxel needs spatially distributed public evidence so a
+    # frontier candidate cannot be created from one narrow, grazed free ray.
+    if minimum_received_free_support_m > 0.0 and any(
+        not _has_received_free_interior_support(
+            belief,
+            key,
+            radius_m=minimum_received_free_support_m,
+            cache=received_free_support_cache,
+        )
+        for key in keys[1:]
+    ):
+        return _PublicFreePathResult(None, "public_free_interior_support_missing")
+    route = _compress_public_voxel_path(
+        belief,
+        keys,
+        start_m=start_m,
+        goal_m=goal_m,
+    )
+    route_length = sum(
+        math.dist(left, right) for left, right in zip(route, route[1:], strict=False)
+    )
+    if route_length > maximum_path_length_m + 1.0e-9:
+        return _PublicFreePathResult(None, "path_exceeds_step_budget")
+    return _PublicFreePathResult(route, "admitted")
+
+
+def _public_free_space_path(
+    belief: SparseVoxelBelief,
+    start_m: tuple[float, float, float],
+    goal_m: tuple[float, float, float],
+    *,
+    maximum_path_length_m: float,
+    minimum_received_free_support_m: float = 0.0,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+    reachability_cache: _PublicFreeReachabilityCache | None = None,
+) -> tuple[tuple[float, float, float], ...] | None:
+    """Return a bounded received-free route for candidate construction."""
+
+    return _public_free_space_path_result(
+        belief,
+        start_m,
+        goal_m,
+        maximum_path_length_m=maximum_path_length_m,
+        minimum_received_free_support_m=minimum_received_free_support_m,
+        received_free_support_cache=received_free_support_cache,
+        reachability_cache=reachability_cache,
+    ).path_m
+
+
+def _known_free_observation_points(
+    belief: SparseVoxelBelief,
+    *,
+    frontier_point_m: tuple[float, float, float],
+    outward_normal: tuple[float, float, float],
+    minimum_received_free_support_m: float = 0.0,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+) -> tuple[tuple[float, float, float], ...]:
+    """Return public-supported interior viewpoints across a sensing standoff range.
+
+    The planner sees only received FREE/OCCUPIED voxels here.  Keeping a
+    nominal and deeper supported view prevents a near-boundary, wall-adjacent
+    point from being the only representative of an otherwise reachable
+    frontier cluster.  The shared physical guard remains the sole clearance
+    authority.
+    """
+
+    normal_length = math.sqrt(sum(value * value for value in outward_normal))
+    unit = (
+        (0.0, 0.0, 0.0)
+        if normal_length <= 1.0e-9
+        else tuple(value / normal_length for value in outward_normal)
+    )
+    desired = tuple(
+        frontier_point_m[axis] - unit[axis] * FRONTIER_OBSERVATION_STANDOFF_M for axis in range(3)
+    )
+    anchor = belief.world_to_voxel(frontier_point_m)
+    radius = math.ceil(
+        (FRONTIER_OBSERVATION_MAX_STANDOFF_M + belief.resolution_m) / belief.resolution_m
+    )
+    support_radius_m = (
+        minimum_received_free_support_m
+        if minimum_received_free_support_m > 0.0
+        else PUBLIC_ROUTE_SUPPORT_RADIUS_M
+    )
+    rows: list[tuple[int, int, int, float, float, tuple[float, float, float]]] = []
+    for dx in range(-radius, radius + 1):
+        for dy in range(-radius, radius + 1):
+            for dz in range(-radius, radius + 1):
+                key = (anchor[0] + dx, anchor[1] + dy, anchor[2] + dz)
+                if belief.state(key) != FREE:
+                    continue
+                support = _received_free_support(
+                    belief,
+                    key,
+                    radius_m=support_radius_m,
+                    cache=received_free_support_cache,
+                )
+                if (
+                    minimum_received_free_support_m > 0.0
+                    and support.free_voxel_count < PUBLIC_ROUTE_SUPPORT_MIN_FREE_VOXELS
+                ):
+                    continue
+                point = belief.voxel_center(key)
+                stand_off = math.dist(point, frontier_point_m)
+                if not 1.0 <= stand_off <= FRONTIER_OBSERVATION_MAX_STANDOFF_M + belief.resolution_m:
+                    continue
+                # Prefer public points surrounded by independently observed
+                # free space before choosing the closest nominal standoff.
+                # No static geometry enters this ordering.
+                rows.append(
+                    (
+                        -support.balanced_axis_count,
+                        -support.signed_axis_count,
+                        -support.free_voxel_count,
+                        math.dist(point, desired),
+                        -stand_off,
+                        point,
+                    )
+                )
+    if not rows:
+        return ()
+    # Retain one robust pose around each sensor standoff before falling back to
+    # the normal support-first order. This diversifies geometry using the
+    # public map only; it does not require a route to be longer.
+    selected: list[tuple[float, float, float]] = []
+    for standoff_target_m in FRONTIER_OBSERVATION_STANDOFF_VARIANTS_M:
+        for row in sorted(
+            rows,
+            key=lambda item: (
+                item[0],
+                item[1],
+                item[2],
+                abs(-item[4] - standoff_target_m),
+                item[3],
+                item[5],
+            ),
+        ):
+            if row[-1] not in selected:
+                selected.append(row[-1])
+                break
+    for row in sorted(rows):
+        if row[-1] not in selected:
+            selected.append(row[-1])
+        if len(selected) >= PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT:
+            break
+    return tuple(selected[:PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT])
+
+
+def _public_route_progress_points(
+    belief: SparseVoxelBelief,
+    path_m: Sequence[tuple[float, float, float]],
+    *,
+    minimum_received_free_support_m: float,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+) -> tuple[tuple[float, float, float], ...]:
+    """Return robust, public-map-only intermediate stops on a known-free route.
+
+    A full frontier observation pose can be physically inadmissible even when
+    an earlier part of its received-free route is safe.  Retaining one or two
+    supported prefixes lets the next sparse sensing pass extend the map from a
+    legal progress point instead of turning the agent into an unexplained
+    hold.  The shared static guard must still admit the recomputed route.
+    """
+
+    path = tuple(tuple(point) for point in path_m)
+    if len(path) < 2:
+        return ()
+    segment_lengths = tuple(
+        math.dist(left, right) for left, right in zip(path, path[1:], strict=False)
+    )
+    total_length_m = sum(segment_lengths)
+    if total_length_m < PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M + belief.resolution_m:
+        return ()
+
+    rows: list[tuple[float, tuple[float, float, float]]] = []
+    for fraction in (0.45, 0.70):
+        target_distance_m = total_length_m * fraction
+        if (
+            target_distance_m < PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M
+            or total_length_m - target_distance_m < belief.resolution_m
+        ):
+            continue
+        remaining = target_distance_m
+        candidate: tuple[float, float, float] | None = None
+        for left, right, length in zip(path, path[1:], segment_lengths, strict=False):
+            if remaining > length + 1.0e-12:
+                remaining -= length
+                continue
+            ratio = 0.0 if length <= 1.0e-12 else min(1.0, remaining / length)
+            interpolated = tuple(
+                left[axis] + ratio * (right[axis] - left[axis]) for axis in range(3)
+            )
+            key = _nearest_public_free_key(
+                belief,
+                interpolated,
+                maximum_distance_m=belief.resolution_m * 0.75,
+            )
+            if key is not None:
+                support = _received_free_support(
+                    belief,
+                    key,
+                    radius_m=minimum_received_free_support_m,
+                    cache=received_free_support_cache,
+                )
+                if (
+                    support.free_voxel_count >= PUBLIC_ROUTE_SUPPORT_MIN_FREE_VOXELS
+                    and support.balanced_axis_count
+                    >= PUBLIC_ROUTE_PROGRESS_MIN_BALANCED_AXES
+                ):
+                    point = belief.voxel_center(key)
+                    if math.dist(point, path[0]) >= PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M:
+                        candidate = point
+            break
+        if candidate is not None:
+            rows.append((target_distance_m, candidate))
+    rows.sort()
+    unique: list[tuple[float, float, float]] = []
+    for _, point in rows:
+        if point not in unique:
+            unique.append(point)
+        if len(unique) >= PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH:
+            break
+    return tuple(unique)
+
+
+def _polyline_prefix_distance_m(
+    path_m: Sequence[tuple[float, float, float]],
+    point_m: tuple[float, float, float],
+) -> float:
+    """Return the closest arc-length position of a snapped public route point."""
+
+    path = tuple(tuple(point) for point in path_m)
+    if len(path) < 2:
+        raise ValueError("public route needs at least one segment")
+    accumulated_m = 0.0
+    best: tuple[float, float] | None = None
+    for left, right in zip(path, path[1:], strict=False):
+        vector = tuple(right[axis] - left[axis] for axis in range(3))
+        length_squared = sum(value * value for value in vector)
+        length_m = math.sqrt(length_squared)
+        if length_m <= 1.0e-12:
+            continue
+        projection = sum(
+            (point_m[axis] - left[axis]) * vector[axis] for axis in range(3)
+        ) / length_squared
+        projection = min(1.0, max(0.0, projection))
+        nearest = tuple(left[axis] + projection * vector[axis] for axis in range(3))
+        candidate = (math.dist(point_m, nearest), accumulated_m + projection * length_m)
+        if best is None or candidate < best:
+            best = candidate
+        accumulated_m += length_m
+    if best is None:
+        raise ValueError("public route has no non-degenerate segment")
+    return best[1]
+
+
 def _public_frontiers_from_belief(
     positions: tuple[tuple[float, float, float], ...],
     belief: SparseVoxelBelief,
     *,
     decision_index: int,
     maximum_step_m: float,
-    maximum_frontiers_per_agent: int = 8,
+    maximum_frontiers_per_agent: int = PUBLIC_FRONTIER_VIEWPOINTS_PER_AGENT,
+    observation_cooldown: _PublicObservationCooldown | None = None,
+    task_reservations: Sequence[PublicTaskReservation] = (),
+    reachability_cache: _PublicFreeReachabilityCache | None = None,
 ) -> tuple[PublicFrontier, ...]:
     """Build a bounded receding-horizon view set from public 3D frontiers.
 
-    FUEL-style exploration clusters the free/unknown boundary before sampling
-    viewpoints.  Treating every delivered range ray as an independent frontier
-    made the guard solve hundreds of nearly identical routes per decision and
-    gave the candidate limit no control over planning cost.  Here every target
-    still comes only from the shared sparse belief.  The short endpoint is a
-    receding-horizon step towards a known-free frontier viewpoint; the common
-    runtime guard remains the sole static-geometry authority.
+    FUEL-style exploration clusters the free/unknown boundary, creates an
+    interior observation pose, and evaluates a bounded public-free-space route
+    to that pose. Every target and path here comes only from shared sparse
+    receipts. The common runtime guard remains the sole static-geometry safety
+    authority; it rechecks this public route against frozen collision geometry.
     """
 
     if maximum_frontiers_per_agent < 1:
@@ -943,7 +3232,7 @@ def _public_frontiers_from_belief(
         belief,
         config=FrontierExtractionConfig(
             min_cluster_voxels=1,
-            max_viewpoints_per_cluster=8,
+            max_viewpoints_per_cluster=maximum_frontiers_per_agent,
             height_band_m=1.0,
         ),
     )
@@ -951,96 +3240,350 @@ def _public_frontiers_from_belief(
         raise ValueError("public sparse belief exposes no free/unknown frontier cluster")
 
     maximum_gain_m3 = max(cluster.expected_gain_m3 for cluster in clusters)
-    rows: list[PublicFrontier] = []
-    for agent_index, position in enumerate(positions):
-        agent_id = f"uav{agent_index}"
-        candidates: dict[
-            tuple[int, int, int],
-            tuple[
-                float,
-                tuple[float, float, float],
-                float,
-                float,
-                tuple[float, float, float],
-            ],
-        ] = {}
-        for cluster in clusters:
-            gain = cluster.expected_gain_m3 / maximum_gain_m3
-            for viewpoint in cluster.viewpoint_candidates_m:
-                direction = tuple(viewpoint[axis] - position[axis] for axis in range(3))
-                distance = math.sqrt(sum(value * value for value in direction))
-                if distance < 0.25:
-                    continue
-                unit = tuple(value / distance for value in direction)
-                travel = min(maximum_step_m, distance)
-                endpoint = tuple(position[axis] + unit[axis] * travel for axis in range(3))
-                endpoint_key = tuple(int(round(value / 0.05)) for value in endpoint)
-                utility = gain / (1.0 + distance)
-                risk = 0.12 if abs(unit[2]) > 0.5 else 0.08
-                previous = candidates.get(endpoint_key)
-                # The grid key only deduplicates nearby intentions. Replacing
-                # the endpoint with the key centre can lengthen a route beyond
-                # the receipt-calibrated decision budget at the exact boundary.
-                row = (utility, unit, gain, risk, endpoint)
-                if previous is None or row[0] > previous[0]:
-                    candidates[endpoint_key] = row
+    candidates: dict[tuple[int, int, int], _PublicFrontierViewpoint] = {}
+    # The belief does not change while one candidate pool is constructed.
+    # Reusing these local-neighborhood summaries prevents the same received-free
+    # support evidence from being rescanned for every route and viewpoint.
+    received_free_support_cache: _ReceivedFreeSupportCache = {}
+    public_reachability_cache = reachability_cache or _PublicFreeReachabilityCache(belief)
+    public_reachability_cache._require_same_belief(belief)
 
-        if not candidates:
-            raise ValueError(f"public frontier clusters expose no short movement for {agent_id}")
-        remaining = sorted(
-            candidates.items(),
-            key=lambda item: (-item[1][0], item[0]),
+    def consider_viewpoint(
+        *,
+        position_m: tuple[float, float, float],
+        information_gain: float,
+        traversal_risk: float,
+        route_lengths_m: tuple[float | None, ...],
+        route_paths_m: tuple[tuple[tuple[float, float, float], ...] | None, ...],
+        source_agent_index: int,
+        viewpoint_kind: str,
+        frontier_cluster_id: str,
+        task_anchor_m: tuple[float, float, float],
+        task_normal_unit: tuple[float, float, float],
+        observation_standoff_m: float | None,
+    ) -> None:
+        if len(route_lengths_m) != len(positions) or len(route_paths_m) != len(positions):
+            raise ValueError("public frontier route evidence must align with every agent")
+        for route_length, route_path in zip(route_lengths_m, route_paths_m, strict=True):
+            if (route_length is None) != (route_path is None):
+                raise ValueError("public frontier route path and length disagree")
+        reachable = tuple(
+            (index, length)
+            for index, length in enumerate(route_lengths_m)
+            if length is not None
         )
-        selected: list[
-            tuple[
-                tuple[int, int, int],
-                tuple[
-                    float,
-                    tuple[float, float, float],
-                    float,
-                    float,
-                    tuple[float, float, float],
-                ],
-            ]
-        ] = []
-        while remaining and len(selected) < maximum_frontiers_per_agent:
-            if not selected:
-                chosen = remaining[0]
-            else:
-                chosen = max(
-                    remaining,
-                    key=lambda item: (
-                        min(
-                            1.0
-                            - sum(
-                                item[1][1][axis] * prior[1][1][axis] for axis in range(3)
-                            )
-                            for prior in selected
-                        ),
-                        item[1][0],
-                        tuple(-value for value in item[0]),
-                    ),
-                )
-            selected.append(chosen)
-            remaining.remove(chosen)
+        if not reachable:
+            return
+        source_index, _ = min(reachable, key=lambda row: (row[1], row[0]))
+        endpoint_key = belief.world_to_voxel(position_m)
+        if observation_cooldown is not None and observation_cooldown.blocks(
+            endpoint_key, decision_index=decision_index
+        ):
+            return
+        row = _PublicFrontierViewpoint(
+            information_gain=information_gain,
+            traversal_risk=traversal_risk,
+            position_m=position_m,
+            source_agent_index=(
+                source_agent_index if viewpoint_kind == "route_progress" else source_index
+            ),
+            route_lengths_m=route_lengths_m,
+            route_paths_m=route_paths_m,
+            viewpoint_kind=viewpoint_kind,
+            frontier_cluster_id=frontier_cluster_id,
+            task_anchor_m=task_anchor_m,
+            task_normal_unit=task_normal_unit,
+            observation_standoff_m=observation_standoff_m,
+        )
+        previous = candidates.get(endpoint_key)
+        if previous is None or (
+            row.information_gain,
+            -row.traversal_risk,
+            sum(length is not None for length in row.route_lengths_m),
+            -min(length for length in row.route_lengths_m if length is not None),
+            row.viewpoint_kind == "observation",
+        ) > (
+            previous.information_gain,
+            -previous.traversal_risk,
+            sum(length is not None for length in previous.route_lengths_m),
+            -min(length for length in previous.route_lengths_m if length is not None),
+            previous.viewpoint_kind == "observation",
+        ):
+            candidates[endpoint_key] = row
 
-        for rank, (_endpoint_key, (_, _unit, gain, risk, endpoint)) in enumerate(selected):
-            if math.dist(position, endpoint) > maximum_step_m + 1.0e-9:
-                raise RuntimeError("deduplicated public frontier exceeds its reachable step")
-            rows.append(
-                PublicFrontier(
-                    frontier_id=f"d{decision_index:02d}-{agent_id}-r{rank:02d}",
-                    position_m=endpoint,
+    for cluster in clusters:
+        gain = cluster.expected_gain_m3 / maximum_gain_m3
+        risk = 0.12 if abs(cluster.outward_normal[2]) > 0.5 else 0.08
+        for frontier_viewpoint in cluster.viewpoint_candidates_m:
+            for observation_point in _known_free_observation_points(
+                belief,
+                frontier_point_m=frontier_viewpoint,
+                outward_normal=cluster.outward_normal,
+                minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                received_free_support_cache=received_free_support_cache,
+            ):
+                path_rows = tuple(
+                    _public_free_space_path(
+                        belief,
+                        position,
+                        observation_point,
+                        maximum_path_length_m=maximum_step_m,
+                        minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                        received_free_support_cache=received_free_support_cache,
+                        reachability_cache=public_reachability_cache,
+                    )
+                    for position in positions
+                )
+                route_lengths = tuple(
+                    None
+                    if path is None or len(path) < 2
+                    else sum(
+                        math.dist(left, right) for left, right in zip(path, path[1:], strict=False)
+                    )
+                    for path in path_rows
+                )
+                consider_viewpoint(
+                    position_m=observation_point,
                     information_gain=gain,
                     traversal_risk=risk,
-                    source_agent_id=agent_id,
+                    route_lengths_m=route_lengths,
+                    route_paths_m=path_rows,
+                    source_agent_index=0,
+                    viewpoint_kind="observation",
+                    frontier_cluster_id=cluster.frontier_id,
+                    task_anchor_m=cluster.centroid_m,
+                    task_normal_unit=cluster.outward_normal,
+                    observation_standoff_m=math.dist(observation_point, frontier_viewpoint),
                 )
-            )
-    if len(rows) < len(positions):
+                for agent_index, path in enumerate(path_rows):
+                    if path is None:
+                        continue
+                    path_length = route_lengths[agent_index]
+                    if path_length is None:
+                        continue
+                    for progress_point in _public_route_progress_points(
+                        belief,
+                        path,
+                        minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                        received_free_support_cache=received_free_support_cache,
+                    ):
+                        progress_length = _polyline_prefix_distance_m(path, progress_point)
+                        progress_path = _public_free_space_path(
+                            belief,
+                            positions[agent_index],
+                            progress_point,
+                            maximum_path_length_m=maximum_step_m,
+                            minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                            received_free_support_cache=received_free_support_cache,
+                            reachability_cache=public_reachability_cache,
+                        )
+                        if progress_path is None:
+                            continue
+                        progress_length = sum(
+                            math.dist(left, right)
+                            for left, right in zip(progress_path, progress_path[1:], strict=False)
+                        )
+                        consider_viewpoint(
+                            position_m=progress_point,
+                            information_gain=gain * max(0.25, progress_length / path_length),
+                            traversal_risk=risk,
+                            route_lengths_m=tuple(
+                                progress_length if index == agent_index else None
+                                for index in range(len(positions))
+                            ),
+                            route_paths_m=tuple(
+                                progress_path if index == agent_index else None
+                                for index in range(len(positions))
+                            ),
+                            source_agent_index=agent_index,
+                            viewpoint_kind="route_progress",
+                            frontier_cluster_id=cluster.frontier_id,
+                            task_anchor_m=cluster.centroid_m,
+                            task_normal_unit=cluster.outward_normal,
+                            observation_standoff_m=None,
+                        )
+    if len(candidates) < len(positions):
         raise ValueError(
-            "public sparse belief exposes too few bounded team frontiers: "
-            f"observed={len(rows)}, required={len(positions)}"
+            "public sparse belief exposes too few reachable interior observation viewpoints: "
+            f"observed={len(candidates)}, required={len(positions)}"
         )
+    observation_remaining = {
+        key: row
+        for key, row in candidates.items()
+        if row.viewpoint_kind == "observation"
+    }
+    route_progress_remaining = {
+        key: row
+        for key, row in candidates.items()
+        if row.viewpoint_kind == "route_progress"
+    }
+    if len(observation_remaining) + len(route_progress_remaining) != len(candidates):
+        raise RuntimeError("public frontier generator emitted an unknown viewpoint kind")
+    selected: list[tuple[tuple[int, int, int], _PublicFrontierViewpoint]] = []
+    maximum_count = maximum_frontiers_per_agent * len(positions)
+    # Full interior observation poses are the primary action authority. Keep a
+    # small, source-balanced reserve of route prefixes only because static
+    # guarding can reject a complete view after public mapping has found it.
+    # Later matching still gives observations lexicographic priority.
+    route_progress_reservation = min(
+        PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE,
+        max(1, maximum_frontiers_per_agent // 2),
+    )
+    observation_capacity = max(
+        0,
+        maximum_count - route_progress_reservation * len(positions),
+    )
+
+    def matches_reservation(
+        reservation: PublicTaskReservation,
+        row: _PublicFrontierViewpoint,
+    ) -> tuple[bool, float, float]:
+        task_anchor = row.task_anchor_m or row.position_m
+        anchor_distance_m = math.dist(reservation.task_anchor_m, task_anchor)
+        normal_alignment = 1.0
+        if reservation.task_normal_unit is not None and row.task_normal_unit is not None:
+            normal_alignment = min(
+                1.0,
+                max(
+                    -1.0,
+                    sum(
+                        reservation.task_normal_unit[axis] * row.task_normal_unit[axis]
+                        for axis in range(3)
+                    ),
+                ),
+            )
+        return (
+            anchor_distance_m <= PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M + 1.0e-9
+            and normal_alignment >= PUBLIC_TASK_RESERVATION_MIN_NORMAL_ALIGNMENT,
+            anchor_distance_m,
+            normal_alignment,
+        )
+
+    # Reserve one current observation representative for each task that still
+    # exists in the latest public map. This prevents generic diversity pruning
+    # from dropping an already assigned task before the common matcher can
+    # inspect it. The route itself is still regenerated from the current pose.
+    for reservation in sorted(task_reservations, key=lambda item: item.agent_id):
+        matching_agent_indices = [
+            index
+            for index in range(len(positions))
+            if reservation.agent_id == f"uav{index}"
+        ]
+        if len(matching_agent_indices) != 1 or len(selected) >= observation_capacity:
+            continue
+        agent_index = matching_agent_indices[0]
+        matches = [
+            (key, row, *matches_reservation(reservation, row))
+            for key, row in observation_remaining.items()
+            if row.route_paths_m[agent_index] is not None
+        ]
+        matches = [row for row in matches if row[2] is True]
+        if not matches:
+            continue
+        chosen_key, chosen_row, _matched, _distance_m, _normal_alignment = min(
+            matches,
+            key=lambda row: (
+                row[3],
+                -row[1].information_gain,
+                row[1].traversal_risk,
+                row[0],
+            ),
+        )
+        selected.append((chosen_key, chosen_row))
+        observation_remaining.pop(chosen_key)
+
+    def take_next(
+        remaining: dict[tuple[int, int, int], _PublicFrontierViewpoint],
+    ) -> tuple[tuple[int, int, int], _PublicFrontierViewpoint]:
+        unseen_cluster_ids = {
+            row.frontier_cluster_id
+            for _key, row in remaining.items()
+            if row.frontier_cluster_id not in {
+                prior.frontier_cluster_id for _prior_key, prior in selected
+            }
+        }
+        eligible = (
+            {
+                key: row
+                for key, row in remaining.items()
+                if row.frontier_cluster_id in unseen_cluster_ids
+            }
+            if unseen_cluster_ids
+            else remaining
+        )
+        if not selected:
+            return max(
+                eligible.items(),
+                key=lambda item: (item[1].information_gain, -item[1].traversal_risk, item[0]),
+            )
+        return max(
+            eligible.items(),
+            key=lambda item: (
+                min(math.dist(item[1].position_m, prior[1].position_m) for prior in selected),
+                item[1].information_gain,
+                -item[1].traversal_risk,
+                tuple(-value for value in item[0]),
+            ),
+        )
+
+    # First exhaust the primary viewpoint budget with complete observation
+    # points. This replaces the former per-vehicle prefix-first reservation.
+    while observation_remaining and len(selected) < observation_capacity:
+        chosen = take_next(observation_remaining)
+        selected.append(chosen)
+        observation_remaining.pop(chosen[0])
+
+    # Retain only a small, deterministic fallback set. These rows remain in
+    # the common action authority so a later static rejection cannot turn a
+    # valid public route prefix into an unexplained hold.
+    for source_agent_index in range(len(positions)):
+        source_rows = tuple(
+            item
+            for item in route_progress_remaining.items()
+            if item[1].source_agent_index == source_agent_index
+        )
+        if not source_rows or len(selected) >= maximum_count:
+            continue
+        chosen_rows = _retain_route_progress_viewpoints(
+            source_rows,
+            source_position_m=positions[source_agent_index],
+            source_agent_index=source_agent_index,
+            maximum_count=min(route_progress_reservation, maximum_count - len(selected)),
+            resolution_m=belief.resolution_m,
+        )
+        selected.extend(chosen_rows)
+        for key, _row in chosen_rows:
+            route_progress_remaining.pop(key)
+    # If a scene has fewer than the reserved number of prefixes, spend the
+    # unused slots on additional complete observation viewpoints before adding
+    # any non-primary prefix.
+    while observation_remaining and len(selected) < maximum_count:
+        chosen = take_next(observation_remaining)
+        selected.append(chosen)
+        observation_remaining.pop(chosen[0])
+    while route_progress_remaining and len(selected) < maximum_count:
+        chosen = take_next(route_progress_remaining)
+        selected.append(chosen)
+        route_progress_remaining.pop(chosen[0])
+    rows = tuple(
+        PublicFrontier(
+            frontier_id=f"d{decision_index:02d}-view-r{rank:02d}",
+            position_m=row.position_m,
+            information_gain=row.information_gain,
+            traversal_risk=row.traversal_risk,
+            source_agent_id=f"uav{row.source_agent_index}",
+            viewpoint_kind=row.viewpoint_kind,
+            access_paths_m=tuple(
+                (f"uav{agent_index}", path_m)
+                for agent_index, path_m in enumerate(row.route_paths_m)
+                if path_m is not None
+            ),
+            frontier_cluster_id=row.frontier_cluster_id,
+            task_anchor_m=row.task_anchor_m,
+            task_normal_unit=row.task_normal_unit,
+        )
+        for rank, (_key, row) in enumerate(selected)
+    )
     return tuple(rows)
 
 
@@ -1049,17 +3592,12 @@ def _aggregate_communication(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     if not round_rows:
         raise ValueError("online episode has no communication rounds")
-    telemetry_rates = {
-        float(row["communication"]["telemetry_update_hz"]) for row in round_rows
-    }
+    telemetry_rates = {float(row["communication"]["telemetry_update_hz"]) for row in round_rows}
     if len(telemetry_rates) != 1:
         raise ValueError("online episode communication telemetry rate changed between decisions")
-    total = sum(
-        int(row["communication"]["relay_telemetry_sample_count"]) for row in round_rows
-    )
+    total = sum(int(row["communication"]["relay_telemetry_sample_count"]) for row in round_rows)
     connected = sum(
-        int(row["communication"]["relay_connected_telemetry_sample_count"])
-        for row in round_rows
+        int(row["communication"]["relay_connected_telemetry_sample_count"]) for row in round_rows
     )
     delivery_counts = {
         status: sum(
@@ -1113,9 +3651,7 @@ class EvaluatorFreeOverlap(NamedTuple):
 
     @property
     def conservation_error_m3(self) -> float:
-        return abs(
-            self.public_volume_m3 - self.consistent_volume_m3 - self.inconsistent_volume_m3
-        )
+        return abs(self.public_volume_m3 - self.consistent_volume_m3 - self.inconsistent_volume_m3)
 
 
 def _evaluator_consistent_public_free(
@@ -1161,9 +3697,7 @@ def _evaluator_consistent_public_free(
             )
             overlaps: list[tuple[int, float]] = []
             for index in range(first_index, last_index + 1):
-                evaluator_lower = (
-                    evaluator_boundary_origin[axis] + index * evaluator_resolution
-                )
+                evaluator_lower = evaluator_boundary_origin[axis] + index * evaluator_resolution
                 width = max(
                     0.0,
                     min(public_upper, evaluator_lower + evaluator_resolution)
@@ -1192,9 +3726,7 @@ def _evaluator_consistent_public_free(
 
     public_voxel_count = team_belief.observed_free_count
     public_volume_m3 = public_voxel_count * public_resolution**3
-    conservation_error_m3 = abs(
-        public_volume_m3 - consistent_volume_m3 - inconsistent_volume_m3
-    )
+    conservation_error_m3 = abs(public_volume_m3 - consistent_volume_m3 - inconsistent_volume_m3)
     if conservation_error_m3 > max(1.0e-10, public_volume_m3 * 1.0e-9):
         raise RuntimeError(
             "public/evaluator free-volume overlap does not conserve volume: "
@@ -1203,11 +3735,7 @@ def _evaluator_consistent_public_free(
         )
     phase = tuple(
         (
-            (
-                team_belief.origin_m[axis]
-                + 0.5 * public_resolution
-                - float(grid_origin[axis])
-            )
+            (team_belief.origin_m[axis] + 0.5 * public_resolution - float(grid_origin[axis]))
             / evaluator_resolution
         )
         % 1.0
@@ -1256,7 +3784,6 @@ def _select(
     *,
     random_key: int,
     single_rl_checkpoint: Path | None,
-    marvel_checkpoint: Path | None,
     marl_ipp_checkpoint: Path | None,
     marl_ipp_source_root: Path,
     split_manifest_sha256: str,
@@ -1335,15 +3862,6 @@ def _select(
             checkpoint_path=single_rl_checkpoint,
             expected_split_manifest_sha256=split_manifest_sha256,
         )
-    elif strategy == "marvel_port":
-        if marvel_checkpoint is None:
-            raise ValueError("marvel_port requires a train-provenanced checkpoint")
-        selected, selection = select_marvel_port(
-            state,
-            pool,
-            checkpoint_path=marvel_checkpoint,
-            expected_split_manifest_sha256=split_manifest_sha256,
-        )
     elif strategy == "marl_ipp_port":
         if marl_ipp_checkpoint is None:
             raise ValueError("marl_ipp_port requires a train-provenanced checkpoint")
@@ -1367,6 +3885,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene-id", required=True)
     parser.add_argument("--split", choices=("train", "validation"), required=True)
+    parser.add_argument(
+        "--record-purpose",
+        choices=tuple(sorted(P07_RECORD_PURPOSES)),
+        default="engineering_smoke",
+        help=(
+            "Explicit downstream-use class. Engineering smoke records remain valid "
+            "control evidence but cannot enter RL, QD, or fragment-reuse datasets."
+        ),
+    )
     parser.add_argument("--collision-usd", required=True, type=Path)
     parser.add_argument("--start-reset-json", required=True, type=Path)
     parser.add_argument("--flight-space-audit", required=True, type=Path)
@@ -1390,7 +3917,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "auction",
             "gvp_mrep_port",
             "single_rl",
-            "marvel_port",
             "marl_ipp_port",
             "no_qd",
             "planned_qd",
@@ -1400,7 +3926,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         required=True,
     )
     parser.add_argument("--single-rl-checkpoint", type=Path, default=None)
-    parser.add_argument("--marvel-checkpoint", type=Path, default=None)
     parser.add_argument("--marl-ipp-checkpoint", type=Path, default=None)
     parser.add_argument(
         "--marl-ipp-source-root",
@@ -1432,11 +3957,31 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument("--candidate-limit", type=int, default=8)
-    parser.add_argument("--decision-count", type=int, default=8)
+    parser.add_argument(
+        "--max-decision-count",
+        type=int,
+        default=128,
+        help=(
+            "Safety cap for zero-duration or otherwise non-progressing action loops. "
+            "The physical action budget, not this value, ends a normal episode."
+        ),
+    )
     parser.add_argument("--action-budget-s", type=float, default=40.0)
-    parser.add_argument("--lattice-step-m", type=float, default=1.0)
     parser.add_argument("--receipt-time-tolerance-s", type=float, default=0.25)
     parser.add_argument("--arrival-tolerance-m", type=float, default=0.10)
+    parser.add_argument(
+        "--controller-id",
+        choices=(
+            cf2x.CF2X_DEFAULT_CONTROLLER_ID,
+            cf2x.BITCRAZE_LEE_CONTROLLER_ID,
+            cf2x.BITCRAZE_MELLINGER_CONTROLLER_ID,
+        ),
+        default=cf2x.CF2X_DEFAULT_CONTROLLER_ID,
+        help=(
+            "Shared trajectory tracker. Bitcraze Lee requires a timing calibration with "
+            "the same execution profile before it can produce training or formal receipts."
+        ),
+    )
     parser.add_argument("--physics-dt-s", type=float, default=1.0 / 120.0)
     parser.add_argument(
         "--calibration-timeout-probe-s",
@@ -1447,7 +3992,55 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "engineering probe emits no RL transition and cannot enter QD history."
         ),
     )
+    parser.add_argument(
+        "--visualization-trace-hz",
+        type=float,
+        default=None,
+        help=(
+            "Optional post-step PhysX pose telemetry frequency for an engineering-only "
+            "visual replay. It is rejected for training, QD, and formal records and never "
+            "enters the controller, candidate generator, belief, safety, or reward path."
+        ),
+    )
     parser.add_argument("--random-key", type=int, default=20260802)
+    parser.add_argument(
+        "--p0-start-candidate-ids",
+        nargs=FORMAL_FLEET_SIZE,
+        default=None,
+        metavar="START_CANDIDATE_ID",
+        help=(
+            "Exactly four IDs from the immutable start-reset manifest. Valid only with "
+            "--p0-start-eligibility-audit; it prevents the normal greedy setup selector "
+            "from changing the audited P0 start cluster."
+        ),
+    )
+    parser.add_argument(
+        "--p0-start-eligibility-audit",
+        action="store_true",
+        help=(
+            "Run shared PhysX bootstrap and first-pool guarded-route eligibility only. "
+            "It writes an engineering audit, never an RL transition or performance result."
+        ),
+    )
+    parser.add_argument(
+        "--p0-start-connectivity-audit",
+        action="store_true",
+        help=(
+            "Enumerate four-agent relay-connected subsets of the immutable reset manifest "
+            "with the same PhysX range/LOS query used by the executor. It is environment "
+            "setup evidence only and does not create agents, observations or transitions."
+        ),
+    )
+    parser.add_argument(
+        "--p0-start-eligibility-evidence",
+        type=Path,
+        default=None,
+        help=(
+            "Immutable P0 eligibility-audit output that authorizes an explicit four-agent "
+            "reset for one full P0 qualification episode. It is rejected for an audit run "
+            "and does not authorize training or formal evaluation."
+        ),
+    )
     # A persistent collector owns the single Isaac application and passes an
     # explicit worker argv. AppLauncher inspects process-global sys.argv while
     # registering its flags, so only let the standalone entry point add them.
@@ -1485,9 +4078,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     fleet_size = FORMAL_FLEET_SIZE
     if (
         args.candidate_limit < fleet_size
-        or args.decision_count < 2
+        or args.max_decision_count < 2
         or args.action_budget_s <= 0.0
-        or args.lattice_step_m <= 0.0
         or args.physics_dt_s <= 0.0
         or args.arrival_tolerance_m <= 0.0
         or args.receipt_time_tolerance_s < 0.0
@@ -1504,6 +4096,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     qd_strategy = args.strategy in {"planned_qd", "realised_qd"}
     qd_calibration = args.strategy == "qd_calibration"
     timeout_probe = args.calibration_timeout_probe_s is not None
+    visualization_trace_enabled = args.visualization_trace_hz is not None
+    if visualization_trace_enabled and (
+        not math.isfinite(args.visualization_trace_hz) or args.visualization_trace_hz <= 0.0
+    ):
+        raise ValueError("visualization trace frequency must be finite and positive")
+    if visualization_trace_enabled and args.record_purpose != "engineering_smoke":
+        raise ValueError("visualization trace is restricted to engineering_smoke records")
     if timeout_probe and (
         args.split != "train"
         or args.strategy not in {"random", "frontier_3d", "auction", "gvp_mrep_port"}
@@ -1516,6 +4115,16 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         )
     if qd_calibration and args.split != "train":
         raise ValueError("QD replay calibration may only run on the train partition")
+    if qd_calibration and args.record_purpose != "qd_calibration":
+        raise ValueError("QD replay calibration requires record purpose qd_calibration")
+    if args.record_purpose == "qd_calibration" and not qd_calibration:
+        raise ValueError("record purpose qd_calibration requires strategy qd_calibration")
+    if args.record_purpose == "train_receipt" and (
+        args.split != "train" or qd_calibration or timeout_probe
+    ):
+        raise ValueError(
+            "train receipts require the train split and cannot be calibration or timeout probes"
+        )
     if qd_calibration and args.qd_calibration_mode is None:
         raise ValueError("QD replay calibration requires --qd-calibration-mode")
     if not qd_calibration and args.qd_calibration_mode is not None:
@@ -1524,9 +4133,43 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise ValueError("QD mechanism runs require at least six public candidates per decision")
     if qd_strategy and args.qd_history is None:
         raise ValueError("planned/realised-QD requires a completed train receipt history")
+    if args.p0_start_eligibility_audit:
+        if args.p0_start_candidate_ids is None:
+            raise ValueError("P0 start eligibility audit requires four explicit start candidate IDs")
+        if args.strategy != "frontier_3d":
+            raise ValueError("P0 start eligibility audit uses only the transparent frontier_3d pool")
+        if qd_strategy or qd_calibration or timeout_probe:
+            raise ValueError("P0 start eligibility audit cannot enable QD or timeout probes")
+    elif args.p0_start_candidate_ids is not None:
+        if args.p0_start_eligibility_evidence is None:
+            raise ValueError(
+                "explicit P0 start candidate IDs require an eligibility audit or its evidence"
+            )
+    if args.p0_start_eligibility_evidence is not None:
+        if args.p0_start_eligibility_audit or args.p0_start_candidate_ids is None:
+            raise ValueError(
+                "P0 eligibility evidence requires a full qualification with explicit start IDs"
+            )
+        if args.strategy != "frontier_3d":
+            raise ValueError("P0 eligibility evidence is limited to transparent frontier_3d")
+        if qd_strategy or qd_calibration or timeout_probe:
+            raise ValueError("P0 eligibility evidence cannot enable QD or timeout probes")
+        if args.record_purpose != "engineering_smoke":
+            raise ValueError(
+                "P0 eligibility evidence authorizes engineering qualification only, not training"
+            )
+    if args.p0_start_connectivity_audit:
+        if (
+            args.p0_start_eligibility_audit
+            or args.p0_start_candidate_ids is not None
+            or args.p0_start_eligibility_evidence is not None
+        ):
+            raise ValueError("P0 connectivity audit cannot combine with an explicit eligibility audit")
+        if qd_strategy or qd_calibration or timeout_probe:
+            raise ValueError("P0 connectivity audit cannot enable QD or timeout probes")
     paths = _paths(args)
     p03_row = _p03_row(_read_object(paths["p03"]), args.scene_id)
-    public_contract_sha256, denominator_sha256, profile = _contract_hashes(
+    public_contract_sha256, geometry_denominator_sha256, profile = _contract_hashes(
         p04=_read_object(paths["p04"]),
         p06=_read_object(paths["p06"]),
         p03_row=p03_row,
@@ -1558,24 +4201,27 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     bounds_min = _point(flight_space.get("free_bounds_min_m"), "free_bounds_min_m")
     bounds_max = _point(flight_space.get("free_bounds_max_m"), "free_bounds_max_m")
     communication_contract = HM3DCommunicationContract.from_path(paths["communication"])
+    execution_profile = _current_transit_execution_profile(
+        cf2x_usd_path=paths["cf2x"],
+        fleet_size=fleet_size,
+        physics_dt_s=args.physics_dt_s,
+        arrival_tolerance_m=args.arrival_tolerance_m,
+        receipt_time_tolerance_s=args.receipt_time_tolerance_s,
+        controller_id=args.controller_id,
+    )
+    execution_profile_sha256 = canonical_sha256(execution_profile)
     transit_timing, observation_dwell_s = _load_transit_timing_contract(
         paths["timing"],
-        expected_execution_profile=_current_transit_execution_profile(
-            cf2x_usd_path=paths["cf2x"],
-            fleet_size=fleet_size,
-            physics_dt_s=args.physics_dt_s,
-            arrival_tolerance_m=args.arrival_tolerance_m,
-            receipt_time_tolerance_s=args.receipt_time_tolerance_s,
-        ),
+        expected_execution_profile=execution_profile,
     )
 
     mesh, arrays, rebuilt, clearance = _static_scene_artifacts(str(paths["collision"]))
     if rebuilt["flight_space_manifest_hash"] != flight_space.get("flight_space_manifest_hash"):
         raise ValueError("rebuilt evaluator ESDF differs from frozen P03 flight space")
     free_mask = np.asarray(arrays["free_mask"], dtype=bool)
-    denominator_volume_m3 = float(free_mask.sum()) * 0.25**3
+    full_free_volume_m3 = float(free_mask.sum()) * 0.25**3
     if not math.isclose(
-        denominator_volume_m3,
+        full_free_volume_m3,
         float(p03_row["free_flight_volume_m3"]),
         rel_tol=0.0,
         abs_tol=1.0e-9,
@@ -1608,10 +4254,85 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     )
     sim.reset()
     scene_query = MemoizedRaycastClosestQuery(omni.physx.get_physx_scene_query_interface())
-    starts = _select_connected_initial_positions(
-        start_candidates,
-        lambda positions: cf2x._initial_relay_graph(scene_query, positions),
-    )
+    start_candidate_ids = tuple(str(row["candidate_id"]) for row in source["candidates"])
+    eligibility_evidence_sha256: str | None = None
+    if args.p0_start_connectivity_audit:
+        connected_start_id_combinations = _relay_connected_start_id_combinations(
+            start_candidates,
+            start_candidate_ids,
+            lambda positions: cf2x._initial_relay_graph(scene_query, positions),
+        )
+        connectivity_payload = {
+            "schema_version": "hm3d-p07-start-connectivity-audit-v1",
+            "status": "P07_START_CONNECTIVITY_AUDIT_COMPLETE",
+            "synthetic": False,
+            "formal_result": False,
+            "trainable": False,
+            "claim_limit": (
+                "P0 environment-setup evidence only. It enumerates relay-connected quartets "
+                "from an immutable, clearance-filtered start manifest with the executor's "
+                "range/LOS query. It does not create a public map, run a selector, execute "
+                "an exploration route, score coverage or produce an RL transition."
+            ),
+            "scene_id": args.scene_id,
+            "selection_partition": args.split,
+            "start_reset_manifest_sha256": _sha256(paths["start_resets"]),
+            "collision_usd_sha256": _sha256(paths["collision"]),
+            "candidate_count": len(start_candidates),
+            "fleet_size": fleet_size,
+            "candidate_combination_count": math.comb(len(start_candidates), fleet_size),
+            "relay_connected_combination_count": len(connected_start_id_combinations),
+            "relay_connected_candidate_id_combinations": [
+                list(candidate_ids) for candidate_ids in connected_start_id_combinations
+            ],
+            "random_key": args.random_key,
+        }
+        connectivity_payload["audit_record_sha256"] = canonical_sha256(connectivity_payload)
+        _write_new(paths["output"], connectivity_payload)
+        print(
+            json.dumps(
+                {
+                    "status": connectivity_payload["status"],
+                    "output": str(paths["output"]),
+                    "relay_connected_combination_count": len(connected_start_id_combinations),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    if args.p0_start_candidate_ids is None:
+        starts = _select_connected_initial_positions(
+            start_candidates,
+            lambda positions: cf2x._initial_relay_graph(scene_query, positions),
+        )
+        candidate_id_by_position = dict(zip(start_candidates, start_candidate_ids, strict=True))
+        selected_start_candidate_ids = tuple(candidate_id_by_position[position] for position in starts)
+        start_selection_mode = "relay_connected_greedy_from_immutable_candidates"
+    else:
+        selected_start_candidate_ids = tuple(args.p0_start_candidate_ids)
+        if args.p0_start_eligibility_evidence is not None:
+            evidence_path = args.p0_start_eligibility_evidence.expanduser().resolve()
+            evidence = _read_object(evidence_path)
+            _validated_p0_start_eligibility_evidence(
+                evidence,
+                scene_id=args.scene_id,
+                start_reset_manifest_sha256=_sha256(paths["start_resets"]),
+                controller_id=args.controller_id,
+                transit_time_model_sha256=_sha256(paths["timing"]),
+                requested_candidate_ids=selected_start_candidate_ids,
+            )
+            eligibility_evidence_sha256 = _sha256(evidence_path)
+        starts = _select_explicit_initial_positions(
+            start_candidates,
+            start_candidate_ids,
+            selected_start_candidate_ids,
+            lambda positions: cf2x._initial_relay_graph(scene_query, positions),
+        )
+        start_selection_mode = (
+            "p0_eligibility_evidence_authorized_from_immutable_candidates"
+            if eligibility_evidence_sha256 is not None
+            else "explicit_p0_eligibility_audit_from_immutable_candidates"
+        )
     initial_start_graph = cf2x._initial_relay_graph(scene_query, starts)
     if not initial_start_graph.fully_relay_connected:
         raise RuntimeError("selected public initial positions are not relay connected")
@@ -1667,8 +4388,27 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise RuntimeError("P07 CF2X reset does not match the pre-registered shared start poses")
     if max(observed_start_speeds, default=math.inf) > 1.0e-5:
         raise RuntimeError("P07 CF2X reset has non-zero initial linear velocity")
+    reachable_mask, evaluation_denominator = reachable_component_mask(
+        arrays,
+        start_positions_m=observed_start_positions,
+    )
+    evaluation_denominator = {
+        **evaluation_denominator,
+        "geometry_evaluation_denominator_sha256": geometry_denominator_sha256,
+        "flight_space_manifest_hash": p03_row["flight_space_manifest_hash"],
+        "source_geometry_sha256": p03_row["source_geometry_sha256"],
+        "collision_geometry_sha256": p03_row["collision_geometry_sha256"],
+        "vehicle_clearance_m": float(p03_row["vehicle_clearance_m"]),
+        "start_reset_manifest_sha256": _sha256(paths["start_resets"]),
+    }
+    denominator_sha256 = canonical_sha256(evaluation_denominator)
+    evaluation_denominator["denominator_sha256"] = denominator_sha256
+    denominator_volume_m3 = float(evaluation_denominator["reachable_volume_m3"])
     initial_start_reset_witness = {
         "start_reset_manifest_sha256": _sha256(paths["start_resets"]),
+        "selected_start_candidate_ids": list(selected_start_candidate_ids),
+        "selection_mode": start_selection_mode,
+        "eligibility_evidence_sha256": eligibility_evidence_sha256,
         "selected_start_positions_m": [list(position) for position in starts],
         "observed_root_positions_m": [list(position) for position in observed_start_positions],
         "position_errors_m": list(reset_position_errors),
@@ -1678,7 +4418,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "passed": True,
     }
 
-    def new_backend(*, execution_deadline_s: float | None = None) -> Any:
+    def new_backend(
+        *,
+        execution_deadline_s: float | None = None,
+        event_driven_action_completion: bool = True,
+    ) -> Any:
         return cf2x.IsaacCF2XExecutionBackend(
             sim=sim,
             robot=robot,
@@ -1698,15 +4442,34 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             communication_loss_probability=float(
                 communication_contract.network["loss_probability"]
             ),
-            communication_update_hz=float(
-                communication_contract.network["telemetry_update_hz"]
-            ),
+            communication_update_hz=float(communication_contract.network["telemetry_update_hz"]),
             sparse_range_update_hz=profile.update_hz,
             communication_message_ttl_s=float(
                 communication_contract.message_policy["time_to_live_s"]
             ),
             minimum_observation_dwell_s=observation_dwell_s,
+            event_driven_action_completion=event_driven_action_completion,
+            controller_id=args.controller_id,
+            visualization_trace_sample_hz=args.visualization_trace_hz,
         )
+
+    def _final_boundary_linear_speeds(backend: Any, *, stage_id: str) -> tuple[float, ...]:
+        """Read the actual end-of-stage velocities for recovery admission.
+
+        The recovery exception is permitted only from an observed near-rest
+        boundary.  Do not infer that fact from a nominal dwell or a planned
+        waypoint timestamp.
+        """
+
+        raw_speeds = getattr(backend, "final_root_linear_speeds_mps", ())
+        if not isinstance(raw_speeds, tuple) or len(raw_speeds) != fleet_size:
+            raise RuntimeError(
+                f"CF2X {stage_id} omitted final per-vehicle linear-speed evidence"
+            )
+        speeds = tuple(float(speed) for speed in raw_speeds)
+        if any(not math.isfinite(speed) or speed < 0.0 for speed in speeds):
+            raise RuntimeError(f"CF2X {stage_id} emitted invalid final linear speeds")
+        return speeds
 
     root_context = PublicMethodContext(
         context_id=f"p07-online-{args.scene_id}-n{fleet_size}",
@@ -1724,7 +4487,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     samples = [
         _metric_sample(
             timestamp_s=0.0,
-            component=free_mask,
+            component=reachable_mask,
             grid_origin=grid_origin,
             resolution_m=0.25,
             denominator_volume_m3=denominator_volume_m3,
@@ -1733,17 +4496,18 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     ]
     current_positions = starts
     elapsed_s = 0.0
-    round_duration_s = args.action_budget_s / args.decision_count
     round_debug: list[dict[str, Any]] = []
     decisions: list[dict[str, Any]] = []
     decision_wall_rows: list[dict[str, float | str]] = []
     pool_hashes: list[str] = []
     total_energy_j = 0.0
     total_collision_count = 0
+    total_inter_agent_separation_violation_count = 0
     total_oob_count = 0
     total_failed_fragments = 0
     total_executed_fragments = 0
     receipt_hashes: list[str] = []
+    terminal_budget_tail: dict[str, object] | None = None
     realised_qd_archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
     realised_qd_descriptors: list[RealisedQDDescriptor] = []
     realised_qd_intents: list[tuple[float, float, float]] = []
@@ -1752,6 +4516,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     candidate_intent_audits: list[dict[str, Any]] = []
     value_protected_candidate_diversity_audits: list[dict[str, Any]] = []
     team_trajectory_diversity_audits: list[dict[str, Any]] = []
+    observation_cooldown = _PublicObservationCooldown()
     planned_qd_selector: PlannedQDSelector | None = None
     realised_qd_selector: ReceiptGroundedQDSelector | None = None
     qd_history_summary: dict[str, Any] = {"mode": "none", "receipt_count": 0}
@@ -1830,6 +4595,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         stage_id: str,
         timestamp_offset_s: float,
         communication_audit: dict[str, Any],
+        integrate_into_belief: bool = True,
     ) -> tuple[PublicRangeRayReceipt, ...]:
         nonlocal team_belief
         if communication_audit.get("passed") is not True:
@@ -1838,12 +4604,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         if not isinstance(delivery, dict):
             raise RuntimeError("CF2X backend omitted decision-boundary map-delivery evidence")
         sender_ids = delivery.get("public_map_sender_ids")
-        if (
-            not isinstance(sender_ids, list)
-            or any(
-                not isinstance(agent_id, str) or agent_id not in agent_beliefs
-                for agent_id in sender_ids
-            )
+        if not isinstance(sender_ids, list) or any(
+            not isinstance(agent_id, str) or agent_id not in agent_beliefs
+            for agent_id in sender_ids
         ):
             raise RuntimeError("CF2X map-delivery evidence has invalid public senders")
         delivered_sender_ids = frozenset(sender_ids)
@@ -1863,10 +4626,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 hit_occupied=raw_receipt.hit_occupied,
             )
             stage_receipts.append(shifted)
-            agent_beliefs[shifted.agent_id].integrate_ray(shifted)
-        team_belief = SparseVoxelBelief(args.scene_id, "team", 0.25)
-        for belief in agent_beliefs.values():
-            team_belief.merge_public(belief)
+            if integrate_into_belief:
+                agent_beliefs[shifted.agent_id].integrate_ray(shifted)
+        if integrate_into_belief:
+            team_belief = SparseVoxelBelief(args.scene_id, "team", 0.25)
+            for belief in agent_beliefs.values():
+                team_belief.merge_public(belief)
         if not stage_receipts:
             # A dropped segment delta is a valid communication outcome.  The
             # next decision receives no new map evidence, rather than silently
@@ -1928,6 +4693,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     if (
         bootstrap_ledger.failed_fragment_count
         or bootstrap_ledger.collision_count
+        or bootstrap_ledger.inter_agent_separation_violation_count
         or bootstrap_ledger.out_of_bounds_count
         or bootstrap_ledger.static_clearance_contract_violation_count
         or bootstrap_elapsed_s <= 0.0
@@ -1937,11 +4703,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     current_positions = bootstrap_backend.final_root_positions_m
     if len(current_positions) != fleet_size:
         raise RuntimeError("CF2X bootstrap omitted final physical positions")
+    current_boundary_linear_speeds_mps = _final_boundary_linear_speeds(
+        bootstrap_backend, stage_id="bootstrap"
+    )
     round_debug.append(
         {"communication": bootstrap_communication, "message_delivery": bootstrap_delivery}
     )
     total_energy_j += bootstrap_ledger.total_energy_used_j
     total_collision_count += bootstrap_ledger.collision_count
+    total_inter_agent_separation_violation_count += (
+        bootstrap_ledger.inter_agent_separation_violation_count
+    )
     total_oob_count += bootstrap_ledger.out_of_bounds_count
     total_failed_fragments += bootstrap_ledger.failed_fragment_count
     total_executed_fragments += bootstrap_ledger.executed_fragment_count
@@ -1949,7 +4721,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     samples.append(
         _metric_sample(
             timestamp_s=elapsed_s,
-            component=free_mask,
+            component=reachable_mask,
             grid_origin=grid_origin,
             resolution_m=0.25,
             denominator_volume_m3=denominator_volume_m3,
@@ -1963,6 +4735,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "elapsed_physics_s": elapsed_s,
         "execution": bootstrap_ledger.to_public_dict(),
     }
+    if visualization_trace_enabled:
+        bootstrap_trace = bootstrap_backend.engineering_diagnostics.get("physics_visualization_trace")
+        if not isinstance(bootstrap_trace, dict):
+            raise RuntimeError("CF2X bootstrap omitted the requested visualization trace")
+        bootstrap["physics_visualization_trace"] = bootstrap_trace
     bootstrap_wall_s = time.perf_counter() - bootstrap_wall_started
     bootstrap_auc_contribution = 0.0
     for previous, current in zip(samples, samples[1:], strict=False):
@@ -1971,10 +4748,30 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             * (current.timestamp_s - previous.timestamp_s)
             * (previous.coverage_fraction + current.coverage_fraction)
             / args.action_budget_s
-        )
-    round_duration_s = (args.action_budget_s - elapsed_s) / args.decision_count
-
-    for decision_index in range(args.decision_count):
+    )
+    decision_index = 0
+    # Per-agent, in-memory recovery history. It is intentionally absent from
+    # SparseVoxelBelief: a successful physical path is a guarded execution
+    # receipt, not a new public FREE observation.
+    backtrack_history_by_agent: dict[str, list[_ReceiptBacktrackRoute]] = {
+        f"uav{index}": [] for index in range(fleet_size)
+    }
+    receipt_backtrack_audit: list[dict[str, object]] = []
+    # Reservations retain only public task association plus successful receipt
+    # provenance. They never retain a stale manifest as an executable action.
+    task_reservations_by_agent: dict[str, PublicTaskReservation] = {}
+    task_reservation_audit: list[dict[str, object]] = []
+    terminal_margin_distance_audit_m = maximum_rest_to_rest_distance_m(
+        transit_timing.terminal_tracking_margin_s,
+        cruise_speed_mps=transit_timing.cruise_speed_mps,
+        max_accel_mps2=transit_timing.max_accel_mps2,
+    )
+    while elapsed_s < args.action_budget_s - 1.0e-9:
+        if decision_index >= args.max_decision_count:
+            raise RuntimeError(
+                "P07 reached max_decision_count before exhausting its physical budget; "
+                "this is a non-progress safeguard, not a scoreable episode"
+            )
         if elapsed_s >= args.action_budget_s - 1.0e-9:
             break
         decision_wall_started = time.perf_counter()
@@ -1992,27 +4789,205 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         initial_graph_wall_started = time.perf_counter()
         initial_graph = cf2x._initial_relay_graph(scene_query, current_positions)
         initial_graph_wall_s = time.perf_counter() - initial_graph_wall_started
-        decision_duration_s = min(round_duration_s, args.action_budget_s - elapsed_s)
+        # The executor may finish early once every active route has reached its
+        # observation dwell.  The remaining episode budget is only a hard
+        # physical deadline, never a fixed idle window.
+        decision_duration_s = args.action_budget_s - elapsed_s
         reachable_path_length_m = receipt_calibrated_path_length_budget_m(
             decision_duration_s=decision_duration_s,
             observe_dwell_s=observation_dwell_s,
             transit_timing_model=transit_timing,
         )
-        effective_frontier_step_m = min(args.lattice_step_m, reachable_path_length_m)
+        # The active route horizon is the distance that the shared timing
+        # contract can still execute and dwell within. It is not a fixed-step
+        # parameter: a route may be shorter when public free-space evidence
+        # genuinely ends sooner.
+        effective_frontier_step_m = reachable_path_length_m
         if effective_frontier_step_m < 0.25:
-            raise RuntimeError(
-                "receipt-calibrated decision window cannot support the minimum public "
-                "frontier step: "
-                f"decision_duration_s={decision_duration_s:.6f}, "
-                f"reachable_path_length_m={reachable_path_length_m:.6f}"
+            if decision_duration_s < observation_dwell_s:
+                # There is no legal observation left in this physical
+                # remainder.  End at the last executed receipt and let the
+                # fixed-horizon metric carry its coverage forward; do not
+                # manufacture a dwell receipt merely to reach the deadline.
+                terminal_budget_tail = _unexecuted_budget_tail_record(
+                    duration_s=decision_duration_s,
+                    observe_dwell_s=observation_dwell_s,
+                )
+                break
+            tail_context = replace(
+                root_context,
+                decision_id=f"budget_tail{decision_index}",
+                budget=(("time_remaining_s", decision_duration_s),),
             )
+            tail_manifest = _budget_tail_manifest(
+                tail_context,
+                current_positions,
+                duration_s=decision_duration_s,
+                observe_dwell_s=observation_dwell_s,
+            )
+            tail_token = authorize_manifest(
+                tail_context,
+                (tail_manifest,),
+                (True,),
+                0,
+                token_id=f"p07-online-budget-tail-token-{uuid.uuid4().hex}",
+                issued_at=0.0,
+                duration=decision_duration_s,
+            )
+            tail_backend = new_backend(event_driven_action_completion=False)
+            tail_ledger = execute_hm3d_manifest(
+                tail_manifest,
+                tail_token,
+                tail_backend,
+                time_tolerance_s=args.receipt_time_tolerance_s,
+                command_path_tolerance_m=0.25,
+            )
+            tail_communication = tail_backend.engineering_diagnostics["communication"]
+            tail_delivery = tail_backend.engineering_diagnostics["message_delivery"]
+            if not isinstance(tail_communication, dict) or not isinstance(tail_delivery, dict):
+                raise RuntimeError("CF2X budget tail omitted communication denominators")
+            tail_communication_audit = communication_contract.audit_worker_evidence(
+                tail_communication,
+                tail_delivery,
+            )
+            if tail_communication_audit["passed"] is not True:
+                raise RuntimeError("CF2X budget tail violates the frozen communication contract")
+            absorb_receipts(
+                tail_backend,
+                stage_id="budget_tail",
+                timestamp_offset_s=elapsed_s,
+                communication_audit=tail_communication_audit,
+            )
+            tail_elapsed_s = max(
+                (receipt.actual_end for receipt in tail_ledger.receipts if receipt.executed),
+                default=0.0,
+            )
+            if (
+                tail_ledger.failed_fragment_count
+                or tail_ledger.collision_count
+                or tail_ledger.inter_agent_separation_violation_count
+                or tail_ledger.out_of_bounds_count
+                or tail_ledger.static_clearance_contract_violation_count
+                or not math.isclose(tail_elapsed_s, decision_duration_s, abs_tol=args.physics_dt_s)
+            ):
+                raise RuntimeError("shared physical budget tail did not complete safely")
+            elapsed_s += tail_elapsed_s
+            samples.append(
+                _metric_sample(
+                    timestamp_s=elapsed_s,
+                    component=reachable_mask,
+                    grid_origin=grid_origin,
+                    resolution_m=0.25,
+                    denominator_volume_m3=denominator_volume_m3,
+                    team_belief=team_belief,
+                )
+            )
+            round_debug.append(
+                {"communication": tail_communication, "message_delivery": tail_delivery}
+            )
+            total_energy_j += tail_ledger.total_energy_used_j
+            total_collision_count += tail_ledger.collision_count
+            total_inter_agent_separation_violation_count += (
+                tail_ledger.inter_agent_separation_violation_count
+            )
+            total_oob_count += tail_ledger.out_of_bounds_count
+            total_failed_fragments += tail_ledger.failed_fragment_count
+            total_executed_fragments += tail_ledger.executed_fragment_count
+            receipt_hashes.extend(receipt.digest for receipt in tail_ledger.receipts)
+            terminal_budget_tail = {
+                "manifest_hash": tail_manifest.manifest_hash,
+                "elapsed_physics_s": tail_elapsed_s,
+                "executed_from_episode_s": elapsed_s - tail_elapsed_s,
+                "scheduled_completion_mode": "planned_boundary_for_unrouteable_budget_tail",
+                "execution": tail_ledger.to_public_dict(),
+            }
+            if visualization_trace_enabled:
+                tail_trace = tail_backend.engineering_diagnostics.get("physics_visualization_trace")
+                if not isinstance(tail_trace, dict):
+                    raise RuntimeError("CF2X budget tail omitted the requested visualization trace")
+                terminal_budget_tail["physics_visualization_trace"] = tail_trace
+            break
+        observation_cooldown.begin_decision(decision_index)
         frontier_wall_started = time.perf_counter()
+        # The public belief is immutable while this decision's candidate pool is
+        # constructed. Share one component diagnostic cache across frontier
+        # generation and any later public-route fallback guards, then discard it
+        # before the next receipt changes the belief.
+        public_reachability_cache = _PublicFreeReachabilityCache(team_belief)
         public_frontiers = _public_frontiers_from_belief(
             current_positions,
             team_belief,
             decision_index=decision_index,
             maximum_step_m=effective_frontier_step_m,
+            observation_cooldown=observation_cooldown,
+            task_reservations=tuple(task_reservations_by_agent.values()),
+            reachability_cache=public_reachability_cache,
         )
+        predecision_task_reservation_outcomes: list[dict[str, object]] = []
+        for agent_id, reservation in tuple(sorted(task_reservations_by_agent.items())):
+            matching_frontier_ids = [
+                frontier.frontier_id
+                for frontier in public_frontiers
+                if task_reservation_matches_frontier(reservation, frontier)[0]
+            ]
+            if matching_frontier_ids:
+                predecision_task_reservation_outcomes.append(
+                    {
+                        "agent_id": agent_id,
+                        "action": "retained_after_current_public_task_revalidation",
+                        "matching_frontier_ids": matching_frontier_ids,
+                    }
+                )
+                continue
+            task_reservations_by_agent.pop(agent_id)
+            predecision_task_reservation_outcomes.append(
+                {
+                    "agent_id": agent_id,
+                    "action": "released",
+                    "release_reason": "task_not_revalidated_by_current_public_frontiers",
+                    "matching_frontier_ids": [],
+                }
+            )
+        receipt_backtrack_routes: dict[
+            tuple[str, tuple[float, float, float]],
+            tuple[_ReceiptBacktrackRoute, tuple[tuple[float, float, float], ...]],
+        ] = {}
+        receipt_backtrack_offers: list[dict[str, object]] = []
+        ordinary_endpoints = tuple(frontier.position_m for frontier in public_frontiers)
+        for agent_index, current_position_m in enumerate(current_positions):
+            agent_id = f"uav{agent_index}"
+            history = backtrack_history_by_agent[agent_id]
+            if not history:
+                continue
+            candidate = _receipt_backtrack_frontier(
+                current_position_m=current_position_m,
+                route=history[-1],
+                arrival_tolerance_m=args.arrival_tolerance_m,
+                occupied_endpoints_m=ordinary_endpoints,
+            )
+            if candidate is None:
+                receipt_backtrack_offers.append(
+                    {
+                        "agent_id": agent_id,
+                        "route_id": history[-1].route_id,
+                        "available": False,
+                        "reason": "not_at_successful_route_endpoint_or_ambiguous_endpoint",
+                    }
+                )
+                continue
+            frontier, reverse_path_m = candidate
+            public_frontiers = (*public_frontiers, frontier)
+            receipt_backtrack_routes[(agent_id, frontier.position_m)] = (history[-1], reverse_path_m)
+            receipt_backtrack_offers.append(
+                {
+                    "agent_id": agent_id,
+                    "route_id": history[-1].route_id,
+                    "available": True,
+                    "source_decision_id": history[-1].source_decision_id,
+                    "source_transit_receipt_sha256": history[-1].source_transit_receipt_sha256,
+                    "path_length_m": _path_length_m(reverse_path_m),
+                }
+            )
         frontier_wall_s = time.perf_counter() - frontier_wall_started
         state = PublicSearchState(
             context=decision_context,
@@ -2031,6 +5006,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             transit_timing_model=transit_timing,
             observe_dwell_s=observation_dwell_s,
             communication_range_m=float(communication_contract.network["maximum_range_m"]),
+            task_reservations=tuple(task_reservations_by_agent.values()),
         )
         route_cache: dict[
             tuple[str, tuple[tuple[float, float, float], ...]],
@@ -2041,6 +5017,15 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         joint_guard_timing = {"wall_s": 0.0, "call_count": 0}
         joint_guard_records: list[dict[str, object]] = []
         public_route_nodes = tuple(frontier.position_m for frontier in state.frontiers)
+        # This map is intentionally scoped to one freshly built public state.
+        # A path cannot retain this authority across decisions: the next
+        # candidate pool must construct and register it again from the next
+        # sparse belief and current vehicle pose.
+        public_access_path_authority = {
+            (agent_id, path_m): frontier.frontier_id
+            for frontier in state.frontiers
+            for agent_id, path_m in frontier.access_paths_m
+        }
 
         def route_guard(
             agent_id: str,
@@ -2053,33 +5038,170 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             public_nodes: tuple[tuple[float, float, float], ...] = public_route_nodes,
             records: list[dict[str, object]] = route_guard_records,
             timing: dict[str, float | int] = route_guard_timing,
+            maximum_path_length_m: float = effective_frontier_step_m,
+            receipt_backtracks: dict[
+                tuple[str, tuple[float, float, float]],
+                tuple[_ReceiptBacktrackRoute, tuple[tuple[float, float, float], ...]],
+            ] = receipt_backtrack_routes,
+            access_path_authority: dict[
+                tuple[str, tuple[tuple[float, float, float], ...]], str
+            ] = public_access_path_authority,
         ) -> Any:
             cache_key = (agent_id, path)
             cached = cached_paths.get(cache_key)
             if cached is None:
                 hit_events: list[dict[str, object]] = []
                 query_wall_started = time.perf_counter()
+                public_route_status: str | None = None
+                public_access_frontier_id: str | None = None
+                recovery_audit: dict[str, object] = {}
+                requested_path = path
                 try:
-                    guarded = cf2x._routed_guard(
-                        scene_query,
-                        clearance_oracle,
-                        public_nodes,
-                        agent_id,
-                        path,
-                        bounds_min,
-                        bounds_max,
-                        hit_events.append,
-                        allow_public_reroute=False,
-                    )
+                    if len(path) >= 2 and math.dist(path[0], path[-1]) > 1.0e-9:
+                        recovery = receipt_backtracks.get((agent_id, path[-1]))
+                        if recovery is not None:
+                            source_route, reverse_path_m = recovery
+                            requested_path = reverse_path_m
+                            public_route_status = "receipt_backtrack"
+                            clearance_reuse = _receipt_backtrack_clearance_reuse_audit(
+                                current_position_m=path[0],
+                                route=source_route,
+                                requested_path_m=requested_path,
+                            )
+                            if clearance_reuse["admitted"] is not True:
+                                guarded = GuardedPath(
+                                    False,
+                                    requested_path,
+                                    reason=str(clearance_reuse["reason"]),
+                                )
+                            else:
+                                connector_end = source_route.path_m[-1]
+                                connector_distance_m = math.dist(path[0], connector_end)
+                                connector_hit = (
+                                    None
+                                    if connector_distance_m <= 1.0e-9
+                                    else cf2x._first_static_scene_hit(
+                                        scene_query,
+                                        path[0],
+                                        connector_end,
+                                        endpoint_margin_m=0.05,
+                                    )
+                                )
+                                if connector_hit is not None:
+                                    hit_events.append(
+                                        cf2x._raycast_guard_diagnostic(
+                                            agent_id=agent_id,
+                                            start=path[0],
+                                            end=connector_end,
+                                            requested_distance_m=connector_distance_m,
+                                            raycast_distance_m=max(
+                                                0.0, connector_distance_m - 0.05
+                                            ),
+                                            hit=connector_hit,
+                                        )
+                                    )
+                                    guarded = GuardedPath(
+                                        False,
+                                        requested_path,
+                                        reason="receipt_backtrack_connector_blocked",
+                                    )
+                                else:
+                                    guarded = cf2x._admit_trackable_path(
+                                        GuardedPath(True, requested_path),
+                                        bounds_min,
+                                        bounds_max,
+                                    )
+                            recovery_audit = {
+                                "route_authority": "receipt_backtrack_source_clearance_reuse",
+                                "backtrack_route_id": source_route.route_id,
+                                "source_decision_id": source_route.source_decision_id,
+                                "source_manifest_hash": source_route.source_manifest_hash,
+                                "source_transit_receipt_sha256": (
+                                    source_route.source_transit_receipt_sha256
+                                ),
+                                "source_path_sha256": canonical_sha256(source_route.path_m),
+                                "route_consumption_count": 1,
+                                "static_clearance_reuse": clearance_reuse,
+                                "connector_static_raycast_checked": True,
+                            }
+                        else:
+                            public_access_frontier_id = access_path_authority.get(
+                                (agent_id, path)
+                            )
+                            if public_access_frontier_id is not None:
+                                # The path was generated from this decision's
+                                # public sparse belief and matched its current
+                                # agent pose before candidate construction.
+                                # Do not collapse it to an endpoint here: the
+                                # shared static guard verifies every retained
+                                # segment against frozen collision geometry.
+                                requested_path = path
+                                public_route_status = "revalidated_public_access_plan"
+                                guarded = cf2x._routed_guard(
+                                    scene_query,
+                                    clearance_oracle,
+                                    public_nodes,
+                                    agent_id,
+                                    requested_path,
+                                    bounds_min,
+                                    bounds_max,
+                                    hit_events.append,
+                                    allow_public_reroute=False,
+                                )
+                            else:
+                                public_path_result = _public_free_space_path_result(
+                                    team_belief,
+                                    path[0],
+                                    path[-1],
+                                    maximum_path_length_m=maximum_path_length_m,
+                                    minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                                    reachability_cache=public_reachability_cache,
+                                )
+                                public_route_status = public_path_result.status
+                                public_free_path = public_path_result.path_m
+                                if public_free_path is None:
+                                    guarded = GuardedPath(
+                                        False,
+                                        path,
+                                        reason="no_public_free_path",
+                                    )
+                                else:
+                                    requested_path = public_free_path
+                                    guarded = cf2x._routed_guard(
+                                        scene_query,
+                                        clearance_oracle,
+                                        public_nodes,
+                                        agent_id,
+                                        requested_path,
+                                        bounds_min,
+                                        bounds_max,
+                                        hit_events.append,
+                                        allow_public_reroute=False,
+                                    )
+                    else:
+                        guarded = cf2x._routed_guard(
+                            scene_query,
+                            clearance_oracle,
+                            public_nodes,
+                            agent_id,
+                            path,
+                            bounds_min,
+                            bounds_max,
+                            hit_events.append,
+                            allow_public_reroute=False,
+                        )
                 finally:
                     timing["unique_wall_s"] += time.perf_counter() - query_wall_started
                     timing["unique_query_count"] += 1
                 base_record = _route_guard_record(
                     agent_id=agent_id,
-                    requested_path_m=path,
+                    requested_path_m=requested_path,
                     guarded=guarded,
                     events=hit_events,
+                    public_route_status=public_route_status,
                 )
+                base_record.update(recovery_audit)
+                base_record["public_access_frontier_id"] = public_access_frontier_id
                 cached_paths[cache_key] = (guarded, base_record)
                 cache_hit = False
             else:
@@ -2098,6 +5220,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             manifest: CandidateFragmentManifest,
             *,
             records: list[dict[str, object]] = joint_guard_records,
+            decision_start_s: float = state.decision_start_s,
+            boundary_linear_speeds_mps: tuple[float, ...] = current_boundary_linear_speeds_mps,
         ) -> str | None:
             transit_fragments = tuple(
                 fragment
@@ -2105,8 +5229,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 if fragment.type_signature.fragment_type == "transit"
             )
             endpoint_by_agent = {
-                fragment.agent_id: tuple(fragment.path[-1])
-                for fragment in transit_fragments
+                fragment.agent_id: tuple(fragment.path[-1]) for fragment in transit_fragments
             }
             expected_agent_ids = tuple(f"uav{index}" for index in range(fleet_size))
             if tuple(sorted(endpoint_by_agent)) != expected_agent_ids:
@@ -2119,6 +5242,75 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     }
                 )
                 return "incomplete_fleet_transit_endpoints"
+            transit_features = {
+                fragment.agent_id: dict(fragment.type_signature.public_features)
+                for fragment in transit_fragments
+            }
+            recovery_kind_values = tuple(
+                features.get("safety_recovery_kind", "")
+                for features in transit_features.values()
+            )
+            recovery_agent_values = tuple(
+                features.get("safety_recovery_agent_id", "")
+                for features in transit_features.values()
+            )
+            declares_recovery = any(
+                value not in {"", None}
+                for value in (*recovery_kind_values, *recovery_agent_values)
+            )
+            recovery_agent_id: str | None = None
+            recovery_metadata_error: str | None = None
+            if declares_recovery:
+                unique_kinds = set(recovery_kind_values)
+                unique_agent_ids = set(recovery_agent_values)
+                if unique_kinds != {"collision_avoidance_recovery"}:
+                    recovery_metadata_error = "inconsistent_recovery_kind"
+                elif len(unique_agent_ids) != 1 or not isinstance(
+                    recovery_agent_values[0], str
+                ) or not recovery_agent_values[0]:
+                    recovery_metadata_error = "inconsistent_recovery_agent_id"
+                else:
+                    recovery_agent_id = recovery_agent_values[0]
+                    for agent_id, features in transit_features.items():
+                        role = features.get("assignment_role")
+                        hold_reason = features.get("hold_reason")
+                        delay_s = features.get("traffic_reservation_delay_s", 0.0)
+                        predecessor = features.get(
+                            "traffic_reservation_predecessor_agent_id", ""
+                        )
+                        if (
+                            not isinstance(delay_s, (int, float))
+                            or isinstance(delay_s, bool)
+                            or not math.isfinite(float(delay_s))
+                            or abs(float(delay_s)) > 1.0e-9
+                            or predecessor not in {"", None}
+                        ):
+                            recovery_metadata_error = "recovery_cannot_use_traffic_reservation"
+                            break
+                        if agent_id == recovery_agent_id:
+                            if role != "backtrack" or hold_reason not in {"", None}:
+                                recovery_metadata_error = "recovery_agent_must_be_backtrack"
+                                break
+                        elif role != "hold" or hold_reason != "collision_avoidance_recovery":
+                            recovery_metadata_error = "recovery_nonmoving_agents_must_hold"
+                            break
+            recovery_metadata = {
+                "declared": declares_recovery,
+                "recovery_agent_id": recovery_agent_id,
+                "metadata_valid": recovery_metadata_error is None,
+                "metadata_error": recovery_metadata_error,
+            }
+            if recovery_metadata_error is not None:
+                records.append(
+                    {
+                        "candidate_id": manifest.candidate_id,
+                        "candidate_manifest_sha256": manifest.manifest_hash,
+                        "endpoint_by_agent": endpoint_by_agent,
+                        "collision_avoidance_recovery": recovery_metadata,
+                        "reason": "malformed_collision_avoidance_recovery_metadata",
+                    }
+                )
+                return "malformed_collision_avoidance_recovery_metadata"
             planned_team_diversity = audit_translation_invariant_team_trajectories(
                 {fragment.agent_id: fragment.path for fragment in transit_fragments},
                 roles_by_agent={
@@ -2142,21 +5334,6 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     }
                 )
                 return "translated_explorer_trajectory_copy"
-            endpoint_graph = cf2x._initial_relay_graph(
-                scene_query,
-                tuple(endpoint_by_agent[f"uav{index}"] for index in range(fleet_size)),
-            )
-            if not endpoint_graph.fully_relay_connected:
-                records.append(
-                    {
-                        "candidate_id": manifest.candidate_id,
-                        "candidate_manifest_sha256": manifest.manifest_hash,
-                        "endpoint_by_agent": endpoint_by_agent,
-                        "final_relay_graph": endpoint_graph.to_dict(),
-                        "reason": "final_relay_disconnected",
-                    }
-                )
-                return "final_relay_disconnected"
             transit_routes = tuple(
                 (
                     TimedStationary(
@@ -2179,21 +5356,248 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             )
             assessment = assess_synchronized_separation(
                 transit_routes,
+                minimum_separation_m=cf2x.PLANNED_INTER_AGENT_SEPARATION_M,
+            )
+            route_tube_assessment = assess_route_tube_separation(
+                transit_routes,
                 minimum_separation_m=cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M,
             )
-            reason = None if assessment.admitted else "synchronized_fleet_separation"
+            endpoint_assessment = assess_synchronized_separation(
+                tuple(
+                    TimedStationary(
+                        agent_id,
+                        endpoint_by_agent[agent_id],
+                        decision_start_s,
+                        max(fragment.planned_end for fragment in transit_fragments),
+                    )
+                    for agent_id in expected_agent_ids
+                ),
+                minimum_separation_m=cf2x.PLANNED_INTER_AGENT_ENDPOINT_SEPARATION_M,
+            )
+            transit_by_agent = {fragment.agent_id: fragment for fragment in transit_fragments}
+            traffic_reservation_rows: list[dict[str, object]] = []
+            unauthorized_route_tube_pairs: list[dict[str, object]] = []
+            for left_index, left_route in enumerate(transit_routes):
+                for right_route in transit_routes[left_index + 1 :]:
+                    pair_assessment = assess_route_tube_separation(
+                        (left_route, right_route),
+                        minimum_separation_m=cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M,
+                    )
+                    if pair_assessment.admitted:
+                        continue
+                    left_fragment = transit_by_agent[left_route.agent_id]
+                    right_fragment = transit_by_agent[right_route.agent_id]
+                    left_features = dict(left_fragment.type_signature.public_features)
+                    right_features = dict(right_fragment.type_signature.public_features)
+                    serialized = False
+                    for delayed_fragment, predecessor_fragment in (
+                        (left_fragment, right_fragment),
+                        (right_fragment, left_fragment),
+                    ):
+                        features = dict(delayed_fragment.type_signature.public_features)
+                        delay_s = float(features.get("traffic_reservation_delay_s", 0.0))
+                        predecessor_agent_id = str(
+                            features.get("traffic_reservation_predecessor_agent_id", "")
+                        )
+                        if delay_s <= 0.0 or predecessor_agent_id != predecessor_fragment.agent_id:
+                            continue
+                        scheduled_after_predecessor = (
+                            delayed_fragment.planned_start + 1.0e-9
+                            >= predecessor_fragment.planned_end
+                            + cf2x.TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S
+                        )
+                        declared_delay_matches_window = math.isclose(
+                            delay_s,
+                            delayed_fragment.planned_start - decision_start_s,
+                            abs_tol=1.0e-9,
+                        )
+                        if scheduled_after_predecessor and declared_delay_matches_window:
+                            serialized = True
+                            traffic_reservation_rows.append(
+                                {
+                                    "delayed_agent_id": delayed_fragment.agent_id,
+                                    "predecessor_agent_id": predecessor_fragment.agent_id,
+                                    "planned_delay_s": delay_s,
+                                    "predecessor_planned_end_s": predecessor_fragment.planned_end,
+                                    "delayed_planned_start_s": delayed_fragment.planned_start,
+                                    "pair_route_tube_assessment": pair_assessment.to_public_dict(),
+                                }
+                            )
+                            break
+                    if not serialized:
+                        unauthorized_route_tube_pairs.append(
+                            {
+                                "agent_ids": [left_route.agent_id, right_route.agent_id],
+                                "pair_route_tube_assessment": pair_assessment.to_public_dict(),
+                                "left_reservation": {
+                                    "delay_s": left_features.get(
+                                        "traffic_reservation_delay_s", 0.0
+                                    ),
+                                    "predecessor_agent_id": left_features.get(
+                                        "traffic_reservation_predecessor_agent_id", ""
+                                    ),
+                                },
+                                "right_reservation": {
+                                    "delay_s": right_features.get(
+                                        "traffic_reservation_delay_s", 0.0
+                                    ),
+                                    "predecessor_agent_id": right_features.get(
+                                        "traffic_reservation_predecessor_agent_id", ""
+                                    ),
+                                },
+                            }
+                        )
+            if declares_recovery:
+                assert recovery_agent_id is not None
+                recovery_assessment = assess_collision_avoidance_recovery(
+                    transit_routes,
+                    recovery_agent_id=recovery_agent_id,
+                    boundary_linear_speeds_mps={
+                        f"uav{index}": boundary_linear_speeds_mps[index]
+                        for index in range(fleet_size)
+                    },
+                    physical_minimum_separation_m=cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M,
+                    planned_minimum_separation_m=cf2x.PLANNED_INTER_AGENT_SEPARATION_M,
+                    recovery_endpoint_minimum_separation_m=(
+                        cf2x.PLANNED_INTER_AGENT_ENDPOINT_SEPARATION_M
+                    ),
+                    boundary_speed_limit_mps=cf2x.WAYPOINT_SETTLE_SPEED_MPS,
+                )
+                recovery_record = {
+                    **recovery_metadata,
+                    "assessment": recovery_assessment.to_public_dict(),
+                    "boundary_linear_speeds_mps": {
+                        f"uav{index}": boundary_linear_speeds_mps[index]
+                        for index in range(fleet_size)
+                    },
+                }
+                if assessment.admitted:
+                    records.append(
+                        {
+                            "candidate_id": manifest.candidate_id,
+                            "candidate_manifest_sha256": manifest.manifest_hash,
+                            "endpoint_by_agent": endpoint_by_agent,
+                            "separation_assessment": assessment.to_public_dict(),
+                            "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                            "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                            "traffic_reservation": traffic_reservation_rows,
+                            "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                            "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                            "collision_avoidance_recovery": recovery_record,
+                            "reason": "collision_avoidance_recovery_not_required",
+                        }
+                    )
+                    return "collision_avoidance_recovery_not_required"
+                if not recovery_assessment.admitted:
+                    records.append(
+                        {
+                            "candidate_id": manifest.candidate_id,
+                            "candidate_manifest_sha256": manifest.manifest_hash,
+                            "endpoint_by_agent": endpoint_by_agent,
+                            "separation_assessment": assessment.to_public_dict(),
+                            "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                            "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                            "traffic_reservation": traffic_reservation_rows,
+                            "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                            "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                            "collision_avoidance_recovery": recovery_record,
+                            "reason": "collision_avoidance_recovery_rejected",
+                        }
+                    )
+                    return "collision_avoidance_recovery_rejected"
+                records.append(
+                    {
+                        "candidate_id": manifest.candidate_id,
+                        "candidate_manifest_sha256": manifest.manifest_hash,
+                        "endpoint_by_agent": endpoint_by_agent,
+                        "final_relay_graph": None,
+                        "communication_warning": "recovery_endpoint_not_used_for_relay_claim",
+                        "separation_assessment": assessment.to_public_dict(),
+                        "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                        "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                        "traffic_reservation": traffic_reservation_rows,
+                        "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                        "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                        "collision_avoidance_recovery": recovery_record,
+                        "reason": None,
+                    }
+                )
+                return None
+            if not assessment.admitted:
+                records.append(
+                    {
+                        "candidate_id": manifest.candidate_id,
+                        "candidate_manifest_sha256": manifest.manifest_hash,
+                        "endpoint_by_agent": endpoint_by_agent,
+                        "separation_assessment": assessment.to_public_dict(),
+                        "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                        "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                        "traffic_reservation": traffic_reservation_rows,
+                        "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                        "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                        "collision_avoidance_recovery": recovery_metadata,
+                        "reason": "synchronized_fleet_separation",
+                    }
+                )
+                return "synchronized_fleet_separation"
+            if not endpoint_assessment.admitted:
+                records.append(
+                    {
+                        "candidate_id": manifest.candidate_id,
+                        "candidate_manifest_sha256": manifest.manifest_hash,
+                        "endpoint_by_agent": endpoint_by_agent,
+                        "separation_assessment": assessment.to_public_dict(),
+                        "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                        "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                        "traffic_reservation": traffic_reservation_rows,
+                        "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                        "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                        "collision_avoidance_recovery": recovery_metadata,
+                        "reason": "planned_endpoint_separation_margin",
+                    }
+                )
+                return "planned_endpoint_separation_margin"
+            if unauthorized_route_tube_pairs:
+                records.append(
+                    {
+                        "candidate_id": manifest.candidate_id,
+                        "candidate_manifest_sha256": manifest.manifest_hash,
+                        "endpoint_by_agent": endpoint_by_agent,
+                        "separation_assessment": assessment.to_public_dict(),
+                        "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                        "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                        "traffic_reservation": traffic_reservation_rows,
+                        "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
+                        "team_trajectory_diversity": planned_team_diversity.to_dict(),
+                        "collision_avoidance_recovery": recovery_metadata,
+                        "reason": "route_tube_separation",
+                    }
+                )
+                return "route_tube_separation"
+            endpoint_graph = cf2x._initial_relay_graph(
+                scene_query,
+                tuple(endpoint_by_agent[f"uav{index}"] for index in range(fleet_size)),
+            )
             records.append(
                 {
                     "candidate_id": manifest.candidate_id,
                     "candidate_manifest_sha256": manifest.manifest_hash,
                     "endpoint_by_agent": endpoint_by_agent,
                     "final_relay_graph": endpoint_graph.to_dict(),
-                    "separation_admitted": assessment.admitted,
+                    "communication_warning": (
+                        None if endpoint_graph.fully_relay_connected else "final_relay_disconnected"
+                    ),
+                    "separation_assessment": assessment.to_public_dict(),
+                    "route_tube_assessment": route_tube_assessment.to_public_dict(),
+                    "endpoint_separation_assessment": endpoint_assessment.to_public_dict(),
+                    "traffic_reservation": traffic_reservation_rows,
+                    "unauthorized_route_tube_pairs": unauthorized_route_tube_pairs,
                     "team_trajectory_diversity": planned_team_diversity.to_dict(),
-                    "reason": reason,
+                    "collision_avoidance_recovery": recovery_metadata,
+                    "reason": None,
                 }
             )
-            return reason
+            return None
 
         def joint_guard(
             manifest: CandidateFragmentManifest,
@@ -2215,9 +5619,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     route_guard,
                     candidate_limit=args.candidate_limit,
                     joint_guard=joint_guard,
-                    minimum_feasible_candidates=(
-                        cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES
-                    ),
+                    minimum_feasible_candidates=(cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
                 )
             )
         except ValueError as error:
@@ -2257,12 +5659,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "failed_stage_wall_timing": {
                         "initial_communication_graph_wall_s": initial_graph_wall_s,
                         "frontier_extraction_wall_s": frontier_wall_s,
-                        "candidate_pool_wall_s": time.perf_counter()
-                        - candidate_pool_wall_started,
+                        "candidate_pool_wall_s": time.perf_counter() - candidate_pool_wall_started,
                         "route_guard_unique_wall_s": route_guard_timing["unique_wall_s"],
                         "joint_guard_wall_s": joint_guard_timing["wall_s"],
                         "joint_guard_call_count": joint_guard_timing["call_count"],
                     },
+                    "public_free_reachability_cache": public_reachability_cache.audit(),
                     "first_hit_class_counts": dict(sorted(hit_classes.items())),
                     "first_hit_prim_path_counts": dict(sorted(hit_prims.items())),
                     "route_records": route_guard_records,
@@ -2270,6 +5672,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             ) from error
         candidate_pool_wall_s = time.perf_counter() - candidate_pool_wall_started
         pool_digest = public_candidate_pool_hash(pool)
+        candidate_route_catalog = _candidate_route_opportunity_catalog(
+            state,
+            route_guard_records,
+            pool,
+        )
         pool_hashes.append(pool_digest)
         candidate_intent_audit = audit_public_candidate_intent_richness(pool)
         candidate_intent_audits.append(
@@ -2290,6 +5697,92 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 **value_protected_diversity_audit.to_dict(),
             }
         )
+        if args.p0_start_eligibility_audit:
+            candidate_roles = _candidate_role_summary(pool, selected_manifest_hash="")
+            all_agents_active_candidate_exists = any(
+                row["moving_explorer_count"] == fleet_size for row in candidate_roles
+            )
+            audit_payload = {
+                "schema_version": "hm3d-p07-start-eligibility-audit-v1",
+                "status": "P07_START_ELIGIBILITY_AUDIT_COMPLETE",
+                "synthetic": False,
+                "formal_result": False,
+                "trainable": False,
+                "claim_limit": (
+                    "P0 engineering eligibility evidence only. It executes the shared "
+                    "PhysX bootstrap, public sparse-map fusion, public route search and "
+                    "static guard for one pre-declared start cluster. It has no selected "
+                    "exploration action, reward, coverage score, RL transition or QD update."
+                ),
+                "scene_id": args.scene_id,
+                "selection_partition": args.split,
+                "strategy": args.strategy,
+                "controller_id": args.controller_id,
+                "action_budget_s": args.action_budget_s,
+                "candidate_limit": args.candidate_limit,
+                **public_schema_fields(),
+                "initial_start_reset": initial_start_reset_witness,
+                "bootstrap": {
+                    "elapsed_physics_s": bootstrap_elapsed_s,
+                    "execution": bootstrap_ledger.to_public_dict(),
+                    "public_observation_frame_count": len(bootstrap_backend.public_range_frames),
+                    "public_range_ray_count": len(latest_public_receipts),
+                },
+                "bootstrap_communication_contract_audit": bootstrap_communication_audit,
+                "first_pool": {
+                    "decision_duration_s": decision_duration_s,
+                    "effective_frontier_step_m": effective_frontier_step_m,
+                    "public_frontier_count": len(public_frontiers),
+                    "public_candidate_pool_hash": pool_digest,
+                    "wall_timing": {
+                        "initial_communication_graph_wall_s": initial_graph_wall_s,
+                        "frontier_extraction_wall_s": frontier_wall_s,
+                        "candidate_pool_wall_s": candidate_pool_wall_s,
+                        "route_guard_unique_wall_s": route_guard_timing["unique_wall_s"],
+                        "joint_guard_wall_s": joint_guard_timing["wall_s"],
+                        "joint_guard_call_count": joint_guard_timing["call_count"],
+                    },
+                    "public_free_reachability_cache": public_reachability_cache.audit(),
+                    "per_agent_edge_diagnostics": _per_agent_candidate_edge_diagnostics(
+                        state,
+                        team_belief,
+                        route_guard_records,
+                    ),
+                    "candidate_route_opportunity_catalog": candidate_route_catalog,
+                    "candidate_roles": candidate_roles,
+                    "all_agents_active_candidate_exists": all_agents_active_candidate_exists,
+                    "joint_guard_reason_counts": dict(
+                        sorted(
+                            Counter(
+                                str(record.get("reason") or "admitted")
+                                for record in joint_guard_records
+                            ).items()
+                        )
+                    ),
+                    "candidate_intent_audit": candidate_intent_audit.to_dict(),
+                    "value_protected_diversity_audit": value_protected_diversity_audit.to_dict(),
+                },
+                "route_guard_records": route_guard_records,
+                "joint_guard_records": joint_guard_records,
+                "transit_time_model_sha256": _sha256(paths["timing"]),
+                "start_reset_manifest_sha256": _sha256(paths["start_resets"]),
+                "collision_usd_sha256": _sha256(paths["collision"]),
+                "cf2x_usd_sha256": _sha256(paths["cf2x"]),
+                "random_key": args.random_key,
+            }
+            audit_payload["audit_record_sha256"] = canonical_sha256(audit_payload)
+            _write_new(paths["output"], audit_payload)
+            print(
+                json.dumps(
+                    {
+                        "status": audit_payload["status"],
+                        "output": str(paths["output"]),
+                        "all_agents_active_candidate_exists": all_agents_active_candidate_exists,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 0
         if (
             qd_strategy or qd_calibration
         ) and candidate_intent_audit.status != "QD_CANDIDATE_INTENT_ADMITTED":
@@ -2316,9 +5809,6 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             single_rl_checkpoint=(
                 None if args.single_rl_checkpoint is None else args.single_rl_checkpoint.resolve()
             ),
-            marvel_checkpoint=(
-                None if args.marvel_checkpoint is None else args.marvel_checkpoint.resolve()
-            ),
             marl_ipp_checkpoint=(
                 None if args.marl_ipp_checkpoint is None else args.marl_ipp_checkpoint.resolve()
             ),
@@ -2328,6 +5818,51 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             realised_qd_selector=realised_qd_selector,
             public_exploration_need=public_exploration_need,
             qd_calibration_mode=args.qd_calibration_mode,
+        )
+        candidate_route_catalog = _candidate_route_opportunity_catalog(
+            state,
+            route_guard_records,
+            pool,
+            selected=selected,
+        )
+        selected_joint_guard_record = next(
+            (
+                record
+                for record in reversed(joint_guard_records)
+                if record.get("candidate_manifest_sha256") == selected.manifest_hash
+                and record.get("reason") is None
+            ),
+            None,
+        )
+        if selected_joint_guard_record is None:
+            raise RuntimeError(
+                "selected candidate is missing its admitted joint-route safety certificate"
+            )
+        selected_recovery_metadata = selected_joint_guard_record.get(
+            "collision_avoidance_recovery"
+        )
+        if not isinstance(selected_recovery_metadata, dict):
+            raise RuntimeError("selected joint-route certificate omits recovery metadata")
+        selected_is_collision_avoidance_recovery = bool(
+            selected_recovery_metadata.get("declared")
+        )
+        selected_recovery_agent_id = (
+            selected_recovery_metadata.get("recovery_agent_id")
+            if selected_is_collision_avoidance_recovery
+            else None
+        )
+        if selected_is_collision_avoidance_recovery and not isinstance(
+            selected_recovery_agent_id, str
+        ):
+            raise RuntimeError("selected recovery omits its unique recovery agent")
+        selected_joint_safety = {
+            "synchronized": selected_joint_guard_record["separation_assessment"],
+            "route_tube": selected_joint_guard_record["route_tube_assessment"],
+            "endpoint": selected_joint_guard_record["endpoint_separation_assessment"],
+            "collision_avoidance_recovery": selected_recovery_metadata,
+        }
+        selected_exploration_target_keys = _selected_exploration_target_keys(
+            selected, team_belief
         )
         selection_wall_s = time.perf_counter() - selection_wall_started
         token = authorize_manifest(
@@ -2352,15 +5887,60 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             backend,
             time_tolerance_s=args.receipt_time_tolerance_s,
             command_path_tolerance_m=0.25,
+            replay_exclusion_reason=(
+                "COLLISION_AVOIDANCE_RECOVERY"
+                if selected_is_collision_avoidance_recovery
+                else None
+            ),
         )
         execution_wall_s = time.perf_counter() - execution_wall_started
         post_execution_wall_started = time.perf_counter()
         execution_calibration = _decision_execution_calibration_summary(
             backend, decision_id=decision_context.decision_id
         )
-        realised_team_diversity = backend.engineering_diagnostics.get(
-            "team_trajectory_diversity"
+        recovery_execution_audit: dict[str, object] | None = None
+        recovery_execution_contract_passed = True
+        if selected_is_collision_avoidance_recovery:
+            if len(backend.final_root_positions_m) != fleet_size:
+                raise RuntimeError("CF2X recovery omitted final physical positions")
+            recovery_final_positions = backend.final_root_positions_m
+            recovery_final_speeds = _final_boundary_linear_speeds(
+                backend, stage_id=decision_context.decision_id
+            )
+            recovery_actual_minimum_separation_m = min(
+                math.dist(left, right)
+                for index, left in enumerate(recovery_final_positions)
+                for right in recovery_final_positions[index + 1 :]
+            )
+            recovery_execution_contract_passed = (
+                recovery_actual_minimum_separation_m + 1.0e-9
+                >= cf2x.PLANNED_INTER_AGENT_SEPARATION_M
+            )
+            recovery_execution_audit = {
+                "recovery_agent_id": selected_recovery_agent_id,
+                "entry_positions_m": [list(point) for point in current_positions],
+                "entry_boundary_linear_speeds_mps": {
+                    f"uav{index}": current_boundary_linear_speeds_mps[index]
+                    for index in range(fleet_size)
+                },
+                "final_positions_m": [list(point) for point in recovery_final_positions],
+                "final_boundary_linear_speeds_mps": {
+                    f"uav{index}": recovery_final_speeds[index]
+                    for index in range(fleet_size)
+                },
+                "actual_final_minimum_separation_m": recovery_actual_minimum_separation_m,
+                "physical_minimum_separation_m": cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M,
+                "restored_planning_separation_m": cf2x.PLANNED_INTER_AGENT_SEPARATION_M,
+                "actual_physical_separation_passed": (
+                    recovery_actual_minimum_separation_m + 1.0e-9
+                    >= cf2x.CF2X_MIN_INTER_AGENT_SEPARATION_M
+                ),
+                "actual_planning_margin_restored": recovery_execution_contract_passed,
+            }
+        stationarity_supervision = _decision_stationarity_supervision(
+            selected, execution_calibration
         )
+        realised_team_diversity = backend.engineering_diagnostics.get("team_trajectory_diversity")
         if not isinstance(realised_team_diversity, dict):
             raise RuntimeError("CF2X backend omitted realised team-trajectory diversity")
         duplicate_pair_count = realised_team_diversity.get("duplicate_pair_count")
@@ -2403,6 +5983,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             stage_id=f"decision{decision_index}",
             timestamp_offset_s=round_start_s,
             communication_audit=round_communication_audit,
+            integrate_into_belief=not selected_is_collision_avoidance_recovery,
         )
         applied_paths: dict[str, list[tuple[float, float, float]]] = {
             f"uav{index}": [current_positions[index]] for index in range(fleet_size)
@@ -2441,43 +6022,307 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # FREE is intentionally revisable: a later occupied observation wins
         # over an earlier free ray.  Compare the fused public maps at the
         # decision boundary so raw segment rays cannot manufacture QD quality.
-        public_new_free_footprint, public_revised_free_footprint = (
-            public_free_voxel_transition(public_free_keys_before, team_belief.free_keys())
+        public_new_free_footprint, public_revised_free_footprint = public_free_voxel_transition(
+            public_free_keys_before, team_belief.free_keys()
         )
         public_free_delta_m3 = len(public_new_free_footprint) * 0.25**3
+        if selected_is_collision_avoidance_recovery and (
+            public_new_free_footprint or public_revised_free_footprint or public_free_delta_m3
+        ):
+            raise RuntimeError(
+                "collision-avoidance recovery changed the public exploration belief"
+            )
         if team_belief.observed_free_count - public_free_before != (
             len(public_new_free_footprint) - len(public_revised_free_footprint)
         ):
             raise RuntimeError("public free-voxel delta is inconsistent with its decision snapshot")
+        if selected_is_collision_avoidance_recovery:
+            cooldown_update = {
+                "source": "collision_avoidance_recovery",
+                "public_new_free_voxel_count": 0,
+                "selected_exploration_target_voxel_keys": [],
+                "applied": False,
+                "exclusion_reason": "COLLISION_AVOIDANCE_RECOVERY",
+            }
+        else:
+            cooldown_update = observation_cooldown.observe_empty_targets(
+                selected_exploration_target_keys,
+                decision_index=decision_index,
+                public_new_free_voxel_count=len(public_new_free_footprint),
+            )
+        cooldown_audit = observation_cooldown.audit(decision_index=decision_index)
         execution_complete = not (
             ledger.failed_fragment_count
             or ledger.collision_count
+            or ledger.inter_agent_separation_violation_count
             or ledger.out_of_bounds_count
             or ledger.static_clearance_contract_violation_count
+        )
+        execution_complete = execution_complete and recovery_execution_contract_passed
+        selected_transits = {
+            fragment.agent_id: fragment
+            for fragment in selected.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        agent_execution = {
+            str(row["agent_id"]): row
+            for row in execution_calibration["agents"]
+            if isinstance(row, dict) and isinstance(row.get("agent_id"), str)
+        }
+        transit_receipts = {
+            receipt.agent_id: receipt
+            for receipt in ledger.receipts
+            if (
+                receipt.executed
+                and receipt.applied_fragment is not None
+                and receipt.applied_fragment.type_signature.fragment_type == "transit"
+            )
+        }
+        selected_backtrack_agent_ids: list[str] = []
+        backtrack_outcomes: list[dict[str, object]] = []
+        task_reservation_outcomes: list[dict[str, object]] = []
+        for agent_id, fragment in selected_transits.items():
+            features = dict(fragment.type_signature.public_features)
+            role = features.get("assignment_role")
+            viewpoint_kind = features.get("viewpoint_kind")
+            agent_row = agent_execution.get(agent_id)
+            transit_receipt = transit_receipts.get(agent_id)
+            if not isinstance(agent_row, dict):
+                raise RuntimeError("selected transit is missing per-agent execution evidence")
+            transit_safe_and_complete = (
+                agent_row.get("transit_completed") is True
+                and agent_row.get("transit_collision") is not True
+                and agent_row.get("transit_out_of_bounds") is not True
+                and agent_row.get("static_clearance_contract_violation") is not True
+                and not agent_row.get("transit_failure_reason")
+            )
+            previous_reservation = task_reservations_by_agent.get(agent_id)
+            reservation_outcome: dict[str, object] = {
+                "agent_id": agent_id,
+                "previous_task_reservation_source_decision_id": (
+                    None
+                    if previous_reservation is None
+                    else previous_reservation.source_decision_id
+                ),
+                "selected_assignment_role": role,
+                "selected_viewpoint_kind": viewpoint_kind,
+                "selected_task_reservation_matched": features.get(
+                    "task_reservation_matched", False
+                ),
+                "selected_task_reservation_heading_alignment": features.get(
+                    "task_reservation_heading_alignment", 0.0
+                ),
+                "selected_task_reservation_switch_cost": features.get(
+                    "task_reservation_switch_cost", 0.0
+                ),
+                "transit_safe_and_complete": transit_safe_and_complete,
+            }
+            if (
+                execution_complete
+                and not selected_is_collision_avoidance_recovery
+                and role == "explore"
+                and viewpoint_kind in {"observation", "route_progress"}
+                and transit_safe_and_complete
+                and transit_receipt is not None
+            ):
+                if not is_non_alias_exploration_path(fragment.path):
+                    raise RuntimeError("completed exploration transit aliases its settled endpoint")
+                frontier_id = features.get("frontier_id")
+                source_frontier = next(
+                    (
+                        frontier
+                        for frontier in state.frontiers
+                        if frontier.frontier_id == frontier_id
+                    ),
+                    None,
+                )
+                if source_frontier is None:
+                    raise RuntimeError("completed exploration transit omits its current public frontier")
+                reservation = PublicTaskReservation.from_completed_public_exploration_transit(
+                    agent_id=agent_id,
+                    source_decision_id=decision_context.decision_id,
+                    source_manifest_hash=selected.manifest_hash,
+                    source_transit_receipt_sha256=transit_receipt.digest,
+                    public_path_m=fragment.path,
+                    task_anchor_m=source_frontier.task_anchor_m,
+                    task_normal_unit=source_frontier.task_normal_unit,
+                    source_frontier_cluster_id=source_frontier.frontier_cluster_id,
+                    source_viewpoint_kind=str(viewpoint_kind),
+                )
+                task_reservations_by_agent[agent_id] = reservation
+                reservation_outcome.update(
+                    {
+                        "action": "created_or_replaced_after_completed_public_exploration",
+                        "new_task_reservation": reservation.to_dict(),
+                    }
+                )
+            elif (
+                role == "hold"
+                and not selected_is_collision_avoidance_recovery
+                and execution_complete
+                and transit_safe_and_complete
+                and previous_reservation is not None
+            ):
+                reservation_outcome.update(
+                    {
+                        "action": "retained_during_auditable_hold",
+                        "retained_task_reservation": previous_reservation.to_dict(),
+                    }
+                )
+            else:
+                removed = task_reservations_by_agent.pop(agent_id, None)
+                reservation_outcome.update(
+                    {
+                        "action": "cleared",
+                        "clear_reason": (
+                            "collision_avoidance_recovery"
+                            if selected_is_collision_avoidance_recovery
+                            else (
+                                "execution_or_safety_failure"
+                                if not execution_complete or not transit_safe_and_complete
+                                else (
+                                    "selected_receipt_backtrack"
+                                    if role == "backtrack"
+                                    else (
+                                        "selected_hold"
+                                        if role == "hold"
+                                        else "selected_nonexploration_route"
+                                    )
+                                )
+                            )
+                        ),
+                        "cleared_existing_commitment": removed is not None,
+                    }
+                )
+            task_reservation_outcomes.append(reservation_outcome)
+            if role == "backtrack":
+                selected_backtrack_agent_ids.append(agent_id)
+                recovery = receipt_backtrack_routes.get((agent_id, tuple(fragment.path[-1])))
+                if recovery is None:
+                    raise RuntimeError("selected receipt backtrack omits its route authority")
+                source_route, _ = recovery
+                consumed = False
+                if transit_safe_and_complete:
+                    history = backtrack_history_by_agent[agent_id]
+                    if not history or history[-1].route_id != source_route.route_id:
+                        raise RuntimeError("selected receipt backtrack is not the current owned history")
+                    history.pop()
+                    consumed = True
+                backtrack_outcomes.append(
+                    {
+                        "agent_id": agent_id,
+                        "route_id": source_route.route_id,
+                        "source_decision_id": source_route.source_decision_id,
+                        "selected": True,
+                        "completed_safely": transit_safe_and_complete,
+                        "consumed": consumed,
+                    }
+                )
+                continue
+            if role != "explore" or not transit_safe_and_complete or transit_receipt is None:
+                continue
+            if _path_length_m(fragment.path) + 1.0e-9 < MINIMUM_MEANINGFUL_EXPLORATION_PATH_M:
+                continue
+            source_path = tuple(tuple(point) for point in transit_receipt.applied_fragment.path)
+            if _path_length_m(source_path) + 1.0e-9 < MINIMUM_MEANINGFUL_EXPLORATION_PATH_M:
+                raise RuntimeError("completed exploration receipt violates the shared movement floor")
+            source_minimum_clearance = agent_row.get("minimum_static_mesh_clearance_m")
+            source_required_clearance = agent_row.get("static_clearance_contract_required_m")
+            if (
+                not isinstance(source_minimum_clearance, (int, float))
+                or isinstance(source_minimum_clearance, bool)
+                or not isinstance(source_required_clearance, (int, float))
+                or isinstance(source_required_clearance, bool)
+                or not math.isfinite(float(source_minimum_clearance))
+                or not math.isfinite(float(source_required_clearance))
+                or float(source_required_clearance) <= 0.0
+                or float(source_minimum_clearance) + 1.0e-9 < float(source_required_clearance)
+            ):
+                # A completed path without a measured static-clearance margin
+                # remains a valid exploration receipt, but cannot authorize a
+                # future source-clearance-backed recovery.
+                continue
+            backtrack_history_by_agent[agent_id] = [
+                _ReceiptBacktrackRoute(
+                    route_id=(
+                        f"{decision_context.decision_id}-{agent_id}-"
+                        f"{transit_receipt.digest[:12]}"
+                    ),
+                    agent_id=agent_id,
+                    source_decision_id=decision_context.decision_id,
+                    source_manifest_hash=selected.manifest_hash,
+                    source_transit_receipt_sha256=transit_receipt.digest,
+                    source_minimum_static_mesh_clearance_m=float(source_minimum_clearance),
+                    source_static_clearance_contract_required_m=float(source_required_clearance),
+                    path_m=source_path,
+                )
+            ]
+        task_reservation_audit.append(
+            {
+                "schema_version": PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
+                "decision_id": decision_context.decision_id,
+                "current_public_revalidation": predecision_task_reservation_outcomes,
+                "reservations_before": [
+                    reservation.to_dict() for reservation in state.task_reservations
+                ],
+                "outcomes": task_reservation_outcomes,
+                "reservations_after": [
+                    reservation.to_dict()
+                    for reservation in sorted(
+                        task_reservations_by_agent.values(), key=lambda item: item.agent_id
+                    )
+                ],
+                "terminal_margin_distance_audit": {
+                    "value_m": terminal_margin_distance_audit_m,
+                    "method": "maximum_rest_to_rest_distance_m",
+                    "input_duration_s": transit_timing.terminal_tracking_margin_s,
+                    "cruise_speed_mps": transit_timing.cruise_speed_mps,
+                    "max_accel_mps2": transit_timing.max_accel_mps2,
+                    "audit_only": True,
+                    "not_used_for": [
+                        "candidate_legality",
+                        "route_length_target",
+                        "reward",
+                        "controller_command",
+                    ],
+                },
+            }
+        )
+        receipt_backtrack_audit.append(
+            {
+                "decision_id": decision_context.decision_id,
+                "offers": receipt_backtrack_offers,
+                "selected_agent_ids": selected_backtrack_agent_ids,
+                "outcomes": backtrack_outcomes,
+                "retained_route_ids_by_agent": {
+                    agent_id: [route.route_id for route in history]
+                    for agent_id, history in sorted(backtrack_history_by_agent.items())
+                },
+            }
         )
         qd_feasible = (
             not timeout_probe
             and execution_complete
+            and not selected_is_collision_avoidance_recovery
+            and not selected_backtrack_agent_ids
+            and stationarity_supervision["status"] == "STATIONARITY_SUPERVISION_ADMITTED"
             and bool(public_new_free_footprint)
             and duplicate_pair_count == 0
         )
-        qd_exclusion_reasons = (
-            ["CALIBRATION_TIMEOUT_PROBE"]
-            if timeout_probe
-            else (
-                []
-                if qd_feasible
-                else (
-                    []
-                    if not execution_complete
-                    else (
-                        ["TRANSLATED_EXPLORER_TRAJECTORY_COPY"]
-                        if duplicate_pair_count
-                        else ["NO_NEW_PUBLIC_FREE_VOXELS"]
-                    )
-                )
-            )
-        )
+        if selected_is_collision_avoidance_recovery:
+            qd_exclusion_reasons = ["COLLISION_AVOIDANCE_RECOVERY"]
+        elif timeout_probe:
+            qd_exclusion_reasons = ["CALIBRATION_TIMEOUT_PROBE"]
+        elif selected_backtrack_agent_ids:
+            qd_exclusion_reasons = ["RECEIPT_BACKTRACK_RECOVERY"]
+        elif qd_feasible or not execution_complete:
+            qd_exclusion_reasons = []
+        elif stationarity_supervision["status"] != "STATIONARITY_SUPERVISION_ADMITTED":
+            qd_exclusion_reasons = ["NON_MEANINGFUL_EXECUTION"]
+        elif duplicate_pair_count:
+            qd_exclusion_reasons = ["TRANSLATED_EXPLORER_TRAJECTORY_COPY"]
+        else:
+            qd_exclusion_reasons = ["NO_NEW_PUBLIC_FREE_VOXELS"]
         behavior_hash = canonical_sha256(
             {
                 "selected_manifest_hash": selected.manifest_hash,
@@ -2509,7 +6354,18 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             selection["need_alignment_prediction_error"] = abs(
                 realised_alignment - predicted_alignment
             )
-        if realised_qd_selector is not None:
+        if selected_is_collision_avoidance_recovery:
+            # A recovery receipt is physically important, but it is not a
+            # realised exploration mode.  In particular, do not update the
+            # selector's intent predictor or archive from an escape motion.
+            admission = AdmissionDecision(
+                False,
+                "COLLISION_AVOIDANCE_RECOVERY",
+                None,
+                None,
+                realised_qd_archive.revision,
+            )
+        elif realised_qd_selector is not None:
             # The realised-QD selector owns the online archive update.  Keeping
             # this in one method prevents a predictor-only history from being
             # mistaken for a populated receipt-grounded repertoire.
@@ -2560,6 +6416,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "quality_source": "public_sparse_range_receipts",
             "cost_energy_j": ledger.total_energy_used_j,
             "feasible": qd_feasible,
+            "collision_avoidance_recovery": recovery_execution_audit,
             "archive_exclusion_reasons": qd_exclusion_reasons,
             "archive_admission": {
                 "admitted": admission.admitted,
@@ -2581,7 +6438,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         samples.append(
             _metric_sample(
                 timestamp_s=elapsed_s,
-                component=free_mask,
+                component=reachable_mask,
                 grid_origin=grid_origin,
                 resolution_m=0.25,
                 denominator_volume_m3=denominator_volume_m3,
@@ -2595,15 +6452,15 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         segment_auc_contribution = (
             0.5
             * segment_duration_s
-            * (
-                metric_sample_before.coverage_fraction
-                + metric_sample_after.coverage_fraction
-            )
+            * (metric_sample_before.coverage_fraction + metric_sample_after.coverage_fraction)
             / args.action_budget_s
         )
         if decision_index == 0:
             segment_auc_contribution += bootstrap_auc_contribution
         execution = ledger.to_public_dict()
+        training_reward_auc_contribution = (
+            0.0 if selected_is_collision_avoidance_recovery else segment_auc_contribution
+        )
         decision_training_rows.append(
             {
                 "state": state,
@@ -2613,7 +6470,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "execution_calibration": execution_calibration,
                 "team_trajectory_diversity": decision_team_diversity,
                 "duration_s": segment_duration_s,
-                "auc_contribution": segment_auc_contribution,
+                "metric_auc_contribution": segment_auc_contribution,
+                "auc_contribution": training_reward_auc_contribution,
+                "training_exclusion_reason": (
+                    "COLLISION_AVOIDANCE_RECOVERY"
+                    if selected_is_collision_avoidance_recovery
+                    else None
+                ),
             }
         )
         post_execution_wall_s = time.perf_counter() - post_execution_wall_started
@@ -2644,31 +6507,74 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "public_context_hash": state.context.digest,
                 "public_belief_sha256_before": belief_before_hash,
                 "public_candidate_pool_hash": pool_digest,
+                **public_schema_fields(),
                 "selected_manifest_hash": selected.manifest_hash,
                 "selected_public_candidate_intent": list(selected.planned_descriptor),
                 "candidate_reachability": {
-                    "requested_lattice_step_m": args.lattice_step_m,
                     "effective_frontier_step_m": effective_frontier_step_m,
                     "reachable_path_length_m": reachable_path_length_m,
                     "decision_duration_s": decision_duration_s,
                     "observation_dwell_s": observation_dwell_s,
-                    "effective_speed_mps": transit_timing.effective_speed_mps,
-                    "tracking_margin_s": transit_timing.tracking_margin_s,
+                    "cruise_speed_mps": transit_timing.cruise_speed_mps,
+                    "max_accel_mps2": transit_timing.max_accel_mps2,
+                    "terminal_tracking_margin_s": transit_timing.terminal_tracking_margin_s,
+                    "intermediate_waypoint_settle_margin_s": (
+                        transit_timing.intermediate_waypoint_settle_margin_s
+                    ),
                     "public_frontier_count": len(state.frontiers),
-                    "feasible_candidate_count": sum(
-                        candidate.feasible for candidate in pool
+                    "ordinary_public_frontier_count": sum(
+                        frontier.task_kind == "explore" for frontier in state.frontiers
+                    ),
+                    "public_observation_viewpoint_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "observation"
+                        for frontier in state.frontiers
+                    ),
+                    "public_route_progress_fallback_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "route_progress"
+                        for frontier in state.frontiers
+                    ),
+                    "receipt_backtrack_offers": receipt_backtrack_offers,
+                    "task_reservation_count": len(state.task_reservations),
+                    "task_reservation_source_decision_ids": [
+                        reservation.source_decision_id
+                        for reservation in state.task_reservations
+                    ],
+                    "terminal_margin_distance_audit_m": terminal_margin_distance_audit_m,
+                    "terminal_margin_distance_audit_only": True,
+                    "feasible_candidate_count": sum(candidate.feasible for candidate in pool),
+                    "candidate_roles": _candidate_role_summary(
+                        pool,
+                        selected_manifest_hash=selected.manifest_hash,
+                    ),
+                    "per_agent_edge_diagnostics": _per_agent_candidate_edge_diagnostics(
+                        state,
+                        team_belief,
+                        route_guard_records,
+                    ),
+                    "candidate_route_opportunity_catalog": candidate_route_catalog,
+                    "all_agents_active_candidate_exists": any(
+                        sum(
+                            dict(fragment.type_signature.public_features).get("assignment_role")
+                            == "explore"
+                            for fragment in candidate.fragments
+                            if fragment.type_signature.fragment_type == "transit"
+                        )
+                        == fleet_size
+                        for candidate in pool
                     ),
                     "strategy_headroom_available": (
                         sum(candidate.feasible for candidate in pool) >= 2
                     ),
                     "route_guard_request_count": len(route_guard_records),
-                    "route_guard_unique_query_count": route_guard_timing[
-                        "unique_query_count"
-                    ],
+                    "route_guard_unique_query_count": route_guard_timing["unique_query_count"],
                     "route_guard_cache_hit_count": sum(
                         bool(record["cache_hit"]) for record in route_guard_records
                     ),
+                    "public_free_reachability_cache": public_reachability_cache.audit(),
                     "joint_guard_call_count": joint_guard_timing["call_count"],
+                    "selected_joint_safety": selected_joint_safety,
                     "route_guard_reason_counts": dict(
                         sorted(
                             Counter(
@@ -2685,17 +6591,36 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                             ).items()
                         )
                     ),
+                    "vertical_opportunity": _vertical_opportunity_summary(
+                        state.frontiers,
+                        current_positions,
+                        execution_calibration,
+                    ),
+                    "empty_observation_cooldown": cooldown_audit,
                 },
                 "selection": selection,
                 "execution": execution,
                 "execution_calibration": execution_calibration,
+                "stationarity_supervision": stationarity_supervision,
+                "receipt_backtrack": receipt_backtrack_audit[-1],
+                "task_reservation": task_reservation_audit[-1],
+                "collision_avoidance_recovery": recovery_execution_audit,
+                "empty_observation_cooldown_update": cooldown_update,
                 "team_trajectory_diversity": decision_team_diversity,
                 "source_observation_frame_count": len(backend.public_range_frames),
                 "source_range_ray_count": len(backend.public_range_receipts),
                 "realised_qd": realised_qd_record,
                 "public_belief_sha256_after": team_belief.content_sha256,
-                "reward_explored_free_flight_volume_auc_time_contribution": (
+                "metric_explored_free_flight_volume_auc_time_contribution": (
                     segment_auc_contribution
+                ),
+                "reward_explored_free_flight_volume_auc_time_contribution": (
+                    training_reward_auc_contribution
+                ),
+                "training_exclusion_reason": (
+                    "COLLISION_AVOIDANCE_RECOVERY"
+                    if selected_is_collision_avoidance_recovery
+                    else None
                 ),
                 "duration_s": segment_duration_s,
                 "elapsed_physics_s": elapsed_s,
@@ -2731,6 +6656,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         round_debug.append({"communication": communication, "message_delivery": delivery})
         total_energy_j += ledger.total_energy_used_j
         total_collision_count += ledger.collision_count
+        total_inter_agent_separation_violation_count += (
+            ledger.inter_agent_separation_violation_count
+        )
         total_oob_count += ledger.out_of_bounds_count
         total_failed_fragments += ledger.failed_fragment_count
         total_executed_fragments += ledger.executed_fragment_count
@@ -2743,9 +6671,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         if len(backend.final_root_positions_m) != fleet_size:
             raise RuntimeError("CF2X backend omitted final physical positions")
         current_positions = backend.final_root_positions_m
+        current_boundary_linear_speeds_mps = _final_boundary_linear_speeds(
+            backend, stage_id=decision_context.decision_id
+        )
+        decision_index += 1
 
-    if terminal_outcome == "budget_exhausted" and len(decisions) != args.decision_count:
-        raise RuntimeError("online P07 episode did not finish every frozen decision round")
     if terminal_outcome != "budget_exhausted" and not decisions:
         raise RuntimeError("P07 terminal outcome has no executed decision receipt")
     action_budget_utilization = elapsed_s / args.action_budget_s
@@ -2776,27 +6706,34 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     )
     if not decision_training_rows:
         raise RuntimeError("completed P07 episode produced no decision-level training transition")
-    # An early physical failure keeps the final observed coverage through the
-    # frozen horizon.  Bind that scored tail to the terminal transition.  The
-    # mandatory bootstrap contribution was attached to the first transition.
-    terminal_tail_auc = (
-        max(0.0, args.action_budget_s - samples[-1].timestamp_s)
-        * samples[-1].coverage_fraction
-        / args.action_budget_s
+    # The shared budget tail, or a safety-stop carry-forward, is attributable
+    # to the final selected action but must not become an extra policy action.
+    # The bootstrap contribution was already attached to the first transition.
+    terminal_tail_auc = metric.explored_free_flight_volume_auc_time - sum(
+        float(row["metric_auc_contribution"]) for row in decision_training_rows
     )
-    decision_training_rows[-1]["auc_contribution"] = float(
-        decision_training_rows[-1]["auc_contribution"]
-    ) + terminal_tail_auc
+    if terminal_tail_auc < -1.0e-9:
+        raise RuntimeError("decision metric contributions exceed the frozen episode AUC")
+    decision_training_rows[-1]["metric_auc_contribution"] = (
+        float(decision_training_rows[-1]["metric_auc_contribution"]) + terminal_tail_auc
+    )
+    if decision_training_rows[-1]["training_exclusion_reason"] is None:
+        decision_training_rows[-1]["auc_contribution"] = (
+            float(decision_training_rows[-1]["auc_contribution"]) + terminal_tail_auc
+        )
+    decisions[-1]["metric_explored_free_flight_volume_auc_time_contribution"] = float(
+        decision_training_rows[-1]["metric_auc_contribution"]
+    )
     decisions[-1]["reward_explored_free_flight_volume_auc_time_contribution"] = float(
         decision_training_rows[-1]["auc_contribution"]
     )
     if not math.isclose(
-        sum(float(row["auc_contribution"]) for row in decision_training_rows),
+        sum(float(row["metric_auc_contribution"]) for row in decision_training_rows),
         metric.explored_free_flight_volume_auc_time,
         rel_tol=0.0,
         abs_tol=1.0e-9,
     ):
-        raise RuntimeError("decision rewards do not add up to the frozen episode AUC")
+        raise RuntimeError("decision metric contributions do not add up to the frozen episode AUC")
     realised_qd_audit = audit_realised_qd_richness(realised_qd_descriptors)
     intent_receipt_alignment = audit_intent_realised_alignment(
         realised_qd_intents,
@@ -2810,8 +6747,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         int(row["duplicate_pair_count"]) > 0 for row in team_trajectory_diversity_audits
     )
     trajectory_observable_decision_count = sum(
-        int(row["moving_explorer_count"]) >= 2
-        for row in team_trajectory_diversity_audits
+        int(row["moving_explorer_count"]) >= 2 for row in team_trajectory_diversity_audits
     )
     moving_explorer_agent_ids = sorted(
         {
@@ -2830,9 +6766,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     team_collaboration_audit = {
         "schema_version": "hm3d-episode-team-collaboration-v1",
         "decision_count": len(team_trajectory_diversity_audits),
-        "trajectory_diversity_observable_decision_count": (
-            trajectory_observable_decision_count
-        ),
+        "trajectory_diversity_observable_decision_count": (trajectory_observable_decision_count),
         "translated_duplicate_decision_count": trajectory_duplicate_decision_count,
         "moving_explorer_agent_ids": moving_explorer_agent_ids,
         "moving_explorer_agent_count": len(moving_explorer_agent_ids),
@@ -2852,25 +6786,42 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     initial_pool_hash = pool_hashes[0]
     execution = {
         "collision_count": total_collision_count,
+        "inter_agent_separation_violation_count": total_inter_agent_separation_violation_count,
         "out_of_bounds_count": total_oob_count,
         "failed_fragment_count": total_failed_fragments,
         "executed_fragment_count": total_executed_fragments,
-        "planned_fragment_count": fleet_size * 2 * (len(decisions) + 1),
+        "planned_fragment_count": fleet_size
+        * 2
+        * (len(decisions) + 1 + int(terminal_budget_tail is not None)),
         "terminal_outcome": terminal_outcome,
+        "terminal_budget_tail": terminal_budget_tail,
         "receipt_count": len(receipt_hashes),
         "receipt_hashes": receipt_hashes,
         "total_energy_used_j": total_energy_j,
     }
+    execution_status, execution_status_reason = _classify_execution_status(
+        terminal_outcome=terminal_outcome,
+        failed_fragment_count=total_failed_fragments,
+    )
     training_transitions: dict[str, Any] = {}
-    if not qd_calibration and not timeout_probe:
+    if args.record_purpose == "train_receipt":
         single_rl_rows: list[dict[str, object]] = []
-        marvel_rows: list[dict[str, object]] = []
         marl_ipp_rows: list[dict[str, object]] = []
         for index, transition_row in enumerate(decision_training_rows):
             next_transition_row = decision_training_rows[
                 min(index + 1, len(decision_training_rows) - 1)
             ]
-            done = index == len(decision_training_rows) - 1
+            is_final_transition = index == len(decision_training_rows) - 1
+            # A frozen episode horizon is a truncation, not a task or safety
+            # terminal.  The legacy ``done`` flag collapsed these cases and
+            # made a successful budget-exhausted rollout indistinguishable
+            # from a receipt-backed safety stop.
+            terminated = (
+                is_final_transition and terminal_outcome == "executed_terminal_safety_failure"
+            )
+            truncated = is_final_transition and terminal_outcome == "budget_exhausted"
+            if is_final_transition and not (terminated or truncated):
+                raise RuntimeError(f"unknown P07 terminal outcome {terminal_outcome!r}")
             common = {
                 "next_state": next_transition_row["state"],
                 "next_pool": next_transition_row["pool"],
@@ -2880,18 +6831,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "auc_contribution"
                 ],
                 "duration_s": transition_row["duration_s"],
-                "done": done,
+                "terminated": terminated,
+                "truncated": truncated,
             }
             single_rl_rows.append(
                 build_single_rl_training_transition(
-                    transition_row["state"],
-                    transition_row["pool"],
-                    transition_row["selected"],
-                    **common,
-                )
-            )
-            marvel_rows.append(
-                build_marvel_training_transition(
                     transition_row["state"],
                     transition_row["pool"],
                     transition_row["selected"],
@@ -2907,24 +6851,23 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 )
             )
         training_transitions["single_rl_training_transitions"] = single_rl_rows
-        training_transitions["marvel_training_transitions"] = marvel_rows
         training_transitions["marl_ipp_training_transitions"] = marl_ipp_rows
     evaluator_free_overlap = _evaluator_consistent_public_free(
-        component=free_mask,
+        component=reachable_mask,
         grid_origin=grid_origin,
         resolution_m=0.25,
         team_belief=team_belief,
     )
     runtime_wall_elapsed_s = time.perf_counter() - runtime_wall_started
-    decision_execution_wall_s = sum(
-        float(row["execution_wall_s"]) for row in decision_wall_rows
-    )
+    decision_execution_wall_s = sum(float(row["execution_wall_s"]) for row in decision_wall_rows)
     payload = {
         "schema_version": "hm3d-p07-exploration-execution-v1",
-        "status": "P07_EXECUTION_SMOKE_COMPLETE",
+        "status": execution_status,
+        "status_reason": execution_status_reason,
         "synthetic": False,
         "formal_result": False,
         "p07_task_validity_closed": False,
+        "record_purpose": args.record_purpose,
         "evidence_integrity_contract": build_current_evidence_integrity_contract(
             runner_source_sha256=_sha256(Path(__file__).resolve()),
             execution_source_sha256=_sha256(Path(cf2x.__file__).resolve()),
@@ -2938,12 +6881,21 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "Train-only physical timeout-censoring evidence. It emits no replay transition, "
                 "cannot enter QD history and is not a baseline result."
                 if timeout_probe
-                else
-                "Real target-free development episode only. It validates the online public-receipt "
-                "loop and does not close P07 or establish a formal baseline ranking."
+                else (
+                    "Train-split real target-free receipt collection. It validates the online "
+                    "public-receipt loop and can enter train-only RL/QD datasets only after "
+                    "field-level evidence validation."
+                    if args.record_purpose == "train_receipt"
+                    else (
+                        "Engineering-only real target-free development episode. It validates "
+                        "the online public-receipt loop and may support execution diagnostics, "
+                        "but cannot enter RL, QD, or fragment-reuse datasets."
+                    )
+                )
             )
         ),
         "runner_version": RUNNER_VERSION,
+        **public_schema_fields(),
         "scene_id": args.scene_id,
         "selection_partition": args.split,
         "split_manifest_sha256": split_manifest_sha256,
@@ -2964,22 +6916,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "public_episode_id": root_context.episode_id,
         "fleet_size": fleet_size,
         "candidate_limit": args.candidate_limit,
+        "max_decision_count": args.max_decision_count,
         "decision_count": len(decisions),
         "candidate_headroom_diagnostics": {
-            "physical_minimum_executable_candidates": (
-                cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES
-            ),
+            "physical_minimum_executable_candidates": (cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
             "decisions_with_strategy_headroom": sum(
                 bool(row["candidate_reachability"]["strategy_headroom_available"])
                 for row in decisions
             ),
             "strategy_headroom_fraction": (
                 sum(
-                    bool(
-                        row["candidate_reachability"][
-                            "strategy_headroom_available"
-                        ]
-                    )
+                    bool(row["candidate_reachability"]["strategy_headroom_available"])
                     for row in decisions
                 )
                 / len(decisions)
@@ -2995,9 +6942,15 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "physics_dt_s": args.physics_dt_s,
         "arrival_tolerance_m": args.arrival_tolerance_m,
         "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "controller_id": args.controller_id,
+        "action_completion_mode": "event_driven_all_routes_completed_plus_minimum_dwell",
+        "execution_profile": execution_profile,
+        "execution_profile_sha256": execution_profile_sha256,
         "sensor_profile_sha256": profile.entitlement_hash,
         "public_contract_sha256": public_contract_sha256,
         "evaluation_denominator_sha256": denominator_sha256,
+        "evaluation_geometry_denominator_sha256": geometry_denominator_sha256,
+        "evaluation_denominator": evaluation_denominator,
         "communication_contract": communication_contract.to_dict(),
         "communication_contract_sha256": communication_contract.digest,
         "communication": communication,
@@ -3011,6 +6964,44 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "public_candidate_pool_hash": initial_pool_hash,
         "public_candidate_pool_sequence_hash": canonical_sha256(pool_hashes),
         "metric_report": metric.to_dict(),
+        "mobility_summary": _episode_mobility_summary(decisions, starts),
+        "stationarity_supervision": _episode_stationarity_summary(decisions),
+        "receipt_backtrack_protocol": {
+            "enabled": True,
+            "claim_limit": (
+                "A recovery route is an own-agent reversal of one completed, guarded "
+                "exploration receipt. Static clearance is reused only when the source "
+                "receipt's measured clearance slack covers the current endpoint offset; "
+                "the connector ray, team separation and real execution checks still run. "
+                "It is never fused into SparseVoxelBelief as FREE and is excluded from QD "
+                "archive admission."
+            ),
+            "minimum_path_length_m": RECEIPT_BACKTRACK_MIN_PATH_M,
+            "decisions": receipt_backtrack_audit,
+        },
+        "task_reservation": {
+            "schema_version": PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
+            "claim_limit": (
+                "A receipt-grounded public task association may retain one matching "
+                "frontier through a fresh extraction. Every next-step access route is "
+                "rebuilt from current public belief and must pass the ordinary route "
+                "guard and joint safety certificate; old frontier manifests are never replayed."
+            ),
+            "association_radius_m": PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M,
+            "switch_margin_gain": PUBLIC_TASK_RESERVATION_SWITCH_MARGIN_GAIN,
+            "terminal_margin_distance_audit_only": {
+                "value_m": terminal_margin_distance_audit_m,
+                "method": "maximum_rest_to_rest_distance_m",
+                "input_duration_s": transit_timing.terminal_tracking_margin_s,
+                "not_used_for": [
+                    "candidate_legality",
+                    "route_length_target",
+                    "reward",
+                    "controller_command",
+                ],
+            },
+            "decisions": task_reservation_audit,
+        },
         "realised_qd": {
             "claim_limit": (
                 "Receipt-grounded archive diagnostics only. This worker does not claim a "
@@ -3046,16 +7037,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "evaluator_inconsistent_public_free_volume_m3": (
                 evaluator_free_overlap.inconsistent_volume_m3
             ),
-            "touched_evaluator_voxel_count": (
-                evaluator_free_overlap.touched_evaluator_voxel_count
-            ),
+            "touched_evaluator_voxel_count": (evaluator_free_overlap.touched_evaluator_voxel_count),
             "touched_free_evaluator_voxel_count": (
                 evaluator_free_overlap.touched_free_evaluator_voxel_count
             ),
             "overlap_piece_count": evaluator_free_overlap.overlap_piece_count,
-            "grid_phase_offset_fraction": list(
-                evaluator_free_overlap.grid_phase_offset_fraction
-            ),
+            "grid_phase_offset_fraction": list(evaluator_free_overlap.grid_phase_offset_fraction),
             "volume_conservation_error_m3": evaluator_free_overlap.conservation_error_m3,
         },
         "runtime_performance": {
@@ -3098,7 +7085,7 @@ def _write_failure(args: argparse.Namespace, error: BaseException) -> None:
         return
     payload = {
         "schema_version": "hm3d-p07-exploration-execution-v1",
-        "status": "P07_EXECUTION_SMOKE_FAILED",
+        "status": P07_EXECUTION_SMOKE_FAILED_STATUS,
         "synthetic": False,
         "formal_result": False,
         "p07_task_validity_closed": False,
@@ -3107,6 +7094,7 @@ def _write_failure(args: argparse.Namespace, error: BaseException) -> None:
         "strategy": args.strategy,
         "failure_denominator": {"planned": 1, "executed": 0, "failed": 1},
         "failure": {"type": type(error).__name__, "message": str(error)},
+        "status_reason": "runner_exception",
     }
     if isinstance(error, CandidateRouteGuardError):
         payload["route_guard_diagnostics"] = error.diagnostics

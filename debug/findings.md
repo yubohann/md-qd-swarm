@@ -45,12 +45,12 @@ The completed record contains 24 agent-transit commands across six decisions.
 - Fifteen consecutive per-UAV decision endpoint changes are at least 90 degrees;
   several are nearly exact reversals (for example UAV1 at 179.7, 158.2, 165.0,
   170.6, and 160.6 degrees; UAV2 at 180.0, 180.0, and 180.0 degrees).
-- The route generator uses bounded received-free, 6-connected voxel paths,
-  preserves voxel turns, and explicitly retains route-prefix viewpoints.  The
-  current frontier selector then independently re-ranks a new local assignment
-  every decision.  It has no route-continuity, frontier-cluster commitment, or
-  global-access-path term to penalize returning to an already visited nearby
-  prefix.
+- At the time of this immutable v5 video, the route generator used bounded
+  received-free, 6-connected voxel paths, preserved voxel turns, and retained
+  route-prefix viewpoints. The selector independently re-ranked a new local
+  assignment every decision. This is historical evidence for the visible
+  reversals, not a description of the current v6/v1 production path, which
+  uses 26-neighbour public-free paths and receipt-backed task reservations.
 
 Result: H2 confirmed.  The visible hooks and crosses are primarily commanded
 receding-horizon behavior, not a replay artifact.
@@ -109,15 +109,15 @@ feedback, tilt, and PhysX dynamics combination.  A fixed-length isolated A/B
 test is still needed before attributing the mismatch to one individual control
 parameter.
 
-## Root Cause (Confirmed)
+## Historical Root Cause (Confirmed for the v5 Video)
 
 The strange-looking trace has a layered, confirmed cause:
 
 1. The displayed XY panel hides most of UAV2's vertical exploration.
-2. The active `frontier_3d` P0 candidate mechanism is genuinely local and
-   non-committal: it emits short 6-connected/Manhattan route prefixes and
-   allows high-angle target reassignment on every decision.  This is the
-   primary source of loops, plus signs, and return motion.
+2. The v5 `frontier_3d` candidate mechanism was genuinely local and
+   non-committal: it emitted short 6-connected/Manhattan route prefixes and
+   allowed high-angle target reassignment on every decision. This is the
+   primary source of the v5 loops, plus signs, and return motion.
 3. The current SO(3) controller tracks the final pose safely but materially
    overshoots and pulls back on short horizontal routes, increasing realised
    path length and settling time.  It does not create the global reassignments.
@@ -129,13 +129,13 @@ record `00803_physx_visual_source_seed20260805.json`, not from the rendered MP4.
 The source's controller telemetry has been canonically matched to the
 corresponding compact result for all 24 decision/UAV streams, so the values
 describe the video flight despite the top-level visualization-record hash.
-The code path responsible for the primary issue is
+The v5 code path responsible for the primary issue is
 `_public_frontiers_from_belief` / `_public_route_progress_points` in
 `scripts/run_hm3d_p07_exploration_episode.py`, plus the bounded
 `_feasibility_first_assignments` pool and repeated `frontier_3d` selection in
 `src/aerocity_method/adapters/hm3d_baselines.py`.
 
-## Proposed Fix
+## Historical Proposed Fix
 
 Do not tune the controller first.  First add a method-neutral route-quality
 contract to the common candidate pool:
@@ -157,7 +157,7 @@ contract to the common candidate pool:
 5. Replace the XY-only panel with synchronized XY and XZ/YZ or a 3D trace view
    before using video for qualitative assessment.
 
-## Next Step
+## Historical Next Step
 
 Run a small, paired route-quality diagnostic on the frozen 00803 reset: keep
 the same controller and all safety margins, compare the current prefix-heavy
@@ -166,3 +166,465 @@ length, reversal rate, turn count, realised efficiency, moving-agent fraction,
 and coverage. Then execute fixed short versus long horizontal routes under the
 existing v6 profile and separately record overshoot and pullback. This separates
 the primary candidate problem from controller behavior before changing either.
+
+### Iteration 7: transit sensing contract audit
+
+The P04 exploration contract permits sparse range sensing in
+`reset_bootstrap`, `transit`, `observe`, and `dwell`. Both active real PhysX
+executors nevertheless used `observation_start is None` as an exclusion
+condition before forming a range receipt. During active transit that value is
+necessarily `None`, so no moving frame could enter the public belief.
+
+The minimal repair is a shared `_sparse_range_sampling_phase` function. It
+permits only active transit and active dwell; it rejects failed execution,
+completed dwell, and traffic-reservation waiting. Scalar and vectorized
+executors call it and now write `frames_by_phase` into their sparse-range
+receipt diagnostics. The focused P07/CF2X test suite passed under
+`C:\\Users\\Administrator\\anaconda3\\envs\\env_isaaclab\\python.exe`.
+
+This changes observation availability, not flight dynamics, safety margins,
+route scoring, coverage denominator, controller gains, or old pose traces.
+Pre-change runs remain valid evidence for control, collision, throughput,
+trajectory and dwell timing. Their public-map-dependent coverage and candidate
+reachability must not be mixed with the repaired sensing domain.
+
+## 00803 Current-Code Smoke: New Symptom
+
+The current-code, 40 s `00803-k1cupFYWXJ6` P0 smoke did not complete and has
+no final result JSON.  It progressed through decisions 0--2 (physical elapsed
+`15.375 s`) and aborted while the decision-3 executor was collecting exact
+static mesh distances for realised root-pose telemetry:
+
+```
+trimesh.proximity.closest_point
+  -> _EvaluatorStaticClearance._exact_distances_m
+  -> IsaacCF2XExecutionBackend.execute_manifest
+```
+
+The sole emitted artifact is the explicitly non-formal progress record
+`E:\\asset\\hm3d_long_route_candidate_pool_diagnostic_20260805\\.00803_frontier3d_v6_long_route_candidate_pool_current_v2_seed20260805.json.progress.json`.
+It is excluded from metrics, QD, replay, and performance tables.  The error is
+a Windows native access violation, not a route or controller result.  The
+following investigation starts with independent hypotheses H9--H11 in
+`hypotheses.md` before any production change.
+
+### Iteration 6: native closest-point concurrency reproduction
+
+The required interpreter was used to construct one `trimesh` icosphere,
+warm its `rtree` triangle index, and run identical `closest_point` batches.
+The serial control completed eight calls. Four concurrent workers on the same
+mesh then failed with:
+
+```
+OSError: exception: access violation reading 0x0000000000000000
+  rtree.index.Index.intersection
+  trimesh.proximity.nearby_faces
+  trimesh.proximity.closest_point
+```
+
+This is a positive minimal reproduction of H9 using the exact installed
+`trimesh==4.5.1` and `rtree` stack. It gives a narrow confirmed root cause:
+the native `rtree.Index` backing `mesh.triangles_tree` cannot be queried
+concurrently in this Windows environment. It does not by itself prove which
+external worker overlapped the P07 query, but it proves the shared evaluator
+must make its mesh/cache transaction mutually exclusive.
+
+## Root Cause (Confirmed): Exact-Clearance Native Concurrency
+
+`_EvaluatorStaticClearance._exact_distances_m` owns a shared `trimesh` mesh
+whose lazily cached triangle `rtree` is unsafe for concurrent
+`closest_point` calls under the required Windows Python environment. A native
+access violation can abort an otherwise valid PhysX episode while it is merely
+collecting post-execution telemetry.
+
+## Proposed Fix
+
+Give each `_EvaluatorStaticClearance` instance a private `threading.RLock` and
+hold it across cache lookup, missing-key de-duplication, native closest-point
+calls, cache writes, and the result readback. Preserve all points, exact
+distances, caching semantics, and safety thresholds. Add a concurrent unit
+test with a real small `trimesh` mesh; it must complete with equal distances
+and no native exception. Then rerun the frozen 00803 smoke.
+
+## Iteration 5: video completeness and camera-placement differential
+
+The old global replay and its re-rendered local review both decode exactly
+`400/400` frames at 10 Hz.  The local review's frame-content audit found no
+near-uniform frame.  A representative rendered frame nevertheless visibly
+shows thin, open, and discontinuous surface patches.  That is consistent with
+the HM3D/Matterport scan mesh viewed from an exterior orbit: it is not a
+watertight architectural shell, so it exposes scan holes and back faces.  It is
+not evidence of lost PhysX data, broken trace assembly, or dropped video
+frames.
+
+The prior follow camera used an approximately `1.08 m` third-person offset.
+The exact root-clearance evidence in the immutable source bounds the four
+agents at `0.495302`, `0.538600`, `0.609992`, and `0.575968 m`; the old offset
+therefore had no valid static-clearance certificate and could cross a wall.
+The revised visual-only follow view uses a `0.16 m` radius and `0.02 m`
+reserve, which lies inside each certified root-clearance ball.  The replay
+manifest still needs to bind this certificate and the deterministic per-frame
+time map before the composite video can be treated as a complete audit asset.
+
+## Additional Root Cause (Confirmed)
+
+The old global image is visually incomplete because an exterior camera is a
+poor inspection camera for an open indoor scan mesh.  The old follow image can
+be occluded by walls because its chase offset was never certified against the
+realised clearance trace.  Neither defect changes the completed PhysX flight,
+its controller telemetry, its collision count, or its coverage receipts.
+
+## Video Fix
+
+1. Preserve the old five MP4s as historical visual evidence; do not overwrite
+   them or mix them with a later render.
+2. Render a new local-global review and close follow views into a separate
+   output directory.  Label any cutaway/transparent view as an audit
+   visualization rather than a sensor image.
+3. Write the source record hash, collision-asset hash, certified follow radius,
+   minimum clearance, exact frame-time mapping, and output hash into every
+   replay manifest.  The mosaic must reject inputs whose bindings disagree.
+4. Use the white-background XYZ trajectory plot only as a supplemental
+   geometric overview.  It must use actual root poses and retain equal aspect
+   axes, grid, labels, and a source binding sidecar.
+
+## Iteration 7: Public Route and Frontier-Utility Reproduction
+
+Using the required IsaacLab interpreter and the repository source path, a
+single diagonal received-free ray at `0.25 m` resolution was accepted by the
+route planner only after its public connectivity changed from 6 to 26
+neighbours. The path remains subject to the unchanged continuous static guard
+and later PhysX execution checks, so this does not alter a clearance or
+collision threshold.
+
+Two independent two-agent candidate constructions confirmed the ranking defect:
+two views from one frontier cluster previously matched the raw score of two
+different clusters, and equal scores were resolved by generated candidate IDs.
+The corrected implementation takes the best gain per public cluster, gives
+unique-cluster assignments priority after participation and observation count,
+and applies only public route formation semantics before an ID-free semantic
+hash.
+
+Focused regression command:
+
+```powershell
+$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
+& 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe' -m pytest \
+  tests\unit\test_hm3d_belief.py \
+  tests\unit\test_hm3d_public_baselines.py \
+  tests\unit\test_hm3d_p07_exploration_runner.py \
+  tests\unit\test_hm3d_cf2x_guard_diagnostics.py -q
+```
+
+Result: `134 passed`. The next falsifiable test is the same frozen 00803
+40-second PhysX smoke: measure whether `no_public_free_path` failures become
+admitted candidates or instead expose the separate interior-support limit.
+
+### Iteration 8: Transit sensing result and route-pool differential
+
+The repaired `00803-k1cupFYWXJ6` run used the unchanged reset, seed,
+`isaac-so3-feedback-v6`, safety thresholds, candidate semantics and 40 s
+physical budget. Its only declared change was allowing sparse range receipts
+during active transit, as required by the P04 contract.
+
+Observed result:
+
+- v4 final coverage: `1.648%`; v5 final coverage: `4.224%`.
+- v4 AUC-time: `1.397%`; v5 AUC-time: `2.767%`.
+- v5 elapsed physics: `39.842 s`; six decisions; `24/24` transit completions.
+- v5 collisions, out-of-bounds events and inter-agent separation violations:
+  `0/0/0`.
+- v5 planned fleet path: `15.356 m`; realised fleet path: `24.123 m`.
+- UAV3 visited relative height bands `[-1, 0]`; two vertical tasks completed.
+
+The result confirms H15 and preserves the old run's controller and safety
+evidence. It does not yet prove a long-range access route or a floor crossing.
+
+The v5 route-opportunity catalog gives the minimal route-pool reproduction:
+individual non-reverse public edges exist in decisions 1--5, but the retained
+team-feasible non-reverse count is zero for several agents/decisions. This is
+evidence that the matching graph can be locally restrictive, but it does not
+identify the selector's causal bottleneck.
+
+An attempted fix added one continuity-minimal assignment to the existing
+participation/observation/cluster tier. The paired v6 PhysX run changed the
+candidate-pool hash but was byte-for-byte equivalent in selected decisions and
+physical outcomes: six decisions, `4.224499%` final coverage, `2.766854%`
+AUC-time, `15.356 m` planned path and `24.123 m` realised path, with zero
+collision, out-of-bounds and separation violations. The patch was removed and
+the corresponding unit test was deleted. It must not be described as a
+remediation.
+
+## Current M3 status
+
+M3 remains unproven. The historical v5 facts show short, frequently reoriented
+local routes, but they cannot identify the v6/v1 selector's causal bottleneck.
+The runner now emits `hm3d-candidate-route-opportunity-catalog-v2` for every
+current decision. It separates the selected edge from the longest individually
+admitted and team-feasible public edges, including reservation-forward edges.
+
+The remaining falsifiable alternatives are: (a) sparse public FREE plus
+continuous clearance leaves no team-feasible route with material progress, (b)
+the frontier/viewpoint extractor fails to represent such a route, or (c) a
+represented team-feasible progress route loses to local scoring. Existing v5
+receipts do not contain the v2 catalog and must not be relabelled to answer
+this question.
+
+## Current next test
+
+The fresh current-code `00803` 40 s PhysX smoke has now run to the physical
+budget, but its final receipt is an engineering failure (see Iteration 15).
+First repair and test the transit-complete to observation-timing transition,
+then rerun the same reset/seed in a fresh Isaac process. Only after a clean
+two-scene smoke may 300-decision collection start. The rerun must still inspect
+the v2 catalog: if a material `longest_team_feasible_edge` exists while the
+selector repeatedly chooses a short `selected_edge`, add only a method-neutral
+global-access/remaining-prefix lifecycle; if no such edge exists, repair
+public cluster/viewpoint access or sparse-FREE/continuous-clearance support.
+Do not impose a route-length target or relax the `0.50 m` physical threshold.
+
+### Iteration 9: persistent public task identity repair
+
+The active call chain was inspected after the v5/v6 route differential. The
+runner reconstructed public frontiers every decision, but the state carried
+only the previous route heading. A completed short public transit therefore
+lost its task identity before the next assignment. This explains why local
+frontiers could repeatedly win after a safe completion and why a new decision
+could reverse direction even when the same public task was still observable.
+
+The repair is deliberately narrower than route-length tuning:
+
+- `PublicTaskReservation` is created only from a completed guarded public
+  `observation` or `route_progress` transit;
+- current public frontiers are re-associated by public anchor/normal evidence;
+- the access path is regenerated from the current pose and passed through the
+  unchanged static and joint guards;
+- an unmatched reservation is released, while a matched forward-compatible
+  reservation receives a bounded ranking preference;
+- old manifests are never replayed, and holds/backtracks/failures never create
+  exploration reservations.
+
+The focused test command was rerun with the project interpreter:
+
+```powershell
+$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
+& 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe' -m pytest \
+  tests\unit\test_hm3d_public_baselines.py \
+  tests\unit\test_hm3d_p07_exploration_runner.py -q
+```
+
+Result: all tests in both files passed. The test suite now covers retained
+forward tasks, materially better switches, opposite headings, backtrack
+privilege exclusion, missing-current-frontier release, and route-catalog
+reservation evidence.
+
+This is code-level evidence only. The fresh fixed-code `00803` run has now
+completed its physical budget but failed its final observation-timing contract,
+so no new formal performance claim is made. The old v6/PhysX collision, speed,
+tracking and throughput evidence remains valid; only the candidate/task schema
+and route-continuity interpretation changed.
+
+### Iteration 10: v6/v1 receipt semantic-domain separation
+
+The task-identity repair changes the public candidate semantics from
+`hm3d-public-candidate-pool-v5` to v6 and introduces
+`hm3d-public-task-reservation-v1`. A pool hash by itself is not a sufficient
+compatibility proof: a v5 record can carry a well-formed hash while lacking the
+reservation lifecycle that v6 policies and QD analysis assume.
+
+The active acceptance contract is therefore fail-closed. The P07 root receipt
+must declare both schema versions plus the initial/sequence pool hashes and
+runtime record hash. Every executed decision and downstream training transition
+must repeat those schema versions and bind its decision ID, public context,
+pool hash, selected manifest, next-state hashes, receipt hash and content hash.
+Missing or mismatched fields reject the record from P07 formal comparison,
+P08/QD, replay, SAC and MARL-IPP ingestion.
+
+A valid runtime hash, candidate-pool hash or matching numeric candidate features
+is not a substitute for the two schema fields and decision/transition bindings;
+version compatibility cannot be inferred from payload shape.
+
+This does not invalidate historical physical evidence. Pre-v6 records continue
+to support controller completion, trajectory, speed, collision, throughput and
+video diagnostics under their own recorded execution profile. They cannot be
+reclassified as v6 by re-scoring coverage or copying version strings; a fresh
+v6/v1 execution is required for learning or formal performance use.
+
+### Iteration 11: active collector boundary audit
+
+The production-path audit found one remaining weak point: the persistent
+collection manifest previously checked only the worker's root schema. It could
+therefore summarize a malformed decision or transition and defer the failure
+until a later reader. The collector now checks every decision, the task
+reservation object, and each present single-RL/MARL-IPP transition family
+before indexing the worker; it explicitly rejects the retired MARVEL transition
+family. The downstream readers still perform the complete feature, hash, split,
+and receipt checks.
+
+The project interpreter passed the complete HM3D unit set and `compileall` on
+2026-08-06. This is a contract regression result, not a new flight result. The
+next falsifiable test is the status/timing fix followed by a clean fresh-process
+two-scene smoke; the failed `00803` receipt must not be silently reused.
+
+### Iteration 12: route-catalog cache correction
+
+The route-opportunity catalog also had a bookkeeping gap: it discarded
+`cache_hit=true` guard rows. A cache hit is a repeated evaluation of an
+already queried public path, not evidence that the path is absent. The active
+catalog now retains cached rows, prefers a non-cache row when both describe
+the same frontier, and records `route_guard_cache_hit` for auditability. This
+does not change candidate ranking, safety, execution, reward or metrics.
+
+The immutable follow-up plan is
+`configs/experiments/hm3d_p07_route_opportunity_smoke_20260806.json`, with
+outputs under `E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\`. M3
+remains open until this run distinguishes a missing team-feasible route from
+a longer route that exists but loses selection.
+
+### Iteration 13: repeated disconnected-component BFS repair
+
+The `00626` run in the immutable route-opportunity plan completed with six
+decisions and `39.5167 s` physics time. Its current-code result is stored in
+`E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\00626_frontier3d_v6_route_opportunity_seed20260806.json`.
+It is engineering evidence only: it does not close M3, M4, or M5 and is not
+training, QD, replay, or formal-comparison data.
+
+The following `00803` run did not emit a first decision for more than the
+predeclared 20-minute limit after `00626` had completed in the same persistent
+Isaac process. The explicitly interrupted audit is
+`E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\00803_wall_limit_interruption_20260806.json`.
+There is no completed `00803` episode result and it must not be represented as
+a failed completed physical episode.
+
+Read-only inspection isolated a route-generation scalability defect independent
+of the new route-opportunity catalog. Before final frontier pruning, the runner
+could expand every frontier cluster/viewpoint/observation pose for all four
+agents. For every bounded route-search miss, it then reran a full unbounded
+26-neighbor BFS only to decide whether the target was disconnected or outside
+the action horizon. On a sparse, fragmented belief this is approximately
+`clusters * viewpoints * observation_poses * agents * free_component_size`.
+The catalog itself only reads completed guard records and was excluded as the
+cause.
+
+The repair adds a decision-scoped `_PublicFreeReachabilityCache`. On the first
+bounded miss from a source FREE component it records component membership once;
+later misses from that source return the original
+`public_free_component_disconnected` status without another flood. A target
+inside that source component still receives the original
+`path_exceeds_step_budget` status. The original bounded BFS, path reconstruction,
+support check, candidate output, reward, physical guard, and safety thresholds
+are unchanged. The runner records the cache flood count, labelled FREE voxel
+count, and cached-disconnection count in every decision receipt.
+
+Focused verification used the required interpreter:
+
+```powershell
+$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
+& 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe' -m compileall -q src scripts tests
+& 'C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe' -m pytest \
+  tests\unit\test_hm3d_p07_exploration_runner.py \
+  tests\unit\test_hm3d_public_baselines.py -q
+```
+
+Result: `109 passed`. New tests prove cache/no-cache equality for admitted,
+horizon-limited, disconnected, and support-missing routes, and prove that a
+second disconnected target does not reflood the same source component.
+
+The remaining competing root cause is the cross-stage lifecycle: the persistent
+collector reuses one `SimulationApp` across `00626` and `00803`. That question
+was separated by the fresh-process run below. No controller tuning, route-length
+target, safety relaxation, or training launch is justified until the final
+observation-timing failure is explained.
+
+### Iteration 14: fresh-process 00803 first-pool result
+
+The declared single-run plan
+`configs/experiments/hm3d_p07_00803_fresh_first_pool_eligibility_20260806.json`
+was launched with the required `env_isaaclab` interpreter and a fresh headless
+Isaac process. It completed as `P07_START_ELIGIBILITY_AUDIT_COMPLETE`; its
+immutable engineering-only output is:
+
+```text
+E:\asset\hm3d_p0_route_opportunity_smoke_20260806\
+00803_fresh_first_pool_eligibility_seed20260806.json
+```
+
+Observed first-pool timings and cache audit:
+
+- frontier extraction: `8.189 s`;
+- candidate pool: `19.251 s`, including `18.898 s` for unique route guards;
+- public FREE component floods: `3` over `201` cached FREE voxels;
+- cached disconnected rejections: `3105`;
+- public frontier count: `64`; feasible team candidates: `8`; an all-active
+  four-agent candidate exists.
+
+This falsifies the claim that `00803` intrinsically needs a 20-minute first
+decision. It supports repeated unbounded component flooding as the dominant
+performance amplifier in the previous persistent run. Cross-scene Isaac stage
+reuse remains an unnecessary and unqualified risk, so the collector now
+defaults to one scene per process and records any engineering-only override in
+its manifest.
+
+The result is a bootstrap/first-pool eligibility audit, not a 40-second
+episode. It does not close M3 or M5, cannot enter training/QD/replay/formal
+metrics, and cannot establish a route-quality claim. At the first pool, the
+longest team-feasible edges were `0.215`, `1.883`, `2.132`, and `0.652 m` for
+`uav0..uav3`; these values show that the remaining short-route question is
+about public sparse-FREE access and continuous clearance, not a controller
+stall. A full fresh-process `00803` run has since completed and failed at
+observation timing; it is recorded below rather than treated as a missing run.
+
+### Iteration 15: fresh 00803 full-run failure and status-contract repair
+
+The fresh-process full smoke is stored at:
+
+```text
+E:\asset\hm3d_p0_route_opportunity_smoke_20260806\
+00803_frontier3d_v6_route_opportunity_fresh_seed20260806.json
+```
+
+It ran `40.0 s` of PhysX with four decisions. The engineering measurements
+remain useful: AUC `0.0328626`, final coverage `0.0546106`, confirmed free
+volume `16.90625 m^3`, realised/planned fleet path `19.8639/13.1608 m`,
+maximum speed `1.1411 m/s`, two vertical agents, and all four agents moving in
+each decision. Collision, out-of-bounds and separation counts were `0/0/0`.
+
+The episode is not a clean completion. Its final receipt has
+`failed_fragment_count=1`, `terminal_outcome=executed_terminal_safety_failure`,
+and stationarity violation `uav3:completed_transit_without_observation_timing`.
+The old runner hardcoded the root status to `P07_EXECUTION_SMOKE_COMPLETE`, so
+the persistent collector could incorrectly emit `COLLECTION_COMPLETE` with exit
+code 0. This was a failure-accounting bug, not evidence that the timing contract
+passed. The runner now emits `P07_EXECUTION_SMOKE_FAILED` unless the episode is
+budget-exhausted with zero failed fragments, and the collector audits status,
+terminal outcome and fragment count before marking a worker complete.
+
+The receipt remains valid engineering evidence for control, path, speed,
+vertical activity, collision and sensor diagnostics. It is excluded from formal
+performance means, training transitions, QD history and replay until the timing
+root cause is fixed and the same reset/seed produces a clean rerun. The minimum
+next test is timestamp-level diagnosis of the transit-complete/observation-start
+state transition, followed by the fresh-process two-scene smoke; do not change
+controller gains, route length, or physical safety thresholds for that test.
+
+### Iteration 16: evidence classification boundary repair
+
+The first status-contract repair exposed a second boundary issue. The evidence
+classifier treated any status other than `P07_EXECUTION_SMOKE_COMPLETE` as a
+reason to discard *all* execution evidence. That would have thrown away valid
+CF2X/PhysX controller, trajectory, speed, collision and sensor diagnostics from
+the corrected `P07_EXECUTION_SMOKE_FAILED` receipt. The opposite failure was also
+possible: the legacy `00803` JSON still said COMPLETE while its terminal outcome
+and nested failed-fragment count already described a safety failure.
+
+The classifier now separates physical execution presence from successful
+scoreability. A receipt-backed COMPLETE or FAILED worker with real PhysX decision
+receipts may qualify for `execution_dynamics` and engineering diagnostics. A
+record enters coverage, formal performance, RL replay or QD history only when it
+also has COMPLETE status, `terminal_outcome=budget_exhausted`, zero failed
+fragments and admitted episode stationarity supervision. The classification
+schema is `hm3d-p07-evidence-classification-v4`.
+
+Regression tests cover both the corrected FAILED status and the legacy hard-coded
+COMPLETE status masking a failed terminal receipt. The latter remains useful for
+engineering diagnosis but is fail-closed for training, QD and formal metrics.
