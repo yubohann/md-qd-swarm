@@ -878,6 +878,7 @@ def _candidate_role_summary(
                 "observation",
                 "route_progress",
                 "receipt_backtrack",
+                "collision_avoidance_recovery",
                 "hold",
             }:
                 raise RuntimeError("public candidate transit omits its viewpoint kind")

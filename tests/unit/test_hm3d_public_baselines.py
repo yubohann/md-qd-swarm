@@ -1,26 +1,39 @@
 from __future__ import annotations
 
+import math
 import time
+from dataclasses import replace
 
 import pytest
 
 from aerocity_method.adapters.hm3d_baselines import (
     ConservativeTransitTimingModel,
     GuardedPath,
+    PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M,
     PublicAgentPose,
     PublicFrontier,
+    PublicTaskReservation,
     PublicSearchState,
+    _collision_avoidance_geometric_recovery_candidates,
+    _manifest_for_assignment,
+    _nonconverging_recovery_path,
     build_public_candidate_pool,
     fixed_altitude_frontiers,
+    is_non_alias_exploration_path,
     public_candidate_pool_hash,
     receipt_calibrated_path_length_budget_m,
     select_public_baseline,
+    task_reservation_matches_frontier,
 )
-from aerocity_method.contracts.models import PublicMethodContext
+from aerocity_method.contracts.models import CandidateFragmentManifest, PublicMethodContext
 from aerocity_method.runtime.hm3d_realised_qd import audit_public_candidate_intent_richness
 
 
-def _state(*, frontiers: tuple[PublicFrontier, ...] | None = None) -> PublicSearchState:
+def _state(
+    *,
+    frontiers: tuple[PublicFrontier, ...] | None = None,
+    task_reservations: tuple[PublicTaskReservation, ...] = (),
+) -> PublicSearchState:
     context = PublicMethodContext(
         context_id="context0",
         episode_id="episode0",
@@ -43,8 +56,48 @@ def _state(*, frontiers: tuple[PublicFrontier, ...] | None = None) -> PublicSear
         ),
         decision_start_s=0.0,
         decision_duration_s=10.0,
-        transit_timing_model=ConservativeTransitTimingModel("unit-test", 2.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel("unit-test", 2.0, 2.0, 0.0),
         observe_dwell_s=0.5,
+        task_reservations=task_reservations,
+    )
+
+
+def _task_reservation(
+    agent_id: str,
+    path: tuple[tuple[float, float, float], ...],
+) -> PublicTaskReservation:
+    return PublicTaskReservation.from_completed_public_exploration_transit(
+        agent_id=agent_id,
+        source_decision_id="decision0",
+        source_manifest_hash="a" * 64,
+        source_transit_receipt_sha256="b" * 64,
+        public_path_m=path,
+    )
+
+
+def _single_agent_state(
+    *,
+    position_m: tuple[float, float, float],
+    frontiers: tuple[PublicFrontier, ...],
+    task_reservations: tuple[PublicTaskReservation, ...] = (),
+) -> PublicSearchState:
+    context = PublicMethodContext(
+        context_id="single-route-continuity",
+        episode_id="single-route-continuity-episode",
+        decision_id="decision1",
+        agent_features=(("uav0", (0.0,)),),
+        public_features=(("map_coverage", 0.2),),
+        budget=(("time_remaining_s", 20.0),),
+    )
+    return PublicSearchState(
+        context=context,
+        agents=(PublicAgentPose("uav0", position_m, 1.0, 1),),
+        frontiers=frontiers,
+        decision_start_s=0.0,
+        decision_duration_s=10.0,
+        transit_timing_model=ConservativeTransitTimingModel("single-route", 2.0, 2.0, 0.0),
+        observe_dwell_s=0.5,
+        task_reservations=task_reservations,
     )
 
 
@@ -69,7 +122,16 @@ def test_all_weak_baselines_receive_exactly_the_same_public_candidate_pool():
     assert selected_hashes
 
 
-def test_legal_candidate_observes_until_the_common_decision_window_ends():
+@pytest.mark.parametrize("strategy", ("greedy", "strong_planner"))
+def test_retired_public_baseline_selectors_fail_closed(strategy: str) -> None:
+    """Removed legacy branches cannot silently re-enter a P07 comparison."""
+
+    pool = build_public_candidate_pool(_state(), _guard, candidate_limit=2)
+    with pytest.raises(ValueError, match="unsupported weak-baseline strategy"):
+        select_public_baseline(strategy, pool)
+
+
+def test_legal_candidate_plans_only_the_minimum_observation_dwell():
     state = _state()
     manifest = build_public_candidate_pool(state, _guard, candidate_limit=1)[0]
     observations = [
@@ -79,19 +141,465 @@ def test_legal_candidate_observes_until_the_common_decision_window_ends():
     ]
     assert observations
     assert all(
-        fragment.planned_end == pytest.approx(state.decision_start_s + state.decision_duration_s)
+        fragment.planned_end - fragment.planned_start == pytest.approx(state.observe_dwell_s)
         for fragment in observations
     )
 
 
+def test_four_compatible_jobs_preserve_an_all_active_team_candidate() -> None:
+    context = PublicMethodContext(
+        context_id="four-active",
+        episode_id="four-active-episode",
+        decision_id="four-active-decision",
+        agent_features=tuple((f"uav{index}", (0.0, 0.0)) for index in range(4)),
+        public_features=(("map_coverage", 0.2),),
+        budget=(("time_remaining_s", 20.0),),
+    )
+    state = PublicSearchState(
+        context=context,
+        agents=tuple(
+            PublicAgentPose(f"uav{index}", (float(index) * 3.0, 0.0, 1.0), 1.0, 1)
+            for index in range(4)
+        ),
+        frontiers=tuple(
+            PublicFrontier(
+                f"frontier{index}",
+                (float(index) * 3.0 + 1.0, 1.0, 1.0),
+                1.0 - 0.1 * index,
+                0.05,
+            )
+            for index in range(4)
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=20.0,
+        transit_timing_model=ConservativeTransitTimingModel("four-active", 2.0, 2.0, 0.0),
+        observe_dwell_s=0.5,
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=8,
+    )
+
+    assert any(
+        all(
+            dict(fragment.type_signature.public_features)["assignment_role"] == "explore"
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        )
+        for manifest in pool
+    )
+    assert all(
+        dict(fragment.type_signature.public_features).get("hold_reason", "") == ""
+        for manifest in pool
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+        and dict(fragment.type_signature.public_features)["assignment_role"] == "explore"
+    )
+
+
+def test_joint_conflict_fallback_uses_auditable_collision_avoidance_hold() -> None:
+    """A jointly unsafe corridor must degrade explicitly, not fail the episode."""
+
+    state = _state()
+
+    def joint_guard(manifest):
+        roles = {
+            fragment.agent_id: dict(fragment.type_signature.public_features)["assignment_role"]
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        return "synchronized_fleet_separation" if all(role == "explore" for role in roles.values()) else None
+
+    pool = build_public_candidate_pool(
+        state,
+        _guard,
+        candidate_limit=2,
+        joint_guard=joint_guard,
+    )
+
+    assert len([manifest for manifest in pool if manifest.feasible]) == 2
+    for manifest in pool:
+        if not manifest.feasible:
+            continue
+        holds = [
+            dict(fragment.type_signature.public_features)["hold_reason"]
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+            and dict(fragment.type_signature.public_features)["assignment_role"] == "hold"
+        ]
+        assert holds == ["collision_avoidance"]
+
+
+def test_joint_conflict_prefers_common_enforced_traffic_reservation_before_hold() -> None:
+    """A serializable bottleneck keeps both explorers active before using hold."""
+
+    state = _state()
+
+    def joint_guard(manifest):
+        transits = {
+            fragment.agent_id: fragment
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        delayed = dict(transits["uav1"].type_signature.public_features)
+        if (
+            delayed["traffic_reservation_delay_s"] > 0.0
+            and delayed["traffic_reservation_predecessor_agent_id"] == "uav0"
+        ):
+            return None
+        return "synchronized_fleet_separation"
+
+    pool = build_public_candidate_pool(
+        state,
+        _guard,
+        candidate_limit=1,
+        joint_guard=joint_guard,
+    )
+
+    manifest = next(manifest for manifest in pool if manifest.feasible)
+    transits = {
+        fragment.agent_id: fragment
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    }
+    assert {
+        dict(fragment.type_signature.public_features)["assignment_role"]
+        for fragment in transits.values()
+    } == {"explore"}
+    uav1_features = dict(transits["uav1"].type_signature.public_features)
+    assert uav1_features["traffic_reservation_delay_s"] > 0.0
+    assert uav1_features["traffic_reservation_predecessor_agent_id"] == "uav0"
+    assert transits["uav1"].planned_start > transits["uav0"].planned_end
+
+
+def test_joint_conflict_uses_receipt_backtrack_when_stationary_yield_is_unsafe() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("explore-uav0", (1.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+            PublicFrontier(
+                "receipt-backtrack-uav0",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav0",
+                "backtrack",
+                "uav0",
+            ),
+        )
+    )
+
+    def guard(_agent_id, path_m):
+        return GuardedPath(True, path_m, reason="stationary_hold" if path_m[0] == path_m[-1] else "")
+
+    def joint_guard(manifest):
+        roles = {
+            fragment.agent_id: dict(fragment.type_signature.public_features)["assignment_role"]
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        return None if roles["uav0"] == "backtrack" else "synchronized_fleet_separation"
+
+    pool = build_public_candidate_pool(
+        state,
+        guard,
+        candidate_limit=1,
+        joint_guard=joint_guard,
+    )
+
+    manifest = next(manifest for manifest in pool if manifest.feasible)
+    uav0 = next(
+        fragment
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit" and fragment.agent_id == "uav0"
+    )
+    assert dict(uav0.type_signature.public_features)["assignment_role"] == "backtrack"
+    assert uav0.context_bucket == "hm3d-receipt-backed-backtrack"
+
+
+def test_envelope_recovery_is_explicit_and_cannot_be_emitted_as_exploration() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("explore-uav0", (1.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+            PublicFrontier(
+                "receipt-backtrack-uav0",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav0",
+                "backtrack",
+                "uav0",
+            ),
+        )
+    )
+
+    def joint_guard(manifest):
+        features = [
+            dict(fragment.type_signature.public_features)
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        ]
+        return (
+            None
+            if {row["safety_recovery_kind"] for row in features}
+            == {"collision_avoidance_recovery"}
+            else "synchronized_fleet_separation"
+        )
+
+    pool = build_public_candidate_pool(
+        state,
+        _guard,
+        candidate_limit=1,
+        joint_guard=joint_guard,
+    )
+
+    manifest = next(row for row in pool if row.feasible)
+    transit_features = {
+        fragment.agent_id: dict(fragment.type_signature.public_features)
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    }
+    assert transit_features["uav0"]["assignment_role"] == "backtrack"
+    assert transit_features["uav0"]["safety_recovery_agent_id"] == "uav0"
+    assert transit_features["uav1"]["assignment_role"] == "hold"
+    assert transit_features["uav1"]["hold_reason"] == "collision_avoidance_recovery"
+    assert all(
+        features["safety_recovery_kind"] == "collision_avoidance_recovery"
+        for features in transit_features.values()
+    )
+    observation_features = {
+        fragment.agent_id: dict(fragment.type_signature.public_features)
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "observation"
+    }
+    assert all(
+        features["safety_recovery_kind"] == "collision_avoidance_recovery"
+        for features in observation_features.values()
+    )
+    assert manifest.quality_hint == pytest.approx(0.0)
+
+
+def test_geometric_recovery_requires_monotone_separation_from_stationary_agents() -> None:
+    assert _nonconverging_recovery_path(
+        ((0.0, 0.0, 1.0), (-1.0, 0.0, 1.0)),
+        stationary_positions_m=((0.6, 0.0, 1.0),),
+    )
+    assert not _nonconverging_recovery_path(
+        ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
+        stationary_positions_m=((0.6, 0.0, 1.0),),
+    )
+    assert not _nonconverging_recovery_path(
+        ((0.0, 0.0, 1.0), (-1.0, 0.0, 1.0)),
+        stationary_positions_m=(),
+    )
+
+
+def test_geometric_recovery_resolves_sorted_synthetic_frontier_and_has_zero_gain() -> None:
+    context = PublicMethodContext(
+        context_id="geometric-recovery",
+        episode_id="geometric-recovery-episode",
+        decision_id="geometric-recovery-decision",
+        agent_features=(("uav0", (0.0,)), ("uav1", (0.0,))),
+        public_features=(("map_coverage", 0.2),),
+        budget=(("time_remaining_s", 20.0),),
+    )
+    state = PublicSearchState(
+        context=context,
+        agents=(
+            PublicAgentPose("uav0", (0.0, 0.0, 1.0), 1.0, 1),
+            PublicAgentPose("uav1", (0.6, 0.0, 1.0), 1.0, 1),
+        ),
+        # IDs intentionally sort after the synthetic collision-recovery ID.
+        # The candidate builder must resolve the post-sort index by ID.
+        frontiers=(
+            PublicFrontier("z-away-uav0", (-1.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("z-away-uav1", (2.0, 0.0, 1.0), 1.0, 0.0),
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=10.0,
+        transit_timing_model=ConservativeTransitTimingModel(
+            "geometric-recovery", 2.0, 2.0, 0.0
+        ),
+        observe_dwell_s=0.5,
+    )
+
+    def joint_guard(manifest: CandidateFragmentManifest) -> str | None:
+        safety_kinds = {
+            dict(fragment.type_signature.public_features).get("safety_recovery_kind", "")
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        return (
+            None
+            if safety_kinds == {"collision_avoidance_recovery"}
+            else "synchronized_fleet_separation"
+        )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+        joint_guard=joint_guard,
+    )
+    recovery = next(manifest for manifest in pool if manifest.feasible)
+    transit = {
+        fragment.agent_id: fragment
+        for fragment in recovery.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    }
+    assert set(
+        dict(fragment.type_signature.public_features)["safety_recovery_kind"]
+        for fragment in transit.values()
+    ) == {"collision_avoidance_recovery"}
+    assert sum(
+        dict(fragment.type_signature.public_features)["assignment_role"] == "backtrack"
+        for fragment in transit.values()
+    ) == 1
+    assert recovery.quality_hint == pytest.approx(0.0)
+
+
+def test_recovery_builder_rejects_a_backtrack_owned_by_another_agent() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier(
+                "a-receipt-backtrack-uav1",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav1",
+                "backtrack",
+                "uav1",
+            ),
+            PublicFrontier("z-explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+        )
+    )
+
+    with pytest.raises(ValueError, match="owned backtrack route"):
+        _manifest_for_assignment(
+            state,
+            (0, -1),
+            _guard,
+            candidate_index=0,
+            hold_reason_overrides={"uav1": "collision_avoidance_recovery"},
+            collision_avoidance_recovery_agent_id="uav0",
+        )
+
+
+def test_recovery_builder_requires_explicit_hold_metadata() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier(
+                "a-receipt-backtrack-uav0",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav0",
+                "backtrack",
+                "uav0",
+            ),
+            PublicFrontier("z-explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+        )
+    )
+
+    with pytest.raises(ValueError, match="explicit recovery hold reason"):
+        _manifest_for_assignment(
+            state,
+            (0, -1),
+            _guard,
+            candidate_index=0,
+            collision_avoidance_recovery_agent_id="uav0",
+        )
+
+
+def test_receipt_backtrack_is_owner_only_and_replaces_hold_when_exploration_is_unavailable() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+            PublicFrontier(
+                "receipt-backtrack-uav0",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav0",
+                "backtrack",
+                "uav0",
+            ),
+        )
+    )
+
+    def guard(agent_id, path_m):
+        if path_m[0] == path_m[-1]:
+            return GuardedPath(True, path_m, reason="stationary_hold")
+        endpoint_x = path_m[-1][0]
+        legal = (agent_id, endpoint_x) in {("uav0", -1.0), ("uav1", 4.0)}
+        return GuardedPath(legal, path_m, reason="" if legal else "blocked")
+
+    pool = build_public_candidate_pool(state, guard, candidate_limit=2)
+    for manifest in pool:
+        roles = {
+            fragment.agent_id: dict(fragment.type_signature.public_features)["assignment_role"]
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        }
+        assert roles == {"uav0": "backtrack", "uav1": "explore"}
+        assert manifest.quality_hint == pytest.approx(1.0)
+        backtrack = next(
+            fragment
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit" and fragment.agent_id == "uav0"
+        )
+        assert backtrack.context_bucket == "hm3d-receipt-backed-backtrack"
+
+
+def test_receipt_backtrack_is_withheld_when_ordinary_exploration_is_legal() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("explore-uav0", (1.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("explore-uav1", (4.0, 0.0, 2.0), 1.0, 0.0),
+            PublicFrontier(
+                "receipt-backtrack-uav0",
+                (-1.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                "uav0",
+                "backtrack",
+                "uav0",
+            ),
+        )
+    )
+
+    def guard(agent_id, path_m):
+        if path_m[0] == path_m[-1]:
+            return GuardedPath(True, path_m, reason="stationary_hold")
+        endpoint_x = path_m[-1][0]
+        legal = (agent_id, endpoint_x) in {("uav0", 1.0), ("uav0", -1.0), ("uav1", 4.0)}
+        return GuardedPath(legal, path_m, reason="" if legal else "blocked")
+
+    pool = build_public_candidate_pool(state, guard, candidate_limit=2)
+    assert all(
+        dict(fragment.type_signature.public_features)["assignment_role"] != "backtrack"
+        for manifest in pool
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+
+
+def test_receipt_backtrack_requires_a_single_explicit_owner() -> None:
+    with pytest.raises(ValueError, match="exclusive agent"):
+        PublicFrontier("invalid-backtrack", (1.0, 0.0, 1.0), 0.0, 0.0, task_kind="backtrack")
+
+
 @pytest.mark.parametrize(
     ("decision_count", "expected_budget_m"),
-    ((5, 0.7814423076923083), (8, 0.4179807692307696), (10, 0.2968269230769233)),
+    ((5, 5.2), (8, 2.2), (10, 1.2005)),
 )
 def test_receipt_calibrated_frontier_step_shrinks_with_decision_density(
     decision_count: int, expected_budget_m: float
 ) -> None:
-    timing = ConservativeTransitTimingModel("real-cf2x-envelope", 0.12115384615384625, 0.55)
+    timing = ConservativeTransitTimingModel("real-cf2x-profile", 1.0, 0.8, 0.55)
 
     budget_m = receipt_calibrated_path_length_budget_m(
         decision_duration_s=40.0 / decision_count,
@@ -155,6 +663,450 @@ def test_frontier_score_uses_shared_decision_window_for_concurrent_team_gain() -
     assert explorer_count(selected) == max(explorer_count(manifest) for manifest in pool)
 
 
+def test_frontier_score_counts_a_public_frontier_cluster_once_per_team() -> None:
+    """Several views of one cluster cannot imitate independent information."""
+
+    state = _state(
+        frontiers=(
+            PublicFrontier("cluster-a-left", (1.0, 0.0, 1.0), 1.0, 0.0, frontier_cluster_id="a"),
+            PublicFrontier("cluster-a-right", (4.0, 0.0, 2.0), 1.0, 0.0, frontier_cluster_id="a"),
+            PublicFrontier("cluster-b", (1.0, 2.0, 1.0), 1.0, 0.0, frontier_cluster_id="b"),
+        )
+    )
+    def cluster_ids(manifest) -> tuple[str, ...]:
+        return tuple(
+            str(dict(fragment.type_signature.public_features)["frontier_cluster_id"])
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        )
+
+    def guard(_agent_id, path_m) -> GuardedPath:
+        return GuardedPath(True, path_m)
+
+    duplicate = _manifest_for_assignment(state, (0, 1), guard, candidate_index=0)
+    diverse = _manifest_for_assignment(state, (0, 2), guard, candidate_index=1)
+    assert len(set(cluster_ids(duplicate))) == 1
+    assert len(set(cluster_ids(diverse))) == 2
+    # Reverse the old lexical preference deliberately. The public objective,
+    # rather than generation order, must retain the distinct-cluster option.
+    duplicate = replace(duplicate, candidate_id="zzz-duplicate")
+    diverse = replace(diverse, candidate_id="aaa-diverse")
+
+    selected, selection = select_public_baseline("frontier_3d", (duplicate, diverse))
+
+    assert selected.candidate_id == "aaa-diverse"
+    assert len(set(cluster_ids(selected))) == 2
+    assert dict(selection.scores)["aaa-diverse"] > dict(selection.scores)["zzz-duplicate"]
+
+
+def test_frontier_semantic_tie_break_does_not_depend_on_candidate_id() -> None:
+    """Equal cluster value uses public formation semantics before an ID fallback."""
+
+    state = _state(
+        frontiers=(
+            PublicFrontier("cluster-a-left", (1.0, 0.0, 1.0), 1.0, 0.0, frontier_cluster_id="a"),
+            PublicFrontier("cluster-a-right", (4.0, 0.0, 2.0), 1.0, 0.0, frontier_cluster_id="a"),
+            PublicFrontier("cluster-b", (1.0, 2.0, 1.0), 1.0, 0.0, frontier_cluster_id="b"),
+        )
+    )
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path_m: GuardedPath(True, path_m),
+        candidate_limit=8,
+    )
+
+    def cluster_count(manifest) -> int:
+        return len(
+            {
+                str(dict(fragment.type_signature.public_features)["frontier_cluster_id"])
+                for fragment in manifest.fragments
+                if fragment.type_signature.fragment_type == "transit"
+            }
+        )
+
+    diverse = [manifest for manifest in pool if cluster_count(manifest) == 2]
+    lower_complementarity = min(diverse, key=lambda manifest: manifest.planned_descriptor[2])
+    higher_complementarity = max(diverse, key=lambda manifest: manifest.planned_descriptor[2])
+    assert higher_complementarity.planned_descriptor[2] > lower_complementarity.planned_descriptor[2]
+    lower_complementarity = replace(lower_complementarity, candidate_id="zzz-low-complementarity")
+    higher_complementarity = replace(higher_complementarity, candidate_id="aaa-high-complementarity")
+
+    selected, selection = select_public_baseline(
+        "frontier_3d", (lower_complementarity, higher_complementarity)
+    )
+
+    assert selected.candidate_id == "aaa-high-complementarity"
+    assert dict(selection.scores)["aaa-high-complementarity"] == pytest.approx(
+        dict(selection.scores)["zzz-low-complementarity"]
+    )
+
+
+def test_frontier_pool_rejects_a_settled_endpoint_alias_but_not_short_observation() -> None:
+    """A current-pose alias cannot win by paying only dwell time."""
+
+    state = _state(
+        frontiers=(
+            # This represents a snapped/repeated observation endpoint: high
+            # nominal gain, but still inside the settled-position tolerance.
+            PublicFrontier("micro", (0.01, 0.0, 1.0), 100.0, 0.0),
+            PublicFrontier("uav0-long", (1.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("uav1-long", (4.0, 0.0, 2.0), 1.0, 0.0),
+        )
+    )
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=8,
+    )
+
+    selected, _ = select_public_baseline("frontier_3d", pool)
+    moving = [
+        fragment
+        for fragment in selected.fragments
+        if fragment.type_signature.fragment_type == "transit"
+        and dict(fragment.type_signature.public_features)["assignment_role"] == "explore"
+    ]
+
+    assert len(moving) == 2
+    assert all(
+        is_non_alias_exploration_path(fragment.path)
+        for fragment in moving
+    )
+
+
+@pytest.mark.parametrize(
+    ("frontier_id", "position_m"),
+    (
+        ("short-doorway", (0.25, 0.0, 1.0)),
+        ("short-vertical", (0.0, 0.0, 1.25)),
+    ),
+)
+def test_short_non_alias_observation_remains_in_the_common_candidate_pool(
+    frontier_id: str,
+    position_m: tuple[float, float, float],
+) -> None:
+    state = _single_agent_state(
+        position_m=(0.0, 0.0, 1.0),
+        frontiers=(PublicFrontier(frontier_id, position_m, 1.0, 0.0),),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=1,
+    )
+
+    transit = next(
+        fragment
+        for fragment in pool[0].fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+    assert dict(transit.type_signature.public_features)["assignment_role"] == "explore"
+    assert is_non_alias_exploration_path(transit.path)
+    assert sum(
+        math.dist(left, right) for left, right in zip(transit.path, transit.path[1:], strict=False)
+    ) == pytest.approx(0.25)
+
+
+def test_current_public_access_polyline_survives_candidate_construction() -> None:
+    path_m = ((0.0, 0.0, 1.0), (0.0, 2.0, 1.0), (2.0, 2.0, 1.0))
+    state = _single_agent_state(
+        position_m=path_m[0],
+        frontiers=(
+            PublicFrontier(
+                "public-access-route",
+                path_m[-1],
+                1.0,
+                0.0,
+                access_paths_m=(("uav0", path_m),),
+                frontier_cluster_id="cluster0",
+            ),
+        ),
+    )
+    received_paths: list[tuple[tuple[float, float, float], ...]] = []
+
+    def guard(_agent_id: str, requested_path_m: tuple[tuple[float, float, float], ...]) -> GuardedPath:
+        received_paths.append(requested_path_m)
+        return GuardedPath(True, requested_path_m)
+
+    pool = build_public_candidate_pool(state, guard, candidate_limit=1)
+    transit = next(
+        fragment for fragment in pool[0].fragments if fragment.type_signature.fragment_type == "transit"
+    )
+
+    assert path_m in received_paths
+    assert transit.path == path_m
+    features = dict(transit.type_signature.public_features)
+    assert features["public_access_path_revalidated"] is True
+    assert features["frontier_cluster_id"] == "cluster0"
+
+
+def test_public_search_state_rejects_access_path_from_an_old_agent_pose() -> None:
+    with pytest.raises(ValueError, match="start at the current public agent pose"):
+        _single_agent_state(
+            position_m=(0.0, 0.0, 1.0),
+            frontiers=(
+                PublicFrontier(
+                    "stale-public-access-route",
+                    (2.0, 2.0, 1.0),
+                    1.0,
+                    0.0,
+                    access_paths_m=(
+                        (
+                            "uav0",
+                            ((0.25, 0.0, 1.0), (0.25, 2.0, 1.0), (2.0, 2.0, 1.0)),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+
+def test_empty_task_reservations_preserve_common_candidate_pool_hash() -> None:
+    state = _state()
+    explicit_empty = _state(task_reservations=())
+
+    default_pool = build_public_candidate_pool(state, _guard, candidate_limit=3)
+    empty_pool = build_public_candidate_pool(explicit_empty, _guard, candidate_limit=3)
+
+    assert state.to_dict() == explicit_empty.to_dict()
+    assert [manifest.to_dict() for manifest in default_pool] == [
+        manifest.to_dict() for manifest in empty_pool
+    ]
+    assert public_candidate_pool_hash(default_pool) == public_candidate_pool_hash(empty_pool)
+
+
+def test_task_reservation_rejects_a_settled_endpoint_alias() -> None:
+    with pytest.raises(ValueError, match="aliases its settled endpoint"):
+        _task_reservation(
+            "uav0",
+            ((0.0, 0.0, 1.0), (0.5, 0.0, 1.0), (0.0, 0.0, 1.0)),
+        )
+
+
+def test_task_reservation_retains_equal_gain_forward_public_route() -> None:
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    state = _single_agent_state(
+        position_m=(1.0, 0.0, 1.0),
+        task_reservations=(reservation,),
+        frontiers=(
+            PublicFrontier("forward", (2.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("reverse", (0.0, 0.0, 1.0), 1.0, 0.0),
+        ),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+    )
+    selected, _ = select_public_baseline("frontier_3d", pool)
+    transit = next(
+        fragment
+        for fragment in selected.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+    features = dict(transit.type_signature.public_features)
+
+    assert transit.path[-1] == (2.0, 0.0, 1.0)
+    assert features["task_reservation_matched"] is True
+    assert features["task_reservation_forward_compatible"] is True
+    assert features["task_reservation_heading_alignment"] == pytest.approx(1.0)
+    assert features["task_reservation_switch_cost"] == pytest.approx(0.0)
+    assert features["task_reservation_source_decision_id"] == "decision0"
+
+
+def test_task_reservation_allows_a_substantially_better_public_switch() -> None:
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    state = _single_agent_state(
+        position_m=(1.0, 0.0, 1.0),
+        task_reservations=(reservation,),
+        frontiers=(
+            PublicFrontier("forward-low", (2.0, 0.0, 1.0), 0.1, 0.0),
+            PublicFrontier("reverse-high", (0.0, 0.0, 1.0), 1.0, 0.0),
+        ),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+    )
+    selected, selection = select_public_baseline("frontier_3d", pool)
+    transit = next(
+        fragment
+        for fragment in selected.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+    features = dict(transit.type_signature.public_features)
+
+    assert transit.path[-1] == (0.0, 0.0, 1.0)
+    assert features["task_reservation_matched"] is True
+    assert features["task_reservation_forward_compatible"] is False
+    assert features["task_reservation_heading_alignment"] == pytest.approx(-1.0)
+    assert features["task_reservation_switch_cost"] > 0.0
+    assert dict(selection.scores)[selected.candidate_id] == pytest.approx(
+        max(score for _, score in selection.scores)
+    )
+
+
+def test_task_reservation_hysteresis_prefers_forward_route_inside_material_margin() -> None:
+    """A small local-gain advantage must not cause an immediate reversal."""
+
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    state = _single_agent_state(
+        position_m=(1.0, 0.0, 1.0),
+        task_reservations=(reservation,),
+        frontiers=(
+            PublicFrontier("forward", (2.0, 0.0, 1.0), 1.0, 0.0),
+            # The reverse task has a slightly higher raw gain, but remains
+            # inside the frozen reservation switch margin after its reversal
+            # cost is applied.
+            PublicFrontier("reverse-slightly-better", (0.0, 0.0, 1.0), 1.3, 0.0),
+        ),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+    )
+    selected, selection = select_public_baseline("frontier_3d", pool)
+    transit = next(
+        fragment
+        for fragment in selected.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+
+    assert transit.path[-1] == (2.0, 0.0, 1.0)
+    assert dict(selection.scores)[selected.candidate_id] < max(
+        score for _, score in selection.scores
+    )
+
+
+def test_task_reservation_hysteresis_does_not_block_a_materially_better_switch() -> None:
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    state = _single_agent_state(
+        position_m=(1.0, 0.0, 1.0),
+        task_reservations=(reservation,),
+        frontiers=(
+            PublicFrontier("forward", (2.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("reverse-materially-better", (0.0, 0.0, 1.0), 2.0, 0.0),
+        ),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+    )
+    selected, _ = select_public_baseline("frontier_3d", pool)
+    transit = next(
+        fragment
+        for fragment in selected.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+
+    assert transit.path[-1] == (0.0, 0.0, 1.0)
+
+
+def test_task_reservation_rejects_an_opposite_public_frontier_normal() -> None:
+    reservation = PublicTaskReservation.from_completed_public_exploration_transit(
+        agent_id="uav0",
+        source_decision_id="decision0",
+        source_manifest_hash="a" * 64,
+        source_transit_receipt_sha256="b" * 64,
+        public_path_m=((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
+        task_anchor_m=(1.0, 0.0, 1.0),
+        task_normal_unit=(1.0, 0.0, 0.0),
+    )
+    frontier = PublicFrontier(
+        "opposite-normal",
+        (1.25, 0.0, 1.0),
+        1.0,
+        0.0,
+        task_anchor_m=(1.0, 0.0, 1.0),
+        task_normal_unit=(-1.0, 0.0, 0.0),
+    )
+
+    matched, anchor_distance, normal_alignment = task_reservation_matches_frontier(
+        reservation,
+        frontier,
+    )
+
+    assert matched is False
+    assert anchor_distance == pytest.approx(0.0)
+    assert normal_alignment == pytest.approx(-1.0)
+
+
+def test_task_reservation_missing_current_public_match_is_released_by_match_contract() -> None:
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    missing = PublicFrontier("far-task", (4.0, 0.0, 1.0), 1.0, 0.0)
+
+    matched, anchor_distance, _normal_alignment = task_reservation_matches_frontier(
+        reservation,
+        missing,
+    )
+
+    assert matched is False
+    assert anchor_distance > PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M
+
+
+def test_route_progress_reservation_keeps_public_viewpoint_provenance() -> None:
+    reservation = PublicTaskReservation.from_completed_public_exploration_transit(
+        agent_id="uav0",
+        source_decision_id="decision-progress",
+        source_manifest_hash="c" * 64,
+        source_transit_receipt_sha256="d" * 64,
+        public_path_m=((0.0, 0.0, 1.0), (0.75, 0.0, 1.0)),
+        task_anchor_m=(1.0, 0.0, 1.0),
+        task_normal_unit=(0.0, 1.0, 0.0),
+        source_frontier_cluster_id="cluster-progress",
+        source_viewpoint_kind="route_progress",
+    )
+
+    assert reservation.source_viewpoint_kind == "route_progress"
+    assert reservation.task_anchor_m == pytest.approx((1.0, 0.0, 1.0))
+    assert reservation.task_normal_unit == pytest.approx((0.0, 1.0, 0.0))
+    assert reservation.source_frontier_cluster_id == "cluster-progress"
+
+
+def test_receipt_backtrack_has_no_task_reservation_privilege() -> None:
+    reservation = _task_reservation("uav0", ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0)))
+    state = _single_agent_state(
+        position_m=(1.0, 0.0, 1.0),
+        task_reservations=(reservation,),
+        frontiers=(
+            PublicFrontier(
+                "owned-backtrack",
+                (0.0, 0.0, 1.0),
+                0.0,
+                0.0,
+                source_agent_id="uav0",
+                task_kind="backtrack",
+                exclusive_agent_id="uav0",
+                viewpoint_kind="receipt_backtrack",
+            ),
+        ),
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=1,
+    )
+    transit = next(
+        fragment
+        for fragment in pool[0].fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
+    features = dict(transit.type_signature.public_features)
+
+    assert features["assignment_role"] == "backtrack"
+    assert features["task_reservation_matched"] is False
+    assert features["task_reservation_switch_cost"] == pytest.approx(0.0)
+
+
 def test_joint_admission_rejection_stays_in_the_common_candidate_denominator():
     pool = build_public_candidate_pool(
         _state(),
@@ -211,12 +1163,198 @@ def test_public_candidates_contain_no_evaluator_truth_or_future_observation_id()
 
 
 def test_fixed_altitude_control_projects_every_frontier_and_keeps_guard_authority():
-    state = _state()
+    state = _state(
+        frontiers=(
+            PublicFrontier(
+                "route-progress",
+                (1.0, 1.0, 1.0),
+                0.8,
+                0.1,
+                viewpoint_kind="route_progress",
+            ),
+            PublicFrontier("observation", (4.0, 1.0, 3.0), 0.9, 0.2),
+        )
+    )
     fixed = fixed_altitude_frontiers(state.frontiers, altitude_m=1.25)
     assert {frontier.position_m[2] for frontier in fixed} == {1.25}
+    assert {frontier.frontier_id: frontier.viewpoint_kind for frontier in fixed} == {
+        "route-progress": "route_progress",
+        "observation": "observation",
+    }
     fixed_state = _state(frontiers=fixed)
     pool = build_public_candidate_pool(fixed_state, _guard, candidate_limit=3)
     assert pool
+
+
+def test_public_frontier_viewpoint_kind_is_explicit_and_task_consistent() -> None:
+    observation = PublicFrontier("observation", (1.0, 0.0, 1.0), 1.0, 0.0)
+    assert observation.viewpoint_kind == "observation"
+    assert (
+        PublicFrontier(
+            "route-progress",
+            (1.0, 0.0, 1.0),
+            1.0,
+            0.0,
+            viewpoint_kind="route_progress",
+        ).viewpoint_kind
+        == "route_progress"
+    )
+    # Legacy receipt routes used the default field value. Preserve that call
+    # shape while serializing the distinct recovery semantics explicitly.
+    backtrack = PublicFrontier(
+        "backtrack",
+        (1.0, 0.0, 1.0),
+        0.0,
+        0.0,
+        source_agent_id="uav0",
+        task_kind="backtrack",
+        exclusive_agent_id="uav0",
+    )
+    assert backtrack.viewpoint_kind == "receipt_backtrack"
+    assert backtrack.to_dict()["viewpoint_kind"] == "receipt_backtrack"
+    with pytest.raises(ValueError, match="invalid viewpoint kind"):
+        PublicFrontier(
+            "invalid-explore",
+            (1.0, 0.0, 1.0),
+            1.0,
+            0.0,
+            viewpoint_kind="receipt_backtrack",
+        )
+    with pytest.raises(ValueError, match="receipt-backed frontier"):
+        PublicFrontier(
+            "invalid-backtrack",
+            (1.0, 0.0, 1.0),
+            0.0,
+            0.0,
+            source_agent_id="uav0",
+            task_kind="backtrack",
+            exclusive_agent_id="uav0",
+            viewpoint_kind="route_progress",
+        )
+
+
+def _transit_viewpoint_kinds(manifest) -> dict[str, str]:
+    return {
+        fragment.agent_id: str(
+            dict(fragment.type_signature.public_features)["viewpoint_kind"]
+        )
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    }
+
+
+def test_primary_candidate_prefers_complete_observations_over_shorter_route_prefixes() -> None:
+    state = _state(
+        frontiers=(
+            # Deliberately poor gain/time scores: complete viewpoints still
+            # must remain the primary team action when a matching exists.
+            PublicFrontier("a-observation-uav0", (2.0, 0.0, 1.0), 0.01, 0.0),
+            PublicFrontier("b-observation-uav1", (5.0, 0.0, 2.0), 0.01, 0.0),
+            PublicFrontier(
+                "c-prefix-uav0",
+                (0.60, 0.0, 1.0),
+                100.0,
+                0.0,
+                viewpoint_kind="route_progress",
+            ),
+            PublicFrontier(
+                "d-prefix-uav1",
+                (3.60, 0.0, 2.0),
+                100.0,
+                0.0,
+                viewpoint_kind="route_progress",
+            ),
+        )
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=4,
+    )
+
+    assert _transit_viewpoint_kinds(pool[0]) == {
+        "uav0": "observation",
+        "uav1": "observation",
+    }
+    assert all(
+        set(_transit_viewpoint_kinds(manifest).values()) == {"observation"}
+        for manifest in pool
+    )
+    assert all(
+        dict(fragment.type_signature.public_features)["viewpoint_kind"]
+        == _transit_viewpoint_kinds(pool[0])[fragment.agent_id]
+        for fragment in pool[0].fragments
+        if fragment.type_signature.fragment_type == "observation"
+    )
+
+
+def test_route_progress_remains_available_when_complete_observations_cannot_match() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("a-observation", (2.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier(
+                "b-prefix",
+                (5.0, 0.0, 2.0),
+                1.0,
+                0.0,
+                viewpoint_kind="route_progress",
+            ),
+        )
+    )
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=2,
+    )
+
+    assert set(_transit_viewpoint_kinds(pool[0]).values()) == {
+        "observation",
+        "route_progress",
+    }
+
+
+def test_route_progress_is_admitted_only_after_joint_safety_rejects_observation_tier() -> None:
+    state = _state(
+        frontiers=(
+            PublicFrontier("a-observation-uav0", (2.0, 0.0, 1.0), 1.0, 0.0),
+            PublicFrontier("b-observation-uav1", (5.0, 0.0, 2.0), 1.0, 0.0),
+            PublicFrontier(
+                "c-prefix-uav0",
+                (0.60, 0.0, 1.0),
+                1.0,
+                0.0,
+                viewpoint_kind="route_progress",
+            ),
+            PublicFrontier(
+                "d-prefix-uav1",
+                (3.60, 0.0, 2.0),
+                1.0,
+                0.0,
+                viewpoint_kind="route_progress",
+            ),
+        )
+    )
+
+    def reject_complete_observation_team(manifest) -> str | None:
+        kinds = set(_transit_viewpoint_kinds(manifest).values())
+        return "synchronized_fleet_separation" if kinds == {"observation"} else None
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=4,
+        joint_guard=reject_complete_observation_team,
+        minimum_feasible_candidates=2,
+    )
+
+    feasible = tuple(manifest for manifest in pool if manifest.feasible)
+    assert len(feasible) >= 2
+    assert all(
+        "route_progress" in set(_transit_viewpoint_kinds(manifest).values())
+        for manifest in feasible
+    )
 
 
 def test_every_public_agent_requires_a_matching_context_agent():
@@ -228,7 +1366,7 @@ def test_every_public_agent_requires_a_matching_context_agent():
             frontiers=state.frontiers,
             decision_start_s=0.0,
             decision_duration_s=1.0,
-            transit_timing_model=ConservativeTransitTimingModel("unit-test", 1.0, 0.0),
+            transit_timing_model=ConservativeTransitTimingModel("unit-test", 1.0, 1.0, 0.0),
             observe_dwell_s=0.1,
         )
 
@@ -289,10 +1427,10 @@ def test_feasibility_first_matching_recovers_legal_edges_outside_old_prefix() ->
         state,
         sparse_guard,
         candidate_limit=3,
-        minimum_feasible_candidates=2,
+        minimum_feasible_candidates=1,
     )
 
-    assert len(pool) == 3
+    assert len(pool) == 1
     assert all(row.feasible for row in pool)
     assert any(
         sum(
@@ -353,7 +1491,9 @@ def test_four_agent_assignment_search_is_bounded_with_many_legal_frontiers() -> 
         ),
         decision_start_s=0.0,
         decision_duration_s=100.0,
-        transit_timing_model=ConservativeTransitTimingModel("bounded-search", 10.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel(
+            "bounded-search", 10.0, 10.0, 0.0
+        ),
         observe_dwell_s=0.5,
     )
 

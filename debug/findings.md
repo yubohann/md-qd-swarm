@@ -383,6 +383,10 @@ global-access/remaining-prefix lifecycle; if no such edge exists, repair
 public cluster/viewpoint access or sparse-FREE/continuous-clearance support.
 Do not impose a route-length target or relax the `0.50 m` physical threshold.
 
+The retired two-scene route-opportunity plan is not a launch permit. Even if its
+catalog contains an all-active candidate, that only documents an M4 opportunity;
+it cannot override a failed M5 receipt or authorize training collection.
+
 ### Iteration 9: persistent public task identity repair
 
 The active call chain was inspected after the v5/v6 route differential. The
@@ -475,11 +479,13 @@ catalog now retains cached rows, prefers a non-cache row when both describe
 the same frontier, and records `route_guard_cache_hit` for auditability. This
 does not change candidate ranking, safety, execution, reward or metrics.
 
-The immutable follow-up plan is
+The following file is a retired historical follow-up plan (not an active or
+rerunnable collection entry):
 `configs/experiments/hm3d_p07_route_opportunity_smoke_20260806.json`, with
 outputs under `E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\`. M3
-remains open until this run distinguishes a missing team-feasible route from
-a longer route that exists but loses selection.
+remains open; its outputs distinguish a missing team-feasible route from a
+longer route that exists but loses selection, but cannot be reused as training,
+QD, replay or formal-comparison data.
 
 ### Iteration 13: repeated disconnected-component BFS repair
 
@@ -489,12 +495,14 @@ decisions and `39.5167 s` physics time. Its current-code result is stored in
 It is engineering evidence only: it does not close M3, M4, or M5 and is not
 training, QD, replay, or formal-comparison data.
 
-The following `00803` run did not emit a first decision for more than the
-predeclared 20-minute limit after `00626` had completed in the same persistent
-Isaac process. The explicitly interrupted audit is
+The following persistent-process `00803` attempt did not emit a first decision
+for more than the predeclared 20-minute limit after `00626` had completed in
+the same Isaac process. The explicitly interrupted audit is
 `E:\\asset\\hm3d_p0_route_opportunity_smoke_20260806\\00803_wall_limit_interruption_20260806.json`.
-There is no completed `00803` episode result and it must not be represented as
-a failed completed physical episode.
+That attempt has no completed episode result and must not be represented as a
+failed completed physical episode. This statement applies only to that old
+persistent-process attempt; the separate fresh-process 40 s receipt is recorded
+in Iteration 15 below and failed its final observation-timing contract.
 
 Read-only inspection isolated a route-generation scalability defect independent
 of the new route-opportunity catalog. Before final frontier pruning, the runner
@@ -628,3 +636,58 @@ schema is `hm3d-p07-evidence-classification-v4`.
 Regression tests cover both the corrected FAILED status and the legacy hard-coded
 COMPLETE status masking a failed terminal receipt. The latter remains useful for
 engineering diagnosis but is fail-closed for training, QD and formal metrics.
+
+### Iteration 17: cold-start collision-envelope recovery and sorted-frontier fix
+
+The fixed `00626` receipt showed a distinct failure mode: two vehicles were still
+physically safe (`>=0.50 m`) but inside the normal planning envelope (`<0.90 m`),
+and every ordinary joint candidate was rejected. Receipt-backed reversal was not
+available at cold start. The public candidate authority now offers a geometric
+recovery only after ordinary, traffic-reservation, hold and receipt-backed routes
+all fail joint admission. It reuses a current public route only when its guarded
+polyline is monotone non-converging to every stationary neighbour and its endpoint
+increases at least one separation. The runtime guard remains authoritative for
+continuous physical separation and endpoint restoration.
+
+The first implementation used the append position of a synthetic recovery frontier
+as its assignment index. `PublicSearchState` sorts all frontiers by stable ID, so a
+recovery ID beginning with `collision-` could be resolved as an ordinary frontier.
+That was a real candidate-authority bug, caught by the focused tests. The generator
+now stores the synthetic ID and resolves its post-sort index after constructing the
+temporary state. Recovery viewpoints are also accepted by the runner audit whitelist
+while remaining explicitly outside exploration gain, coverage, QD and replay.
+
+Focused validation with the project interpreter:
+
+```text
+C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe -m pytest \\
+  tests\\unit\\test_hm3d_public_baselines.py \\
+  tests\\unit\\test_hm3d_p07_exploration_runner.py
+113 passed
+```
+
+This is a code-contract result, not a P0 pass. A clean fixed `00626` and fresh
+`00803` 40-second PhysX rerun are still required; the current fresh `00803`
+already reached the physical budget but failed its final observation-timing
+contract. Until the clean reruns finish with zero failed fragments and admitted
+observation timing, no recovery receipt may enter formal metrics or training
+data.
+
+### Iteration 18: envelope-recovery artifact boundary
+
+The earlier envelope-recovery artifacts are preserved at
+`E:\\asset\\hm3d_p0_envelope_recovery_20260805\\`:
+
+- `00626_frontier3d_v6_envelope_recovery_p0eligible_r1_seed20260805.json`;
+- `00803_frontier3d_v6_envelope_recovery_p0eligible_r1_seed20260805.json`;
+- `p0_envelope_recovery_evidence_eligibility_audit_20260805.json`.
+
+The audit routes these records to engineering dynamics, coverage diagnostics and
+paired-method diagnostics, but marks formal performance, RL transitions and QD
+history ineligible. The records are not 240-second frozen results. More
+importantly, the per-decision `collision_avoidance_recovery` field is null in
+both episodes: these runs qualified the recovery guard and collected a normal
+route profile, but did not actually execute a recovery action. They must not be
+described as evidence that the recovery path has flown successfully. A future
+forced-deadlock smoke must produce a non-null admitted recovery receipt before
+that claim is made; it will still be excluded from exploration gain and replay.
