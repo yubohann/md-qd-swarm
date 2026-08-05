@@ -16,3 +16,14 @@ route completed with final reference error at most `0.032 m`.  The controller
 does overshoot short routes and extends their arc length, but it did not invent
 the repeated 90--180 degree inter-decision changes: those changes already exist
 in the commanded endpoint sequence.
+
+## H5 eliminated: the video source is not a different flight
+
+The visualization source has a different top-level `runtime_record_sha256` than
+the corresponding compact result because it includes a 10 Hz
+`physics_visualization_trace` and derived visualization fields.  Its scene,
+controller, seed, reset eligibility hash, candidate-pool sequence, six selected
+manifests, six action durations, and mobility metrics match.  More importantly,
+all 24 canonical `(decision, UAV)` `controller_tracking_samples` hashes match
+exactly.  The frame-by-frame tracking evidence therefore describes the flight
+rendered in the MP4 rather than a similarly configured separate run.

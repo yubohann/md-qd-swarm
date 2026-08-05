@@ -16,4 +16,8 @@
 
 - H4: The controller is responsible for the apparent geometry through oscillation or failed tracking.
   - Test: Inspect speed, transit-completed flags, route timing, and deviation from target endpoints. Completion with low speed near segment endpoints and no failure argues against controller oscillation; persistent high-frequency position reversals or endpoint misses would support H4.
-  - Status: partly eliminated as the source of global path reversals; confirmed as a secondary short-route overshoot/settling inefficiency.
+  - Status: eliminated as the source of inter-decision target reversals; confirmed as a secondary but material horizontal short-route overshoot/settling inefficiency.
+
+- H5: The source JSON used by the video is a different execution from the main result JSON, so derived tracking numbers may not describe the rendered trajectory.
+  - Test: Compare scene, reset, controller, candidate sequence, manifest, duration, and canonical per-decision/per-UAV controller telemetry hashes. Any mismatch eliminates use of the detailed trace evidence for this video.
+  - Status: eliminated. The video source contains the same 24 canonical controller-telemetry streams; its distinct run-level hash is due to its added visualization trace and derived record fields.

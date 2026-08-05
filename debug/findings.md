@@ -81,6 +81,34 @@ tail.  The screenshot at `t=39.25 s` is inside that terminal tail, so all four
 markers being almost stationary at that instant is expected under the current
 physical-budget rule, though it is still undesirable for exploration efficiency.
 
+### Iteration 4: video-source identity and route-orientation differential
+
+The source file used by the MP4 has a distinct top-level runtime hash because it
+stores a 10 Hz visualization trace.  It is nevertheless the same physical
+execution as the corresponding compact result: scene, controller, seed, reset,
+candidate sequence, six manifests, six action durations, and all 24 canonical
+controller-telemetry streams are identical.
+
+Grouping the same source's 24 commanded route legs by command orientation gives
+the missing differential result:
+
+- Horizontal: `14.794 m` planned, `14.941 m` reference, `23.647 m` realised
+  PhysX arc (`1.598x` planned); 23 of 24 primitive segments exhibit a measurable
+  reverse projection after crossing the target direction, with `4.324 m` total
+  backwards projection and `3.367 s` total terminal overrun.
+- Mixed: `1.532 m` planned and `2.126 m` realised (`1.387x`).
+- Vertical: `5.151 m` planned and `5.166 m` realised (`1.003x`); no reverse
+  primitive segment and only `0.012 s` terminal overrun.
+
+No horizontal controller sample reported rotor saturation or attitude/yaw
+allocation down-scaling.  Some samples reached the feedback-acceleration and
+tilt limits.  Thus the present evidence falsifies a renderer artifact,
+reference-geometry artifact, and simple actuator-saturation explanation.  It
+supports a short-horizontal-route closed-loop mismatch under the existing
+feedback, tilt, and PhysX dynamics combination.  A fixed-length isolated A/B
+test is still needed before attributing the mismatch to one individual control
+parameter.
+
 ## Root Cause (Confirmed)
 
 The strange-looking trace has a layered, confirmed cause:
@@ -90,13 +118,17 @@ The strange-looking trace has a layered, confirmed cause:
    non-committal: it emits short 6-connected/Manhattan route prefixes and
    allows high-angle target reassignment on every decision.  This is the
    primary source of loops, plus signs, and return motion.
-3. The current SO(3) controller tracks the final pose safely but overshoots
-   short horizontal routes, increasing realised path length and settling time.
+3. The current SO(3) controller tracks the final pose safely but materially
+   overshoots and pulls back on short horizontal routes, increasing realised
+   path length and settling time.  It does not create the global reassignments.
 
 ## Evidence
 
 The reproduction and aggregate values above derive from the immutable source
 record `00803_physx_visual_source_seed20260805.json`, not from the rendered MP4.
+The source's controller telemetry has been canonically matched to the
+corresponding compact result for all 24 decision/UAV streams, so the values
+describe the video flight despite the top-level visualization-record hash.
 The code path responsible for the primary issue is
 `_public_frontiers_from_belief` / `_public_route_progress_points` in
 `scripts/run_hm3d_p07_exploration_episode.py`, plus the bounded
@@ -131,5 +163,6 @@ Run a small, paired route-quality diagnostic on the frozen 00803 reset: keep
 the same controller and all safety margins, compare the current prefix-heavy
 candidate pool with a cluster-observation-first pool, and measure planned
 length, reversal rate, turn count, realised efficiency, moving-agent fraction,
-and coverage.  This isolates the primary hypothesis before any controller
-change.
+and coverage. Then execute fixed short versus long horizontal routes under the
+existing v6 profile and separately record overshoot and pullback. This separates
+the primary candidate problem from controller behavior before changing either.
