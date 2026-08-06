@@ -18,28 +18,44 @@ from aerocity_method.runtime.communication import (
     build_range_los_relay_graph,
 )
 from aerocity_method.runtime.hm3d_belief import (
-    PublicRangeObservationFrameReceipt,
-    PublicRangeRayReceipt,
+    PublicRangeObservationFrameOutcome,
+    PublicRangeRayOutcome,
 )
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import BitcrazeLeeTracker
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import BitcrazeMellingerTracker
 from aerocity_method.runtime.hm3d_cf2x_execution import (
+    BITCRAZE_LEE_CONTROLLER_ID,
+    BITCRAZE_MELLINGER_CONTROLLER_ID,
+    BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+    CF2X_DEFAULT_CONTROLLER_ID,
     CF2X_EXECUTION_BACKEND_ID,
     CF2X_EXECUTION_EVIDENCE_CLASS,
+    CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+    CF2X_MAXIMUM_TILT_RAD,
     CONTACT_HARD_FAIL_N,
     FLIGHT_CLEARANCE_M,
+    HOVER_THRUST_PER_ROTOR_N,
+    WAYPOINT_SETTLE_POSITION_TOLERANCE_M,
     _bounded_rotor_thrust,
     _clear_static_collision_los,
     _controller_tracking_profile,
     _energy_increment_j,
     _euler_xyz_from_quaternion_wxyz,
     _first_static_scene_hit,
+    _minimum_observation_dwell_completed,
     _minimum_time_line_reference,
     _observation_failure_reason,
     _observation_source_identity,
     _path_length_m,
     _rate_limited_yaw_reference_deg,
     _scheduled_observation_completed,
+    _sparse_range_sampling_phase,
     _waypoint_reached,
     _yaw_from_delta,
+)
+from aerocity_method.runtime.range_sensing import LEGACY_SIX_AXIS_PATTERN
+from aerocity_method.runtime.range_sensing import (
+    resolve_public_range_directions,
 )
 from aerocity_method.runtime.hm3d_multicluster import HM3DClusterLayout
 from aerocity_method.runtime.hm3d_team_collaboration import (
@@ -57,8 +73,8 @@ class VectorizedClusterExecutionResult:
     token_hash: str
     samples: tuple[FragmentExecutionSample, ...]
     engineering_diagnostics: dict[str, object]
-    public_range_frames: tuple[PublicRangeObservationFrameReceipt, ...]
-    public_range_receipts: tuple[PublicRangeRayReceipt, ...]
+    public_range_frames: tuple[PublicRangeObservationFrameOutcome, ...]
+    public_range_outcomes: tuple[PublicRangeRayOutcome, ...]
     public_map_sender_ids: tuple[str, ...]
     final_root_positions_m: tuple[Point3, ...]
 
@@ -68,14 +84,14 @@ class VectorizedClusterExecutionResult:
 
 @dataclass(slots=True)
 class PrecomputedClusterExecutionBackend:
-    """Expose a batch result through the existing receipt-ledger interface."""
+    """Expose a batch result through the existing outcome-ledger interface."""
 
     result: VectorizedClusterExecutionResult
     backend_id: str = CF2X_EXECUTION_BACKEND_ID
     evidence_class: str = CF2X_EXECUTION_EVIDENCE_CLASS
     engineering_diagnostics: dict[str, object] = field(init=False)
-    public_range_frames: tuple[PublicRangeObservationFrameReceipt, ...] = field(init=False)
-    public_range_receipts: tuple[PublicRangeRayReceipt, ...] = field(init=False)
+    public_range_frames: tuple[PublicRangeObservationFrameOutcome, ...] = field(init=False)
+    public_range_outcomes: tuple[PublicRangeRayOutcome, ...] = field(init=False)
     public_map_sender_ids: tuple[str, ...] = field(init=False)
     final_root_positions_m: tuple[Point3, ...] = field(init=False)
     last_execution_samples: tuple[FragmentExecutionSample, ...] = field(init=False)
@@ -84,7 +100,7 @@ class PrecomputedClusterExecutionBackend:
     def __post_init__(self) -> None:
         self.engineering_diagnostics = self.result.engineering_diagnostics
         self.public_range_frames = self.result.public_range_frames
-        self.public_range_receipts = self.result.public_range_receipts
+        self.public_range_outcomes = self.result.public_range_outcomes
         self.public_map_sender_ids = self.result.public_map_sender_ids
         self.final_root_positions_m = self.result.final_root_positions_m
         self.last_execution_samples = self.result.samples
@@ -134,8 +150,9 @@ class _ClusterRuntime:
     last_sensor_timestamp_s: list[float | None]
     last_sensor_source_id: list[str | None]
     sensor_frames_by_agent: list[int]
-    public_range_frames: list[PublicRangeObservationFrameReceipt]
-    public_range_receipts: list[PublicRangeRayReceipt]
+    range_frames_by_phase: dict[str, int]
+    public_range_frames: list[PublicRangeObservationFrameOutcome]
+    public_range_outcomes: list[PublicRangeRayOutcome]
     source_observation_ids_by_agent: dict[str, list[str]]
     message_queue: RelayMessageQueue
     relay_measurement_count: int = 0
@@ -189,9 +206,15 @@ class IsaacCF2XVectorizedExecutionBackend:
     communication_loss_probability: float = 0.0
     communication_update_hz: float = 10.0
     sparse_range_update_hz: float = 10.0
+    sparse_range_directions: tuple[tuple[float, float, float], ...] = field(
+        default_factory=lambda: resolve_public_range_directions(LEGACY_SIX_AXIS_PATTERN)
+    )
+    sparse_range_max_m: float = 20.0
     communication_message_ttl_s: float = 0.5
     minimum_observation_dwell_s: float = 1.0
+    event_driven_action_completion: bool = True
     calibration_timeout_probe_s: float | None = None
+    controller_id: str = CF2X_DEFAULT_CONTROLLER_ID
     agent_order: tuple[str, ...] = ("uav0", "uav1", "uav2", "uav3")
 
     def _world_graph(self, positions_w: list[Point3]) -> RelayGraphSnapshot:
@@ -254,8 +277,9 @@ class IsaacCF2XVectorizedExecutionBackend:
             last_sensor_timestamp_s=[None for _ in routes],
             last_sensor_source_id=[None for _ in routes],
             sensor_frames_by_agent=[0 for _ in routes],
+            range_frames_by_phase={"transit": 0, "dwell": 0},
             public_range_frames=[],
-            public_range_receipts=[],
+            public_range_outcomes=[],
             source_observation_ids_by_agent={agent_id: [] for agent_id in self.agent_order},
             message_queue=RelayMessageQueue(
                 self.agent_order,
@@ -322,7 +346,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             "state_and_contact_readback": 0.0,
             "cluster_accounting_and_sparse_range": 0.0,
             "final_communication": 0.0,
-            "cluster_receipt_finalization": 0.0,
+            "cluster_outcome_finalization": 0.0,
         }
         phase_started = time.perf_counter()
         if len(manifests) != self.layout.cluster_count or len(tokens) != self.layout.cluster_count:
@@ -331,6 +355,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             raise ValueError("vectorized robot instance count does not match the cluster layout")
         if self.agent_order != tuple(f"uav{index}" for index in range(self.layout.fleet_size)):
             raise ValueError("vectorized agent order must match the formal four-CF2X fleet")
+        _controller_tracking_profile(self.controller_id, physics_dt_s=float(self.sim.cfg.dt))
         for name, value in (
             ("communication_update_hz", self.communication_update_hz),
             ("sparse_range_update_hz", self.sparse_range_update_hz),
@@ -347,11 +372,25 @@ class IsaacCF2XVectorizedExecutionBackend:
             raise ValueError("lockstep clusters must use the same physical decision duration")
         execution_deadline_s = runtimes[0].execution_deadline_s
         if any(
-            not math.isclose(row.execution_deadline_s, execution_deadline_s)
-            for row in runtimes[1:]
+            not math.isclose(row.execution_deadline_s, execution_deadline_s) for row in runtimes[1:]
         ):
             raise ValueError("lockstep clusters must use the same execution deadline")
         dt_s = float(self.sim.cfg.dt)
+        controller_mass_kg = (HOVER_THRUST_PER_ROTOR_N * float(self.robot.num_thrusters)) / 9.81
+        if self.controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+            controller = BitcrazeLeeTracker(
+                mass_kg=controller_mass_kg,
+                dt_s=dt_s,
+                maximum_feedback_acceleration_mps2=CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+                maximum_tilt_rad=CF2X_MAXIMUM_TILT_RAD,
+            )
+        elif self.controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+            controller = BitcrazeMellingerTracker(
+                mass_kg=controller_mass_kg,
+                dt_s=1.0 / BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+            )
+        else:
+            controller = None
         maximum_steps = max(1, math.floor(execution_deadline_s / dt_s))
         final_physics_timestamp_s = maximum_steps * dt_s
         communication_interval_s = 1.0 / self.communication_update_hz
@@ -369,14 +408,11 @@ class IsaacCF2XVectorizedExecutionBackend:
             )
 
         positions_w = initial_world
-        _, _, initial_yaw_rad = _euler_xyz_from_quaternion_wxyz(
-            self.robot.data.root_quat_w
-        )
-        heading_references_deg = (
-            torch.rad2deg(initial_yaw_rad).detach().cpu().tolist()
-        )
+        _, _, initial_yaw_rad = _euler_xyz_from_quaternion_wxyz(self.robot.data.root_quat_w)
+        heading_references_deg = torch.rad2deg(initial_yaw_rad).detach().cpu().tolist()
         previous_linear_velocity = self.robot.data.root_lin_vel_w.detach().clone()
         wall_seconds["batch_setup"] += time.perf_counter() - phase_started
+        completed_steps = maximum_steps
         for step in range(1, maximum_steps + 1):
             phase_started = time.perf_counter()
             reference_position_world: list[Point3] = []
@@ -404,9 +440,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                             self.layout.to_world(cluster_id, reference.position_m)
                         )
                         reference_velocity_world.append(reference.velocity_mps)
-                        reference_acceleration_world.append(
-                            reference.acceleration_mps2
-                        )
+                        reference_acceleration_world.append(reference.acceleration_mps2)
                     else:
                         reference_position_world.append(
                             self.layout.to_world(cluster_id, tuple(destination_local))
@@ -419,9 +453,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                         destination_local[1] - runtime.transit_traces[index][-1][1],
                     )
                     target_heading_deg = (
-                        _yaw_from_delta(
-                            runtime.transit_traces[index][-1], destination_local
-                        )
+                        _yaw_from_delta(runtime.transit_traces[index][-1], destination_local)
                         if horizontal_delta_m > 1.0e-9
                         else heading_references_deg[flat_index]
                     )
@@ -449,6 +481,8 @@ class IsaacCF2XVectorizedExecutionBackend:
                     dtype=torch.float32,
                 ),
                 headings,
+                controller=controller,
+                dt_s=dt_s,
             )
             self.robot.set_thrust_target(thrust)
             self.robot.write_data_to_sim()
@@ -478,9 +512,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                 torch.linalg.norm(self.contact.data.net_forces_w, dim=-1).max(dim=1).values
             )
             thrust_rows = thrust.detach().cpu().tolist()
-            wall_seconds["state_and_contact_readback"] += (
-                time.perf_counter() - phase_started
-            )
+            wall_seconds["state_and_contact_readback"] += time.perf_counter() - phase_started
 
             phase_started = time.perf_counter()
             for cluster_id, runtime in enumerate(runtimes):
@@ -490,9 +522,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                     or timestamp_s - runtime.last_communication_measurement_s + 1.0e-12
                     >= communication_interval_s
                 ):
-                    self._record_graph(
-                        runtime, timestamp_s, world_rows, communication_interval_s
-                    )
+                    self._record_graph(runtime, timestamp_s, world_rows, communication_interval_s)
                 local_rows = local_by_cluster[cluster_id]
                 for agent_index, position_local in enumerate(local_rows):
                     flat_index = self.layout.flat_agent_index(cluster_id, agent_index)
@@ -526,9 +556,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                     if collided and runtime.first_collision_step[agent_index] is None:
                         runtime.first_collision_step[agent_index] = step
                         runtime.first_collision_position[agent_index] = position_local
-                        runtime.first_collision_waypoint[agent_index] = tuple(
-                            destination_local
-                        )
+                        runtime.first_collision_waypoint[agent_index] = tuple(destination_local)
                     if runtime.transit_end_s[agent_index] is None:
                         runtime.transit_traces[agent_index].append(position_local)
                         runtime.transit_contact[agent_index] |= collided
@@ -539,13 +567,14 @@ class IsaacCF2XVectorizedExecutionBackend:
                         waypoint = transit.path[runtime.waypoint_index[agent_index]]
                         error_m = math.dist(position_local, waypoint)
                         speed_mps = float(linear_speeds[flat_index].item())
-                        final_waypoint = runtime.waypoint_index[agent_index] + 1 == len(
-                            transit.path
-                        )
+                        # Keep vectorized execution identical to the single-PhysX
+                        # executor: every rest-to-rest segment settles before the
+                        # next waypoint receives a new reference.
+                        waypoint_requires_settle = True
                         if _waypoint_reached(
                             error_m=error_m,
                             speed_mps=speed_mps,
-                            is_final=final_waypoint,
+                            requires_settle=waypoint_requires_settle,
                             arrival_tolerance_m=self.arrival_tolerance_m,
                         ):
                             runtime.waypoint_transitions[agent_index].append(
@@ -553,9 +582,14 @@ class IsaacCF2XVectorizedExecutionBackend:
                                     "waypoint_index": runtime.waypoint_index[agent_index],
                                     "timestamp_s": timestamp_s,
                                     "position_m": position_local,
-                                    "error_m": error_m,
-                                    "speed_mps": speed_mps,
-                                    "stop_required": final_waypoint,
+                                "error_m": error_m,
+                                "speed_mps": speed_mps,
+                                "stop_required": waypoint_requires_settle,
+                                "position_tolerance_m": (
+                                    WAYPOINT_SETTLE_POSITION_TOLERANCE_M
+                                    if waypoint_requires_settle
+                                    else self.arrival_tolerance_m
+                                ),
                                 }
                             )
                             if runtime.waypoint_index[agent_index] + 1 < len(transit.path):
@@ -573,27 +607,37 @@ class IsaacCF2XVectorizedExecutionBackend:
                         if collided or out_of_bounds:
                             runtime.failed[agent_index] = True
                             continue
-                        if _scheduled_observation_completed(
-                            timestamp_s=timestamp_s,
-                            planned_end_s=observe.planned_end,
-                            actual_start_s=runtime.observation_start_s[agent_index],
-                            minimum_dwell_s=self.minimum_observation_dwell_s,
-                            final_physics_timestamp_s=final_physics_timestamp_s,
-                        ):
+                        observation_completed = (
+                            _minimum_observation_dwell_completed(
+                                timestamp_s=timestamp_s,
+                                actual_start_s=runtime.observation_start_s[agent_index],
+                                minimum_dwell_s=self.minimum_observation_dwell_s,
+                            )
+                            if self.event_driven_action_completion
+                            else _scheduled_observation_completed(
+                                timestamp_s=timestamp_s,
+                                planned_end_s=observe.planned_end,
+                                actual_start_s=runtime.observation_start_s[agent_index],
+                                minimum_dwell_s=self.minimum_observation_dwell_s,
+                                final_physics_timestamp_s=final_physics_timestamp_s,
+                            )
+                        )
+                        if observation_completed:
                             runtime.observation_end_s[agent_index] = timestamp_s
 
                 for agent_index, position_local in enumerate(local_rows):
-                    if (
-                        runtime.observation_start_s[agent_index] is None
-                        or runtime.observation_end_s[agent_index] is not None
-                        or runtime.failed[agent_index]
-                    ):
+                    sampling_phase = _sparse_range_sampling_phase(
+                        transit_completed=runtime.transit_end_s[agent_index] is not None,
+                        observation_completed=runtime.observation_end_s[agent_index] is not None,
+                        failed=runtime.failed[agent_index],
+                        reservation_waiting=False,
+                    )
+                    if sampling_phase is None:
                         continue
                     previous_s = runtime.last_sensor_timestamp_s[agent_index]
                     if (
                         previous_s is not None
-                        and timestamp_s - previous_s + 1.0e-12
-                        < 1.0 / self.sparse_range_update_hz
+                        and timestamp_s - previous_s + 1.0e-12 < 1.0 / self.sparse_range_update_hz
                     ):
                         continue
                     transit, observe = runtime.routes[agent_index]
@@ -605,18 +649,9 @@ class IsaacCF2XVectorizedExecutionBackend:
                         self.layout.flat_agent_index(cluster_id, agent_index)
                     ]
                     valid_ray_count = 0
-                    for direction_index, direction in enumerate(
-                        (
-                            (1.0, 0.0, 0.0),
-                            (-1.0, 0.0, 0.0),
-                            (0.0, 1.0, 0.0),
-                            (0.0, -1.0, 0.0),
-                            (0.0, 0.0, 1.0),
-                            (0.0, 0.0, -1.0),
-                        )
-                    ):
+                    for direction_index, direction in enumerate(self.sparse_range_directions):
                         target_world_ray = tuple(
-                            position_world[axis] + direction[axis] * 20.0
+                            position_world[axis] + direction[axis] * self.sparse_range_max_m
                             for axis in range(3)
                         )
                         hit = _first_static_scene_hit(
@@ -626,16 +661,19 @@ class IsaacCF2XVectorizedExecutionBackend:
                             endpoint_margin_m=0.0,
                         )
                         hit_occupied = bool(hit is not None and hit.get("hit", False))
-                        distance_m = float(hit.get("distance", 20.0)) if hit_occupied else 20.0
+                        distance_m = (
+                            float(hit.get("distance", self.sparse_range_max_m))
+                            if hit_occupied
+                            else self.sparse_range_max_m
+                        )
                         if not math.isfinite(distance_m) or distance_m <= 0.02:
                             continue
                         valid_ray_count += 1
                         endpoint_local = tuple(
-                            position_local[axis] + direction[axis] * distance_m
-                            for axis in range(3)
+                            position_local[axis] + direction[axis] * distance_m for axis in range(3)
                         )
-                        runtime.public_range_receipts.append(
-                            PublicRangeRayReceipt(
+                        runtime.public_range_outcomes.append(
+                            PublicRangeRayOutcome(
                                 observation_id=f"{source_id}-ray{direction_index}",
                                 agent_id=observe.agent_id,
                                 timestamp_s=timestamp_s,
@@ -647,7 +685,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                     if valid_ray_count == 0:
                         continue
                     runtime.public_range_frames.append(
-                        PublicRangeObservationFrameReceipt(
+                        PublicRangeObservationFrameOutcome(
                             observation_frame_id=source_id,
                             agent_id=observe.agent_id,
                             timestamp_s=timestamp_s,
@@ -659,11 +697,23 @@ class IsaacCF2XVectorizedExecutionBackend:
                     runtime.last_sensor_timestamp_s[agent_index] = timestamp_s
                     runtime.last_sensor_source_id[agent_index] = source_id
                     runtime.sensor_frames_by_agent[agent_index] += 1
+                    runtime.range_frames_by_phase[sampling_phase] += 1
             wall_seconds["cluster_accounting_and_sparse_range"] += (
                 time.perf_counter() - phase_started
             )
+            if self.event_driven_action_completion and all(
+                all(
+                    failed or observation_end is not None
+                    for failed, observation_end in zip(
+                        runtime.failed, runtime.observation_end_s, strict=True
+                    )
+                )
+                for runtime in runtimes
+            ):
+                completed_steps = step
+                break
 
-        final_timestamp_s = maximum_steps * dt_s
+        final_timestamp_s = completed_steps * dt_s
         phase_started = time.perf_counter()
         for cluster_id, runtime in enumerate(runtimes):
             final_world_rows = list(positions_w[self.layout.cluster_slice(cluster_id)])
@@ -685,12 +735,11 @@ class IsaacCF2XVectorizedExecutionBackend:
                 runtime,
                 self.layout.local_team_from_flat_world(cluster_id, positions_w),
                 communication_interval_s,
+                final_timestamp_s=final_timestamp_s,
             )
             for cluster_id, runtime in enumerate(runtimes)
         )
-        wall_seconds["cluster_receipt_finalization"] += (
-            time.perf_counter() - phase_started
-        )
+        wall_seconds["cluster_outcome_finalization"] += time.perf_counter() - phase_started
         execute_total_s = time.perf_counter() - execution_wall_started
         timing = {
             "schema_version": "isaac-cf2x-vectorized-wall-clock-v1",
@@ -698,7 +747,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             "cluster_count": self.layout.cluster_count,
             "fleet_size_per_cluster": self.layout.fleet_size,
             "total_agent_count": self.layout.total_agent_count,
-            "physics_step_count": maximum_steps,
+            "physics_step_count": completed_steps,
             "physics_dt_s": dt_s,
             "physical_horizon_s": final_timestamp_s,
             "phase_seconds": wall_seconds,
@@ -725,15 +774,15 @@ class IsaacCF2XVectorizedExecutionBackend:
         runtime: _ClusterRuntime,
         final_positions_local: tuple[Point3, ...],
         communication_interval_s: float,
+        *,
+        final_timestamp_s: float,
     ) -> VectorizedClusterExecutionResult:
         if runtime.last_relay_graph is None:
             raise RuntimeError("vectorized cluster produced no relay telemetry")
         clearance_by_agent: dict[str, dict[str, object]] = {}
         minimum_clearances: list[float] = []
         for index, (transit, _) in enumerate(runtime.routes):
-            trace = tuple(
-                runtime.transit_traces[index] + runtime.observation_traces[index]
-            )
+            trace = tuple(runtime.transit_traces[index] + runtime.observation_traces[index])
             distances = self.static_clearance_oracle.exact_static_distances_m(trace)
             minimum_index = min(range(len(distances)), key=distances.__getitem__)
             minimum_m = distances[minimum_index]
@@ -753,9 +802,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             transit_completed = runtime.transit_end_s[index] is not None
             common = {
                 "static_clearance_contract_violation": bool(
-                    clearance_by_agent[transit.agent_id][
-                        "static_clearance_contract_violation"
-                    ]
+                    clearance_by_agent[transit.agent_id]["static_clearance_contract_violation"]
                 ),
                 "minimum_clearance_m": minimum_clearances[index],
                 "communication_connected_at_every_telemetry_tick": (
@@ -767,9 +814,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                     planned_fragment_hash=transit.digest,
                     executed=True,
                     actual_start_s=transit.planned_start,
-                    actual_end_s=(
-                        runtime.transit_end_s[index] or runtime.execution_deadline_s
-                    ),
+                    actual_end_s=(runtime.transit_end_s[index] or runtime.execution_deadline_s),
                     command_path_m=transit.path,
                     actual_path_m=transit_trace,
                     execution_trace_hash=canonical_sha256(transit_trace),
@@ -810,11 +855,9 @@ class IsaacCF2XVectorizedExecutionBackend:
                     FragmentExecutionSample(
                         planned_fragment_hash=observe.digest,
                         executed=True,
-                        actual_start_s=runtime.observation_start_s[index]
-                        or observe.planned_start,
+                        actual_start_s=runtime.observation_start_s[index] or observe.planned_start,
                         actual_end_s=(
-                            runtime.observation_end_s[index]
-                            or runtime.execution_deadline_s
+                            runtime.observation_end_s[index] or runtime.execution_deadline_s
                         ),
                         command_path_m=observe.path,
                         actual_path_m=observation_trace or (observe.path[0],),
@@ -860,9 +903,7 @@ class IsaacCF2XVectorizedExecutionBackend:
         for sender_id in senders:
             runtime.message_queue.publish(
                 RelayMessage(
-                    message_id=(
-                        f"map-segment-{runtime.manifest.manifest_hash[:12]}-{sender_id}"
-                    ),
+                    message_id=(f"map-segment-{runtime.manifest.manifest_hash[:12]}-{sender_id}"),
                     sender_id=sender_id,
                     source_timestamp_s=runtime.execution_deadline_s,
                     payload_digest=canonical_sha256(
@@ -881,9 +922,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             + self.communication_base_latency_s
             + self.communication_per_hop_latency_s * max(1, len(self.agent_order) - 1)
         )
-        runtime.message_queue.advance(
-            timestamp_s=boundary_s, graph=runtime.last_relay_graph
-        )
+        runtime.message_queue.advance(timestamp_s=boundary_s, graph=runtime.last_relay_graph)
         runtime.message_queue.finalize_episode(timestamp_s=boundary_s)
         public_map_sender_ids = {
             fusion_agent_id for sender_id in senders if sender_id == fusion_agent_id
@@ -935,9 +974,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             "relay_connected_telemetry_sample_fraction": (
                 runtime.relay_fully_connected_count / runtime.relay_measurement_count
             ),
-            "longest_sampled_disconnected_duration_s": (
-                runtime.longest_disconnected_duration_s
-            ),
+            "longest_sampled_disconnected_duration_s": (runtime.longest_disconnected_duration_s),
             "partition_event_count": runtime.partition_event_count,
             "reconnection_count": runtime.reconnection_count,
             "mean_direct_link_count": (
@@ -970,9 +1007,7 @@ class IsaacCF2XVectorizedExecutionBackend:
         }
         roles_by_agent = {
             transit.agent_id: str(
-                dict(transit.type_signature.public_features).get(
-                    "assignment_role", "explore"
-                )
+                dict(transit.type_signature.public_features).get("assignment_role", "explore")
             )
             for transit, _ in runtime.routes
         }
@@ -991,28 +1026,36 @@ class IsaacCF2XVectorizedExecutionBackend:
             "evidence_class": CF2X_EXECUTION_EVIDENCE_CLASS,
             "token_authorization_duration_s": runtime.token.duration,
             "execution_deadline_s": runtime.execution_deadline_s,
-            "calibration_only_timeout_probe": (
-                self.calibration_timeout_probe_s is not None
-            ),
+            "execution_elapsed_physics_s": final_timestamp_s,
+            "calibration_only_timeout_probe": (self.calibration_timeout_probe_s is not None),
             "contact_hard_fail_n": CONTACT_HARD_FAIL_N,
-            "controller_tracking": _controller_tracking_profile(),
+            "action_completion_mode": (
+                "event_driven_all_cluster_routes_completed_plus_minimum_dwell"
+                if self.event_driven_action_completion
+                else "legacy_planned_fragment_boundary_lockstep"
+            ),
+            "controller_tracking": _controller_tracking_profile(
+                self.controller_id,
+                physics_dt_s=float(self.sim.cfg.dt),
+            ),
             "team_trajectory_diversity": team_trajectory_diversity.to_dict(),
             "static_trace_clearance": static_trace_clearance,
             "communication": communication,
             "message_delivery": delivery,
-            "sparse_range_receipts": {
+            "sparse_range_outcomes": {
                 "profile_id": "sparse-range-3d-vfov90",
                 "update_hz": self.sparse_range_update_hz,
                 "source_observation_frame_count": len(runtime.public_range_frames),
                 "frames_by_agent": dict(
                     zip(self.agent_order, runtime.sensor_frames_by_agent, strict=True)
                 ),
-                "receipt_hash": canonical_sha256(
+                "frames_by_phase": dict(runtime.range_frames_by_phase),
+                "outcome_hash": canonical_sha256(
                     [row.to_dict() for row in runtime.public_range_frames]
                 ),
-                "ray_receipt_count": len(runtime.public_range_receipts),
-                "ray_receipt_hash": canonical_sha256(
-                    [row.to_dict() for row in runtime.public_range_receipts]
+                "ray_outcome_count": len(runtime.public_range_outcomes),
+                "ray_outcome_hash": canonical_sha256(
+                    [row.to_dict() for row in runtime.public_range_outcomes]
                 ),
             },
             "agents": [
@@ -1032,9 +1075,7 @@ class IsaacCF2XVectorizedExecutionBackend:
                         runtime.first_collision_waypoint[index]
                     ),
                     "maximum_contact_force_n": runtime.maximum_contact_force_n[index],
-                    "maximum_linear_speed_mps": (
-                        runtime.maximum_linear_speed_mps[index]
-                    ),
+                    "maximum_linear_speed_mps": (runtime.maximum_linear_speed_mps[index]),
                     "maximum_linear_acceleration_mps2": (
                         runtime.maximum_linear_acceleration_mps2[index]
                     ),
@@ -1043,6 +1084,9 @@ class IsaacCF2XVectorizedExecutionBackend:
                     "observation_collision": runtime.observation_contact[index],
                     "observation_out_of_bounds": runtime.observation_oob[index],
                     "minimum_static_mesh_clearance_m": minimum_clearances[index],
+                    "minimum_clearance_position_m": clearance_by_agent[
+                        self.agent_order[index]
+                    ]["minimum_clearance_position_m"],
                     "static_clearance_contract_required_m": FLIGHT_CLEARANCE_M,
                     "static_clearance_contract_violation": bool(
                         clearance_by_agent[self.agent_order[index]][
@@ -1081,7 +1125,7 @@ class IsaacCF2XVectorizedExecutionBackend:
             samples=tuple(samples),
             engineering_diagnostics=diagnostics,
             public_range_frames=tuple(runtime.public_range_frames),
-            public_range_receipts=tuple(runtime.public_range_receipts),
+            public_range_outcomes=tuple(runtime.public_range_outcomes),
             public_map_sender_ids=tuple(sorted(public_map_sender_ids)),
             final_root_positions_m=final_positions_local,
         )

@@ -1,8 +1,8 @@
-"""Receipt-grounded QD descriptors and richness audits for HM3D exploration.
+"""Outcome-grounded QD descriptors and richness audits for HM3D exploration.
 
 The descriptor deliberately contains behaviour, not outcome quality.  Every
 input is available to the method after execution: applied trajectories and
-public sparse-range receipts.  Evaluator mesh, ESDF and denominator voxels are
+public sparse-range outcomes.  Evaluator mesh, ESDF and denominator voxels are
 not accepted here.
 """
 
@@ -29,13 +29,13 @@ from aerocity_method.contracts.io import (
     require_sha256,
 )
 from aerocity_method.contracts.models import CandidateFragmentManifest
-from aerocity_method.runtime.hm3d_belief import PublicRangeRayReceipt, SparseVoxelBelief
+from aerocity_method.runtime.hm3d_belief import PublicRangeRayOutcome, SparseVoxelBelief
 
 Point3 = tuple[float, float, float]
 VoxelKey = tuple[int, int, int]
 
-HM3D_REALISED_QD_SCHEMA_VERSION = "hm3d-receipt-grounded-qd-v5"
-HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION = "hm3d-receipt-qd-feature-vector-v1"
+HM3D_REALISED_QD_SCHEMA_VERSION = "hm3d-outcome-grounded-qd-v5"
+HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION = "hm3d-outcome-qd-feature-vector-v1"
 HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION = "hm3d-public-exploration-need-v1"
 HM3D_REALISED_QD_ARCHIVE_SPEC = ArchiveSpec(
     (
@@ -46,10 +46,10 @@ HM3D_REALISED_QD_ARCHIVE_SPEC = ArchiveSpec(
 )
 # A 4 x 4 x 4 grid has 64 nominal cells.  Six occupied cells only establish
 # that an archive is not constant; they do not give an online selector enough
-# independent receipt modes to claim a repertoire.  These floors are fixed
+# independent outcome modes to claim a repertoire.  These floors are fixed
 # before validation and deliberately describe admission, not performance.
-MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION = 6
-MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION = 12
+MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION = 6
+MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION = 12
 MINIMUM_REALISED_QD_JOINT_CELLS = 6
 MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS = 4.0
 MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION = 0.90
@@ -196,7 +196,7 @@ class PublicExplorationNeed:
     duplicate_observation_deficit: float
     source_public_belief_sha256: str
     source_agent_footprints_sha256: str
-    source_public_receipt_count: int
+    source_public_outcome_count: int
     schema_version: str = HM3D_PUBLIC_EXPLORATION_NEED_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -209,11 +209,11 @@ class PublicExplorationNeed:
         require_sha256(self.source_public_belief_sha256, "public need belief hash")
         require_sha256(self.source_agent_footprints_sha256, "public need footprint hash")
         if (
-            not isinstance(self.source_public_receipt_count, int)
-            or isinstance(self.source_public_receipt_count, bool)
-            or self.source_public_receipt_count < 0
+            not isinstance(self.source_public_outcome_count, int)
+            or isinstance(self.source_public_outcome_count, bool)
+            or self.source_public_outcome_count < 0
         ):
-            raise ValueError("public need receipt count must be a non-negative integer")
+            raise ValueError("public need outcome count must be a non-negative integer")
 
     @property
     def values(self) -> tuple[float, float, float]:
@@ -259,7 +259,7 @@ class PublicExplorationNeed:
             "minimum_active_strength": MINIMUM_PUBLIC_EXPLORATION_NEED_STRENGTH,
             "source_public_belief_sha256": self.source_public_belief_sha256,
             "source_agent_footprints_sha256": self.source_agent_footprints_sha256,
-            "source_public_receipt_count": self.source_public_receipt_count,
+            "source_public_outcome_count": self.source_public_outcome_count,
         }
 
 
@@ -274,7 +274,7 @@ def public_exploration_need_from_public_belief(
     """Derive a current QD demand vector without evaluator-side geometry.
 
     ``belief`` and per-agent voxel sets are both reconstructed from delivered
-    sparse-range receipts.  No scene mesh, ESDF, floor annotation, target, or
+    sparse-range outcomes.  No scene mesh, ESDF, floor annotation, target, or
     remaining-free-volume denominator appears in this calculation.  The
     result is intentionally conservative: an absent public observation gives
     a high deficit, while already broad, non-overlapping public evidence makes
@@ -344,7 +344,7 @@ def public_exploration_need_from_public_belief(
         duplicate_observation_deficit=duplicate_deficit,
         source_public_belief_sha256=belief.content_sha256,
         source_agent_footprints_sha256=footprint_hash,
-        source_public_receipt_count=belief.receipt_count,
+        source_public_outcome_count=belief.outcome_count,
     )
 
 
@@ -418,10 +418,10 @@ def _per_agent_public_free_voxels(
     *,
     scene_id: str,
     agent_ids: Sequence[str],
-    range_receipts: Sequence[PublicRangeRayReceipt],
+    range_outcomes: Sequence[PublicRangeRayOutcome],
     resolution_m: float,
 ) -> tuple[tuple[str, ...], dict[str, SparseVoxelBelief], dict[str, frozenset[VoxelKey]]]:
-    """Reconstruct each agent's free voxels solely from delivered public receipts."""
+    """Reconstruct each agent's free voxels solely from delivered public outcomes."""
 
     require_identifier(scene_id, "scene_id")
     ids = tuple(sorted(set(agent_ids)))
@@ -433,10 +433,10 @@ def _per_agent_public_free_voxels(
     if resolution <= 0.0:
         raise ValueError("resolution_m must be positive")
     beliefs = {agent_id: SparseVoxelBelief(scene_id, agent_id, resolution) for agent_id in ids}
-    for receipt in range_receipts:
-        if receipt.agent_id not in beliefs:
-            raise ValueError("range receipt belongs to an unknown QD agent")
-        beliefs[receipt.agent_id].integrate_ray(receipt)
+    for outcome in range_outcomes:
+        if outcome.agent_id not in beliefs:
+            raise ValueError("range outcome belongs to an unknown QD agent")
+        beliefs[outcome.agent_id].integrate_ray(outcome)
     return (
         ids,
         beliefs,
@@ -445,8 +445,8 @@ def _per_agent_public_free_voxels(
 
 
 @dataclass(frozen=True, slots=True)
-class ReceiptQDFeatureVector:
-    """All pre-registered receipt-only candidates for the three QD axes.
+class OutcomeQDFeatureVector:
+    """All pre-registered outcome-only candidates for the three QD axes.
 
     This is deliberately a *diagnostic feature vector*, not a four- or
     five-dimensional archive.  Calibration may compare the fixed three-axis
@@ -463,7 +463,7 @@ class ReceiptQDFeatureVector:
 
     def __post_init__(self) -> None:
         if self.schema_version != HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION:
-            raise ValueError("unsupported receipt-QD feature-vector schema")
+            raise ValueError("unsupported outcome-QD feature-vector schema")
         for name in (
             "vertical_motion_ratio",
             "public_vertical_observation_span",
@@ -484,7 +484,7 @@ class ReceiptQDFeatureVector:
             "public_unique_contribution_balance",
             "public_observation_complementarity",
         }:
-            raise ValueError(f"unknown receipt-QD feature: {name}")
+            raise ValueError(f"unknown outcome-QD feature: {name}")
         return float(getattr(self, name))
 
     def to_dict(self) -> dict[str, object]:
@@ -498,7 +498,7 @@ class ReceiptQDFeatureVector:
         }
 
     @classmethod
-    def from_dict(cls, payload: Mapping[str, object]) -> ReceiptQDFeatureVector:
+    def from_dict(cls, payload: Mapping[str, object]) -> OutcomeQDFeatureVector:
         return cls(
             vertical_motion_ratio=payload.get("vertical_motion_ratio"),  # type: ignore[arg-type]
             public_vertical_observation_span=payload.get(  # type: ignore[arg-type]
@@ -516,7 +516,7 @@ class ReceiptQDFeatureVector:
 
 
 def descriptor_values_for_qd_family(
-    features: ReceiptQDFeatureVector, family_id: str
+    features: OutcomeQDFeatureVector, family_id: str
 ) -> tuple[float, float, float]:
     """Return one pre-registered three-axis descriptor family.
 
@@ -528,19 +528,19 @@ def descriptor_values_for_qd_family(
     for registered_family_id, axis_names in HM3D_QD_DESCRIPTOR_FAMILIES:
         if family_id == registered_family_id:
             return tuple(features.value(name) for name in axis_names)  # type: ignore[return-value]
-    raise ValueError(f"unsupported receipt-QD descriptor family: {family_id}")
+    raise ValueError(f"unsupported outcome-QD descriptor family: {family_id}")
 
 
-def receipt_qd_feature_vector_from_public_receipts(
+def outcome_qd_feature_vector_from_public_outcomes(
     *,
     scene_id: str,
     agent_ids: Sequence[str],
     applied_paths_by_agent: Mapping[str, Sequence[Sequence[float]]],
-    range_receipts: Sequence[PublicRangeRayReceipt],
+    range_outcomes: Sequence[PublicRangeRayOutcome],
     resolution_m: float,
     spatial_reference_m: float,
-) -> ReceiptQDFeatureVector:
-    """Measure all pre-registered descriptor candidates from public receipts.
+) -> OutcomeQDFeatureVector:
+    """Measure all pre-registered descriptor candidates from public outcomes.
 
     ``vertical_motion_ratio`` exposes realised climbing effort, while
     ``public_vertical_observation_span`` requires that execution actually
@@ -556,7 +556,7 @@ def receipt_qd_feature_vector_from_public_receipts(
     require_identifier(scene_id, "scene_id")
     ids = tuple(sorted(set(agent_ids)))
     if not ids:
-        raise ValueError("receipt-QD features require at least one agent")
+        raise ValueError("outcome-QD features require at least one agent")
     for agent_id in ids:
         require_identifier(agent_id, "agent_id")
         if agent_id not in applied_paths_by_agent:
@@ -587,7 +587,7 @@ def receipt_qd_feature_vector_from_public_receipts(
     _, beliefs, per_agent_free = _per_agent_public_free_voxels(
         scene_id=scene_id,
         agent_ids=ids,
-        range_receipts=range_receipts,
+        range_outcomes=range_outcomes,
         resolution_m=resolution,
     )
     centers_by_agent = {
@@ -638,7 +638,7 @@ def receipt_qd_feature_vector_from_public_receipts(
                 continue
             union = left | right
             complementarity.append(0.0 if not union else 1.0 - len(left & right) / len(union))
-    return ReceiptQDFeatureVector(
+    return OutcomeQDFeatureVector(
         vertical_motion_ratio=vertical_motion_ratio,
         public_vertical_observation_span=_clamp_unit(vertical_span / spatial_reference),
         team_spatial_dispersion=_clamp_unit(mean_centroid_distance_m / spatial_reference),
@@ -649,12 +649,12 @@ def receipt_qd_feature_vector_from_public_receipts(
     )
 
 
-def realised_descriptor_from_public_receipts(
+def realised_descriptor_from_public_outcomes(
     *,
     scene_id: str,
     agent_ids: Sequence[str],
     applied_paths_by_agent: Mapping[str, Sequence[Sequence[float]]],
-    range_receipts: Sequence[PublicRangeRayReceipt],
+    range_outcomes: Sequence[PublicRangeRayOutcome],
     resolution_m: float,
     spatial_reference_m: float,
 ) -> RealisedQDDescriptor:
@@ -672,11 +672,11 @@ def realised_descriptor_from_public_receipts(
     read by any axis.
     """
 
-    features = receipt_qd_feature_vector_from_public_receipts(
+    features = outcome_qd_feature_vector_from_public_outcomes(
         scene_id=scene_id,
         agent_ids=agent_ids,
         applied_paths_by_agent=applied_paths_by_agent,
-        range_receipts=range_receipts,
+        range_outcomes=range_outcomes,
         resolution_m=resolution_m,
         spatial_reference_m=spatial_reference_m,
     )
@@ -687,11 +687,11 @@ def realised_descriptor_from_public_receipts(
     )
 
 
-def public_observation_workload_balance_from_range_receipts(
+def public_observation_workload_balance_from_range_outcomes(
     *,
     scene_id: str,
     agent_ids: Sequence[str],
-    range_receipts: Sequence[PublicRangeRayReceipt],
+    range_outcomes: Sequence[PublicRangeRayOutcome],
     resolution_m: float,
 ) -> float:
     """Return workload balance as a diagnostic rather than an archive axis."""
@@ -699,7 +699,7 @@ def public_observation_workload_balance_from_range_receipts(
     ids, _, per_agent_free = _per_agent_public_free_voxels(
         scene_id=scene_id,
         agent_ids=agent_ids,
-        range_receipts=range_receipts,
+        range_outcomes=range_outcomes,
         resolution_m=resolution_m,
     )
     contributions = tuple(len(per_agent_free[agent_id]) for agent_id in ids)
@@ -707,18 +707,18 @@ def public_observation_workload_balance_from_range_receipts(
     return 0.0 if maximum_contribution == 0 else min(contributions) / maximum_contribution
 
 
-def public_free_footprint_from_range_receipts(
+def public_free_footprint_from_range_outcomes(
     *,
     scene_id: str,
     agent_ids: Sequence[str],
-    range_receipts: Sequence[PublicRangeRayReceipt],
+    range_outcomes: Sequence[PublicRangeRayOutcome],
     resolution_m: float,
 ) -> frozenset[VoxelKey]:
     """Return the fragment's public, newly observed free-voxel footprint.
 
     This is intentionally not an evaluator coverage score.  It is the union
     of the free voxels that the method itself can reconstruct from this
-    fragment's delivered sparse-range receipts.  P08 uses it only to test
+    fragment's delivered sparse-range outcomes.  P08 uses it only to test
     whether different QD cells actually stand for distinguishable exploration
     behaviours, rather than for three arbitrary scalar coordinates.
     """
@@ -726,7 +726,7 @@ def public_free_footprint_from_range_receipts(
     _, _, per_agent_free = _per_agent_public_free_voxels(
         scene_id=scene_id,
         agent_ids=agent_ids,
-        range_receipts=range_receipts,
+        range_outcomes=range_outcomes,
         resolution_m=resolution_m,
     )
     return frozenset(key for keys in per_agent_free.values() for key in keys)
@@ -879,7 +879,7 @@ def audit_realised_qd_footprint_separation(
 
 @dataclass(frozen=True, slots=True)
 class RealisedQDReproducibilityAudit:
-    """Audit repeatability of receipt-grounded cells in train-only replays.
+    """Audit repeatability of outcome-grounded cells in train-only replays.
 
     A rich archive can still be unusable if the same legal public candidate
     moves between unrelated cells whenever PhysX, communication timing, or
@@ -974,7 +974,7 @@ def audit_realised_qd_reproducibility(
     if repeated_groups < minimum_repeated_manifest_groups:
         reasons.append("INSUFFICIENT_REPEATED_PUBLIC_CANDIDATE_GROUPS")
     if pair_count < minimum_repeated_pairs:
-        reasons.append("INSUFFICIENT_REPEATED_RECEIPT_PAIRS")
+        reasons.append("INSUFFICIENT_REPEATED_OUTCOME_PAIRS")
     if pair_count and stability_rate + 1.0e-12 < minimum_cell_stability_rate:
         reasons.append("QD_CELLS_NOT_REPRODUCIBLE_UNDER_PUBLIC_REPLAY")
     if pair_count and mean_l2 - 1.0e-12 > maximum_mean_normalized_descriptor_l2:
@@ -1214,7 +1214,7 @@ def audit_realised_qd_calibration_mode_contrasts(
 
 @dataclass(frozen=True, slots=True)
 class RealisedQDRichnessAudit:
-    """A small, falsifiable admission report for receipt-grounded QD."""
+    """A small, falsifiable admission report for outcome-grounded QD."""
 
     sample_count: int
     axis_variances: tuple[float, float, float]
@@ -1266,7 +1266,7 @@ def audit_realised_qd_richness(
     descriptors: Sequence[RealisedQDDescriptor],
     *,
     spec: ArchiveSpec = HM3D_REALISED_QD_ARCHIVE_SPEC,
-    minimum_samples: int = MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+    minimum_samples: int = MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     minimum_axis_bins: int = 2,
     minimum_joint_cells: int = MINIMUM_REALISED_QD_JOINT_CELLS,
     minimum_joint_shannon_effective_cells: float = MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS,
@@ -1279,7 +1279,7 @@ def audit_realised_qd_richness(
 
     The archive is intentionally only three-dimensional: adding a fourth
     axis would multiply the sparse 64-cell grid to 256 cells.  Instead, this
-    audit requires adequate *real* receipt support and rejects a history whose
+    audit requires adequate *real* outcome support and rejects a history whose
     three reported axes vary only along the same line.  It remains an
     admission test, not evidence that QD outperforms no-QD.
     """
@@ -1319,7 +1319,7 @@ def audit_realised_qd_richness(
     occupied = tuple(len({cell[axis] for cell in cells}) for axis in range(3))
     reasons: list[str] = []
     if len(rows) < minimum_samples:
-        reasons.append("INSUFFICIENT_RECEIPT_GROUNDED_SAMPLES")
+        reasons.append("INSUFFICIENT_OUTCOME_GROUNDED_SAMPLES")
     for axis, count in zip(spec.axes, occupied, strict=True):
         if count < minimum_axis_bins:
             reasons.append(f"DEGENERATE_{axis.name.upper()}")
@@ -1358,7 +1358,7 @@ def audit_realised_qd_richness(
 
 @dataclass(frozen=True, slots=True)
 class QDDescriptorFamilyScreenRow:
-    """One pre-registered three-axis family evaluated on train receipts."""
+    """One pre-registered three-axis family evaluated on train outcomes."""
 
     family_id: str
     axis_names: tuple[str, str, str]
@@ -1400,7 +1400,7 @@ class QDDescriptorFamilyScreen:
             "status": self.status,
             "reasons": list(self.reasons),
             "selection_rule": (
-                "Pre-registered train-only families are eligible only when both receipt "
+                "Pre-registered train-only families are eligible only when both outcome "
                 "richness and public-footprint separation pass. Among eligible families, "
                 "maximize the fixed reliability score; lexical family_id breaks exact ties."
             ),
@@ -1459,7 +1459,7 @@ def audit_qd_descriptor_family_cross_scene_support(
 ) -> QDDescriptorFamilyCrossSceneSupportAudit:
     """Require each axis to be supported in every train calibration scene.
 
-    The floor is intentionally lower than the pooled 12-receipt admission:
+    The floor is intentionally lower than the pooled 12-outcome admission:
     this is a portability check, not a separate performance experiment.  It
     catches the specific failure where one scene creates apparent three-axis
     variety while the other scene contributes a constant descriptor.
@@ -1495,7 +1495,7 @@ def audit_qd_descriptor_family_cross_scene_support(
         axis_counts.append((scene_id, occupied))
         joint_counts.append((scene_id, joint))
         if len(scene_rows) < minimum_samples_per_scene:
-            reasons.append(f"QD_DESCRIPTOR_SCENE_TOO_FEW_RECEIPTS_{scene_id}")
+            reasons.append(f"QD_DESCRIPTOR_SCENE_TOO_FEW_OUTCOMES_{scene_id}")
         if any(count < minimum_axis_bins_per_scene for count in occupied):
             reasons.append(f"QD_DESCRIPTOR_SCENE_AXIS_DEGENERATE_{scene_id}")
         if joint < minimum_joint_cells_per_scene:
@@ -1521,7 +1521,7 @@ def audit_qd_descriptor_family_cross_scene_support(
 
 
 def audit_pre_registered_qd_descriptor_families(
-    features: Sequence[ReceiptQDFeatureVector],
+    features: Sequence[OutcomeQDFeatureVector],
     public_free_footprints: Sequence[Sequence[Sequence[int]]],
     scene_ids: Sequence[str],
 ) -> QDDescriptorFamilyScreen:
@@ -1529,7 +1529,7 @@ def audit_pre_registered_qd_descriptor_families(
 
     This is a train-only *falsification* step.  It cannot establish task gain,
     and it never reads validation outcomes.  It does make the current v4
-    family fail closed when an already pre-registered receipt-only alternative
+    family fail closed when an already pre-registered outcome-only alternative
     provides a richer, less redundant and semantically separable repertoire.
     """
 
@@ -1586,9 +1586,9 @@ def audit_pre_registered_qd_descriptor_families(
     )
     reasons: list[str] = []
     if recommended is None:
-        reasons.append("NO_PRE_REGISTERED_RECEIPT_DESCRIPTOR_FAMILY_IS_ADMITTED")
+        reasons.append("NO_PRE_REGISTERED_OUTCOME_DESCRIPTOR_FAMILY_IS_ADMITTED")
     elif recommended.family_id != HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID:
-        reasons.append("CURRENT_QD_DESCRIPTOR_FAMILY_IS_REDUNDANT_OR_WEAKER_ON_TRAIN_RECEIPTS")
+        reasons.append("CURRENT_QD_DESCRIPTOR_FAMILY_IS_REDUNDANT_OR_WEAKER_ON_TRAIN_OUTCOMES")
     return QDDescriptorFamilyScreen(
         feature_schema_version=HM3D_QD_FEATURE_VECTOR_SCHEMA_VERSION,
         current_family_id=HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID,
@@ -1608,7 +1608,7 @@ class CandidateIntentRichnessAudit:
     """Pre-execution audit of the public modes offered to a QD selector.
 
     ``planned_descriptor`` is called *intent* here to prevent a category error:
-    it may index historical receipt evidence, but it must never be placed in a
+    it may index historical outcome evidence, but it must never be placed in a
     realised-QD archive as though it were the executed behaviour.
     """
 
@@ -1750,7 +1750,7 @@ def audit_value_protected_candidate_diversity(
     """Audit whether QD can choose behaviour without sacrificing public value.
 
     The utility band exactly matches :class:`PlannedQDSelector` and
-    :class:`ReceiptGroundedQDSelector`: QD may only break ties within
+    :class:`OutcomeGroundedQDSelector`: QD may only break ties within
     ``utility_slack`` of the observed public utility range.  A failed audit is
     recorded for failure attribution; the online selector safely abstains to
     the value-best candidate instead of making the episode invalid.
@@ -1826,7 +1826,7 @@ def audit_value_protected_candidate_diversity(
 
 @dataclass(frozen=True, slots=True)
 class IntentRealisedAlignmentAudit:
-    """Whether public candidate intent has usable predictive relation to receipts."""
+    """Whether public candidate intent has usable predictive relation to outcomes."""
 
     sample_count: int
     axis_correlations: tuple[float, float, float]
@@ -2038,14 +2038,14 @@ def audit_intent_realised_alignment(
         )
     reasons: list[str] = []
     if len(intent_rows) < minimum_samples:
-        reasons.append("INSUFFICIENT_INTENT_RECEIPT_PAIRS")
+        reasons.append("INSUFFICIENT_INTENT_OUTCOME_PAIRS")
     if aligned_axes < minimum_aligned_axes:
         reasons.append("INTENT_DOES_NOT_PREDICT_REALISED_BEHAVIOUR")
     if relative_reduction < minimum_relative_prediction_mse_reduction:
         reasons.append("INTENT_PREDICTOR_DOES_NOT_OUTPERFORM_GLOBAL_MEAN")
     if scene_ids is not None and scene_count is not None:
         if scene_count < minimum_scene_count:
-            reasons.append("INSUFFICIENT_CROSS_SCENE_INTENT_RECEIPT_EVIDENCE")
+            reasons.append("INSUFFICIENT_CROSS_SCENE_INTENT_OUTCOME_EVIDENCE")
         elif (
             cross_scene_relative_reduction is None
             or cross_scene_relative_reduction < minimum_relative_prediction_mse_reduction
@@ -2068,36 +2068,36 @@ def audit_intent_realised_alignment(
         minimum_axis_correlation=minimum_axis_correlation,
         minimum_aligned_axes=minimum_aligned_axes,
         minimum_relative_prediction_mse_reduction=minimum_relative_prediction_mse_reduction,
-        status="QD_INTENT_RECEIPT_ALIGNMENT_ADMITTED"
+        status="QD_INTENT_OUTCOME_ALIGNMENT_ADMITTED"
         if not reasons
-        else "QD_INTENT_RECEIPT_ALIGNMENT_NOT_ADMITTED",
+        else "QD_INTENT_OUTCOME_ALIGNMENT_NOT_ADMITTED",
         reasons=tuple(reasons),
     )
 
 
 @dataclass(frozen=True, slots=True)
-class ReceiptGroundedQDExperience:
+class OutcomeGroundedQDExperience:
     """One post-execution observation used to predict future realised modes."""
 
     intent: tuple[float, float, float]
     realised: RealisedQDDescriptor
     public_quality: float
     public_cost: float
-    execution_receipt_sha256: str
+    execution_outcome_sha256: str
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "intent", _checked_descriptor(self.intent, "candidate intent"))
         quality = finite_number(self.public_quality, "public_quality")
         cost = finite_number(self.public_cost, "public_cost")
         if quality < 0.0 or cost < 0.0:
-            raise ValueError("public receipt quality and cost must be non-negative")
+            raise ValueError("public outcome quality and cost must be non-negative")
         object.__setattr__(self, "public_quality", quality)
         object.__setattr__(self, "public_cost", cost)
-        require_sha256(self.execution_receipt_sha256, "execution receipt hash")
+        require_sha256(self.execution_outcome_sha256, "execution outcome hash")
 
 
 @dataclass(frozen=True, slots=True)
-class ReceiptGroundedQDSelection:
+class OutcomeGroundedQDSelection:
     """Auditable selection result; no archived trajectory is re-executed."""
 
     selected_candidate_id: str
@@ -2175,7 +2175,7 @@ class PlannedQDSelection:
 
 
 class PlannedQDSelector:
-    """Planned-intent archive control used only to test receipt grounding.
+    """Planned-intent archive control used only to test outcome grounding.
 
     This control reproduces the category error that the proposed mechanism is
     intended to avoid: it records a candidate's intended descriptor before it
@@ -2207,7 +2207,7 @@ class PlannedQDSelector:
         public_cost: float,
         source_id: str,
     ) -> None:
-        """Admit an intended mode without looking at its realised receipt."""
+        """Admit an intended mode without looking at its realised outcome."""
 
         descriptor = _checked_descriptor(intent, "planned candidate intent")
         quality = finite_number(public_quality, "planned public_quality")
@@ -2311,8 +2311,8 @@ class PlannedQDSelector:
         )
 
 
-class ReceiptGroundedQDSelector:
-    """Select current candidates using a conservative receipt-derived mode model.
+class OutcomeGroundedQDSelector:
+    """Select current candidates using a conservative outcome-derived mode model.
 
     It records a candidate's public *intent* before execution and only learns
     its realised outcome afterwards.  Consequently old manifests are never
@@ -2333,7 +2333,7 @@ class ReceiptGroundedQDSelector:
         utility_slack: float = 0.10,
     ) -> None:
         if archive.spec != HM3D_REALISED_QD_ARCHIVE_SPEC:
-            raise ValueError("receipt-grounded selector needs the HM3D realised-QD archive spec")
+            raise ValueError("outcome-grounded selector needs the HM3D realised-QD archive spec")
         if minimum_evidence < neighbours or neighbours < 1:
             raise ValueError("selector evidence and neighbour counts are inconsistent")
         if (
@@ -2352,7 +2352,7 @@ class ReceiptGroundedQDSelector:
         self.uncertainty_weight = uncertainty_weight
         self.maximum_prediction_uncertainty = maximum_prediction_uncertainty
         self.utility_slack = utility_slack
-        self._experiences: list[ReceiptGroundedQDExperience] = []
+        self._experiences: list[OutcomeGroundedQDExperience] = []
 
     @property
     def evidence_count(self) -> int:
@@ -2362,7 +2362,7 @@ class ReceiptGroundedQDSelector:
     def qualified(self) -> bool:
         return (
             self.evidence_count >= self.minimum_evidence
-            and len(self.archive) >= MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION
+            and len(self.archive) >= MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION
         )
 
     def observe(
@@ -2372,16 +2372,16 @@ class ReceiptGroundedQDSelector:
         *,
         public_quality: float,
         public_cost: float,
-        execution_receipt_sha256: str,
+        execution_outcome_sha256: str,
         execution_feasible: bool,
     ) -> AdmissionDecision:
         """Admit one *executed* candidate into both the predictor and archive.
 
         The archive is deliberately updated here rather than by a parallel
         caller.  This makes it impossible for the online realised-QD selector
-        to learn from a receipt while accidentally leaving its novelty archive
-        empty.  ``execution_receipt_sha256`` is the immutable digest of the
-        real executor receipt, never a planned route digest.  A collision,
+        to learn from a outcome while accidentally leaving its novelty archive
+        empty.  ``execution_outcome_sha256`` is the immutable digest of the
+        real executor outcome, never a planned route digest.  A collision,
         out-of-bounds, clearance violation, or incomplete fragment ledger
         sets ``execution_feasible`` false and is excluded from both the
         predictor and archive.
@@ -2389,7 +2389,7 @@ class ReceiptGroundedQDSelector:
 
         if not candidate.feasible:
             raise ValueError("infeasible candidates cannot train the realised-QD selector")
-        require_sha256(execution_receipt_sha256, "execution receipt hash")
+        require_sha256(execution_outcome_sha256, "execution outcome hash")
         if not isinstance(execution_feasible, bool):
             raise ValueError("execution_feasible must be a boolean")
         if execution_feasible is not True:
@@ -2405,13 +2405,13 @@ class ReceiptGroundedQDSelector:
             realised,
             public_quality=public_quality,
             public_cost=public_cost,
-            execution_receipt_sha256=execution_receipt_sha256,
+            execution_outcome_sha256=execution_outcome_sha256,
         )
         return self.archive.add_or_update(
             Elite(
                 candidate_id=candidate.candidate_id,
                 manifest_hash=candidate.manifest_hash,
-                behavior_hash=execution_receipt_sha256,
+                behavior_hash=execution_outcome_sha256,
                 realised_descriptor=realised.values,
                 quality=public_quality,
                 cost=public_cost,
@@ -2427,22 +2427,22 @@ class ReceiptGroundedQDSelector:
         *,
         public_quality: float,
         public_cost: float,
-        execution_receipt_sha256: str,
+        execution_outcome_sha256: str,
     ) -> None:
-        """Record a receipt-backed history row without retaining a trajectory.
+        """Record a outcome-backed history row without retaining a trajectory.
 
         This narrower method exists for loading an already-admitted train
-        archive.  It must still carry the executor-receipt digest: a planned
+        archive.  It must still carry the executor-outcome digest: a planned
         descriptor alone is not an experience.
         """
 
         self._experiences.append(
-            ReceiptGroundedQDExperience(
+            OutcomeGroundedQDExperience(
                 intent=_checked_descriptor(intent, "candidate intent"),
                 realised=realised,
                 public_quality=public_quality,
                 public_cost=public_cost,
-                execution_receipt_sha256=execution_receipt_sha256,
+                execution_outcome_sha256=execution_outcome_sha256,
             )
         )
 
@@ -2483,16 +2483,16 @@ class ReceiptGroundedQDSelector:
         *,
         base_utilities: Mapping[str, float] | None = None,
         public_exploration_need: PublicExplorationNeed,
-    ) -> tuple[CandidateFragmentManifest, ReceiptGroundedQDSelection]:
+    ) -> tuple[CandidateFragmentManifest, OutcomeGroundedQDSelection]:
         if not self.qualified:
             raise ValueError(
-                "receipt-grounded QD selector is not qualified; "
-                "collect more real execution receipts and fill "
-                f"{MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION} realised archive cells"
+                "outcome-grounded QD selector is not qualified; "
+                "collect more real execution outcomes and fill "
+                f"{MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION} realised archive cells"
             )
         legal = tuple(candidate for candidate in candidates if candidate.feasible)
         if not legal:
-            raise ValueError("receipt-grounded selector requires at least one feasible candidate")
+            raise ValueError("outcome-grounded selector requires at least one feasible candidate")
         if base_utilities is None:
             utilities = tuple(
                 candidate.quality_hint / max(1.0e-9, candidate.cost_hint) for candidate in legal
@@ -2544,7 +2544,7 @@ class ReceiptGroundedQDSelector:
             need_alignment = public_exploration_need.alignment(prediction)
             # QD is only permitted to move away from the public-value optimum
             # when the predicted realised mode has a material advantage for a
-            # current, receipt-derived exploration deficit.  Otherwise an
+            # current, outcome-derived exploration deficit.  Otherwise an
             # archive novelty bonus would merely fill cells.
             if (
                 not public_exploration_need.active
@@ -2599,7 +2599,7 @@ class ReceiptGroundedQDSelector:
             and selected_need_alignment
             >= base_need_alignment + MINIMUM_QD_NEED_ALIGNMENT_IMPROVEMENT
         )
-        selection = ReceiptGroundedQDSelection(
+        selection = OutcomeGroundedQDSelection(
             selected_candidate_id=selected.candidate_id,
             selected_manifest_hash=selected.manifest_hash,
             scores=tuple((candidate.candidate_id, score) for score, candidate, _, _, _ in scores),
@@ -2643,12 +2643,12 @@ __all__ = [
     "MINIMUM_QD_NEED_REALISATION_FIDELITY_RATE",
     "MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT",
     "MINIMUM_REALISED_QD_JOINT_CELLS",
-    "MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION",
+    "MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION",
     "MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS",
     "PlannedQDSelection",
     "PlannedQDSelector",
     "PublicExplorationNeed",
-    "MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION",
+    "MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION",
     "RealisedQDDescriptor",
     "RealisedQDFootprintSeparationAudit",
     "RealisedQDModeContrastAudit",
@@ -2657,10 +2657,10 @@ __all__ = [
     "QDDescriptorFamilyScreen",
     "QDDescriptorFamilyScreenRow",
     "QDDescriptorFamilyCrossSceneSupportAudit",
-    "ReceiptQDFeatureVector",
-    "ReceiptGroundedQDExperience",
-    "ReceiptGroundedQDSelection",
-    "ReceiptGroundedQDSelector",
+    "OutcomeQDFeatureVector",
+    "OutcomeGroundedQDExperience",
+    "OutcomeGroundedQDSelection",
+    "OutcomeGroundedQDSelector",
     "QD_PUBLIC_VALUE_BACKBONE_ID",
     "audit_intent_realised_alignment",
     "audit_pre_registered_qd_descriptor_families",
@@ -2671,11 +2671,11 @@ __all__ = [
     "audit_realised_qd_footprint_separation",
     "audit_realised_qd_reproducibility",
     "audit_realised_qd_richness",
-    "public_free_footprint_from_range_receipts",
+    "public_free_footprint_from_range_outcomes",
     "public_exploration_need_from_public_belief",
-    "public_observation_workload_balance_from_range_receipts",
-    "receipt_qd_feature_vector_from_public_receipts",
-    "realised_descriptor_from_public_receipts",
+    "public_observation_workload_balance_from_range_outcomes",
+    "outcome_qd_feature_vector_from_public_outcomes",
+    "realised_descriptor_from_public_outcomes",
     "descriptor_values_for_qd_family",
     "qd_selector_backbone_sha256",
     "ValueProtectedCandidateDiversityAudit",

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from aerocity_method.evaluation.hm3d_exploration_metrics import ExplorationMetricSample
-from aerocity_method.runtime.hm3d_belief import FREE, PublicRangeRayReceipt, SparseVoxelBelief
+from aerocity_method.runtime.hm3d_belief import FREE, PublicRangeRayOutcome, SparseVoxelBelief
 from aerocity_method.runtime.hm3d_cf2x_execution import (
     BITCRAZE_MELLINGER_CONTROLLER_ID,
     CF2X_DEFAULT_CONTROLLER_ID,
@@ -26,6 +28,34 @@ def _load_runner_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _p0_departure_reset_source(runner):
+    candidates = []
+    for index in range(4):
+        start = (float(index), 0.0, 1.0)
+        candidates.append(
+            {
+                "candidate_id": f"start-{index}",
+                "position_w_m": list(start),
+                "static_departure_witnesses": [
+                    {
+                        "schema_version": runner.P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+                        "witness_id": "six-neighbour-00",
+                        "path_m": [list(start), [start[0] + 0.25, start[1], start[2]]],
+                        "offline_exact_admitted": True,
+                    }
+                ],
+            }
+        )
+    return {
+        "departure_witness_contract": {
+            "schema_version": runner.P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+            "selection_rule": "six-neighbour-grid-tube+exact-static-samples-v1",
+            "required_internal_sample_clearance_m": runner.cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M,
+        },
+        "candidates": candidates,
+    }
 
 
 def test_online_p07_loads_only_passed_transit_timing_calibration(tmp_path: Path) -> None:
@@ -178,15 +208,31 @@ def test_relay_connected_start_combination_audit_only_returns_admitted_quartets(
 
 def test_p0_full_qualification_requires_matching_all_active_audit_evidence() -> None:
     runner = _load_runner_module()
+    eligibility_contract = {
+        "schema_version": "hm3d-p07-start-eligibility-contract-v1",
+        "strategy": "frontier_3d",
+        "candidate_limit": 8,
+        "action_budget_s": 40.0,
+        "physics_dt_s": 0.01,
+        "arrival_tolerance_m": 0.03,
+        "outcome_time_tolerance_s": 0.05,
+        "random_key": 20260806,
+    }
     payload = {
         "schema_version": "hm3d-p07-start-eligibility-audit-v1",
         "status": "P07_START_ELIGIBILITY_AUDIT_COMPLETE",
         "scene_id": "scene",
         "controller_id": "isaac-so3-feedback-v6",
         "transit_time_model_sha256": "t" * 64,
+        "p0_eligibility_contract": eligibility_contract,
         "start_reset_manifest_sha256": "s" * 64,
         "initial_start_reset": {
             "selected_start_candidate_ids": ["start-0", "start-1", "start-2", "start-3"],
+            "p0_live_departure_qualification": {
+                "schema_version": "hm3d-p07-live-start-departure-qualification-v1",
+                "selected_candidate_ids": ["start-0", "start-1", "start-2", "start-3"],
+                "passed": True,
+            },
         },
         "first_pool": {"all_agents_active_candidate_exists": True},
     }
@@ -198,6 +244,7 @@ def test_p0_full_qualification_requires_matching_all_active_audit_evidence() -> 
         start_reset_manifest_sha256="s" * 64,
         controller_id="isaac-so3-feedback-v6",
         transit_time_model_sha256="t" * 64,
+        p0_eligibility_contract=eligibility_contract,
         requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
     )
 
@@ -213,7 +260,211 @@ def test_p0_full_qualification_requires_matching_all_active_audit_evidence() -> 
             start_reset_manifest_sha256="s" * 64,
             controller_id="isaac-so3-feedback-v6",
             transit_time_model_sha256="t" * 64,
+            p0_eligibility_contract=eligibility_contract,
             requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
+        )
+
+    failed_departure = dict(payload)
+    failed_departure["initial_start_reset"] = {
+        **payload["initial_start_reset"],
+        "p0_live_departure_qualification": {
+            "schema_version": "hm3d-p07-live-start-departure-qualification-v1",
+            "selected_candidate_ids": ["start-0", "start-1", "start-2", "start-3"],
+            "passed": False,
+        },
+    }
+    failed_departure.pop("audit_record_sha256")
+    failed_departure["audit_record_sha256"] = runner.canonical_sha256(failed_departure)
+    with pytest.raises(ValueError, match="live departure"):
+        runner._validated_p0_start_eligibility_evidence(
+            failed_departure,
+            scene_id="scene",
+            start_reset_manifest_sha256="s" * 64,
+            controller_id="isaac-so3-feedback-v6",
+            transit_time_model_sha256="t" * 64,
+            p0_eligibility_contract=eligibility_contract,
+            requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
+        )
+
+    mismatched_contract = {**eligibility_contract, "candidate_limit": 9}
+    with pytest.raises(ValueError, match="execution contract"):
+        runner._validated_p0_start_eligibility_evidence(
+            payload,
+            scene_id="scene",
+            start_reset_manifest_sha256="s" * 64,
+            controller_id="isaac-so3-feedback-v6",
+            transit_time_model_sha256="t" * 64,
+            p0_eligibility_contract=mismatched_contract,
+            requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
+        )
+
+
+def test_p0_departure_envelope_rejects_terminal_only_reset_generation() -> None:
+    runner = _load_runner_module()
+    legacy = {
+        "selection_rule": "largest-component-terminal-clearance-local-farthest-spread-v2",
+        "start_mobility_clearance_m": runner.cf2x.REQUIRED_TERMINAL_CLEARANCE_M,
+    }
+
+    with pytest.raises(ValueError, match="terminal clearance"):
+        runner._p0_departure_envelope_audit(legacy)
+
+    source = {
+        "selection_rule": runner.P07_START_RESET_ROUTE_SAMPLE_SELECTION_RULE,
+        "start_mobility_clearance_m": runner.cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M,
+        "candidate_count": 1,
+        "departure_witness_contract": {
+            "schema_version": runner.P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+            "selection_rule": "six-neighbour-grid-tube+exact-static-samples-v1",
+            "required_internal_sample_clearance_m": runner.cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M,
+        },
+        "candidates": [
+            {
+                "static_departure_witnesses": [
+                    {
+                        "schema_version": runner.P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+                        "offline_exact_admitted": True,
+                        "path_m": [[0.0, 0.0, 1.0], [0.25, 0.0, 1.0]],
+                    }
+                ]
+            }
+        ],
+    }
+    admitted = runner._p0_departure_envelope_audit(source)
+
+    assert admitted["admitted"] is True
+    assert admitted["required_route_sample_clearance_m"] == pytest.approx(
+        runner.cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M
+    )
+    assert admitted["departure_witness_count"] == 1
+
+    source["candidates"][0]["static_departure_witnesses"] = []
+    with pytest.raises(ValueError, match="lacks a static departure witness"):
+        runner._p0_departure_envelope_audit(source)
+
+
+def test_p0_live_departure_reuses_shared_guard_and_keeps_probe_geometry_private(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = _load_runner_module()
+    source = _p0_departure_reset_source(runner)
+    calls = []
+
+    def fake_guard(
+        scene_query,
+        clearance_oracle,
+        public_waypoints,
+        agent_id,
+        path_m,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink,
+        *,
+        allow_public_reroute,
+    ):
+        calls.append(
+            {
+                "public_waypoints": public_waypoints,
+                "agent_id": agent_id,
+                "path_m": path_m,
+                "allow_public_reroute": allow_public_reroute,
+            }
+        )
+        return SimpleNamespace(legal=True, path_m=path_m, reason="")
+
+    monkeypatch.setattr(runner.cf2x, "_routed_guard", fake_guard)
+    starts = tuple((float(index), 0.0, 1.0) for index in range(4))
+    qualification = runner._p0_live_departure_qualification(
+        source,
+        selected_candidate_ids=tuple(f"start-{index}" for index in range(4)),
+        selected_positions=starts,
+        observed_positions=starts,
+        scene_query=object(),
+        clearance_oracle=object(),
+        bounds_min=(-10.0, -10.0, -10.0),
+        bounds_max=(10.0, 10.0, 10.0),
+        collision_usd_sha256="c" * 64,
+        start_reset_manifest_sha256="s" * 64,
+    )
+
+    assert qualification["passed"] is True
+    assert len(calls) == 4
+    assert all(call["public_waypoints"] == () for call in calls)
+    assert all(call["allow_public_reroute"] is False for call in calls)
+    assert all(row["passed"] is True for row in qualification["candidates"])
+    encoded = json.dumps(qualification, sort_keys=True)
+    assert "path_m" not in encoded
+    assert "position_w_m" not in encoded
+
+
+def test_p0_live_departure_requires_one_guard_legal_nonzero_hop_per_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = _load_runner_module()
+    source = _p0_departure_reset_source(runner)
+
+    def fake_guard(
+        scene_query,
+        clearance_oracle,
+        public_waypoints,
+        agent_id,
+        path_m,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink,
+        *,
+        allow_public_reroute,
+    ):
+        legal = not agent_id.endswith("start-2")
+        return SimpleNamespace(
+            legal=legal,
+            path_m=path_m,
+            reason="" if legal else "segment_blocked",
+        )
+
+    monkeypatch.setattr(runner.cf2x, "_routed_guard", fake_guard)
+    starts = tuple((float(index), 0.0, 1.0) for index in range(4))
+    qualification = runner._p0_live_departure_qualification(
+        source,
+        selected_candidate_ids=tuple(f"start-{index}" for index in range(4)),
+        selected_positions=starts,
+        observed_positions=starts,
+        scene_query=object(),
+        clearance_oracle=object(),
+        bounds_min=(-10.0, -10.0, -10.0),
+        bounds_max=(10.0, 10.0, 10.0),
+        collision_usd_sha256="c" * 64,
+        start_reset_manifest_sha256="s" * 64,
+    )
+
+    assert qualification["passed"] is False
+    by_id = {row["candidate_id"]: row for row in qualification["candidates"]}
+    assert by_id["start-2"]["passed"] is False
+    assert by_id["start-2"]["live_legal_witness_count"] == 0
+    assert all(by_id[f"start-{index}"]["passed"] for index in (0, 1, 3))
+
+
+def test_p0_live_departure_rejects_zero_length_manifest_witness() -> None:
+    runner = _load_runner_module()
+    source = _p0_departure_reset_source(runner)
+    source["candidates"][0]["static_departure_witnesses"][0]["path_m"] = [
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+    ]
+    starts = tuple((float(index), 0.0, 1.0) for index in range(4))
+
+    with pytest.raises(ValueError, match="zero-length"):
+        runner._p0_live_departure_qualification(
+            source,
+            selected_candidate_ids=tuple(f"start-{index}" for index in range(4)),
+            selected_positions=starts,
+            observed_positions=starts,
+            scene_query=object(),
+            clearance_oracle=object(),
+            bounds_min=(-10.0, -10.0, -10.0),
+            bounds_max=(10.0, 10.0, 10.0),
+            collision_usd_sha256="c" * 64,
+            start_reset_manifest_sha256="s" * 64,
         )
 
 
@@ -256,7 +507,7 @@ def test_unrouteable_final_budget_uses_a_shared_physical_tail() -> None:
         )
 
 
-def test_sub_dwell_final_budget_is_recorded_without_a_fake_receipt() -> None:
+def test_sub_dwell_final_budget_is_recorded_without_a_fake_outcome() -> None:
     runner = _load_runner_module()
 
     record = runner._unexecuted_budget_tail_record(
@@ -281,10 +532,17 @@ def test_episode_mobility_summary_reports_realised_speed_distance_and_height_ban
         {
             "candidate_reachability": {
                 "vertical_opportunity": {
-                    "exposed_upward_frontier_count": 2,
-                    "exposed_downward_frontier_count": 1,
-                    "selected_upward_agent_count": 1,
-                    "selected_downward_agent_count": 0,
+                    "schema_version": "hm3d-p07-vertical-opportunity-v2",
+                    "raw_exposed_upward_frontier_count": 2,
+                    "raw_exposed_downward_frontier_count": 1,
+                    "public_free_path_reachable_upward_edge_count": 2,
+                    "public_free_path_reachable_downward_edge_count": 1,
+                    "static_guard_admitted_upward_edge_count": 1,
+                    "static_guard_admitted_downward_edge_count": 0,
+                    "team_feasible_upward_edge_count": 1,
+                    "team_feasible_downward_edge_count": 0,
+                    "selected_upward_edge_count": 1,
+                    "selected_downward_edge_count": 0,
                     "completed_vertical_agent_count": 1,
                 }
             },
@@ -312,8 +570,11 @@ def test_episode_mobility_summary_reports_realised_speed_distance_and_height_ban
     assert summary["realised_fleet_path_length_m"] == pytest.approx(1.8)
     assert summary["maximum_realised_speed_mps"] == pytest.approx(1.1)
     assert summary["transit_completion_fraction"] == pytest.approx(1.0)
-    assert summary["exposed_vertical_frontier_count"] == 3
-    assert summary["selected_vertical_agent_count"] == 1
+    assert summary["raw_exposed_vertical_frontier_count"] == 3
+    assert summary["public_free_path_reachable_vertical_edge_count"] == 3
+    assert summary["static_guard_admitted_vertical_edge_count"] == 1
+    assert summary["team_feasible_vertical_edge_count"] == 1
+    assert summary["selected_vertical_edge_count"] == 1
     assert summary["completed_vertical_agent_count"] == 1
     assert summary["cross_height_band_agent_count"] == 1
 
@@ -393,7 +654,7 @@ def test_stationarity_supervision_rejects_a_completed_micro_exploration() -> Non
     assert audit["synchronization_wait_agent_seconds"] == pytest.approx(0.5)
 
 
-def test_stationarity_supervision_accepts_a_completed_receipt_backtrack() -> None:
+def test_stationarity_supervision_accepts_a_completed_outcome_backtrack() -> None:
     runner = _load_runner_module()
     context = runner.PublicMethodContext(
         context_id="stationarity-backtrack",
@@ -460,6 +721,23 @@ def test_relative_height_bands_ignore_small_controller_drift() -> None:
 def test_vertical_completion_uses_realised_not_only_commanded_displacement() -> None:
     runner = _load_runner_module()
     frontier = runner.PublicFrontier("frontier-up", (0.0, 0.0, 1.0), 1.0, 0.0, "uav0")
+    catalog = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "frontier_edges": [
+                    {
+                        "task_kind": "explore",
+                        "endpoint_m": [0.0, 0.0, 1.0],
+                        "public_route_status": "admitted",
+                        "individual_exploration_edge_admitted": True,
+                        "appears_in_feasible_team_candidate": True,
+                        "selected": True,
+                    }
+                ],
+            }
+        ]
+    }
     execution = {
         "agents": [
             {
@@ -474,11 +752,105 @@ def test_vertical_completion_uses_realised_not_only_commanded_displacement() -> 
         ]
     }
 
-    summary = runner._vertical_opportunity_summary([frontier], [(0.0, 0.0, 0.0)], execution)
+    summary = runner._vertical_opportunity_summary(
+        [frontier], [(0.0, 0.0, 0.0)], execution, catalog
+    )
 
-    assert summary["selected_upward_agent_count"] == 1
+    assert summary["raw_exposed_upward_frontier_count"] == 1
+    assert summary["static_guard_admitted_upward_edge_count"] == 1
+    assert summary["team_feasible_upward_edge_count"] == 1
+    assert summary["selected_upward_edge_count"] == 1
     assert summary["completed_vertical_agent_count"] == 0
     assert summary["maximum_realised_upward_displacement_m"] == pytest.approx(0.2)
+
+
+def test_vertical_completion_excludes_unselected_recovery_or_backtrack_motion() -> None:
+    runner = _load_runner_module()
+    frontier = runner.PublicFrontier("frontier-up", (0.0, 0.0, 1.0), 1.0, 0.0, "uav0")
+    catalog = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "frontier_edges": [
+                    {
+                        "task_kind": "explore",
+                        "endpoint_m": [0.0, 0.0, 1.0],
+                        "public_route_status": "admitted",
+                        "individual_exploration_edge_admitted": True,
+                        "appears_in_feasible_team_candidate": True,
+                        "selected": False,
+                    }
+                ],
+            }
+        ]
+    }
+    execution = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "command_path_m": [[0.0, 0.0, 0.0], [0.0, 0.0, 1.5]],
+                "controller_tracking_samples": [
+                    {"post_step_position_m": [0.0, 0.0, 0.0]},
+                    {"post_step_position_m": [0.0, 0.0, 1.5]},
+                ],
+                "transit_completed": True,
+            }
+        ]
+    }
+
+    summary = runner._vertical_opportunity_summary(
+        [frontier], [(0.0, 0.0, 0.0)], execution, catalog
+    )
+
+    assert summary["team_feasible_upward_edge_count"] == 1
+    assert summary["selected_vertical_explore_agent_count"] == 0
+    assert summary["completed_vertical_agent_count"] == 0
+    assert summary["maximum_realised_upward_displacement_m"] == 0.0
+
+
+def test_vertical_completion_keeps_directional_extrema_separate() -> None:
+    runner = _load_runner_module()
+    frontier = runner.PublicFrontier("frontier-down", (0.0, 0.0, -1.0), 1.0, 0.0, "uav0")
+    catalog = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "frontier_edges": [
+                    {
+                        "task_kind": "explore",
+                        "endpoint_m": [0.0, 0.0, -1.0],
+                        "public_route_status": "admitted",
+                        "individual_exploration_edge_admitted": True,
+                        "appears_in_feasible_team_candidate": True,
+                        "selected": True,
+                    }
+                ],
+            }
+        ]
+    }
+    execution = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "command_path_m": [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0]],
+                "controller_tracking_samples": [
+                    {"post_step_position_m": [0.0, 0.0, 0.0]},
+                    {"post_step_position_m": [0.0, 0.0, -0.7]},
+                ],
+                "transit_completed": True,
+            }
+        ]
+    }
+
+    summary = runner._vertical_opportunity_summary(
+        [frontier], [(0.0, 0.0, 0.0)], execution, catalog
+    )
+
+    assert summary["completed_downward_explore_agent_count"] == 1
+    assert summary["maximum_raw_exposed_upward_endpoint_delta_m"] == 0.0
+    assert summary["maximum_raw_exposed_downward_endpoint_delta_m"] == pytest.approx(-1.0)
+    assert summary["maximum_realised_upward_displacement_m"] == 0.0
+    assert summary["maximum_realised_downward_displacement_m"] == pytest.approx(-0.7)
 
 
 def test_candidate_role_summary_exposes_holds_in_the_shared_pool() -> None:
@@ -685,7 +1057,7 @@ def test_online_p07_rejects_a_timing_model_from_a_different_execution_profile(
         fleet_size=4,
         physics_dt_s=1.0 / 120.0,
         arrival_tolerance_m=0.1,
-        receipt_time_tolerance_s=0.25,
+        outcome_time_tolerance_s=0.25,
     )
     calibrated = {**expected, "fleet_size": 2}
     path = tmp_path / "timing.json"
@@ -729,7 +1101,7 @@ def test_online_p07_matches_calibration_abi_but_rejects_a_different_controller(
         fleet_size=4,
         physics_dt_s=1.0 / 120.0,
         arrival_tolerance_m=0.1,
-        receipt_time_tolerance_s=0.25,
+        outcome_time_tolerance_s=0.25,
         controller_id=BITCRAZE_MELLINGER_CONTROLLER_ID,
     )
     path = tmp_path / "mellinger-timing.json"
@@ -764,7 +1136,7 @@ def test_online_p07_matches_calibration_abi_but_rejects_a_different_controller(
         fleet_size=4,
         physics_dt_s=1.0 / 120.0,
         arrival_tolerance_m=0.1,
-        receipt_time_tolerance_s=0.25,
+        outcome_time_tolerance_s=0.25,
         controller_id=CF2X_DEFAULT_CONTROLLER_ID,
     )
     with pytest.raises(ValueError, match="controller_tracking"):
@@ -932,6 +1304,56 @@ def test_per_agent_edge_diagnostics_distinguish_time_path_and_anchor_failures() 
     assert rows["uav1"]["time_lower_bound_rejected_edge_count"] == 2
 
 
+def test_per_agent_edge_diagnostics_expose_terminal_pullback_audit() -> None:
+    runner = _load_runner_module()
+    context = runner.PublicMethodContext(
+        context_id="pullback-audit",
+        episode_id="pullback-audit-episode",
+        decision_id="pullback-audit-decision",
+        agent_features=(("uav0", (1.0,)),),
+        budget=(("time_remaining_s", 10.0),),
+    )
+    state = runner.PublicSearchState(
+        context=context,
+        agents=(runner.PublicAgentPose("uav0", (0.125, 0.125, 0.125), 1.0, 1),),
+        frontiers=(
+            runner.PublicFrontier("near", (1.125, 0.125, 0.125), 1.0, 0.0),
+            runner.PublicFrontier("blocked", (2.125, 0.125, 0.125), 1.0, 0.0),
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=3.0,
+        transit_timing_model=runner.ConservativeTransitTimingModel("edge-test", 1.0, 10.0, 0.0),
+        observe_dwell_s=0.5,
+    )
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    belief.set_state((0, 0, 0), FREE)
+    belief.set_state((1, 0, 0), FREE)
+    belief.set_state((2, 0, 0), FREE)
+    records = [
+        {
+            "agent_id": "uav0",
+            "cache_hit": False,
+            "requested_path_m": ((0.125, 0.125, 0.125), (2.125, 0.125, 0.125)),
+            "guarded_path_m": ((0.125, 0.125, 0.125), (2.125, 0.125, 0.125)),
+            "legal": False,
+            "reason": "insufficient_continuous_collision_clearance",
+            "public_route_status": "admitted",
+            "clearance_rejection_stage_counts": {"endpoint": 1},
+            "terminal_pullback_attempted": True,
+            "terminal_pullback_admitted": False,
+            "terminal_pullback_failure_reason": "no_terminal_clearance_pullback_guard_admitted",
+        }
+    ]
+
+    row = runner._per_agent_candidate_edge_diagnostics(state, belief, records)[0]
+
+    assert row["terminal_pullback_attempted_count"] == 1
+    assert row["terminal_pullback_admitted_count"] == 0
+    assert row["terminal_pullback_failure_reason_counts"] == {
+        "no_terminal_clearance_pullback_guard_admitted": 1
+    }
+
+
 def test_per_agent_edge_diagnostics_distinguish_short_non_alias_progress_from_endpoint_alias():
     runner = _load_runner_module()
     context = runner.PublicMethodContext(
@@ -989,7 +1411,7 @@ def test_candidate_route_opportunity_catalog_reports_longest_nonreverse_without_
         agent_id="uav0",
         source_decision_id="prior-decision",
         source_manifest_hash="0" * 64,
-        source_transit_receipt_sha256="1" * 64,
+        source_transit_outcome_sha256="1" * 64,
         public_path_m=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
     )
     state = runner.PublicSearchState(
@@ -998,6 +1420,7 @@ def test_candidate_route_opportunity_catalog_reports_longest_nonreverse_without_
         frontiers=(
             runner.PublicFrontier("forward", (1.75, 0.0, 0.0), 1.0, 0.0),
             runner.PublicFrontier("reverse", (-0.25, 0.0, 0.0), 1.0, 0.0),
+            runner.PublicFrontier("blocked", (2.5, 0.0, 0.0), 1.0, 0.0),
         ),
         decision_start_s=0.0,
         decision_duration_s=10.0,
@@ -1019,6 +1442,17 @@ def test_candidate_route_opportunity_catalog_reports_longest_nonreverse_without_
             "public_route_status": "revalidated_public_access_plan",
         },
         {
+            "agent_id": "uav0",
+            "cache_hit": False,
+            "public_access_frontier_id": "blocked",
+            "requested_path_m": ((1.0, 0.0, 0.0), (2.5, 0.0, 0.0)),
+            "guarded_path_m": ((1.0, 0.0, 0.0), (2.5, 0.0, 0.0)),
+            "legal": False,
+            "reason": "insufficient_continuous_collision_clearance",
+            "clearance_rejection_stage_counts": {"endpoint": 1},
+            "public_route_status": "revalidated_public_access_plan",
+        },
+        {
                 "agent_id": "uav0",
                 "cache_hit": False,
                 "public_access_frontier_id": "reverse",
@@ -1035,6 +1469,12 @@ def test_candidate_route_opportunity_catalog_reports_longest_nonreverse_without_
     summary = catalog["agents"][0]["summary"]
     assert summary["individual_exploration_edge_count"] == 2
     assert summary["individual_reserved_task_edge_count"] == 1
+    assert summary["team_matching_lost_exploration_edge_count"] == 2
+    assert summary["static_guard_rejected_frontier_edge_count"] == 1
+    assert summary["static_guard_rejection_reason_counts"] == {
+        "insufficient_continuous_collision_clearance": 1
+    }
+    assert summary["static_guard_rejection_stage_counts"] == {"endpoint": 1}
     assert summary["longest_individual_exploration_edge"]["frontier_id"] == "reverse"
     assert summary["longest_individual_reserved_task_edge"]["frontier_id"] == "forward"
     assert summary["selected_edge"] is None
@@ -1043,7 +1483,65 @@ def test_candidate_route_opportunity_catalog_reports_longest_nonreverse_without_
         if row["frontier_id"] == "forward"
     )
     assert forward_row["route_guard_cache_hit"] is True
+    assert forward_row["feasible_team_candidate_ids"] == []
+    assert forward_row["feasible_team_manifest_hashes"] == []
+    assert forward_row["selected_candidate_contains_edge"] is False
+    assert catalog["schema_version"] == "hm3d-candidate-route-opportunity-catalog-v3"
     assert len(catalog["catalog_sha256"]) == 64
+
+
+def test_candidate_route_opportunity_catalog_binds_selected_frontier_to_manifest():
+    runner = _load_runner_module()
+    context = runner.PublicMethodContext(
+        context_id="route-catalog-selected-context",
+        episode_id="route-catalog-selected-episode",
+        decision_id="route-catalog-selected-decision",
+        agent_features=(("uav0", (1.0,)),),
+        budget=(("time_remaining_s", 10.0),),
+    )
+    state = runner.PublicSearchState(
+        context=context,
+        agents=(runner.PublicAgentPose("uav0", (0.0, 0.0, 0.0), 1.0, 1),),
+        frontiers=(runner.PublicFrontier("view", (1.0, 0.0, 0.0), 1.0, 0.0),),
+        decision_start_s=0.0,
+        decision_duration_s=10.0,
+        transit_timing_model=runner.ConservativeTransitTimingModel(
+            "route-catalog-selected", 1.0, 10.0, 0.0
+        ),
+        observe_dwell_s=0.1,
+    )
+
+    def guard(_agent_id, path_m):
+        return runner.GuardedPath(legal=True, path_m=tuple(path_m))
+
+    pool = runner.build_public_candidate_pool(state, guard, candidate_limit=1)
+    assert len(pool) == 1
+    selected = pool[0]
+    records = [
+        {
+            "agent_id": "uav0",
+            "cache_hit": False,
+            "public_access_frontier_id": "view",
+            "requested_path_m": ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+            "guarded_path_m": ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+            "legal": True,
+            "reason": "",
+            "public_route_status": "revalidated_public_access_plan",
+        }
+    ]
+
+    catalog = runner._candidate_route_opportunity_catalog(
+        state,
+        records,
+        pool,
+        selected=selected,
+    )
+    row = catalog["agents"][0]["frontier_edges"][0]
+    assert row["appears_in_feasible_team_candidate"] is True
+    assert row["feasible_team_candidate_ids"] == [selected.candidate_id]
+    assert row["feasible_team_manifest_hashes"] == [selected.manifest_hash]
+    assert row["selected_candidate_contains_edge"] is True
+    assert row["selected"] is True
 
 
 def test_public_endpoint_alias_tolerance_matches_cf2x_settle_contract() -> None:
@@ -1054,20 +1552,20 @@ def test_public_endpoint_alias_tolerance_matches_cf2x_settle_contract() -> None:
     )
 
 
-def test_receipt_backtrack_frontier_preserves_only_a_completed_owned_route() -> None:
+def test_outcome_backtrack_frontier_preserves_only_a_completed_owned_route() -> None:
     runner = _load_runner_module()
-    route = runner._ReceiptBacktrackRoute(
+    route = runner._OutcomeBacktrackRoute(
         route_id="decision0-uav1-0123456789ab",
         agent_id="uav1",
         source_decision_id="decision0",
         source_manifest_hash="a" * 64,
-        source_transit_receipt_sha256="b" * 64,
+        source_transit_outcome_sha256="b" * 64,
         source_minimum_static_mesh_clearance_m=0.52,
         source_static_clearance_contract_required_m=0.40,
         path_m=((0.0, 0.0, 1.0), (0.6, 0.0, 1.0)),
     )
 
-    result = runner._receipt_backtrack_frontier(
+    result = runner._outcome_backtrack_frontier(
         current_position_m=(0.61, 0.0, 1.0),
         route=route,
         arrival_tolerance_m=0.1,
@@ -1080,27 +1578,27 @@ def test_receipt_backtrack_frontier_preserves_only_a_completed_owned_route() -> 
     assert frontier.exclusive_agent_id == "uav1"
     assert frontier.information_gain == 0.0
     assert reverse_path == ((0.61, 0.0, 1.0), (0.0, 0.0, 1.0))
-    clearance = runner._receipt_backtrack_clearance_reuse_audit(
+    clearance = runner._outcome_backtrack_clearance_reuse_audit(
         current_position_m=(0.61, 0.0, 1.0),
         route=route,
         requested_path_m=reverse_path,
     )
     assert clearance["admitted"] is True
     assert clearance["source_clearance_slack_m"] == pytest.approx(0.12)
-    insufficient_clearance = runner._receipt_backtrack_clearance_reuse_audit(
+    insufficient_clearance = runner._outcome_backtrack_clearance_reuse_audit(
         current_position_m=(0.75, 0.0, 1.0),
         route=route,
         requested_path_m=((0.75, 0.0, 1.0), (0.0, 0.0, 1.0)),
     )
     assert insufficient_clearance["admitted"] is False
     assert insufficient_clearance["reason"] == "endpoint_offset_exceeds_source_clearance_slack"
-    assert runner._receipt_backtrack_frontier(
+    assert runner._outcome_backtrack_frontier(
         current_position_m=(0.3, 0.0, 1.0),
         route=route,
         arrival_tolerance_m=0.1,
         occupied_endpoints_m=(),
     ) is None
-    assert runner._receipt_backtrack_frontier(
+    assert runner._outcome_backtrack_frontier(
         current_position_m=(0.61, 0.0, 1.0),
         route=route,
         arrival_tolerance_m=0.1,
@@ -1290,7 +1788,7 @@ def test_public_free_path_follows_a_diagonal_received_free_ray() -> None:
     start = (0.125, 0.125, 0.125)
     goal = (1.125, 1.125, 1.125)
     assert belief.integrate_ray(
-        PublicRangeRayReceipt("diagonal-free", "uav0", 1.0, start, goal, False)
+        PublicRangeRayOutcome("diagonal-free", "uav0", 1.0, start, goal, False)
     )
 
     result = runner._public_free_space_path_result(
@@ -1337,6 +1835,66 @@ def test_public_free_path_requires_received_interior_support_when_requested() ->
     assert supported.path_m == (start, goal)
 
 
+def test_component_progress_advances_inside_known_free_space_toward_disconnected_goal() -> None:
+    runner = _load_runner_module()
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    start_m = (0.125, 0.125, 0.125)
+    goal_m = (12.125, 0.125, 0.125)
+    # A known corridor approaches the frontier, but the last span is not yet
+    # observed, so the direct public path is disconnected.
+    for x_index in range(0, 33):
+        belief.set_state((x_index, 0, 0), FREE)
+    belief.set_state((48, 0, 0), FREE)
+
+    direct = runner._public_free_space_path_result(
+        belief,
+        start_m,
+        goal_m,
+        maximum_path_length_m=8.0,
+    )
+    progress = runner._public_component_progress_path_result(
+        belief,
+        start_m,
+        goal_m,
+        maximum_path_length_m=8.0,
+        minimum_advance_m=0.5,
+    )
+
+    assert direct.status == "public_free_component_disconnected"
+    assert progress.status == "public_component_progress"
+    assert progress.path_m is not None
+    assert len(progress.path_m) >= 2
+    assert math.dist(progress.path_m[-1], goal_m) < math.dist(start_m, goal_m)
+    assert all(
+        belief.state(belief.world_to_voxel(point)) == FREE for point in progress.path_m
+    )
+    assert sum(
+        math.dist(left, right)
+        for left, right in zip(progress.path_m, progress.path_m[1:], strict=False)
+    ) >= 1.0
+
+
+def test_component_progress_rejects_stationary_or_retreating_route() -> None:
+    runner = _load_runner_module()
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    start_m = (0.125, 0.125, 0.125)
+    goal_m = (8.125, 0.125, 0.125)
+    # The source component has no received-free extension, so there is no
+    # public-map movement that can count as progress toward the frontier.
+    belief.set_state((0, 0, 0), FREE)
+
+    progress = runner._public_component_progress_path_result(
+        belief,
+        start_m,
+        goal_m,
+        maximum_path_length_m=4.0,
+        minimum_advance_m=0.5,
+    )
+
+    assert progress.path_m is None
+    assert progress.status == "no_public_component_progress"
+
+
 def test_observation_viewpoints_prefer_multiaxis_received_free_support() -> None:
     runner = _load_runner_module()
     belief = SparseVoxelBelief("scene0", "team", 0.25)
@@ -1369,6 +1927,215 @@ def test_observation_viewpoints_prefer_multiaxis_received_free_support() -> None
 
     assert points[0] == belief.voxel_center(robust_key)
     assert belief.voxel_center(weak_key) in points
+
+
+def test_path_arc_helpers_truncate_without_removing_turns() -> None:
+    runner = _load_runner_module()
+    path = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (2.0, 1.0, 0.0))
+
+    midpoint = runner._point_at_path_arc_length_m(path, 1.5)
+    prefix = runner._path_prefix_to_arc_length_m(path, 1.5)
+
+    assert midpoint == pytest.approx((1.0, 0.5, 0.0))
+    assert prefix == ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.5, 0.0))
+    assert runner._path_length_m(prefix) == pytest.approx(1.5)
+
+
+def test_terminal_clearance_pullback_keeps_farthest_safe_public_prefix(
+    monkeypatch,
+) -> None:
+    runner = _load_runner_module()
+    path = ((0.0, 0.0, 0.0), (5.0, 0.0, 0.0))
+    belief = SimpleNamespace(resolution_m=0.25)
+
+    def admits_many(points, clearance_m):
+        assert clearance_m == pytest.approx(runner.cf2x.REQUIRED_TERMINAL_CLEARANCE_M)
+        return all(points[0][0] <= 4.0 for point in points)
+
+    clearance_oracle = SimpleNamespace(admits_many=admits_many)
+
+    def fake_routed_guard(
+        scene_query,
+        clearance_oracle,
+        public_waypoints,
+        agent_id,
+        path_m,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink=None,
+        *,
+        allow_public_reroute=True,
+    ):
+        return runner.GuardedPath(legal=True, path_m=path_m)
+
+    monkeypatch.setattr(runner.cf2x, "_routed_guard", fake_routed_guard)
+    guarded, audit = runner._terminal_clearance_pullback_guarded_path(
+        belief,
+        object(),
+        clearance_oracle,
+        "uav0",
+        path,
+        (0.0, 0.0, 0.0),
+        (10.0, 10.0, 10.0),
+    )
+
+    assert guarded is not None
+    assert audit["admitted"] is True
+    assert audit["pullback_route_length_m"] == pytest.approx(4.0)
+    assert audit["pullback_retained_fraction"] == pytest.approx(0.8)
+
+
+def test_terminal_clearance_pullback_fails_closed_without_safe_endpoint(
+    monkeypatch,
+) -> None:
+    runner = _load_runner_module()
+    path = ((0.0, 0.0, 0.0), (2.0, 0.0, 0.0))
+    belief = SimpleNamespace(resolution_m=0.25)
+    clearance_oracle = SimpleNamespace(
+        admits_many=lambda points, clearance_m: False,
+    )
+
+    guarded, audit = runner._terminal_clearance_pullback_guarded_path(
+        belief,
+        object(),
+        clearance_oracle,
+        "uav0",
+        path,
+        (0.0, 0.0, 0.0),
+        (10.0, 10.0, 10.0),
+    )
+
+    assert guarded is None
+    assert audit["admitted"] is False
+    assert audit["reason"] == "no_terminal_clearance_pullback_guard_admitted"
+
+
+def test_terminal_clearance_pullback_uses_public_voxel_chain_prefix(
+    monkeypatch,
+) -> None:
+    runner = _load_runner_module()
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    keys = tuple((index, 0, 0) for index in range(13))
+    for key in keys:
+        belief.set_state(key, FREE)
+        for neighbor in runner.neighbors_26(key):
+            if belief.state(neighbor) == FREE:
+                continue
+            if max(abs(neighbor[axis] - key[axis]) for axis in range(3)) == 1:
+                belief.set_state(neighbor, FREE)
+    path = (
+        belief.voxel_center(keys[0]),
+        belief.voxel_center(keys[4]),
+        belief.voxel_center(keys[8]),
+        belief.voxel_center(keys[12]),
+    )
+
+    def admits_many(points, clearance_m):
+        return all(point[0] <= 1.75 for point in points)
+
+    clearance_oracle = SimpleNamespace(admits_many=admits_many)
+
+    def guarded_route(
+        scene_query,
+        clearance_oracle,
+        public_waypoints,
+        agent_id,
+        path_m,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink=None,
+        *,
+        allow_public_reroute=True,
+    ):
+        endpoint = path_m[-1]
+        return runner.GuardedPath(
+            legal=endpoint[0] <= 1.75,
+            path_m=path_m,
+            reason=None if endpoint[0] <= 1.75 else "insufficient_continuous_collision_clearance",
+        )
+
+    monkeypatch.setattr(runner.cf2x, "_routed_guard", guarded_route)
+    guarded, audit = runner._terminal_clearance_pullback_guarded_path(
+        belief,
+        object(),
+        clearance_oracle,
+        "uav0",
+        path,
+        (0.0, 0.0, 0.0),
+        (10.0, 10.0, 10.0),
+        voxel_keys=keys,
+    )
+
+    assert guarded is not None
+    assert audit["admitted"] is True
+    assert audit["pullback_source"] == "public_voxel_chain"
+    assert audit["pullback_endpoint_m"][0] <= 1.75
+    assert audit["pullback_route_length_m"] >= runner.MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+
+
+def test_terminal_clearance_pullback_uses_exact_grid_rescue_when_public_prefix_fails(
+    monkeypatch,
+) -> None:
+    runner = _load_runner_module()
+    path = ((0.0, 0.0, 0.0), (4.0, 0.0, 0.0))
+    belief = SimpleNamespace(resolution_m=0.25)
+    clearance_oracle = SimpleNamespace(
+        admits_many=lambda points, clearance_m: all(point[0] <= 4.0 for point in points)
+    )
+
+    def failing_public_prefix_guard(
+        scene_query,
+        clearance_oracle,
+        public_waypoints,
+        agent_id,
+        path_m,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink=None,
+        *,
+        allow_public_reroute=True,
+    ):
+        return runner.GuardedPath(
+            legal=False,
+            path_m=path_m,
+            reason="insufficient_continuous_collision_clearance",
+        )
+
+    def exact_grid_route(
+        scene_query,
+        clearance_oracle,
+        agent_id,
+        start,
+        end,
+        bounds_min,
+        bounds_max,
+        diagnostic_sink=None,
+    ):
+        assert math.dist(start, end) >= 2.0
+        return (start, end)
+
+    monkeypatch.setattr(runner.cf2x, "_routed_guard", failing_public_prefix_guard)
+    monkeypatch.setattr(runner.cf2x, "_grid_route", exact_grid_route)
+    monkeypatch.setattr(
+        runner.cf2x,
+        "_admit_trackable_path",
+        lambda guarded, bounds_min, bounds_max: guarded,
+    )
+
+    guarded, audit = runner._terminal_clearance_pullback_guarded_path(
+        belief,
+        object(),
+        clearance_oracle,
+        "uav0",
+        path,
+        (0.0, 0.0, 0.0),
+        (10.0, 10.0, 10.0),
+    )
+
+    assert guarded is not None
+    assert audit["admitted"] is True
+    assert audit["pullback_source"] == "exact_clearance_grid_route"
+    assert audit["pullback_route_length_m"] >= 2.0
 
 
 def test_supported_public_route_prefixes_provide_nonterminal_progress_targets() -> None:
@@ -1410,6 +2177,29 @@ def test_supported_public_route_prefixes_provide_nonterminal_progress_targets() 
     )
 
 
+def test_long_public_route_prefix_receives_full_cluster_gain_ranking() -> None:
+    runner = _load_runner_module()
+
+    long_gain = runner._public_route_progress_gain(
+        cluster_gain=0.8,
+        progress_length_m=3.5,
+        route_length_m=5.0,
+    )
+    short_gain = runner._public_route_progress_gain(
+        cluster_gain=0.8,
+        progress_length_m=1.0,
+        route_length_m=5.0,
+    )
+
+    assert long_gain == pytest.approx(0.8)
+    assert short_gain == pytest.approx(0.8 * 0.25)
+
+    with pytest.raises(ValueError, match="positive route evidence"):
+        runner._public_route_progress_gain(
+            cluster_gain=0.8,
+            progress_length_m=1.0,
+            route_length_m=0.0,
+        )
 def test_route_progress_retention_preserves_efficient_long_and_vertical_alternatives() -> None:
     runner = _load_runner_module()
     source = (0.125, 0.125, 0.125)
@@ -1475,14 +2265,14 @@ def test_route_progress_retention_preserves_efficient_long_and_vertical_alternat
     assert [key for key, _row in retained] == [(2, 0, 0), (10, 0, 0), (4, 0, 5)]
 
 
-def test_online_p07_emits_receipt_grounded_qd_diagnostics() -> None:
+def test_online_p07_emits_outcome_grounded_qd_diagnostics() -> None:
     source = RUNNER.read_text(encoding="utf-8")
-    assert "realised_descriptor_from_public_receipts" in source
+    assert "realised_descriptor_from_public_outcomes" in source
     assert "audit_realised_qd_richness" in source
     assert "audit_public_candidate_intent_richness" in source
     assert "audit_intent_realised_alignment" in source
     assert '"candidate_intent_audits"' in source
-    assert '"quality_source": "public_sparse_range_receipts"' in source
+    assert '"quality_source": "public_sparse_range_outcomes"' in source
     assert "realised-QD selection gain until the paired planned-QD/no-QD matrix is run" in source
 
 
@@ -1504,7 +2294,7 @@ def test_metric_scores_no_hit_public_free_voxels_against_the_evaluator_grid() ->
     runner = _load_runner_module()
     belief = SparseVoxelBelief("scene0", "team", 0.25)
     belief.integrate_ray(
-        PublicRangeRayReceipt(
+        PublicRangeRayOutcome(
             observation_id="ray0",
             agent_id="team",
             timestamp_s=1.0,
@@ -1533,7 +2323,7 @@ def test_metric_counts_only_evaluator_inconsistent_public_voxels_as_hallucinated
     runner = _load_runner_module()
     belief = SparseVoxelBelief("scene0", "team", 0.25)
     belief.integrate_ray(
-        PublicRangeRayReceipt(
+        PublicRangeRayOutcome(
             observation_id="ray0",
             agent_id="team",
             timestamp_s=1.0,
@@ -1589,7 +2379,7 @@ def test_online_p07_emits_wall_timing_for_throughput_root_cause_analysis() -> No
     assert '"candidate_assignment_and_manifest_wall_s"' in source
 
 
-def test_execution_status_rejects_receipt_backed_terminal_failure() -> None:
+def test_execution_status_rejects_outcome_backed_terminal_failure() -> None:
     runner = _load_runner_module()
 
     assert runner._classify_execution_status(
@@ -1651,19 +2441,19 @@ def test_calibration_timeout_probe_is_train_only_and_never_emits_replay() -> Non
 
     assert 'parser.add_argument(\n        "--calibration-timeout-probe-s"' in source
     assert 'parser.add_argument(\n        "--record-purpose"' in source
-    assert 'if args.record_purpose == "train_receipt":' in source
+    assert 'if args.record_purpose == "train_outcome":' in source
     assert '"calibration_only_timeout_probe": timeout_probe' in source
     assert "calibration-only timeout probes cannot enter QD history" in source
 
 
-def test_qd_strategies_require_train_receipts_and_fail_closed_candidate_variety() -> None:
+def test_qd_strategies_require_train_outcomes_and_fail_closed_candidate_variety() -> None:
     source = RUNNER.read_text(encoding="utf-8")
     assert "def _load_train_qd_history(" in source
     assert 'payload.get("selection_partition") != "train"' in source
     assert 'payload.get("split_manifest_sha256") != split_manifest_sha256' in source
     assert '"split_manifest_sha256": split_manifest_sha256' in source
-    assert "MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION" in source
-    assert "feasible train execution receipts" in source
+    assert "MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION" in source
+    assert "feasible train execution outcomes" in source
     assert "audit_pre_registered_qd_descriptor_families" in source
     assert '"descriptor_family_screen"' in source
     assert '"candidate_descriptor_features": candidate_descriptor_features.to_dict()' in source
@@ -1690,13 +2480,13 @@ def test_online_p07_binds_the_worker_to_the_frozen_p05_scene_split() -> None:
     assert "P07 scene and requested partition disagree with P05 freeze" in source
 
 
-def test_online_qd_archive_requires_safe_execution_receipts() -> None:
+def test_online_qd_archive_requires_safe_execution_outcomes() -> None:
     source = RUNNER.read_text(encoding="utf-8")
 
     assert "execution_feasible=qd_feasible" in source
     assert '"executed": execution_complete' in source
     assert '"candidate_manifest_sha256": selected.manifest_hash' in source
-    assert '"execution_receipt_sha256": behavior_hash' in source
+    assert '"execution_outcome_sha256": behavior_hash' in source
 
 
 def test_qd_archive_uses_only_publicly_new_voxels_not_a_repeat_scan() -> None:

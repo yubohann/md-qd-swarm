@@ -6,7 +6,7 @@ from aerocity_method.runtime.hm3d_multicluster import (
     HM3DClusterLayout,
     audit_reference_cluster_invariance,
     cluster_seed,
-    ordered_qd_receipt_updates,
+    ordered_qd_outcome_updates,
     validate_cluster_start_sets,
 )
 
@@ -48,13 +48,13 @@ def test_isolation_probe_can_explicitly_reuse_one_start_set() -> None:
     assert result == (first, first)
 
 
-def test_qd_receipts_merge_in_pre_registered_order() -> None:
+def test_qd_outcomes_merge_in_pre_registered_order() -> None:
     rows = [
         {"scene_id": "b", "cluster_id": 0, "episode_id": "e", "decision_id": "d0"},
         {"scene_id": "a", "cluster_id": 1, "episode_id": "e", "decision_id": "d0"},
         {"scene_id": "a", "cluster_id": 0, "episode_id": "e", "decision_id": "d1"},
     ]
-    ordered = ordered_qd_receipt_updates(rows)
+    ordered = ordered_qd_outcome_updates(rows)
     assert [(row["scene_id"], row["cluster_id"]) for row in ordered] == [
         ("a", 0),
         ("a", 1),
@@ -66,7 +66,7 @@ def test_reference_cluster_invariance_separates_peer_behavior_from_leakage() -> 
     reference = {
         "selected_candidate_ids": ["a"],
         "action_hashes": ["1"],
-        "receipt_hashes": ["2"],
+        "outcome_hashes": ["2"],
         "local_root_trace_m": [[[0.0, 0.0, 1.0]]],
         "cross_cluster_contact_count": 0,
         "cross_cluster_message_count": 0,

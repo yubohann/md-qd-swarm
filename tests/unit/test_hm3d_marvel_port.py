@@ -21,6 +21,7 @@ from aerocity_method.adapters.hm3d_marvel import (
     select_marvel_port,
 )
 from aerocity_method.contracts.models import PublicMethodContext
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 
 try:
     import torch
@@ -53,7 +54,7 @@ def _state() -> PublicSearchState:
         ),
         decision_start_s=0.0,
         decision_duration_s=20.0,
-        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 2.0, 0.0),
         observe_dwell_s=0.5,
     )
 
@@ -65,8 +66,9 @@ def _checkpoint(tmp_path) -> object:
         training_scene_ids=("00244-E64sjs3Dyfd",),
         training_updates=1,
         training_provenance={
-            "real_runtime_receipts": ["a" * 64],
+            "real_runtime_outcomes": ["a" * 64],
             "split_manifest_sha256": SPLIT_HASH,
+            **public_schema_fields(),
         },
         split_manifest_sha256=SPLIT_HASH,
     )

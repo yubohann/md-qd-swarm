@@ -1,4 +1,4 @@
-"""Receipt-bound MARVEL author-SAC migration for public HM3D team candidates.
+"""Outcome-bound MARVEL author-SAC migration for public HM3D team candidates.
 
 The neural ``PolicyNet`` and ``QNet`` are vendored unchanged from the authors'
 MIT-licensed ICRA 2025 repository.  The adapter maps the common public team
@@ -32,6 +32,10 @@ from aerocity_method.adapters.hm3d_marvel_author_sac import (
 )
 from aerocity_method.adapters.hm3d_single_rl import public_context_features
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
+)
 from aerocity_method.contracts.models import CandidateFragmentManifest
 from aerocity_method.contracts.privacy import walk_public_payload
 
@@ -41,9 +45,9 @@ except ModuleNotFoundError:  # pragma: no cover - explicit at runtime
     torch = None  # type: ignore[assignment]
 
 MARVEL_PORT_ID = "marvel_port"
-MARVEL_PORT_CHECKPOINT_SCHEMA_VERSION = "hm3d-marvel-author-sac-checkpoint-v2"
+MARVEL_PORT_CHECKPOINT_SCHEMA_VERSION = "hm3d-marvel-author-sac-checkpoint-v3"
 MARVEL_PORT_FEATURE_SCHEMA_VERSION = "hm3d-marvel-public-3d-candidate-graph-v2"
-MARVEL_PORT_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-marvel-author-sac-transition-v3"
+MARVEL_PORT_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-marvel-author-sac-transition-v5"
 _CONTEXT_DIM = CONTEXT_DIM
 _AGENT_DIM = AGENT_DIM
 _CANDIDATE_DIM = CANDIDATE_DIM
@@ -110,7 +114,8 @@ def build_marvel_training_transition(
     execution: Mapping[str, Any],
     explored_free_flight_volume_auc_time_contribution: float,
     duration_s: float,
-    done: bool,
+    terminated: bool,
+    truncated: bool,
 ) -> dict[str, object]:
     """Serialize one actual decision for author-architecture SAC training."""
 
@@ -126,11 +131,11 @@ def build_marvel_training_transition(
         raise ValueError("selected MARVEL candidate is absent from the public pool") from error
     if not selected.feasible:
         raise ValueError("MARVEL training cannot record an illegal selected candidate")
-    receipt_hashes = execution.get("receipt_hashes")
-    if not isinstance(receipt_hashes, list) or not receipt_hashes:
-        raise ValueError("MARVEL training needs actual receipt hashes")
-    for receipt_hash in receipt_hashes:
-        _require_sha(receipt_hash, "execution receipt hash")
+    outcome_hashes = execution.get("outcome_hashes")
+    if not isinstance(outcome_hashes, list) or not outcome_hashes:
+        raise ValueError("MARVEL training needs actual outcome hashes")
+    for outcome_hash in outcome_hashes:
+        _require_sha(outcome_hash, "execution outcome hash")
     if execution.get("manifest_hash") != selected.manifest_hash:
         raise ValueError("MARVEL execution manifest does not match selected candidate")
     reward = finite_number(
@@ -138,7 +143,13 @@ def build_marvel_training_transition(
         "exploration AUC contribution",
     )
     duration = finite_number(duration_s, "duration_s")
-    if not 0.0 <= reward <= 1.0 or duration <= 0.0 or not isinstance(done, bool):
+    if (
+        not 0.0 <= reward <= 1.0
+        or duration <= 0.0
+        or not isinstance(terminated, bool)
+        or not isinstance(truncated, bool)
+        or (terminated and truncated)
+    ):
         raise ValueError("MARVEL reward, duration or terminal flag is outside the contract")
     require_identifier(scene_id, "scene_id")
     graph = public_marvel_graph_observation(state, rows)
@@ -154,6 +165,7 @@ def build_marvel_training_transition(
         "decision_id": state.context.decision_id,
         "public_context_hash": state.context.digest,
         "public_candidate_pool_hash": canonical_sha256([row.to_dict() for row in rows]),
+        **public_schema_fields(),
         "context_features": list(public_context_features(state)),
         "agent_features": [list(row) for row in public_marvel_agent_features(state)],
         "communication_adjacency": [list(row) for row in public_marvel_adjacency(state)],
@@ -165,7 +177,8 @@ def build_marvel_training_transition(
         "reward_explored_free_flight_volume_auc_time_contribution": reward,
         "cost_energy_j": finite_number(execution.get("total_energy_used_j"), "energy cost"),
         "duration_s": duration,
-        "done": done,
+        "terminated": terminated,
+        "truncated": truncated,
         "next_public_context_hash": next_state.context.digest,
         "next_public_candidate_pool_hash": canonical_sha256(
             [row.to_dict() for row in next_rows]
@@ -181,8 +194,8 @@ def build_marvel_training_transition(
             list(row) for row in public_marvel_candidate_features(next_state, next_rows)
         ],
         "next_marvel_graph_observation": next_graph.to_dict(),
-        "receipt_hash": canonical_sha256(
-            {"manifest_hash": selected.manifest_hash, "receipt_hashes": receipt_hashes}
+        "outcome_hash": canonical_sha256(
+            {"manifest_hash": selected.manifest_hash, "outcome_hashes": outcome_hashes}
         ),
     }
     transition["transition_sha256"] = canonical_sha256(transition)
@@ -212,6 +225,7 @@ def build_marvel_checkpoint_payload(
     )
     if provenance_split_hash != split_hash:
         raise ValueError("MARVEL checkpoint provenance is not bound to the frozen scene split")
+    require_current_public_schema(training_provenance, context="MARVEL training provenance")
     return {
         "schema_version": MARVEL_PORT_CHECKPOINT_SCHEMA_VERSION,
         "training_partition": "train",
@@ -220,6 +234,7 @@ def build_marvel_checkpoint_payload(
         "training_updates": training_updates,
         "training_provenance_sha256": canonical_sha256(dict(training_provenance)),
         "feature_schema_version": MARVEL_PORT_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "author_model_commit": MARVEL_AUTHOR_MODEL_COMMIT,
         "marvel_port_state": model.state_dict(),
     }
@@ -263,6 +278,7 @@ def _load_checkpoint(
         raise ValueError("MARVEL checkpoint needs at least one real update")
     if payload.get("feature_schema_version") != MARVEL_PORT_FEATURE_SCHEMA_VERSION:
         raise ValueError("MARVEL feature schema mismatch")
+    require_current_public_schema(payload, context="MARVEL checkpoint")
     provenance = _require_sha(payload.get("training_provenance_sha256"), "training provenance")
     state = payload.get("marvel_port_state")
     if not isinstance(state, Mapping) or not isinstance(state.get("config"), Mapping):

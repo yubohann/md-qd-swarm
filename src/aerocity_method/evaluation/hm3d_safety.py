@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -237,6 +237,215 @@ class SynchronizedSeparationAssessment:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class RouteTubeSeparationAssessment:
+    """Minimum spatial separation of every pair of planned route centrelines.
+
+    This is intentionally independent of the nominal timing model.  It is a
+    conservative admission certificate for an executor that advances waypoint
+    references after physical settling, rather than an enforceable temporal
+    reservation system.  A moving route and a stationary relay are both
+    represented as spatial segments.
+    """
+
+    required_separation_m: float
+    minimum_route_separation_m: float
+    closest_agent_pair: tuple[str, str]
+    closest_segment_indices: tuple[int, int]
+    closest_points_m: tuple[Point3, Point3]
+
+    @property
+    def admitted(self) -> bool:
+        return self.minimum_route_separation_m + 1.0e-12 >= self.required_separation_m
+
+    def to_public_dict(self) -> dict[str, object]:
+        return {
+            "required_separation_m": self.required_separation_m,
+            "minimum_route_separation_m": self.minimum_route_separation_m,
+            "closest_agent_pair": list(self.closest_agent_pair),
+            "closest_segment_indices": list(self.closest_segment_indices),
+            "closest_points_m": [list(point) for point in self.closest_points_m],
+            "admitted": self.admitted,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class CollisionAvoidanceRecoveryAssessment:
+    """Certificate for a one-vehicle escape from a planning-envelope overlap.
+
+    This is intentionally narrower than normal joint-route admission.  It is
+    only for a physically safe fleet that has entered the tracking envelope
+    but not the collision envelope.  One vehicle follows a diverging route
+    while every other vehicle remains stationary; the endpoint must restore
+    the normal planning margin before ordinary candidate generation resumes.
+    """
+
+    physical_minimum_separation_m: float
+    planned_minimum_separation_m: float
+    recovery_endpoint_minimum_separation_m: float
+    boundary_speed_limit_mps: float
+    recovery_agent_id: str
+    initial_minimum_separation_m: float
+    endpoint_minimum_separation_m: float
+    maximum_boundary_speed_mps: float
+    synchronized_physical_assessment: SynchronizedSeparationAssessment
+    route_tube_physical_assessment: RouteTubeSeparationAssessment
+    nonconverging: bool
+    rejection_reasons: tuple[str, ...]
+
+    @property
+    def admitted(self) -> bool:
+        return not self.rejection_reasons
+
+    def to_public_dict(self) -> dict[str, object]:
+        return {
+            "physical_minimum_separation_m": self.physical_minimum_separation_m,
+            "planned_minimum_separation_m": self.planned_minimum_separation_m,
+            "recovery_endpoint_minimum_separation_m": self.recovery_endpoint_minimum_separation_m,
+            "boundary_speed_limit_mps": self.boundary_speed_limit_mps,
+            "recovery_agent_id": self.recovery_agent_id,
+            "initial_minimum_separation_m": self.initial_minimum_separation_m,
+            "endpoint_minimum_separation_m": self.endpoint_minimum_separation_m,
+            "maximum_boundary_speed_mps": self.maximum_boundary_speed_mps,
+            "synchronized_physical_assessment": self.synchronized_physical_assessment.to_public_dict(),
+            "route_tube_physical_assessment": self.route_tube_physical_assessment.to_public_dict(),
+            "nonconverging": self.nonconverging,
+            "rejection_reasons": list(self.rejection_reasons),
+            "admitted": self.admitted,
+        }
+
+
+def _clamp_unit(value: float) -> float:
+    return min(1.0, max(0.0, value))
+
+
+def _closest_points_on_segments(
+    left_start: Point3,
+    left_end: Point3,
+    right_start: Point3,
+    right_end: Point3,
+) -> tuple[Point3, Point3]:
+    """Return the exact closest pair on two closed 3-D line segments."""
+
+    left_direction = tuple(
+        left_end[axis] - left_start[axis] for axis in range(3)
+    )
+    right_direction = tuple(
+        right_end[axis] - right_start[axis] for axis in range(3)
+    )
+    offset = tuple(left_start[axis] - right_start[axis] for axis in range(3))
+    left_length_squared = sum(value * value for value in left_direction)
+    right_length_squared = sum(value * value for value in right_direction)
+    offset_left = sum(left_direction[axis] * offset[axis] for axis in range(3))
+    offset_right = sum(right_direction[axis] * offset[axis] for axis in range(3))
+    epsilon = 1.0e-18
+
+    if left_length_squared <= epsilon and right_length_squared <= epsilon:
+        left_fraction = 0.0
+        right_fraction = 0.0
+    elif left_length_squared <= epsilon:
+        left_fraction = 0.0
+        right_fraction = _clamp_unit(offset_right / right_length_squared)
+    elif right_length_squared <= epsilon:
+        right_fraction = 0.0
+        left_fraction = _clamp_unit(-offset_left / left_length_squared)
+    else:
+        directions_dot = sum(
+            left_direction[axis] * right_direction[axis] for axis in range(3)
+        )
+        denominator = left_length_squared * right_length_squared - directions_dot**2
+        left_fraction = (
+            _clamp_unit(
+                (directions_dot * offset_right - offset_left * right_length_squared)
+                / denominator
+            )
+            if denominator > epsilon
+            else 0.0
+        )
+        right_numerator = directions_dot * left_fraction + offset_right
+        if right_numerator <= 0.0:
+            right_fraction = 0.0
+            left_fraction = _clamp_unit(-offset_left / left_length_squared)
+        elif right_numerator >= right_length_squared:
+            right_fraction = 1.0
+            left_fraction = _clamp_unit(
+                (directions_dot - offset_left) / left_length_squared
+            )
+        else:
+            right_fraction = right_numerator / right_length_squared
+
+    left_point = tuple(
+        left_start[axis] + left_fraction * left_direction[axis] for axis in range(3)
+    )
+    right_point = tuple(
+        right_start[axis] + right_fraction * right_direction[axis] for axis in range(3)
+    )
+    return left_point, right_point  # type: ignore[return-value]
+
+
+def _spatial_segments(
+    route: TimedPolyline | TimedStationary,
+) -> tuple[tuple[int, Point3, Point3], ...]:
+    if isinstance(route, TimedStationary):
+        return ((0, route.position_m, route.position_m),)
+    return tuple(
+        (index, start, end)
+        for index, (start, end) in enumerate(
+            zip(route.path_m[:-1], route.path_m[1:], strict=True)
+        )
+    )
+
+
+def assess_route_tube_separation(
+    routes: Sequence[TimedPolyline | TimedStationary], *, minimum_separation_m: float
+) -> RouteTubeSeparationAssessment:
+    """Reject routes whose occupied spatial tubes overlap before execution.
+
+    The assessment is deliberately stricter than
+    :func:`assess_synchronized_separation`: two paths crossing at different
+    *planned* times still conflict because waypoint settling makes those times
+    non-binding in the current CF2X executor.  It is not claimed to prove
+    safety for arbitrary asynchronous execution; that requires enforced
+    temporal reservations or online replanning.
+    """
+
+    required = float(minimum_separation_m)
+    if not math.isfinite(required) or required <= 0.0:
+        raise ValueError("minimum separation must be finite and positive")
+    rows = tuple(routes)
+    if len(rows) < 2:
+        raise ValueError("route-tube admission requires at least two routes")
+    if len({row.agent_id for row in rows}) != len(rows):
+        raise ValueError("route-tube admission requires distinct agent IDs")
+
+    best_distance = math.inf
+    best_pair = ("", "")
+    best_segment_indices = (-1, -1)
+    best_points: tuple[Point3, Point3] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    for left_index, left in enumerate(rows):
+        for right in rows[left_index + 1 :]:
+            for left_segment_index, left_start, left_end in _spatial_segments(left):
+                for right_segment_index, right_start, right_end in _spatial_segments(right):
+                    left_point, right_point = _closest_points_on_segments(
+                        left_start, left_end, right_start, right_end
+                    )
+                    distance = math.dist(left_point, right_point)
+                    if distance < best_distance:
+                        best_distance = distance
+                        best_pair = tuple(sorted((left.agent_id, right.agent_id)))
+                        best_segment_indices = (left_segment_index, right_segment_index)
+                        best_points = (left_point, right_point)
+    if not math.isfinite(best_distance):
+        raise RuntimeError("route-tube admission did not examine any route segments")
+    return RouteTubeSeparationAssessment(
+        required,
+        best_distance,
+        best_pair,
+        best_segment_indices,
+        best_points,
+    )
+
+
 def assess_synchronized_separation(
     routes: Sequence[TimedPolyline | TimedStationary], *, minimum_separation_m: float
 ) -> SynchronizedSeparationAssessment:
@@ -305,12 +514,145 @@ def assess_synchronized_separation(
     return SynchronizedSeparationAssessment(required, best_distance, best_time, best_pair)
 
 
+def _minimum_pairwise_distance(points: Mapping[str, Point3]) -> float:
+    if len(points) < 2:
+        raise ValueError("pairwise separation requires at least two points")
+    rows = tuple(points.values())
+    return min(
+        math.dist(left, right)
+        for index, left in enumerate(rows)
+        for right in rows[index + 1 :]
+    )
+
+
+def assess_collision_avoidance_recovery(
+    routes: Sequence[TimedPolyline | TimedStationary],
+    *,
+    recovery_agent_id: str,
+    boundary_linear_speeds_mps: Mapping[str, float],
+    physical_minimum_separation_m: float,
+    planned_minimum_separation_m: float,
+    recovery_endpoint_minimum_separation_m: float,
+    boundary_speed_limit_mps: float,
+) -> CollisionAvoidanceRecoveryAssessment:
+    """Certify a stationary-fleet, strictly non-converging envelope recovery.
+
+    It never relaxes the physical CF2X separation requirement.  The exception
+    is only that the *initial* planning envelope may be entered, provided the
+    fleet is already near rest and the sole moving vehicle can monotonically
+    increase its distance from every stationary neighbour.
+    """
+
+    physical = float(physical_minimum_separation_m)
+    planned = float(planned_minimum_separation_m)
+    endpoint_required = float(recovery_endpoint_minimum_separation_m)
+    speed_limit = float(boundary_speed_limit_mps)
+    if (
+        not recovery_agent_id
+        or not all(math.isfinite(value) and value > 0.0 for value in (physical, planned, endpoint_required))
+        or not math.isfinite(speed_limit)
+        or speed_limit < 0.0
+        or physical >= planned
+        or endpoint_required < planned
+    ):
+        raise ValueError("invalid collision-avoidance recovery contract")
+
+    rows = tuple(routes)
+    if len(rows) < 2:
+        raise ValueError("collision-avoidance recovery requires at least two routes")
+    ids = tuple(route.agent_id for route in rows)
+    if recovery_agent_id not in ids or len(set(ids)) != len(ids):
+        raise ValueError("recovery routes require distinct agents including the recovery agent")
+    if set(boundary_linear_speeds_mps) != set(ids):
+        raise ValueError("recovery boundary speeds must cover exactly the recovery routes")
+
+    starts = {
+        route.agent_id: (
+            route.path_m[0] if isinstance(route, TimedPolyline) else route.position_m
+        )
+        for route in rows
+    }
+    endpoints = {
+        route.agent_id: (
+            route.path_m[-1] if isinstance(route, TimedPolyline) else route.position_m
+        )
+        for route in rows
+    }
+    initial_minimum = _minimum_pairwise_distance(starts)
+    endpoint_minimum = _minimum_pairwise_distance(endpoints)
+    speeds = {agent_id: float(speed) for agent_id, speed in boundary_linear_speeds_mps.items()}
+    if not all(math.isfinite(speed) and speed >= 0.0 for speed in speeds.values()):
+        raise ValueError("recovery boundary speeds must be finite and non-negative")
+    maximum_speed = max(speeds.values())
+
+    recovery_route = next(route for route in rows if route.agent_id == recovery_agent_id)
+    stationary_routes = tuple(route for route in rows if route.agent_id != recovery_agent_id)
+    nonconverging = isinstance(recovery_route, TimedPolyline) and all(
+        isinstance(route, TimedStationary) for route in stationary_routes
+    )
+    if nonconverging:
+        for segment_start, segment_end in zip(
+            recovery_route.path_m[:-1], recovery_route.path_m[1:], strict=True
+        ):
+            displacement = tuple(
+                segment_end[axis] - segment_start[axis] for axis in range(3)
+            )
+            for stationary in stationary_routes:
+                assert isinstance(stationary, TimedStationary)
+                separation = tuple(
+                    segment_start[axis] - stationary.position_m[axis] for axis in range(3)
+                )
+                if sum(separation[axis] * displacement[axis] for axis in range(3)) < -1.0e-12:
+                    nonconverging = False
+                    break
+            if not nonconverging:
+                break
+
+    synchronized = assess_synchronized_separation(
+        rows, minimum_separation_m=physical
+    )
+    route_tube = assess_route_tube_separation(rows, minimum_separation_m=physical)
+    reasons: list[str] = []
+    if initial_minimum + 1.0e-12 < physical:
+        reasons.append("initial_physical_separation_violation")
+    if initial_minimum + 1.0e-12 >= planned:
+        reasons.append("initial_state_not_inside_planning_envelope")
+    if maximum_speed > speed_limit + 1.0e-12:
+        reasons.append("boundary_not_near_stationary")
+    if not nonconverging:
+        reasons.append("recovery_route_converges_or_multiple_agents_move")
+    if not synchronized.admitted:
+        reasons.append("physical_synchronized_separation_violation")
+    if not route_tube.admitted:
+        reasons.append("physical_route_tube_separation_violation")
+    if endpoint_minimum + 1.0e-12 < endpoint_required:
+        reasons.append("recovery_endpoint_does_not_restore_planning_margin")
+    return CollisionAvoidanceRecoveryAssessment(
+        physical,
+        planned,
+        endpoint_required,
+        speed_limit,
+        recovery_agent_id,
+        initial_minimum,
+        endpoint_minimum,
+        maximum_speed,
+        synchronized,
+        route_tube,
+        nonconverging,
+        tuple(reasons),
+    )
+
+
 __all__ = [
+    "CollisionAvoidanceRecoveryAssessment",
     "ClearanceAssessment",
     "ConservativeVoxelClearance",
+    "RouteTubeSeparationAssessment",
     "SynchronizedSeparationAssessment",
     "TimedPolyline",
     "TimedStationary",
+    "assess_route_tube_separation",
+    "assess_collision_avoidance_recovery",
     "assess_synchronized_separation",
     "required_segment_sample_clearance_m",
 ]

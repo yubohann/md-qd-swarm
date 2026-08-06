@@ -1,8 +1,8 @@
 """Public sparse 3D occupancy belief for HM3D exploration.
 
 The evaluator may own a complete mesh or ESDF.  This module only stores voxels
-that were produced by public sensor receipts.  Replaying the same receipt is
-idempotent, which is required for receipt-grounded replay and fragment reuse.
+that were produced by public sensor outcomes.  Replaying the same outcome is
+idempotent, which is required for outcome-grounded replay and fragment reuse.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def _distance(left: Point3, right: Point3) -> float:
 
 
 @dataclass(frozen=True, slots=True)
-class PublicRangeRayReceipt:
+class PublicRangeRayOutcome:
     """One public sparse-range ray update with a stable source observation ID."""
 
     observation_id: str
@@ -86,7 +86,7 @@ class PublicRangeRayReceipt:
 
 
 @dataclass(frozen=True, slots=True)
-class PublicRangeObservationFrameReceipt:
+class PublicRangeObservationFrameOutcome:
     """One emitted sparse-range frame, without target or image semantics."""
 
     observation_frame_id: str
@@ -126,7 +126,7 @@ class PublicRangeObservationFrameReceipt:
 
 @dataclass(slots=True)
 class SparseVoxelBelief:
-    """Method-visible sparse occupancy map derived only from public receipts."""
+    """Method-visible sparse occupancy map derived only from public outcomes."""
 
     scene_id: str
     agent_id: str
@@ -134,7 +134,7 @@ class SparseVoxelBelief:
     reset_epoch: int = 0
     origin_m: Point3 = (0.0, 0.0, 0.0)
     _states: dict[VoxelKey, int] = field(default_factory=dict, init=False, repr=False)
-    _receipts: set[str] = field(default_factory=set, init=False, repr=False)
+    _outcomes: set[str] = field(default_factory=set, init=False, repr=False)
     _last_timestamp_s: float = field(default=0.0, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -195,22 +195,22 @@ class SparseVoxelBelief:
                 keys.append(key)
         return tuple(keys)
 
-    def integrate_ray(self, receipt: PublicRangeRayReceipt) -> bool:
+    def integrate_ray(self, outcome: PublicRangeRayOutcome) -> bool:
         """Integrate one public ray.  Returns False for an idempotent replay."""
 
-        if receipt.observation_id in self._receipts:
+        if outcome.observation_id in self._outcomes:
             return False
-        if receipt.agent_id != self.agent_id:
-            raise ValueError("receipt agent_id does not match this local belief")
-        keys = self._ray_voxels(receipt.origin_m, receipt.endpoint_m)
+        if outcome.agent_id != self.agent_id:
+            raise ValueError("outcome agent_id does not match this local belief")
+        keys = self._ray_voxels(outcome.origin_m, outcome.endpoint_m)
         terminal = keys[-1]
-        free_keys = keys[:-1] if receipt.hit_occupied else keys
+        free_keys = keys[:-1] if outcome.hit_occupied else keys
         for key in free_keys:
             self.set_state(key, FREE)
-        if receipt.hit_occupied:
+        if outcome.hit_occupied:
             self.set_state(terminal, OCCUPIED)
-        self._receipts.add(receipt.observation_id)
-        self._last_timestamp_s = max(self._last_timestamp_s, receipt.timestamp_s)
+        self._outcomes.add(outcome.observation_id)
+        self._last_timestamp_s = max(self._last_timestamp_s, outcome.timestamp_s)
         return True
 
     def merge_public(self, other: SparseVoxelBelief) -> None:
@@ -225,7 +225,7 @@ class SparseVoxelBelief:
             raise ValueError("belief maps are not compatible for public merge")
         for key, state in other._states.items():
             self.set_state(key, state)
-        self._receipts.update(other._receipts)
+        self._outcomes.update(other._outcomes)
         self._last_timestamp_s = max(self._last_timestamp_s, other._last_timestamp_s)
 
     @property
@@ -237,8 +237,8 @@ class SparseVoxelBelief:
         return sum(state == OCCUPIED for state in self._states.values())
 
     @property
-    def receipt_count(self) -> int:
-        return len(self._receipts)
+    def outcome_count(self) -> int:
+        return len(self._outcomes)
 
     def occupied_keys(self) -> tuple[VoxelKey, ...]:
         return tuple(sorted(key for key, state in self._states.items() if state == OCCUPIED))
@@ -254,7 +254,7 @@ class SparseVoxelBelief:
             "resolution_m": self.resolution_m,
             "origin_m": self.origin_m,
             "last_timestamp_s": self._last_timestamp_s,
-            "receipt_count": self.receipt_count,
+            "outcome_count": self.outcome_count,
             "voxels": [
                 {"key": key, "state": _STATE_NAMES[state]}
                 for key, state in sorted(self._states.items())
@@ -281,7 +281,7 @@ __all__ = [
     "OCCUPIED",
     "UNKNOWN",
     "Point3",
-    "PublicRangeRayReceipt",
+    "PublicRangeRayOutcome",
     "SparseVoxelBelief",
     "VoxelKey",
 ]

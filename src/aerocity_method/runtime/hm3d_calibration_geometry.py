@@ -29,4 +29,16 @@ def farthest_spread_indices(points: np.ndarray, *, count: int, seed: int) -> np.
     return np.asarray(selected, dtype=np.int64)
 
 
-__all__ = ["farthest_spread_indices"]
+def densest_height_slice_index(component: np.ndarray) -> int:
+    """Return the fixed-height slice with the most connected free-flight cells."""
+
+    mask = np.asarray(component, dtype=bool)
+    if mask.ndim != 3:
+        raise ValueError("component must be a 3-D boolean mask")
+    counts = np.count_nonzero(mask, axis=(0, 1))
+    if not np.any(counts):
+        raise ValueError("component has no active height slice")
+    return int(np.argmax(counts))
+
+
+__all__ = ["densest_height_slice_index", "farthest_spread_indices"]

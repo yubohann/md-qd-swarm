@@ -10,11 +10,13 @@ import json
 import math
 import os
 import sys
+import threading
+import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
@@ -35,6 +37,7 @@ from aerocity_method.contracts.models import (
 from aerocity_method.evaluation.hm3d_safety import (
     ConservativeVoxelClearance,
     TimedPolyline,
+    assess_route_tube_separation,
     assess_synchronized_separation,
     required_segment_sample_clearance_m,
 )
@@ -45,12 +48,59 @@ from aerocity_method.runtime.communication import (
     build_range_los_relay_graph,
 )
 from aerocity_method.runtime.hm3d_belief import (
-    PublicRangeObservationFrameReceipt,
-    PublicRangeRayReceipt,
+    PublicRangeObservationFrameOutcome,
+    PublicRangeRayOutcome,
+)
+from aerocity_method.runtime.range_sensing import LEGACY_SIX_AXIS_PATTERN
+from aerocity_method.runtime.range_sensing import (
+    resolve_public_range_directions,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    CONTROLLER_ID as BITCRAZE_LEE_CONTROLLER_ID,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    OFFICIAL_CONTROL_RATE_HZ as BITCRAZE_LEE_OFFICIAL_CONTROL_RATE_HZ,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    POSITION_ERROR_LIMIT as BITCRAZE_LEE_POSITION_ERROR_LIMIT_M,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    SOURCE_COMMIT as BITCRAZE_LEE_SOURCE_COMMIT,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    SOURCE_FILE as BITCRAZE_LEE_SOURCE_FILE,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    SOURCE_URL as BITCRAZE_LEE_SOURCE_URL,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    VELOCITY_ERROR_LIMIT as BITCRAZE_LEE_VELOCITY_ERROR_LIMIT_MPS,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_lee import (
+    BitcrazeLeeTracker,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    CONTROLLER_ID as BITCRAZE_MELLINGER_CONTROLLER_ID,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    OFFICIAL_CONTROL_RATE_HZ as BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    SOURCE_COMMIT as BITCRAZE_MELLINGER_SOURCE_COMMIT,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    SOURCE_FILE as BITCRAZE_MELLINGER_SOURCE_FILE,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    SOURCE_URL as BITCRAZE_MELLINGER_SOURCE_URL,
+)
+from aerocity_method.runtime.hm3d_cf2x_bitcraze_mellinger import (
+    BitcrazeMellingerTracker,
 )
 from aerocity_method.runtime.hm3d_team_collaboration import (
     audit_translation_invariant_team_trajectories,
 )
+from aerocity_method.runtime.hm3d_trajectory import minimum_rest_to_rest_duration_s
 
 DRONE_USD = ROOT.parents[1] / "assets" / "new" / "cf2x.usd"
 DEFAULT_COMMUNICATION_CONTRACT = (
@@ -58,12 +108,17 @@ DEFAULT_COMMUNICATION_CONTRACT = (
 )
 HOVER_THRUST_PER_ROTOR_N = 0.06935
 MAX_THRUST_PER_ROTOR_N = 0.18
+CF2X_THRUST_CONSTANT_N_PER_RPS2 = 1.0e-6
+CF2X_INITIAL_ROTOR_RPS = math.sqrt(HOVER_THRUST_PER_ROTOR_N / CF2X_THRUST_CONSTANT_N_PER_RPS2)
+CF2X_ACTUATOR_INITIALIZATION_ID = "hover-equilibrium-rps-v1"
+CF2X_THRUSTER_TAU_INC_RANGE_S = (0.04, 0.06)
+CF2X_THRUSTER_TAU_DEC_RANGE_S = (0.02, 0.03)
 CONTACT_HARD_FAIL_N = 0.01
 FLIGHT_CLEARANCE_M = 0.30
 # A guarded geometric centreline is not the physical CF2X root trace.  Reserve
 # a measured 0.20 m tracking envelope above the non-negotiable 0.30 m physical
 # contract; the real root trace is still checked at every physics step. A
-# later short-route receipt reached 0.165 m line deviation even with the
+# later short-route outcome reached 0.165 m line deviation even with the
 # overdamped tracker, so the arrival tolerance alone was not a safe envelope.
 # The
 # previous implementation added a second 0.15 m terminal reserve on top of a
@@ -72,7 +127,25 @@ FLIGHT_CLEARANCE_M = 0.30
 # vehicle episode impossible before any method selected an action.
 TRACKING_CLEARANCE_MARGIN_M = 0.20
 PLANNED_CONTINUOUS_CLEARANCE_M = FLIGHT_CLEARANCE_M + TRACKING_CLEARANCE_MARGIN_M
+# ``CF2X_MIN_INTER_AGENT_SEPARATION_M`` is the physical root-to-root
+# requirement.  A joint candidate, however, is evaluated on ideal reference
+# paths while two physical vehicles can each use the tracked-path envelope.
+# Reserve both envelopes before command issuance.  This is deliberately
+# separate from static-mesh clearance: it prevents two individually safe
+# tracks from converging in a corridor.
 CF2X_MIN_INTER_AGENT_SEPARATION_M = 0.50
+TRACKING_INTER_AGENT_SEPARATION_MARGIN_M = 2.0 * TRACKING_CLEARANCE_MARGIN_M
+PLANNED_INTER_AGENT_SEPARATION_M = (
+    CF2X_MIN_INTER_AGENT_SEPARATION_M + TRACKING_INTER_AGENT_SEPARATION_MARGIN_M
+)
+# A route whose terminal clearance exceeds the continuous 0.90 m envelope by
+# numerical dust can leave the next decision with no recoverable planning
+# margin after ordinary tracking error.  This is a command-admission reserve,
+# not a relaxation of the physical or continuous separation contracts.
+PLANNED_INTER_AGENT_ENDPOINT_MARGIN_M = 0.05
+PLANNED_INTER_AGENT_ENDPOINT_SEPARATION_M = (
+    PLANNED_INTER_AGENT_SEPARATION_M + PLANNED_INTER_AGENT_ENDPOINT_MARGIN_M
+)
 # Physical execution needs one legal team action.  Strategy headroom is audited
 # separately: killing an otherwise safe episode merely because only one action
 # remains confounds task feasibility with selector identifiability.
@@ -86,10 +159,31 @@ REQUIRED_ROUTE_SAMPLE_CLEARANCE_M = required_segment_sample_clearance_m(
 # samples.  Start and terminal points are queried exactly, so adding another
 # half-sample reserve there would reject a 0.40 m-clear endpoint at 0.45 m.
 REQUIRED_TERMINAL_CLEARANCE_M = PLANNED_CONTINUOUS_CLEARANCE_M
+# The 1 m coarse grid used by ``_grid_route`` is too sparse to certify HM3D
+# corridors: the lattice frequently misses the exact-clearance centreline, so
+# every connector fails.  This local fallback uses a finer lattice and still
+# checks every edge with the same shared line guard.  It is evaluator-side
+# route construction only; it never relaxes the frozen clearance contract.
+FINE_CLEARANCE_ROUTE_RESOLUTION_M = 0.25
+FINE_CLEARANCE_ROUTE_LOCAL_MARGIN_M = 1.25
+FINE_CLEARANCE_ROUTE_MAX_GRID_POINTS = 20000
+FINE_CLEARANCE_ROUTE_MAX_EXPANDED_NODES = 6000
+FINE_CLEARANCE_ROUTE_MAX_EDGE_GUARDS = 120000
+FINE_CLEARANCE_ROUTE_CONNECTOR_RADIUS_M = 1.5
+FINE_CLEARANCE_ROUTE_START_CANDIDATE_LIMIT = 24
 STATIC_QUERY_DYNAMIC_HIT_ADVANCE_M = 0.01
 STATIC_QUERY_MAX_DYNAMIC_HITS = 32
 MAX_PHYSICS_WAYPOINT_SPAN_M = 2.0
-WAYPOINT_SETTLE_SPEED_MPS = 0.30
+# ``0.30 m/s`` was only a low-speed arrival condition, not a true stop.  On
+# 00803's certified right-angle route the v7 executor switched with 0.277 m/s
+# of lateral residual velocity and left the 0.30 m physical-clearance tube.
+# A rest-to-rest reference must therefore wait for an actual near-rest state.
+WAYPOINT_SETTLE_SPEED_MPS = 0.05
+# A 0.10 m outcome-agreement tolerance is acceptable for a final accounting
+# record, but it is too large to start a new rest-to-rest segment in a narrow
+# corridor.  A route admitted with a 0.30 m physical clearance can otherwise
+# leave its certified centreline at a corner before the next reference starts.
+WAYPOINT_SETTLE_POSITION_TOLERANCE_M = 0.03
 # RACER's conservative configuration uses 1.0 m/s and 0.8 m/s^2.  These are
 # trajectory limits, not feedback-authority limits: FUEL/RACER/FALCON publish
 # time-indexed position, velocity and acceleration references to an SO(3)
@@ -104,8 +198,12 @@ CF2X_MAX_REFERENCE_ACCELERATION_MPS2 = 0.8
 CF2X_POSITION_ERROR_GAIN_PER_S2 = 4.0
 CF2X_VELOCITY_ERROR_GAIN_PER_S = 7.0
 CF2X_MAX_FEEDBACK_ACCELERATION_MPS2 = 3.0
-CF2X_SPEED_PROFILE_ID = "time-parameterized-trapezoid-so3-guarded-v5"
+# This version labels the execution/timing ABI, independently of the frozen
+# SO(3) control law identifier below.  Any profile change requires fresh timing
+# calibration and cannot be mixed with earlier outcome evidence.
+CF2X_SPEED_PROFILE_ID = "time-parameterized-trapezoid-so3-guarded-v8"
 CF2X_ATTITUDE_CONTROL_ID = "force-rate-limited-yaw-so3-v2"
+CF2X_DEFAULT_CONTROLLER_ID = "isaac-so3-feedback-v6"
 CF2X_MAXIMUM_TILT_RAD = 0.25
 # FUEL's public exploration configuration limits its independently planned
 # heading reference to 10 deg/s.  A direct jump to the route bearing can put a
@@ -114,29 +212,55 @@ CF2X_MAXIMUM_TILT_RAD = 0.25
 CF2X_MAX_YAW_RATE_DEG_S = 10.0
 CONTROLLER_TRACKING_TELEMETRY_HZ = 20.0
 FLIGHT_CONTROL_BOUNDARY_MARGIN_M = 0.40
-# This bounds receipt agreement with a scheduled fragment.  It is deliberately
+# This bounds outcome agreement with a scheduled fragment.  It is deliberately
 # independent of the decision horizon: a 50 s budget does not authorize a
-# several-second timing error to become reusable RFG supervision.
-RECEIPT_TIME_TOLERANCE_S = 0.25
+# several-second timing error to become reusable OGFR supervision.
+OUTCOME_TIME_TOLERANCE_S = 0.25
+# A delayed corridor entry must start after the predecessor's planned arrival
+# plus this release margin, then wait again for that predecessor's measured
+# settled arrival. Keep the value aligned with the common candidate authority.
+TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S = 0.25
 CF2X_EXECUTION_BACKEND_ID = "isaac-physx-cf2x-waypoint-executor-v1"
 CF2X_EXECUTION_EVIDENCE_CLASS = "real_isaac_physx_cf2x"
 ROTOR_RADIUS_M = 0.0225
 AIR_DENSITY_KG_M3 = 1.225
 THRUSTER_NAMES = ("m1_prop", "m2_prop", "m3_prop", "m4_prop")
+CF2X_ROTOR_XY_LEVER_ARM_M = 0.031
+CF2X_YAW_TORQUE_TO_THRUST_M = 0.006
+CF2X_ROTOR_YAW_REACTION_SIGNS = (-1, 1, -1, 1)
+CF2X_ROTOR_ALLOCATION_ID = "cf2x-usd-m1-m4-0p031m-reaction-yaw-v2"
+
+
+def _cf2x_allocation_matrix() -> list[list[float]]:
+    arm = CF2X_ROTOR_XY_LEVER_ARM_M
+    yaw = CF2X_YAW_TORQUE_TO_THRUST_M
+    return [
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [-arm, -arm, arm, arm],
+        [-arm, arm, arm, -arm],
+        [-yaw, yaw, -yaw, yaw],
+    ]
 
 
 def _waypoint_reached(
     *,
     error_m: float,
     speed_mps: float,
-    is_final: bool,
+    requires_settle: bool,
     arrival_tolerance_m: float,
 ) -> bool:
-    """Blend through intermediate path points and settle only at the final view."""
+    """Admit a waypoint only after the profile's required settle condition."""
 
-    if error_m > arrival_tolerance_m:
+    allowed_error_m = (
+        min(arrival_tolerance_m, WAYPOINT_SETTLE_POSITION_TOLERANCE_M)
+        if requires_settle
+        else arrival_tolerance_m
+    )
+    if error_m > allowed_error_m:
         return False
-    return not is_final or speed_mps <= WAYPOINT_SETTLE_SPEED_MPS
+    return not requires_settle or speed_mps <= WAYPOINT_SETTLE_SPEED_MPS
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,9 +293,7 @@ def _minimum_time_line_reference(
     acceleration_mps2 = CF2X_MAX_REFERENCE_ACCELERATION_MPS2
     cruise_speed_mps = CF2X_MAX_REFERENCE_SPEED_MPS
     nominal_acceleration_time_s = cruise_speed_mps / acceleration_mps2
-    nominal_acceleration_distance_m = (
-        0.5 * acceleration_mps2 * nominal_acceleration_time_s**2
-    )
+    nominal_acceleration_distance_m = 0.5 * acceleration_mps2 * nominal_acceleration_time_s**2
     if 2.0 * nominal_acceleration_distance_m >= distance_m:
         acceleration_time_s = math.sqrt(distance_m / acceleration_mps2)
         peak_speed_mps = acceleration_mps2 * acceleration_time_s
@@ -181,7 +303,11 @@ def _minimum_time_line_reference(
         peak_speed_mps = cruise_speed_mps
         cruise_distance_m = distance_m - 2.0 * nominal_acceleration_distance_m
         cruise_time_s = cruise_distance_m / cruise_speed_mps
-    duration_s = 2.0 * acceleration_time_s + cruise_time_s
+    duration_s = minimum_rest_to_rest_duration_s(
+        distance_m,
+        cruise_speed_mps=cruise_speed_mps,
+        max_accel_mps2=acceleration_mps2,
+    )
     clamped_time_s = min(elapsed_s, duration_s)
     if clamped_time_s < acceleration_time_s:
         scalar_acceleration_mps2 = acceleration_mps2
@@ -190,20 +316,14 @@ def _minimum_time_line_reference(
     elif clamped_time_s < acceleration_time_s + cruise_time_s:
         scalar_acceleration_mps2 = 0.0
         scalar_speed_mps = peak_speed_mps
-        travelled_m = (
-            0.5 * acceleration_mps2 * acceleration_time_s**2
-            + peak_speed_mps * (clamped_time_s - acceleration_time_s)
+        travelled_m = 0.5 * acceleration_mps2 * acceleration_time_s**2 + peak_speed_mps * (
+            clamped_time_s - acceleration_time_s
         )
     elif clamped_time_s < duration_s:
         braking_time_s = clamped_time_s - acceleration_time_s - cruise_time_s
         scalar_acceleration_mps2 = -acceleration_mps2
         scalar_speed_mps = max(0.0, peak_speed_mps - acceleration_mps2 * braking_time_s)
-        travelled_m = (
-            distance_m
-            - 0.5
-            * acceleration_mps2
-            * (duration_s - clamped_time_s) ** 2
-        )
+        travelled_m = distance_m - 0.5 * acceleration_mps2 * (duration_s - clamped_time_s) ** 2
     else:
         scalar_acceleration_mps2 = 0.0
         scalar_speed_mps = 0.0
@@ -211,33 +331,132 @@ def _minimum_time_line_reference(
 
     direction = tuple(value / distance_m for value in delta)
     return LineTrajectoryReference(
-        position_m=tuple(
-            start_m[axis] + direction[axis] * travelled_m for axis in range(3)
-        ),
+        position_m=tuple(start_m[axis] + direction[axis] * travelled_m for axis in range(3)),
         velocity_mps=tuple(direction[axis] * scalar_speed_mps for axis in range(3)),
-        acceleration_mps2=tuple(
-            direction[axis] * scalar_acceleration_mps2 for axis in range(3)
-        ),
+        acceleration_mps2=tuple(direction[axis] * scalar_acceleration_mps2 for axis in range(3)),
         duration_s=duration_s,
     )
 
 
-def _controller_tracking_profile() -> dict[str, object]:
-    return {
+def _controller_tracking_profile(
+    controller_id: str = CF2X_DEFAULT_CONTROLLER_ID,
+    *,
+    physics_dt_s: float | None = None,
+) -> dict[str, object]:
+    if controller_id not in {
+        CF2X_DEFAULT_CONTROLLER_ID,
+        BITCRAZE_LEE_CONTROLLER_ID,
+        BITCRAZE_MELLINGER_CONTROLLER_ID,
+    }:
+        raise ValueError(f"unsupported CF2X controller_id: {controller_id}")
+    if physics_dt_s is not None and (not math.isfinite(physics_dt_s) or physics_dt_s <= 0.0):
+        raise ValueError("physics_dt_s must be finite and positive")
+    effective_control_rate_hz = 120.0 if physics_dt_s is None else 1.0 / physics_dt_s
+    profile: dict[str, object] = {
+        "controller_id": controller_id,
         "speed_profile": CF2X_SPEED_PROFILE_ID,
-        "attitude_control": CF2X_ATTITUDE_CONTROL_ID,
+        "attitude_control": (
+            CF2X_ATTITUDE_CONTROL_ID
+            if controller_id == CF2X_DEFAULT_CONTROLLER_ID
+            else (
+                "bitcraze-lee-se3-decision-core-guarded-isaac-v4"
+                if controller_id == BITCRAZE_LEE_CONTROLLER_ID
+                else "bitcraze-mellinger-legacy-mixer-adapted-v1"
+            )
+        ),
         "maximum_tilt_rad": CF2X_MAXIMUM_TILT_RAD,
         "maximum_yaw_rate_deg_s": CF2X_MAX_YAW_RATE_DEG_S,
         "maximum_reference_speed_mps": CF2X_MAX_REFERENCE_SPEED_MPS,
         "maximum_reference_acceleration_mps2": CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
-        "position_error_gain_per_s2": CF2X_POSITION_ERROR_GAIN_PER_S2,
-        "velocity_error_gain_per_s": CF2X_VELOCITY_ERROR_GAIN_PER_S,
-        "maximum_feedback_acceleration_mps2": CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
         "waypoint_settle_speed_mps": WAYPOINT_SETTLE_SPEED_MPS,
-        "intermediate_waypoint_requires_settle": False,
+        "waypoint_settle_position_tolerance_m": WAYPOINT_SETTLE_POSITION_TOLERANCE_M,
+        "intermediate_waypoint_requires_settle": True,
         "terminal_waypoint_requires_settle": True,
         "tracking_clearance_margin_m": TRACKING_CLEARANCE_MARGIN_M,
+        "rotor_allocation_id": CF2X_ROTOR_ALLOCATION_ID,
+        "rotor_order": list(THRUSTER_NAMES),
+        "rotor_xy_lever_arm_m": CF2X_ROTOR_XY_LEVER_ARM_M,
+        "yaw_torque_to_thrust_m": CF2X_YAW_TORQUE_TO_THRUST_M,
+        "rotor_yaw_reaction_signs": list(CF2X_ROTOR_YAW_REACTION_SIGNS),
+        "actuator_initialization_id": CF2X_ACTUATOR_INITIALIZATION_ID,
+        "initial_rotor_rps": CF2X_INITIAL_ROTOR_RPS,
+        "thrust_constant_n_per_rps2": CF2X_THRUST_CONSTANT_N_PER_RPS2,
+        "tau_inc_range_s": list(CF2X_THRUSTER_TAU_INC_RANGE_S),
+        "tau_dec_range_s": list(CF2X_THRUSTER_TAU_DEC_RANGE_S),
     }
+    if controller_id == CF2X_DEFAULT_CONTROLLER_ID:
+        profile.update(
+            {
+                "position_error_gain_per_s2": CF2X_POSITION_ERROR_GAIN_PER_S2,
+                "velocity_error_gain_per_s": CF2X_VELOCITY_ERROR_GAIN_PER_S,
+                "maximum_feedback_acceleration_mps2": CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+                "effective_control_rate_hz": effective_control_rate_hz,
+            }
+        )
+    elif controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+        profile.update(
+            {
+                "position_error_gain_per_s2": 7.0,
+                "velocity_error_gain_per_s": 4.0,
+                "position_error_limit_m": BITCRAZE_LEE_POSITION_ERROR_LIMIT_M,
+                "velocity_error_limit_mps": BITCRAZE_LEE_VELOCITY_ERROR_LIMIT_MPS,
+                "maximum_feedback_acceleration_mps2": CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+                "effective_control_rate_hz": effective_control_rate_hz,
+                "official_control_rate_hz": BITCRAZE_LEE_OFFICIAL_CONTROL_RATE_HZ,
+                "feedback_acceleration_limit_mode": "norm_limited_isaac_adapter_v1",
+                "source_url": BITCRAZE_LEE_SOURCE_URL,
+                "source_commit": BITCRAZE_LEE_SOURCE_COMMIT,
+                "source_file": BITCRAZE_LEE_SOURCE_FILE,
+                "source_license": "MIT",
+                "adaptation_scope": (
+                    "Lee decision core with Isaac state, physics dt, mass calibration, "
+                    "and asset-matched constrained rotor allocation"
+                ),
+            }
+        )
+    else:
+        profile.update(
+            {
+                "official_control_rate_hz": BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+                "effective_control_rate_hz": effective_control_rate_hz,
+                "source_url": BITCRAZE_MELLINGER_SOURCE_URL,
+                "source_commit": BITCRAZE_MELLINGER_SOURCE_COMMIT,
+                "source_file": BITCRAZE_MELLINGER_SOURCE_FILE,
+                "source_license": "MIT",
+                "adaptation_scope": (
+                    "Mellinger decision core and legacy mixer with Crazyswarm2 PWM/RPM "
+                    "calibration normalized at the active Isaac hover equilibrium"
+                ),
+                "firmware_power_distribution": "legacy_quadrotor_m1_m4_v1",
+                "actuator_translation": "crazyswarm2_pwm_rpm_hover_normalized_v1",
+            }
+        )
+    return profile
+
+
+def _transit_timing_controller_tracking_profile(
+    controller_id: str = CF2X_DEFAULT_CONTROLLER_ID,
+    *,
+    physics_dt_s: float | None = None,
+) -> dict[str, object]:
+    """Return the v2 calibration ABI, not the complete outcome provenance.
+
+    Outcomes deliberately retain source licence and adaptation prose so that a
+    controller result remains auditable.  Transit calibration, however,
+    records only the controller fields which its validator accepts.  Comparing
+    that reduced calibration ABI to a complete outcome profile made every
+    Bitcraze Mellinger calibration fail before physics started.  Keep the two
+    representations explicit: this function is the sole runtime producer of
+    the reduced ABI used to validate a timing calibration.
+    """
+
+    profile = _controller_tracking_profile(controller_id, physics_dt_s=physics_dt_s)
+    profile.pop("source_license", None)
+    if controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+        # The calibration validator records the immutable source revision and
+        # mixer identity; explanatory prose has no effect on transit timing.
+        profile.pop("adaptation_scope", None)
+    return profile
 
 
 def _observation_source_identity(
@@ -293,6 +512,36 @@ def _scheduled_observation_completed(
     )
 
 
+def _minimum_observation_dwell_completed(
+    *, timestamp_s: float, actual_start_s: float, minimum_dwell_s: float
+) -> bool:
+    """Return whether an event-driven action has completed its real dwell."""
+
+    return timestamp_s - actual_start_s + 1.0e-12 >= minimum_dwell_s
+
+
+def _sparse_range_sampling_phase(
+    *,
+    transit_completed: bool,
+    observation_completed: bool,
+    failed: bool,
+    reservation_waiting: bool,
+) -> Literal["transit", "dwell"] | None:
+    """Return the eligible physical sensing phase for one realised CF2X tick.
+
+    Sparse range sensing is available while a vehicle moves and while it
+    completes its required observation dwell. A traffic reservation is neither
+    motion nor observation activity, so it cannot generate repeated evidence
+    while holding position.
+    """
+
+    if failed or observation_completed or reservation_waiting:
+        return None
+    if transit_completed:
+        return "dwell"
+    return "transit"
+
+
 class CandidateHeadroomError(ValueError):
     """Fail closed with evaluator-only counts for candidate-pool diagnosis.
 
@@ -320,9 +569,17 @@ def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise FileExistsError(f"refusing to overwrite runtime evidence: {path}")
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(
+        f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    )
+    try:
+        temporary.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _as_point(raw: Any, label: str) -> tuple[float, float, float]:
@@ -424,6 +681,11 @@ class _EvaluatorStaticClearance:
     field: ConservativeVoxelClearance
     collision_mesh: Any
     _exact_cache_m: dict[tuple[float, float, float], float] = field(default_factory=dict)
+    # `trimesh` backs ``triangles_tree`` with a native rtree index. On the
+    # required Windows stack it is not safe to query that index concurrently.
+    # Keep the mesh and its exact-distance cache as one serialized evaluator
+    # transaction; this affects neither the points checked nor their values.
+    _exact_query_lock: Any = field(default_factory=threading.RLock, init=False, repr=False)
     esdf_admission_count: int = 0
     exact_fallback_count: int = 0
     exact_rejection_count: int = 0
@@ -445,22 +707,26 @@ class _EvaluatorStaticClearance:
         import numpy as np
         import trimesh
 
-        keys = tuple(tuple(round(value, 9) for value in point) for point in points)
-        missing = tuple(key for key in dict.fromkeys(keys) if key not in self._exact_cache_m)
-        # ``closest_point`` has substantial Python/rtree setup cost per call. Batch only
-        # evaluator-side grid points and cap chunks so a dense HM3D room cannot spike memory.
-        for offset in range(0, len(missing), self._EXACT_QUERY_CHUNK_SIZE):
-            chunk = missing[offset : offset + self._EXACT_QUERY_CHUNK_SIZE]
-            _, distances, _ = trimesh.proximity.closest_point(
-                self.collision_mesh, np.asarray(chunk, dtype=np.float64)
-            )
-            self.exact_batch_call_count += 1
-            for key, distance in zip(chunk, distances, strict=True):
-                result = float(distance)
-                if not math.isfinite(result):
-                    raise RuntimeError("exact collision-mesh clearance query was non-finite")
-                self._exact_cache_m[key] = result
-        return tuple(self._exact_cache_m[key] for key in keys)
+        # Do not narrow this critical section to only `closest_point`: concurrent
+        # cache misses can otherwise build/read the shared native rtree and race
+        # before a later call is serialized.
+        with self._exact_query_lock:
+            keys = tuple(tuple(round(value, 9) for value in point) for point in points)
+            missing = tuple(key for key in dict.fromkeys(keys) if key not in self._exact_cache_m)
+            # ``closest_point`` has substantial Python/rtree setup cost per call. Batch only
+            # evaluator-side grid points and cap chunks so a dense HM3D room cannot spike memory.
+            for offset in range(0, len(missing), self._EXACT_QUERY_CHUNK_SIZE):
+                chunk = missing[offset : offset + self._EXACT_QUERY_CHUNK_SIZE]
+                _, distances, _ = trimesh.proximity.closest_point(
+                    self.collision_mesh, np.asarray(chunk, dtype=np.float64)
+                )
+                self.exact_batch_call_count += 1
+                for key, distance in zip(chunk, distances, strict=True):
+                    result = float(distance)
+                    if not math.isfinite(result):
+                        raise RuntimeError("exact collision-mesh clearance query was non-finite")
+                    self._exact_cache_m[key] = result
+            return tuple(self._exact_cache_m[key] for key in keys)
 
     def exact_static_distances_m(
         self, points: tuple[tuple[float, float, float], ...]
@@ -558,10 +824,7 @@ def _first_static_scene_hit(
         remaining_m = query_limit_m - travelled_m
         if remaining_m <= 1.0e-6:
             return None
-        origin = tuple(
-            source[axis] + travelled_m * direction[axis]
-            for axis in range(3)
-        )
+        origin = tuple(source[axis] + travelled_m * direction[axis] for axis in range(3))
         raw_hit = dict(scene_query.raycast_closest(origin, direction, remaining_m))
         if not bool(raw_hit.get("hit")):
             return None
@@ -779,6 +1042,8 @@ def _bounded_rotor_thrust(
     reference_accelerations: Any,
     headings_deg: Any,
     diagnostics: dict[str, Any] | None = None,
+    controller: BitcrazeLeeTracker | BitcrazeMellingerTracker | None = None,
+    dt_s: float | None = None,
 ) -> Any:
     """Track time-indexed public trajectory references with bounded rotor thrust."""
 
@@ -789,58 +1054,113 @@ def _bounded_rotor_thrust(
     current_rotation = _rotation_matrix_from_quaternion_wxyz(robot.data.root_quat_w)
     roll, pitch, yaw = _euler_xyz_from_rotation_matrix(current_rotation)
     angular_velocity = robot.data.root_ang_vel_b
-    feedback_acceleration = (
-        CF2X_POSITION_ERROR_GAIN_PER_S2 * (reference_positions - position)
-        + CF2X_VELOCITY_ERROR_GAIN_PER_S * (reference_velocities - velocity)
-    )
-    feedback_acceleration_norm = torch.linalg.norm(
-        feedback_acceleration, dim=1, keepdim=True
-    )
-    feedback_acceleration = feedback_acceleration * torch.clamp(
-        CF2X_MAX_FEEDBACK_ACCELERATION_MPS2
-        / torch.clamp(feedback_acceleration_norm, min=1.0e-6),
-        max=1.0,
-    )
-    desired_acceleration = reference_accelerations + feedback_acceleration
     collective = HOVER_THRUST_PER_ROTOR_N * float(robot.num_thrusters)
     vehicle_mass_kg = collective / 9.81
-    desired_yaw = torch.deg2rad(torch.as_tensor(headings_deg, device=robot.device))
-    requested_force_world = vehicle_mass_kg * desired_acceleration
-    requested_force_world[:, 2] += vehicle_mass_kg * 9.81
-    desired_rotation = _desired_rotation_from_force_and_yaw(
-        requested_force_world, desired_yaw
-    )
+    direct_rotor_thrust: Any | None = None
+    if controller is None:
+        feedback_acceleration = CF2X_POSITION_ERROR_GAIN_PER_S2 * (
+            reference_positions - position
+        ) + CF2X_VELOCITY_ERROR_GAIN_PER_S * (reference_velocities - velocity)
+        feedback_acceleration_norm = torch.linalg.norm(feedback_acceleration, dim=1, keepdim=True)
+        feedback_acceleration = feedback_acceleration * torch.clamp(
+            CF2X_MAX_FEEDBACK_ACCELERATION_MPS2
+            / torch.clamp(feedback_acceleration_norm, min=1.0e-6),
+            max=1.0,
+        )
+        desired_acceleration = reference_accelerations + feedback_acceleration
+        desired_yaw = torch.deg2rad(torch.as_tensor(headings_deg, device=robot.device))
+        requested_force_world = vehicle_mass_kg * desired_acceleration
+        requested_force_world[:, 2] += vehicle_mass_kg * 9.81
+        desired_rotation = _desired_rotation_from_force_and_yaw(requested_force_world, desired_yaw)
+        attitude_error = _so3_attitude_error(current_rotation, desired_rotation)
+        current_body_z_world = current_rotation[:, :, 2]
+        collective = torch.sum(requested_force_world * current_body_z_world, dim=1)
+        wrench = torch.zeros((int(robot.num_instances), 4), device=robot.device)
+        wrench[:, 0] = torch.clamp(
+            collective, min=0.0, max=MAX_THRUST_PER_ROTOR_N * float(robot.num_thrusters)
+        )
+        wrench[:, 1] = -0.017 * attitude_error[:, 0] - 0.0065 * angular_velocity[:, 0]
+        wrench[:, 2] = -0.017 * attitude_error[:, 1] - 0.0065 * angular_velocity[:, 1]
+        wrench[:, 3] = torch.clamp(
+            -0.0040 * attitude_error[:, 2] - 0.0015 * angular_velocity[:, 2],
+            min=-0.001,
+            max=0.001,
+        )
+        controller_id = CF2X_DEFAULT_CONTROLLER_ID
+        controller_state: dict[str, Any] = {}
+    elif isinstance(controller, BitcrazeLeeTracker):
+        if abs(controller.mass_kg - vehicle_mass_kg) > 1.0e-8:
+            raise ValueError("Bitcraze Lee mass must match the active Isaac CF2X model")
+        controller_state = controller.step(
+            position=position,
+            velocity=velocity,
+            quaternion_wxyz=robot.data.root_quat_w,
+            angular_velocity_body=angular_velocity,
+            reference_positions=reference_positions,
+            reference_velocities=reference_velocities,
+            reference_accelerations=reference_accelerations,
+            headings_deg=headings_deg,
+            dt_s=dt_s,
+        )
+        feedback_acceleration = controller_state["feedback_accelerations_mps2"]
+        desired_acceleration = controller_state["desired_accelerations_mps2"]
+        requested_force_world = controller_state["requested_forces_world_n"]
+        desired_rotation = controller_state["desired_attitude_matrix"]
+        desired_yaw = controller_state["requested_headings_rad"]
+        attitude_error = controller_state["so3_attitude_errors"]
+        wrench = controller_state["requested_wrenches"].clone()
+        wrench[:, 0] = torch.clamp(
+            wrench[:, 0], min=0.0, max=MAX_THRUST_PER_ROTOR_N * float(robot.num_thrusters)
+        )
+        controller_id = str(controller_state["controller_id"])
+    else:
+        if abs(controller.mass_kg - vehicle_mass_kg) > 1.0e-8:
+            raise ValueError("Bitcraze Mellinger mass must match the active Isaac CF2X model")
+        controller_state = controller.step_for_physics(
+            physics_dt_s=float(dt_s) if dt_s is not None else 1.0 / 120.0,
+            position=position,
+            velocity=velocity,
+            quaternion_wxyz=robot.data.root_quat_w,
+            angular_velocity_body=angular_velocity,
+            reference_positions=reference_positions,
+            reference_velocities=reference_velocities,
+            reference_accelerations=reference_accelerations,
+            headings_deg=headings_deg,
+        )
+        feedback_acceleration = controller_state["feedback_accelerations_mps2"]
+        desired_acceleration = controller_state["desired_accelerations_mps2"]
+        requested_force_world = controller_state["requested_forces_world_n"]
+        desired_rotation = controller_state["desired_attitude_matrix"]
+        desired_yaw = controller_state["requested_headings_rad"]
+        attitude_error = controller_state["so3_attitude_errors"]
+        direct_rotor_thrust = controller.rotor_thrust_from_pwm(
+            controller_state["legacy_motor_pwm"],
+            hover_thrust_per_rotor_n=HOVER_THRUST_PER_ROTOR_N,
+        )
+        controller_id = str(controller_state["controller_id"])
     desired_roll, desired_pitch, realised_desired_yaw = _euler_xyz_from_rotation_matrix(
         desired_rotation
     )
-    attitude_error = _so3_attitude_error(current_rotation, desired_rotation)
-    current_body_z_world = current_rotation[:, :, 2]
-    collective = torch.sum(requested_force_world * current_body_z_world, dim=1)
-    wrench = torch.zeros((int(robot.num_instances), 4), device=robot.device)
-    wrench[:, 0] = torch.clamp(
-        collective, min=0.0, max=MAX_THRUST_PER_ROTOR_N * float(robot.num_thrusters)
-    )
-    wrench[:, 1] = -0.017 * attitude_error[:, 0] - 0.0065 * angular_velocity[:, 0]
-    wrench[:, 2] = -0.017 * attitude_error[:, 1] - 0.0065 * angular_velocity[:, 1]
-    wrench[:, 3] = torch.clamp(
-        -0.0040 * attitude_error[:, 2] - 0.0015 * angular_velocity[:, 2],
-        min=-0.001,
-        max=0.001,
-    )
     allocation = robot.allocation_matrix[[2, 3, 4, 5], :].to(device=robot.device)
-    collective_only = torch.zeros_like(wrench)
-    collective_only[:, 0] = wrench[:, 0]
-    collective_thrust = torch.linalg.solve(allocation, collective_only.T).T
-    attitude_wrench = wrench.clone()
-    attitude_wrench[:, 3] = 0.0
-    attitude_delta = torch.linalg.solve(allocation, attitude_wrench.T).T - collective_thrust
-    attitude_scale = _largest_feasible_scale(collective_thrust, attitude_delta)
-    attitude_thrust = collective_thrust + attitude_scale * attitude_delta
-    yaw_wrench = torch.zeros_like(wrench)
-    yaw_wrench[:, 3] = wrench[:, 3]
-    yaw_delta = torch.linalg.solve(allocation, yaw_wrench.T).T
-    yaw_scale = _largest_feasible_scale(attitude_thrust, yaw_delta)
-    thrust = attitude_thrust + yaw_scale * yaw_delta
+    if direct_rotor_thrust is None:
+        collective_only = torch.zeros_like(wrench)
+        collective_only[:, 0] = wrench[:, 0]
+        collective_thrust = torch.linalg.solve(allocation, collective_only.T).T
+        attitude_wrench = wrench.clone()
+        attitude_wrench[:, 3] = 0.0
+        attitude_delta = torch.linalg.solve(allocation, attitude_wrench.T).T - collective_thrust
+        attitude_scale = _largest_feasible_scale(collective_thrust, attitude_delta)
+        attitude_thrust = collective_thrust + attitude_scale * attitude_delta
+        yaw_wrench = torch.zeros_like(wrench)
+        yaw_wrench[:, 3] = wrench[:, 3]
+        yaw_delta = torch.linalg.solve(allocation, yaw_wrench.T).T
+        yaw_scale = _largest_feasible_scale(attitude_thrust, yaw_delta)
+        thrust = attitude_thrust + yaw_scale * yaw_delta
+    else:
+        thrust = direct_rotor_thrust
+        wrench = (allocation @ thrust.T).T
+        attitude_scale = torch.ones((int(robot.num_instances), 1), device=robot.device)
+        yaw_scale = torch.ones((int(robot.num_instances), 1), device=robot.device)
     if not bool(torch.isfinite(thrust).all().item()):
         raise RuntimeError("CF2X thrust allocator returned a non-finite command")
     thrust = torch.clamp(thrust, min=0.0, max=MAX_THRUST_PER_ROTOR_N)
@@ -848,13 +1168,12 @@ def _bounded_rotor_thrust(
         diagnostics.update(
             {
                 "reference_positions_m": reference_positions.detach().clone(),
+                "controller_id": controller_id,
                 "reference_velocities_mps": reference_velocities.detach().clone(),
                 "reference_accelerations_mps2": reference_accelerations.detach().clone(),
                 "control_positions_m": position.detach().clone(),
                 "control_velocities_mps": velocity.detach().clone(),
-                "control_attitude_rpy_rad": torch.stack((roll, pitch, yaw), dim=1)
-                .detach()
-                .clone(),
+                "control_attitude_rpy_rad": torch.stack((roll, pitch, yaw), dim=1).detach().clone(),
                 "control_angular_velocities_body_rad_s": angular_velocity.detach().clone(),
                 "feedback_accelerations_mps2": feedback_acceleration.detach().clone(),
                 "desired_accelerations_mps2": desired_acceleration.detach().clone(),
@@ -872,6 +1191,15 @@ def _bounded_rotor_thrust(
                 "rotor_thrust_targets_n": thrust.detach().clone(),
             }
         )
+        if controller_state:
+            diagnostics["controller_state"] = {
+                "source_url": controller_state["source_url"],
+                "source_commit": controller_state["source_commit"],
+                "source_file": controller_state["source_file"],
+                "position_error_m": controller_state["position_error_m"].detach().clone(),
+                "velocity_error_mps": controller_state["velocity_error_mps"].detach().clone(),
+                "attitude_integral": controller_state["attitude_integral"].detach().clone(),
+            }
     return thrust
 
 
@@ -886,15 +1214,8 @@ def _multirotor_cfg(robot_asset: Path, dt_s: float) -> Any:
     from isaaclab_contrib.actuators import ThrusterCfg
     from isaaclab_contrib.assets import MultirotorCfg
 
-    arm, yaw_ratio = 0.046, 0.006
-    allocation = [
-        [0.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 0.0],
-        [1.0, 1.0, 1.0, 1.0],
-        [-arm, arm, arm, -arm],
-        [-arm, -arm, arm, arm],
-        [yaw_ratio, -yaw_ratio, yaw_ratio, -yaw_ratio],
-    ]
+    yaw_ratio = CF2X_YAW_TORQUE_TO_THRUST_M
+    allocation = _cf2x_allocation_matrix()
     return MultirotorCfg(
         prim_path="/World/P07Agents/Env_.*/Robot",
         spawn=sim_utils.UsdFileCfg(
@@ -921,16 +1242,22 @@ def _multirotor_cfg(robot_asset: Path, dt_s: float) -> Any:
             rot=(1.0, 0.0, 0.0, 0.0),
             lin_vel=(0.0, 0.0, 0.0),
             ang_vel=(0.0, 0.0, 0.0),
-            rps={name: 0.0 for name in THRUSTER_NAMES},
+            # The episode starts already airborne at rest. Match the actuator's
+            # internal state to that frozen hover equilibrium so independent
+            # motor rise constants do not create an artificial reset torque.
+            rps={name: CF2X_INITIAL_ROTOR_RPS for name in THRUSTER_NAMES},
         ),
         actuators={
             "thrusters": ThrusterCfg(
                 dt=dt_s,
                 thrust_range=(0.0, MAX_THRUST_PER_ROTOR_N),
                 max_thrust_rate=100000.0,
-                thrust_const_range=(1.0e-6, 1.0e-6),
-                tau_inc_range=(0.04, 0.06),
-                tau_dec_range=(0.02, 0.03),
+                thrust_const_range=(
+                    CF2X_THRUST_CONSTANT_N_PER_RPS2,
+                    CF2X_THRUST_CONSTANT_N_PER_RPS2,
+                ),
+                tau_inc_range=CF2X_THRUSTER_TAU_INC_RANGE_S,
+                tau_dec_range=CF2X_THRUSTER_TAU_DEC_RANGE_S,
                 torque_to_thrust_ratio=yaw_ratio,
                 thruster_names_expr=list(THRUSTER_NAMES),
             )
@@ -960,23 +1287,37 @@ class IsaacCF2XExecutionBackend:
     communication_loss_probability: float = 0.0
     communication_update_hz: float = 10.0
     sparse_range_update_hz: float = 10.0
+    sparse_range_directions: tuple[tuple[float, float, float], ...] = field(
+        default_factory=lambda: resolve_public_range_directions(LEGACY_SIX_AXIS_PATTERN)
+    )
+    sparse_range_max_m: float = 20.0
     communication_message_ttl_s: float = 0.5
     minimum_observation_dwell_s: float = 1.0
+    event_driven_action_completion: bool = True
+    controller_id: str = CF2X_DEFAULT_CONTROLLER_ID
+    # This observer is deliberately opt-in and audit-only.  It records already
+    # realised root states after PhysX steps; it never supplies data to the
+    # controller, planner, public belief, safety guard, or reward path.
+    visualization_trace_sample_hz: float | None = None
     backend_id: str = CF2X_EXECUTION_BACKEND_ID
     evidence_class: str = CF2X_EXECUTION_EVIDENCE_CLASS
     engineering_diagnostics: dict[str, object] = field(default_factory=dict, init=False)
-    public_range_frames: tuple[PublicRangeObservationFrameReceipt, ...] = field(
+    public_range_frames: tuple[PublicRangeObservationFrameOutcome, ...] = field(
         default_factory=tuple, init=False, repr=False
     )
-    public_range_receipts: tuple[PublicRangeRayReceipt, ...] = field(
+    public_range_outcomes: tuple[PublicRangeRayOutcome, ...] = field(
         default_factory=tuple, init=False, repr=False
     )
     public_map_sender_ids: tuple[str, ...] = field(default_factory=tuple, init=False)
     final_root_positions_m: tuple[tuple[float, float, float], ...] = field(
         default_factory=tuple, init=False
     )
+    final_root_linear_speeds_mps: tuple[float, ...] = field(default_factory=tuple, init=False)
     last_execution_samples: tuple[FragmentExecutionSample, ...] = field(
         default_factory=tuple, init=False, repr=False
+    )
+    _controller: BitcrazeLeeTracker | BitcrazeMellingerTracker | None = field(
+        default=None, init=False, repr=False
     )
 
     def _communication_graph(
@@ -1013,6 +1354,27 @@ class IsaacCF2XExecutionBackend:
         import torch
 
         self.last_execution_samples = ()
+        _controller_tracking_profile(self.controller_id, physics_dt_s=float(self.sim.cfg.dt))
+        if self.visualization_trace_sample_hz is not None and (
+            not math.isfinite(self.visualization_trace_sample_hz)
+            or self.visualization_trace_sample_hz <= 0.0
+        ):
+            raise ValueError("visualization trace sample frequency must be finite and positive")
+        controller_mass_kg = (HOVER_THRUST_PER_ROTOR_N * float(self.robot.num_thrusters)) / 9.81
+        if self.controller_id == BITCRAZE_LEE_CONTROLLER_ID:
+            self._controller = BitcrazeLeeTracker(
+                mass_kg=controller_mass_kg,
+                dt_s=float(self.sim.cfg.dt),
+                maximum_feedback_acceleration_mps2=CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+                maximum_tilt_rad=CF2X_MAXIMUM_TILT_RAD,
+            )
+        elif self.controller_id == BITCRAZE_MELLINGER_CONTROLLER_ID:
+            self._controller = BitcrazeMellingerTracker(
+                mass_kg=controller_mass_kg,
+                dt_s=1.0 / BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+            )
+        else:
+            self._controller = None
 
         by_agent: dict[str, list[FragmentInstance]] = defaultdict(list)
         for fragment in manifest.fragments:
@@ -1030,6 +1392,35 @@ class IsaacCF2XExecutionBackend:
                     "P07 execution smoke supports one transit plus one observation per UAV"
                 )
             routes.append((fragments[0], fragments[1]))
+        agent_index_by_id = {agent_id: index for index, agent_id in enumerate(self.agent_order)}
+        traffic_predecessor_index: list[int | None] = []
+        traffic_reservation_delay_s: list[float] = []
+        for index, (transit, _) in enumerate(routes):
+            features = dict(transit.type_signature.public_features)
+            delay_s = float(features.get("traffic_reservation_delay_s", 0.0))
+            predecessor_agent_id = str(
+                features.get("traffic_reservation_predecessor_agent_id", "")
+            )
+            if not math.isfinite(delay_s) or delay_s < 0.0:
+                raise ValueError("traffic reservation delay must be finite and non-negative")
+            if delay_s <= 1.0e-12:
+                if predecessor_agent_id:
+                    raise ValueError("un-delayed transit cannot name a traffic predecessor")
+                traffic_predecessor_index.append(None)
+                traffic_reservation_delay_s.append(0.0)
+                continue
+            predecessor_index = agent_index_by_id.get(predecessor_agent_id)
+            if predecessor_index is None or predecessor_index == index:
+                raise ValueError("traffic reservation predecessor must name another fleet agent")
+            if not math.isclose(delay_s, transit.planned_start, abs_tol=1.0e-9):
+                raise ValueError("traffic reservation delay must equal its transit planned start")
+            predecessor_transit = routes[predecessor_index][0]
+            if transit.planned_start + 1.0e-9 < (
+                predecessor_transit.planned_end + TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S
+            ):
+                raise ValueError("traffic reservation begins before predecessor planned arrival")
+            traffic_predecessor_index.append(predecessor_index)
+            traffic_reservation_delay_s.append(delay_s)
         execution_horizon_s = (
             token.duration if self.execution_deadline_s is None else self.execution_deadline_s
         )
@@ -1055,27 +1446,39 @@ class IsaacCF2XExecutionBackend:
         transit_oob = [False for _ in routes]
         observation_contact = [False for _ in routes]
         observation_oob = [False for _ in routes]
+        inter_agent_separation_violation = [False for _ in routes]
         failed = [False for _ in routes]
         transit_waypoint_index = [1 for _ in routes]
         segment_start_s = [0.0 for _ in routes]
         segment_start_m = [tuple(fragment.path[0]) for fragment, _ in routes]
+        transit_release_s: list[float | None] = [None for _ in routes]
+        reservation_wait_steps = [0 for _ in routes]
+        reservation_max_prestart_displacement_m = [0.0 for _ in routes]
         first_collision_step: list[int | None] = [None for _ in routes]
         first_collision_position: list[tuple[float, float, float] | None] = [None for _ in routes]
         first_collision_waypoint: list[tuple[float, float, float] | None] = [None for _ in routes]
+        minimum_inter_agent_distance_m = math.inf
+        first_inter_agent_separation_violation: dict[str, object] | None = None
         waypoint_transitions: list[list[dict[str, object]]] = [[] for _ in routes]
         maximum_contact_force_n = [0.0 for _ in routes]
         maximum_linear_speed_mps = [0.0 for _ in routes]
         maximum_linear_acceleration_mps2 = [0.0 for _ in routes]
-        controller_tracking_samples: list[list[dict[str, object]]] = [
-            [] for _ in routes
-        ]
+        controller_tracking_samples: list[list[dict[str, object]]] = [[] for _ in routes]
         controller_tracking_sample_interval_s = 1.0 / CONTROLLER_TRACKING_TELEMETRY_HZ
         next_controller_tracking_sample_s = 0.0
+        visualization_trace_sample_interval_s = (
+            None
+            if self.visualization_trace_sample_hz is None
+            else 1.0 / self.visualization_trace_sample_hz
+        )
+        next_visualization_trace_sample_s = 0.0
+        visualization_trace_samples: list[dict[str, object]] = []
         last_sensor_timestamp: list[float | None] = [None for _ in routes]
         last_sensor_source_id: list[str | None] = [None for _ in routes]
         sensor_frames_by_agent = [0 for _ in routes]
-        public_range_frames: list[PublicRangeObservationFrameReceipt] = []
-        public_range_receipts: list[PublicRangeRayReceipt] = []
+        range_frames_by_phase = {"transit": 0, "dwell": 0}
+        public_range_frames: list[PublicRangeObservationFrameOutcome] = []
+        public_range_outcomes: list[PublicRangeRayOutcome] = []
         source_observation_ids_by_agent = {agent_id: [] for agent_id in self.agent_order}
         message_queue = RelayMessageQueue(
             self.agent_order,
@@ -1119,9 +1522,7 @@ class IsaacCF2XExecutionBackend:
             relay_fully_connected_count += int(graph.fully_relay_connected)
             relay_direct_link_count_sum += graph.direct_link_count
             relay_component_count_max = max(relay_component_count_max, len(graph.components))
-            relay_maximum_hops_max = max(
-                relay_maximum_hops_max, graph.maximum_relay_hops or 0
-            )
+            relay_maximum_hops_max = max(relay_maximum_hops_max, graph.maximum_relay_hops or 0)
             if graph.fully_relay_connected:
                 if current_disconnect_started_s is not None:
                     longest_disconnected_duration_s = max(
@@ -1136,9 +1537,7 @@ class IsaacCF2XExecutionBackend:
                     # A sampled graph cannot locate the partition inside the
                     # preceding interval. Use its lower bound so the recorded
                     # duration is conservative without claiming continuous RF.
-                    current_disconnect_started_s = max(
-                        0.0, timestamp_s - communication_interval_s
-                    )
+                    current_disconnect_started_s = max(0.0, timestamp_s - communication_interval_s)
                 if previous_relay_connected is True:
                     partition_event_count += 1
             previous_relay_connected = graph.fully_relay_connected
@@ -1150,31 +1549,100 @@ class IsaacCF2XExecutionBackend:
             tuple(float(value) for value in row)
             for row in self.robot.data.root_pos_w.detach().cpu().tolist()
         ]
-        _, _, initial_yaw_rad = _euler_xyz_from_quaternion_wxyz(
-            self.robot.data.root_quat_w
-        )
-        heading_references_deg = (
-            torch.rad2deg(initial_yaw_rad).detach().cpu().tolist()
-        )
+        _, _, initial_yaw_rad = _euler_xyz_from_quaternion_wxyz(self.robot.data.root_quat_w)
+        heading_references_deg = torch.rad2deg(initial_yaw_rad).detach().cpu().tolist()
         previous_linear_velocity = self.robot.data.root_lin_vel_w.detach().clone()
         initial_relay_graph = record_relay_measurement(0.0, initial_positions)
         for index, connected in enumerate(initial_relay_graph.agent_relay_reachable_to_all):
             fragment_connected_at_every_telemetry_tick[index] = connected
+
+        def append_visualization_trace_sample(
+            *,
+            timestamp_s: float,
+            positions_m: list[tuple[float, float, float]],
+            linear_speeds_mps: Any,
+            reservation_waiting: list[bool],
+        ) -> None:
+            """Record observed root state for a post-run visual audit only."""
+
+            if visualization_trace_sample_interval_s is None:
+                return
+            root_quaternions = self.robot.data.root_quat_w.detach().cpu().tolist()
+            visualization_trace_samples.append(
+                {
+                    "physics_timestamp_s": timestamp_s,
+                    "agents": [
+                        {
+                            "agent_id": self.agent_order[index],
+                            "position_m": list(positions_m[index]),
+                            "quaternion_wxyz": [
+                                float(value) for value in root_quaternions[index]
+                            ],
+                            "linear_speed_mps": float(linear_speeds_mps[index].item()),
+                            "reservation_waiting": bool(reservation_waiting[index]),
+                            "transit_completed": transit_end[index] is not None,
+                            "failed": bool(failed[index]),
+                        }
+                        for index in range(len(routes))
+                    ],
+                    "minimum_inter_agent_distance_m": min(
+                        (
+                            math.dist(positions_m[left], positions_m[right])
+                            for left in range(len(positions_m))
+                            for right in range(left + 1, len(positions_m))
+                        ),
+                        default=math.inf,
+                    ),
+                }
+            )
+
+        if visualization_trace_sample_interval_s is not None:
+            initial_speeds = torch.linalg.norm(self.robot.data.root_lin_vel_w, dim=1)
+            append_visualization_trace_sample(
+                timestamp_s=0.0,
+                positions_m=initial_positions,
+                linear_speeds_mps=initial_speeds,
+                reservation_waiting=[False for _ in routes],
+            )
+            next_visualization_trace_sample_s = visualization_trace_sample_interval_s
         for step in range(1, maximum_steps + 1):
             reference_positions = []
             reference_velocities = []
             reference_accelerations = []
             destinations = []
+            reservation_waiting = [False for _ in routes]
             headings = []
             control_timestamp_s = (step - 1) * float(self.sim.cfg.dt)
             for index, (transit, observe) in enumerate(routes):
-                destination = (
-                    transit.path[transit_waypoint_index[index]]
-                    if transit_end[index] is None
-                    else observe.path[0]
+                predecessor_index = traffic_predecessor_index[index]
+                predecessor_completed = (
+                    predecessor_index is None or transit_end[predecessor_index] is not None
                 )
+                authorized_to_depart = (
+                    control_timestamp_s + 1.0e-12 >= transit.planned_start
+                    and predecessor_completed
+                )
+                reservation_waiting[index] = (
+                    transit_end[index] is None and not failed[index] and not authorized_to_depart
+                )
+                if failed[index] or reservation_waiting[index]:
+                    destination = transit_traces[index][-1]
+                else:
+                    destination = (
+                        transit.path[transit_waypoint_index[index]]
+                        if transit_end[index] is None
+                        else observe.path[0]
+                    )
                 destinations.append(destination)
-                if transit_end[index] is None:
+                if failed[index] or reservation_waiting[index]:
+                    reference_positions.append(tuple(destination))
+                    reference_velocities.append((0.0, 0.0, 0.0))
+                    reference_accelerations.append((0.0, 0.0, 0.0))
+                elif transit_end[index] is None:
+                    if transit_release_s[index] is None:
+                        transit_release_s[index] = control_timestamp_s
+                        segment_start_s[index] = control_timestamp_s
+                        segment_start_m[index] = tuple(transit_traces[index][-1])
                     reference = _minimum_time_line_reference(
                         segment_start_m[index],
                         tuple(destination),
@@ -1208,12 +1676,8 @@ class IsaacCF2XExecutionBackend:
             controller_step_diagnostics: dict[str, Any] = {}
             thrust = _bounded_rotor_thrust(
                 self.robot,
-                torch.tensor(
-                    reference_positions, device=self.robot.device, dtype=torch.float32
-                ),
-                torch.tensor(
-                    reference_velocities, device=self.robot.device, dtype=torch.float32
-                ),
+                torch.tensor(reference_positions, device=self.robot.device, dtype=torch.float32),
+                torch.tensor(reference_velocities, device=self.robot.device, dtype=torch.float32),
                 torch.tensor(
                     reference_accelerations,
                     device=self.robot.device,
@@ -1221,6 +1685,8 @@ class IsaacCF2XExecutionBackend:
                 ),
                 headings,
                 controller_step_diagnostics if capture_controller_tracking else None,
+                self._controller,
+                float(self.sim.cfg.dt),
             )
             self.robot.set_thrust_target(thrust)
             self.robot.write_data_to_sim()
@@ -1242,6 +1708,26 @@ class IsaacCF2XExecutionBackend:
             contact_forces = (
                 torch.linalg.norm(self.contact.data.net_forces_w, dim=-1).max(dim=1).values
             )
+            for left_index in range(len(positions)):
+                for right_index in range(left_index + 1, len(positions)):
+                    pair_distance_m = math.dist(positions[left_index], positions[right_index])
+                    minimum_inter_agent_distance_m = min(
+                        minimum_inter_agent_distance_m, pair_distance_m
+                    )
+                    if pair_distance_m + 1.0e-12 < CF2X_MIN_INTER_AGENT_SEPARATION_M:
+                        inter_agent_separation_violation[left_index] = True
+                        inter_agent_separation_violation[right_index] = True
+                        if first_inter_agent_separation_violation is None:
+                            first_inter_agent_separation_violation = {
+                                "physics_timestamp_s": timestamp,
+                                "agent_ids": [
+                                    self.agent_order[left_index],
+                                    self.agent_order[right_index],
+                                ],
+                                "distance_m": pair_distance_m,
+                                "required_distance_m": CF2X_MIN_INTER_AGENT_SEPARATION_M,
+                                "positions_m": [positions[left_index], positions[right_index]],
+                            }
             communication_due = (
                 last_communication_measurement_s is None
                 or timestamp - last_communication_measurement_s + 1.0e-12
@@ -1250,12 +1736,25 @@ class IsaacCF2XExecutionBackend:
             relay_graph = (
                 record_relay_measurement(timestamp, positions) if communication_due else None
             )
+            if (
+                visualization_trace_sample_interval_s is not None
+                and timestamp + 1.0e-12 >= next_visualization_trace_sample_s
+            ):
+                append_visualization_trace_sample(
+                    timestamp_s=timestamp,
+                    positions_m=positions,
+                    linear_speeds_mps=linear_speeds,
+                    reservation_waiting=reservation_waiting,
+                )
+                next_visualization_trace_sample_s += visualization_trace_sample_interval_s
             thrust_rows = thrust.detach().cpu().tolist()
             if capture_controller_tracking:
                 controller_rows = {
                     key: value.detach().cpu().tolist()
                     for key, value in controller_step_diagnostics.items()
+                    if hasattr(value, "detach")
                 }
+                sampled_controller_id = str(controller_step_diagnostics["controller_id"])
                 post_step_velocities = linear_velocity.detach().cpu().tolist()
                 for index, position in enumerate(positions):
                     if transit_end[index] is not None or failed[index]:
@@ -1267,23 +1766,20 @@ class IsaacCF2XExecutionBackend:
                     )
                     controller_tracking_samples[index].append(
                         {
+                            "controller_id": sampled_controller_id,
                             "control_timestamp_s": control_timestamp_s,
                             "physics_timestamp_s": timestamp,
-                            "reference_position_m": controller_rows[
-                                "reference_positions_m"
-                            ][index],
-                            "reference_velocity_mps": controller_rows[
-                                "reference_velocities_mps"
-                            ][index],
+                            "reference_position_m": controller_rows["reference_positions_m"][index],
+                            "reference_velocity_mps": controller_rows["reference_velocities_mps"][
+                                index
+                            ],
                             "reference_acceleration_mps2": controller_rows[
                                 "reference_accelerations_mps2"
                             ][index],
-                            "control_position_m": controller_rows["control_positions_m"][
+                            "control_position_m": controller_rows["control_positions_m"][index],
+                            "control_velocity_mps": controller_rows["control_velocities_mps"][
                                 index
                             ],
-                            "control_velocity_mps": controller_rows[
-                                "control_velocities_mps"
-                            ][index],
                             "post_step_position_m": position,
                             "post_step_velocity_mps": post_step_velocities[index],
                             "feedback_acceleration_mps2": controller_rows[
@@ -1292,33 +1788,29 @@ class IsaacCF2XExecutionBackend:
                             "desired_acceleration_mps2": controller_rows[
                                 "desired_accelerations_mps2"
                             ][index],
-                            "control_attitude_rpy_rad": controller_rows[
-                                "control_attitude_rpy_rad"
-                            ][index],
-                            "desired_attitude_rpy_rad": controller_rows[
-                                "desired_attitude_rpy_rad"
-                            ][index],
-                            "requested_heading_rad": controller_rows[
-                                "requested_headings_rad"
-                            ][index],
-                            "so3_attitude_error": controller_rows[
-                                "so3_attitude_errors"
-                            ][index],
-                            "requested_force_world_n": controller_rows[
-                                "requested_forces_world_n"
-                            ][index],
+                            "control_attitude_rpy_rad": controller_rows["control_attitude_rpy_rad"][
+                                index
+                            ],
+                            "desired_attitude_rpy_rad": controller_rows["desired_attitude_rpy_rad"][
+                                index
+                            ],
+                            "requested_heading_rad": controller_rows["requested_headings_rad"][
+                                index
+                            ],
+                            "so3_attitude_error": controller_rows["so3_attitude_errors"][index],
+                            "requested_force_world_n": controller_rows["requested_forces_world_n"][
+                                index
+                            ],
                             "control_angular_velocity_body_rad_s": controller_rows[
                                 "control_angular_velocities_body_rad_s"
                             ][index],
-                            "requested_wrench": controller_rows["requested_wrenches"][
-                                index
-                            ],
+                            "requested_wrench": controller_rows["requested_wrenches"][index],
                             "attitude_allocation_scale": controller_rows[
                                 "attitude_allocation_scales"
                             ][index][0],
-                            "yaw_allocation_scale": controller_rows[
-                                "yaw_allocation_scales"
-                            ][index][0],
+                            "yaw_allocation_scale": controller_rows["yaw_allocation_scales"][index][
+                                0
+                            ],
                             "rotor_thrust_targets_n": rotor_targets,
                             "saturated_rotor_count": saturated_rotor_count,
                         }
@@ -1356,19 +1848,27 @@ class IsaacCF2XExecutionBackend:
                     transit_traces[index].append(position)
                     transit_contact[index] = transit_contact[index] or collided
                     transit_oob[index] = transit_oob[index] or out_of_bounds
-                    if collided or out_of_bounds:
+                    if collided or out_of_bounds or inter_agent_separation_violation[index]:
                         failed[index] = True
+                        continue
+                    if reservation_waiting[index]:
+                        reservation_wait_steps[index] += 1
+                        reservation_max_prestart_displacement_m[index] = max(
+                            reservation_max_prestart_displacement_m[index],
+                            math.dist(position, transit.path[0]),
+                        )
                         continue
                     waypoint = routes[index][0].path[transit_waypoint_index[index]]
                     error = math.dist(position, waypoint)
                     speed_mps = float(linear_speeds[index].item())
-                    is_final_waypoint = (
-                        transit_waypoint_index[index] + 1 == len(routes[index][0].path)
-                    )
+                    # Candidate timing sums rest-to-rest segment durations. The executor
+                    # must not switch at an intermediate corner while retaining inbound
+                    # speed, or a physically rounded turn can leave the admitted centreline.
+                    waypoint_requires_settle = True
                     if _waypoint_reached(
                         error_m=error,
                         speed_mps=speed_mps,
-                        is_final=is_final_waypoint,
+                        requires_settle=waypoint_requires_settle,
                         arrival_tolerance_m=self.arrival_tolerance_m,
                     ):
                         waypoint_transitions[index].append(
@@ -1378,7 +1878,12 @@ class IsaacCF2XExecutionBackend:
                                 "position_m": position,
                                 "error_m": error,
                                 "speed_mps": speed_mps,
-                                "stop_required": is_final_waypoint,
+                                "stop_required": waypoint_requires_settle,
+                                "position_tolerance_m": (
+                                    WAYPOINT_SETTLE_POSITION_TOLERANCE_M
+                                    if waypoint_requires_settle
+                                    else self.arrival_tolerance_m
+                                ),
                             }
                         )
                         if transit_waypoint_index[index] + 1 < len(routes[index][0].path):
@@ -1393,27 +1898,38 @@ class IsaacCF2XExecutionBackend:
                     observation_traces[index].append(position)
                     observation_contact[index] = observation_contact[index] or collided
                     observation_oob[index] = observation_oob[index] or out_of_bounds
-                    if collided or out_of_bounds:
+                    if collided or out_of_bounds or inter_agent_separation_violation[index]:
                         failed[index] = True
                         continue
-                    if _scheduled_observation_completed(
-                        timestamp_s=timestamp,
-                        planned_end_s=observe.planned_end,
-                        actual_start_s=observation_start[index],
-                        minimum_dwell_s=self.minimum_observation_dwell_s,
-                        final_physics_timestamp_s=final_physics_timestamp_s,
-                    ):
+                    observation_complete = (
+                        _minimum_observation_dwell_completed(
+                            timestamp_s=timestamp,
+                            actual_start_s=observation_start[index],
+                            minimum_dwell_s=self.minimum_observation_dwell_s,
+                        )
+                        if self.event_driven_action_completion
+                        else _scheduled_observation_completed(
+                            timestamp_s=timestamp,
+                            planned_end_s=observe.planned_end,
+                            actual_start_s=observation_start[index],
+                            minimum_dwell_s=self.minimum_observation_dwell_s,
+                            final_physics_timestamp_s=final_physics_timestamp_s,
+                        )
+                    )
+                    if observation_complete:
                         observation_end[index] = timestamp
             # Sparse range is a real (non-rendering) public sensor profile.
-            # The evaluator retains source-bound pose receipts; the shared-map
+            # The evaluator retains source-bound pose outcomes; the shared-map
             # payload is a public digest so this network layer never reads task
             # truth or evaluator geometry.
             for index, position in enumerate(positions):
-                if (
-                    observation_start[index] is None
-                    or observation_end[index] is not None
-                    or failed[index]
-                ):
+                sampling_phase = _sparse_range_sampling_phase(
+                    transit_completed=transit_end[index] is not None,
+                    observation_completed=observation_end[index] is not None,
+                    failed=failed[index],
+                    reservation_waiting=reservation_waiting[index],
+                )
+                if sampling_phase is None:
                     continue
                 previous = last_sensor_timestamp[index]
                 if (
@@ -1426,23 +1942,17 @@ class IsaacCF2XExecutionBackend:
                     f"-{sensor_frames_by_agent[index]:04d}"
                 )
                 range_distances = []
-                for direction_index, direction in enumerate(
-                    (
-                        (1.0, 0.0, 0.0),
-                        (-1.0, 0.0, 0.0),
-                        (0.0, 1.0, 0.0),
-                        (0.0, -1.0, 0.0),
-                        (0.0, 0.0, 1.0),
-                        (0.0, 0.0, -1.0),
-                    )
-                ):
+                for direction_index, direction in enumerate(self.sparse_range_directions):
                     # Public sparse range is an environment sensor. A raw
                     # closest-hit query also sees CF2X bodies spawned in the
                     # same PhysX stage, making paired runs sensitive to tiny
                     # hover/contact differences. Skip dynamic P07Agents hits
                     # here; dynamic safety remains measured by contacts and
                     # synchronized separation below.
-                    target = tuple(position[axis] + direction[axis] * 20.0 for axis in range(3))
+                    target = tuple(
+                        position[axis] + direction[axis] * self.sparse_range_max_m
+                        for axis in range(3)
+                    )
                     hit = _first_static_scene_hit(
                         self.scene_query,
                         position,
@@ -1450,15 +1960,19 @@ class IsaacCF2XExecutionBackend:
                         endpoint_margin_m=0.0,
                     )
                     hit_occupied = bool(hit is not None and hit.get("hit", False))
-                    distance = float(hit.get("distance", 20.0)) if hit_occupied else 20.0
+                    distance = (
+                        float(hit.get("distance", self.sparse_range_max_m))
+                        if hit_occupied
+                        else self.sparse_range_max_m
+                    )
                     if not math.isfinite(distance) or distance <= 0.02:
                         continue
                     range_distances.append(distance)
                     endpoint = tuple(
                         position[axis] + direction[axis] * distance for axis in range(3)
                     )
-                    public_range_receipts.append(
-                        PublicRangeRayReceipt(
+                    public_range_outcomes.append(
+                        PublicRangeRayOutcome(
                             observation_id=f"{source_id}-ray{direction_index}",
                             agent_id=routes[index][1].agent_id,
                             timestamp_s=timestamp,
@@ -1470,7 +1984,7 @@ class IsaacCF2XExecutionBackend:
                 if not range_distances:
                     continue
                 public_range_frames.append(
-                    PublicRangeObservationFrameReceipt(
+                    PublicRangeObservationFrameOutcome(
                         observation_frame_id=source_id,
                         agent_id=routes[index][1].agent_id,
                         timestamp_s=timestamp,
@@ -1482,6 +1996,7 @@ class IsaacCF2XExecutionBackend:
                 last_sensor_timestamp[index] = timestamp
                 last_sensor_source_id[index] = source_id
                 sensor_frames_by_agent[index] += 1
+                range_frames_by_phase[sampling_phase] += 1
             if all(
                 failed[index] or observation_end[index] is not None for index in range(len(routes))
             ):
@@ -1548,13 +2063,14 @@ class IsaacCF2XExecutionBackend:
                     FragmentExecutionSample(
                         planned_fragment_hash=transit.digest,
                         executed=True,
-                        actual_start_s=transit.planned_start,
+                        actual_start_s=transit_release_s[index] or transit.planned_start,
                         actual_end_s=transit_end[index] or execution_horizon_s,
                         command_path_m=transit.path,
                         actual_path_m=transit_trace,
                         execution_trace_hash=canonical_sha256(transit_trace),
                         collision=transit_contact[index],
                         out_of_bounds=transit_oob[index],
+                        inter_agent_separation_violation=inter_agent_separation_violation[index],
                         static_clearance_contract_violation=bool(
                             static_trace_clearance_by_agent[transit.agent_id][
                                 "static_clearance_contract_violation"
@@ -1571,12 +2087,12 @@ class IsaacCF2XExecutionBackend:
                 # The vehicle has flown this partial trace.  It is a real
                 # attempted action with safety/energy evidence, not an absent
                 # command.  The explicit timeout outcome makes provenance
-                # fail closed, so it cannot become RFG/replay supervision.
+                # fail closed, so it cannot become OGFR/replay supervision.
                 samples.append(
                     FragmentExecutionSample(
                         planned_fragment_hash=transit.digest,
                         executed=True,
-                        actual_start_s=transit.planned_start,
+                        actual_start_s=transit_release_s[index] or transit.planned_start,
                         actual_end_s=execution_horizon_s,
                         command_path_m=transit.path,
                         actual_path_m=transit_trace,
@@ -1587,6 +2103,7 @@ class IsaacCF2XExecutionBackend:
                             ]
                         ),
                         minimum_clearance_m=actual_trace_clearance_m[index],
+                        inter_agent_separation_violation=inter_agent_separation_violation[index],
                         energy_used_j=energy[index],
                         communication_connected_at_every_telemetry_tick=(
                             fragment_connected_at_every_telemetry_tick[index]
@@ -1620,6 +2137,7 @@ class IsaacCF2XExecutionBackend:
                         execution_trace_hash=canonical_sha256(observation_trace),
                         collision=observation_contact[index],
                         out_of_bounds=observation_oob[index],
+                        inter_agent_separation_violation=inter_agent_separation_violation[index],
                         static_clearance_contract_violation=bool(
                             static_trace_clearance_by_agent[transit.agent_id][
                                 "static_clearance_contract_violation"
@@ -1664,16 +2182,14 @@ class IsaacCF2XExecutionBackend:
         # admission for the next public belief.
         fusion_agent_id = self.agent_order[0]
         segment_delta_senders = tuple(
-            agent_id
-            for agent_id in self.agent_order
-            if source_observation_ids_by_agent[agent_id]
+            agent_id for agent_id in self.agent_order if source_observation_ids_by_agent[agent_id]
         )
         for sender_id in segment_delta_senders:
             message_queue.publish(
                 RelayMessage(
                     message_id=f"map-segment-{manifest.manifest_hash[:12]}-{sender_id}",
                     sender_id=sender_id,
-                    source_timestamp_s=execution_horizon_s,
+                    source_timestamp_s=final_timestamp_s,
                     payload_digest=canonical_sha256(
                         {
                             "sender_id": sender_id,
@@ -1684,7 +2200,7 @@ class IsaacCF2XExecutionBackend:
                 )
             )
         boundary_delivery_timestamp_s = (
-            execution_horizon_s
+            final_timestamp_s
             + self.communication_base_latency_s
             + self.communication_per_hop_latency_s * max(1, len(self.agent_order) - 1)
         )
@@ -1694,9 +2210,7 @@ class IsaacCF2XExecutionBackend:
         )
         message_queue.finalize_episode(timestamp_s=boundary_delivery_timestamp_s)
         public_map_sender_ids = {
-            fusion_agent_id
-            for agent_id in segment_delta_senders
-            if agent_id == fusion_agent_id
+            fusion_agent_id for agent_id in segment_delta_senders if agent_id == fusion_agent_id
         }
         public_map_sender_ids.update(
             outcome.sender_id
@@ -1707,33 +2221,56 @@ class IsaacCF2XExecutionBackend:
         self.last_execution_samples = tuple(samples)
         roles_by_agent = {
             transit.agent_id: str(
-                dict(transit.type_signature.public_features).get(
-                    "assignment_role", "explore"
-                )
+                dict(transit.type_signature.public_features).get("assignment_role", "explore")
             )
             for transit, _ in routes
         }
         team_trajectory_diversity = audit_translation_invariant_team_trajectories(
-            {
-                transit.agent_id: transit_traces[index]
-                for index, (transit, _) in enumerate(routes)
-            },
+            {transit.agent_id: transit_traces[index] for index, (transit, _) in enumerate(routes)},
             roles_by_agent=roles_by_agent,
             scope="realised_physx",
         )
         self.engineering_diagnostics = {
             "token_authorization_duration_s": token.duration,
             "execution_deadline_s": execution_horizon_s,
+            "execution_elapsed_physics_s": final_timestamp_s,
             "calibration_only_timeout_probe": execution_horizon_s < token.duration,
+            "action_completion_mode": (
+                "event_driven_all_routes_completed_plus_minimum_dwell"
+                if self.event_driven_action_completion
+                else "legacy_planned_fragment_boundary"
+            ),
             "contact_hard_fail_n": CONTACT_HARD_FAIL_N,
             "controller_tracking": {
-                **_controller_tracking_profile(),
+                **_controller_tracking_profile(
+                    self.controller_id,
+                    physics_dt_s=float(self.sim.cfg.dt),
+                ),
                 "claim_limit": (
                     "Engineering executor setting. Any changed controller requires fresh "
                     "post-change transit calibration before a formal P07 budget is frozen."
                 ),
             },
+            "physics_visualization_trace": {
+                "schema_version": "hm3d-physx-visualization-trace-v1",
+                "purpose": "engineering_visual_audit_only",
+                "sample_hz": self.visualization_trace_sample_hz,
+                "sample_count": len(visualization_trace_samples),
+                "samples": visualization_trace_samples,
+                "claim_limit": (
+                    "Post-step realised root telemetry for rendering and human inspection only; "
+                    "it is not exposed to selection, control, sensing, safety, rewards, "
+                    "training, QD, or OGFR."
+                ),
+            },
             "team_trajectory_diversity": team_trajectory_diversity.to_dict(),
+            "inter_agent_separation": {
+                "minimum_root_distance_m": minimum_inter_agent_distance_m,
+                "required_root_distance_m": CF2X_MIN_INTER_AGENT_SEPARATION_M,
+                "violation": first_inter_agent_separation_violation is not None,
+                "first_violation": first_inter_agent_separation_violation,
+                "method": "all_physx_root_pose_pairs_at_physics_cadence_v1",
+            },
             "static_trace_clearance": static_trace_clearance,
             "communication": {
                 "model": "range_los_undirected_relay_graph_v1",
@@ -1773,15 +2310,16 @@ class IsaacCF2XExecutionBackend:
                     "bandwidth, or connectivity between telemetry samples is represented."
                 ),
             },
-            "sparse_range_receipts": {
+            "sparse_range_outcomes": {
                 "profile_id": "sparse-range-3d-vfov90",
                 "update_hz": self.sparse_range_update_hz,
                 "source_observation_frame_count": len(public_range_frames),
                 "frames_by_agent": dict(zip(self.agent_order, sensor_frames_by_agent, strict=True)),
-                "receipt_hash": canonical_sha256([row.to_dict() for row in public_range_frames]),
-                "ray_receipt_count": len(public_range_receipts),
-                "ray_receipt_hash": canonical_sha256(
-                    [row.to_dict() for row in public_range_receipts]
+                "frames_by_phase": dict(range_frames_by_phase),
+                "outcome_hash": canonical_sha256([row.to_dict() for row in public_range_frames]),
+                "ray_outcome_count": len(public_range_outcomes),
+                "ray_outcome_hash": canonical_sha256(
+                    [row.to_dict() for row in public_range_outcomes]
                 ),
             },
             "message_delivery": {
@@ -1813,16 +2351,18 @@ class IsaacCF2XExecutionBackend:
                     "first_collision_commanded_waypoint_m": first_collision_waypoint[index],
                     "maximum_contact_force_n": maximum_contact_force_n[index],
                     "maximum_linear_speed_mps": maximum_linear_speed_mps[index],
-                    "maximum_linear_acceleration_mps2": (
-                        maximum_linear_acceleration_mps2[index]
-                    ),
+                    "maximum_linear_acceleration_mps2": (maximum_linear_acceleration_mps2[index]),
                     "controller_tracking_telemetry_hz": CONTROLLER_TRACKING_TELEMETRY_HZ,
                     "controller_tracking_samples": controller_tracking_samples[index],
                     "transit_collision": transit_contact[index],
                     "transit_out_of_bounds": transit_oob[index],
+                    "inter_agent_separation_violation": inter_agent_separation_violation[index],
                     "observation_collision": observation_contact[index],
                     "observation_out_of_bounds": observation_oob[index],
                     "minimum_static_mesh_clearance_m": actual_trace_clearance_m[index],
+                    "minimum_clearance_position_m": static_trace_clearance_by_agent[
+                        self.agent_order[index]
+                    ]["minimum_clearance_position_m"],
                     "static_clearance_contract_required_m": FLIGHT_CLEARANCE_M,
                     "static_clearance_contract_violation": bool(
                         static_trace_clearance_by_agent[self.agent_order[index]][
@@ -1830,10 +2370,32 @@ class IsaacCF2XExecutionBackend:
                         ]
                     ),
                     "waypoint_settle_speed_mps": WAYPOINT_SETTLE_SPEED_MPS,
+                    "waypoint_settle_position_tolerance_m": (
+                        WAYPOINT_SETTLE_POSITION_TOLERANCE_M
+                    ),
                     "waypoint_transitions": waypoint_transitions[index],
                     "transit_completed": transit_end[index] is not None,
                     "transit_completed_at_s": transit_end[index],
                     "transit_attempted": True,
+                    "traffic_reservation": {
+                        "enforced": traffic_predecessor_index[index] is not None,
+                        "planned_delay_s": traffic_reservation_delay_s[index],
+                        "predecessor_agent_id": (
+                            None
+                            if traffic_predecessor_index[index] is None
+                            else self.agent_order[traffic_predecessor_index[index]]
+                        ),
+                        "released_at_s": transit_release_s[index],
+                        "wait_physics_step_count": reservation_wait_steps[index],
+                        "maximum_prestart_displacement_m": (
+                            reservation_max_prestart_displacement_m[index]
+                        ),
+                        "release_rule": (
+                            "planned_start_and_predecessor_measured_settled_completion"
+                            if traffic_predecessor_index[index] is not None
+                            else "immediate"
+                        ),
+                    },
                     "transit_attempt_actual_end_s": transit_end[index] or execution_horizon_s,
                     "transit_execution_deadline_s": execution_horizon_s,
                     "transit_failure_reason": (
@@ -1879,11 +2441,18 @@ class IsaacCF2XExecutionBackend:
             delivered_ages_s, default=0.0
         )
         self.public_range_frames = tuple(public_range_frames)
-        self.public_range_receipts = tuple(public_range_receipts)
+        self.public_range_outcomes = tuple(public_range_outcomes)
         self.public_map_sender_ids = tuple(sorted(public_map_sender_ids))
         self.final_root_positions_m = tuple(
             tuple(float(value) for value in row)
             for row in self.robot.data.root_pos_w.detach().cpu().tolist()
+        )
+        self.final_root_linear_speeds_mps = tuple(
+            float(value)
+            for value in torch.linalg.norm(self.robot.data.root_lin_vel_w, dim=1)
+            .detach()
+            .cpu()
+            .tolist()
         )
         return tuple(samples)
 
@@ -1945,6 +2514,7 @@ def _raycast_guard_diagnostic(
         hit_distance_m = None
     diagnostic: dict[str, object] = {
         "schema_version": "hm3d-physx-route-guard-hit-v1",
+        "event_type": "raycast_hit",
         "agent_id": agent_id,
         "segment_start_m": start,
         "segment_end_m": end,
@@ -1963,6 +2533,47 @@ def _raycast_guard_diagnostic(
     return diagnostic
 
 
+def _clearance_guard_diagnostic(
+    *,
+    clearance_oracle: Any,
+    agent_id: str,
+    stage: str,
+    points: tuple[tuple[float, float, float], ...],
+    required_clearance_m: float,
+) -> dict[str, object]:
+    """Describe one rejected clearance check without changing its authority.
+
+    Candidate selection still receives only the guard's legal/infeasible
+    result.  The exact mesh distances below are evaluator-side outcome
+    diagnostics used to distinguish an invalid reset from a bad observation
+    endpoint or an unsafe public-route interior.
+    """
+
+    exact_distance_query = getattr(clearance_oracle, "exact_static_distances_m", None)
+    distances: tuple[float, ...] = ()
+    if callable(exact_distance_query):
+        raw_distances = exact_distance_query(points)
+        distances = tuple(float(value) for value in raw_distances)
+        if len(distances) != len(points) or not all(math.isfinite(value) for value in distances):
+            raise RuntimeError("clearance diagnostic returned invalid exact mesh distances")
+    minimum_index = min(range(len(distances)), key=distances.__getitem__) if distances else None
+    return {
+        "schema_version": "hm3d-physx-route-guard-clearance-v1",
+        "event_type": "static_clearance_rejection",
+        "agent_id": agent_id,
+        "stage": stage,
+        "sample_count": len(points),
+        "required_clearance_m": required_clearance_m,
+        "exact_static_mesh_distance_available": bool(distances),
+        "minimum_static_mesh_clearance_m": (
+            None if minimum_index is None else distances[minimum_index]
+        ),
+        "minimum_clearance_position_m": (
+            None if minimum_index is None else points[minimum_index]
+        ),
+    }
+
+
 def _line_guard(
     scene_query: Any,
     clearance_oracle: _EvaluatorStaticClearance,
@@ -1979,6 +2590,16 @@ def _line_guard(
         # frozen physical flight-clearance contract. Requiring the larger
         # new-command margin here can remove the safest recovery action.
         if not all(clearance_oracle.admits_many((start,), FLIGHT_CLEARANCE_M)):
+            if diagnostic_sink is not None:
+                diagnostic_sink(
+                    _clearance_guard_diagnostic(
+                        clearance_oracle=clearance_oracle,
+                        agent_id=agent_id,
+                        stage="stationary_hold_start",
+                        points=(start,),
+                        required_clearance_m=FLIGHT_CLEARANCE_M,
+                    )
+                )
             return GuardedPath(
                 legal=False,
                 path_m=path_m,
@@ -2011,12 +2632,32 @@ def _line_guard(
     # must remain physically safe at FLIGHT_CLEARANCE_M. The new endpoint and
     # internal samples retain the stricter planning/tracking reserve.
     if not all(clearance_oracle.admits_many((start,), FLIGHT_CLEARANCE_M)):
+        if diagnostic_sink is not None:
+            diagnostic_sink(
+                _clearance_guard_diagnostic(
+                    clearance_oracle=clearance_oracle,
+                    agent_id=agent_id,
+                    stage="start",
+                    points=(start,),
+                    required_clearance_m=FLIGHT_CLEARANCE_M,
+                )
+            )
         return GuardedPath(
             legal=False,
             path_m=path_m,
             reason="insufficient_continuous_collision_clearance",
         )
     if not all(clearance_oracle.admits_many((end,), REQUIRED_TERMINAL_CLEARANCE_M)):
+        if diagnostic_sink is not None:
+            diagnostic_sink(
+                _clearance_guard_diagnostic(
+                    clearance_oracle=clearance_oracle,
+                    agent_id=agent_id,
+                    stage="endpoint",
+                    points=(end,),
+                    required_clearance_m=REQUIRED_TERMINAL_CLEARANCE_M,
+                )
+            )
         return GuardedPath(
             legal=False,
             path_m=path_m,
@@ -2029,6 +2670,16 @@ def _line_guard(
     if interior_samples and not all(
         clearance_oracle.admits_many(interior_samples, internal_sample_clearance_m)
     ):
+        if diagnostic_sink is not None:
+            diagnostic_sink(
+                _clearance_guard_diagnostic(
+                    clearance_oracle=clearance_oracle,
+                    agent_id=agent_id,
+                    stage="interior",
+                    points=interior_samples,
+                    required_clearance_m=internal_sample_clearance_m,
+                )
+            )
         return GuardedPath(
             legal=False,
             path_m=path_m,
@@ -2049,7 +2700,7 @@ def _routed_guard(
     *,
     allow_public_reroute: bool = True,
 ) -> GuardedPath:
-    """Guard a direct leg, then a bounded public-receiver polyline.
+    """Guard every supplied path segment, then a bounded public-receiver polyline.
 
     HM3D receiver positions can lie in separate rooms.  A direct segment is
     not a valid high-level flight command in that case, but a short polyline
@@ -2058,17 +2709,41 @@ def _routed_guard(
     smoke-test convenience, not a policy-visible planner.
     """
 
-    direct = _line_guard(
-        scene_query,
-        clearance_oracle,
-        agent_id,
-        path_m,
-        diagnostic_sink,
-    )
-    if direct.legal:
-        return _admit_trackable_path(direct, bounds_min, bounds_max)
+    # ``path_m`` can already be a public-free-space polyline.  Guarding only
+    # its first and last point would certify a direct chord while handing the
+    # executor unchecked intermediate waypoints.  Those waypoints are real
+    # rest-to-rest commands, so every adjacent pair must satisfy the exact
+    # same endpoint and swept-clearance contract before the full path is
+    # exposed to a candidate selector.
+    supplied_polyline_legal = True
+    failed_reason = ""
+    last_segment: GuardedPath | None = None
+    for segment_start, segment_end in zip(path_m[:-1], path_m[1:], strict=True):
+        segment = _line_guard(
+            scene_query,
+            clearance_oracle,
+            agent_id,
+            (segment_start, segment_end),
+            diagnostic_sink,
+        )
+        last_segment = segment
+        if not segment.legal:
+            supplied_polyline_legal = False
+            failed_reason = segment.reason or "segment_blocked"
+            break
+    if supplied_polyline_legal:
+        # Preserve a one-leg guard's useful audit reason, notably
+        # ``stationary_hold`` for a measured safe recovery pose.
+        admitted_path = (
+            last_segment
+            if len(path_m) == 2 and last_segment is not None
+            else GuardedPath(legal=True, path_m=path_m)
+        )
+        return _admit_trackable_path(
+            admitted_path, bounds_min, bounds_max
+        )
     if not allow_public_reroute:
-        return direct
+        return GuardedPath(legal=False, path_m=path_m, reason=failed_reason)
     start, end = path_m[0], path_m[-1]
     candidates = tuple(point for point in public_waypoints if point != start and point != end)
     for midpoint in candidates:
@@ -2131,6 +2806,7 @@ def _routed_guard(
                 bounds_max,
             )
     if bounds_min is not None and bounds_max is not None:
+        grid_route_reason = "public_flight_grid_route"
         grid_route = _grid_route(
             scene_query,
             clearance_oracle,
@@ -2141,13 +2817,29 @@ def _routed_guard(
             bounds_max,
             diagnostic_sink,
         )
+        if grid_route is None:
+            fine_result = _fine_clearance_grid_route(
+                scene_query,
+                clearance_oracle,
+                agent_id,
+                start,
+                end,
+                bounds_min,
+                bounds_max,
+                diagnostic_sink,
+                requested_path_m=path_m,
+            )
+            if fine_result is not None:
+                grid_route, _fine_audit = fine_result
+                if grid_route is not None:
+                    grid_route_reason = "public_flight_fine_grid_route"
         if grid_route is not None:
             return _admit_trackable_path(
                 GuardedPath(
                     legal=True,
                     path_m=grid_route,
                     rewritten=True,
-                    reason="public_flight_grid_route",
+                    reason=grid_route_reason,
                 ),
                 bounds_min,
                 bounds_max,
@@ -2279,9 +2971,7 @@ def _within_control_bounds(
 
     def point_within(point: tuple[float, float, float], margin_m: float) -> bool:
         return all(
-            bounds_min[axis] + margin_m
-            <= point[axis]
-            <= bounds_max[axis] - margin_m
+            bounds_min[axis] + margin_m <= point[axis] <= bounds_max[axis] - margin_m
             for axis in range(3)
         )
 
@@ -2417,6 +3107,177 @@ def _grid_route(
     )
 
 
+def _fine_clearance_grid_route(
+    scene_query: Any,
+    clearance_oracle: _EvaluatorStaticClearance,
+    agent_id: str,
+    start: tuple[float, float, float],
+    end: tuple[float, float, float],
+    bounds_min: tuple[float, float, float],
+    bounds_max: tuple[float, float, float],
+    diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    *,
+    requested_path_m: Sequence[tuple[float, float, float]] | None = None,
+    resolution_m: float = FINE_CLEARANCE_ROUTE_RESOLUTION_M,
+) -> tuple[tuple[tuple[float, float, float], ...], dict[str, object]] | None:
+    """Find a local collision-checked route on a fine exact-clearance lattice.
+
+    The coarse 1 m grid frequently misses an indoor corridor centreline.
+    This fallback searches only a small box around the requested public
+    route, prefilters vertices with the same evaluator clearance oracle,
+    and rechecks every lattice edge with the shared _line_guard.  The
+    route is still submitted to _admit_trackable_path by the caller, so
+    control-boundary and physics-waypoint constraints are not bypassed.
+    """
+    import heapq
+
+    if not math.isfinite(resolution_m) or resolution_m <= 0.0:
+        raise ValueError("fine grid resolution must be finite and positive")
+    anchor_points = tuple(tuple(point) for point in requested_path_m) if requested_path_m else (start, end)
+    local_min = tuple(
+        min(point[axis] for point in anchor_points) - FINE_CLEARANCE_ROUTE_LOCAL_MARGIN_M
+        for axis in range(3)
+    )
+    local_max = tuple(
+        max(point[axis] for point in anchor_points) + FINE_CLEARANCE_ROUTE_LOCAL_MARGIN_M
+        for axis in range(3)
+    )
+    if bounds_min is not None:
+        local_min = tuple(max(local_min[axis], bounds_min[axis]) for axis in range(3))
+    if bounds_max is not None:
+        local_max = tuple(min(local_max[axis], bounds_max[axis]) for axis in range(3))
+    axes = tuple(_axis_samples(local_min[axis], local_max[axis], resolution_m) for axis in range(3))
+    if any(not axis for axis in axes):
+        return None, {"reason": "empty_local_grid"}
+    points = tuple((x, y, z) for x in axes[0] for y in axes[1] for z in axes[2])
+    if len(points) > FINE_CLEARANCE_ROUTE_MAX_GRID_POINTS:
+        return None, {"reason": "local_grid_exceeds_budget", "grid_point_count": len(points)}
+    point_admission = clearance_oracle.admits_many(points, PLANNED_CONTINUOUS_CLEARANCE_M)
+    grid_points = {
+        point: point
+        for point, admitted in zip(points, point_admission, strict=True)
+        if admitted
+    }
+    if not grid_points:
+        return None, {"reason": "no_admitted_grid_points"}
+
+    def visible(left: tuple[float, float, float], right: tuple[float, float, float]) -> bool:
+        return _line_guard(
+            scene_query,
+            clearance_oracle,
+            agent_id,
+            (left, right),
+            diagnostic_sink,
+        ).legal
+
+    start_candidates = sorted(
+        (
+            (math.dist(start, point), point)
+            for point in grid_points
+            if math.dist(start, point) <= FINE_CLEARANCE_ROUTE_CONNECTOR_RADIUS_M
+            and visible(start, point)
+        ),
+        key=lambda row: row[0],
+    )[:FINE_CLEARANCE_ROUTE_START_CANDIDATE_LIMIT]
+    end_candidates = {
+        point
+        for point in grid_points
+        if math.dist(end, point) <= FINE_CLEARANCE_ROUTE_CONNECTOR_RADIUS_M
+    }
+    if not start_candidates or not end_candidates:
+        return None, {
+            "reason": "no_connector_candidates",
+            "start_candidate_count": len(start_candidates),
+            "end_candidate_count": len(end_candidates),
+        }
+
+    g_score: dict[tuple[float, float, float], float] = {}
+    predecessor: dict[tuple[float, float, float], tuple[float, float, float] | None] = {}
+    frontier: list[tuple[float, tuple[float, float, float]]] = []
+    for _, point in start_candidates:
+        g_score[point] = math.dist(start, point)
+        predecessor[point] = None
+        heapq.heappush(frontier, (g_score[point] + math.dist(point, end), point))
+    goal: tuple[float, float, float] | None = None
+    expanded_nodes = 0
+    edge_guards = 0
+    while frontier and expanded_nodes <= FINE_CLEARANCE_ROUTE_MAX_EXPANDED_NODES:
+        _, current = heapq.heappop(frontier)
+        if current in end_candidates:
+            goal = current
+            break
+        expanded_nodes += 1
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    if dx == 0 and dy == 0 and dz == 0:
+                        continue
+                    neighbor = (
+                        current[0] + resolution_m * dx,
+                        current[1] + resolution_m * dy,
+                        current[2] + resolution_m * dz,
+                    )
+                    if neighbor not in grid_points or neighbor in predecessor:
+                        continue
+                    edge_guards += 1
+                    if edge_guards > FINE_CLEARANCE_ROUTE_MAX_EDGE_GUARDS:
+                        return None, {
+                            "reason": "edge_guard_budget_exceeded",
+                            "expanded_node_count": expanded_nodes,
+                        }
+                    if not visible(current, neighbor):
+                        continue
+                    candidate_g = g_score[current] + math.dist(current, neighbor)
+                    if candidate_g + 1.0e-12 < g_score.get(neighbor, float("inf")):
+                        g_score[neighbor] = candidate_g
+                        predecessor[neighbor] = current
+                        heapq.heappush(
+                            frontier,
+                            (candidate_g + math.dist(neighbor, end), neighbor),
+                        )
+    if goal is None:
+        return None, {
+            "reason": "no_fine_clearance_route",
+            "expanded_node_count": expanded_nodes,
+            "edge_guard_count": edge_guards,
+        }
+    keys = [goal]
+    while predecessor[keys[-1]] is not None:
+        parent = predecessor[keys[-1]]
+        assert parent is not None
+        keys.append(parent)
+    keys.reverse()
+    terminal = goal
+    if visible(goal, end):
+        terminal = end
+    dense_route = (start, *keys)
+    if terminal != goal:
+        dense_route = (*dense_route, terminal)
+    compact = _shortcut_guarded_polyline(
+        scene_query,
+        clearance_oracle,
+        agent_id,
+        dense_route,
+        diagnostic_sink,
+    )
+    return compact, {
+        "reason": "admitted",
+        "resolution_m": resolution_m,
+        "local_bounds_min_m": local_min,
+        "local_bounds_max_m": local_max,
+        "grid_point_count": len(points),
+        "admitted_grid_point_count": len(grid_points),
+        "start_candidate_count": len(start_candidates),
+        "end_candidate_count": len(end_candidates),
+        "expanded_node_count": expanded_nodes,
+        "edge_guard_count": edge_guards,
+        "route_length_m": _path_length_m(compact),
+        "terminal_point_m": terminal,
+        "terminal_offset_m": math.dist(terminal, end),
+        "terminal_reached": terminal == end,
+    }
+
+
 def _select_smoke_positions(
     route_guard: Callable[[str, tuple[tuple[float, float, float], ...]], GuardedPath],
     positions: tuple[tuple[float, float, float], ...],
@@ -2510,10 +3371,25 @@ def _select_smoke_positions(
                 )
                 for agent_index, leg in enumerate(legal_legs)
             ),
-            minimum_separation_m=CF2X_MIN_INTER_AGENT_SEPARATION_M,
+            minimum_separation_m=PLANNED_INTER_AGENT_SEPARATION_M,
         )
         if not synchronized.admitted:
             admission_audit["joint_assignment_separation_rejected"] += 1
+            return False
+        route_tube = assess_route_tube_separation(
+            tuple(
+                TimedPolyline(
+                    f"uav{agent_index}",
+                    leg.path_m,
+                    0.0,
+                    transit_timing_model.estimate_seconds(leg.path_m),
+                )
+                for agent_index, leg in enumerate(legal_legs)
+            ),
+            minimum_separation_m=CF2X_MIN_INTER_AGENT_SEPARATION_M,
+        )
+        if not route_tube.admitted:
+            admission_audit["joint_assignment_route_tube_rejected"] += 1
             return False
         admission_audit["joint_assignment_admitted"] += 1
         return True
@@ -2539,9 +3415,7 @@ def _select_smoke_positions(
                     )
                     ordered_frontiers = ordered_frontiers[:candidate_limit]
                     if len(ordered_frontiers) != candidate_limit:
-                        raise RuntimeError(
-                            "candidate-frontier construction lost a public position"
-                        )
+                        raise RuntimeError("candidate-frontier construction lost a public position")
                     return starts, tuple(positions[index] for index in ordered_frontiers)
                 # Candidate 0 is the admitted assignment.  Candidate 1 in the
                 # shared cyclic pool shifts every destination by one frontier.

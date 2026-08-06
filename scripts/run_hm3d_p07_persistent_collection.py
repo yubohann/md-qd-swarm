@@ -136,7 +136,7 @@ def _worker_completion_audit(payload: dict[str, Any]) -> tuple[bool, list[str]]:
     """Return whether a worker is a clean, budget-exhausted execution.
 
     Worker exit code alone is insufficient: the episode runner can emit a
-    receipt-backed safety failure after a normal Python return.  Keep the
+    outcome-backed safety failure after a normal Python return.  Keep the
     reasons in the manifest so the failed artifact remains auditable.
     """
 
@@ -332,7 +332,7 @@ def _build_manifest(
         "status": status,
         "claim_limit": (
             "Development real P07 collection manifest. Gradient updates are not physical "
-            "interactions; every indexed transition remains bound to its original CF2X receipt."
+            "interactions; every indexed transition remains bound to its original CF2X outcome."
         ),
         "plan_sha256": plan_sha256,
         "isaac_process_count": 1,
@@ -504,7 +504,7 @@ def _entrypoint() -> int:
         app.app.close()
         raise
 
-    # The final manifest and every immutable worker receipt have already been
+    # The final manifest and every immutable worker outcome have already been
     # atomically written when ``main`` returns.  On this Isaac build,
     # ``SimulationApp.close()`` can spin indefinitely after a successful
     # collection while retaining the GPU context.  The individual P07 worker

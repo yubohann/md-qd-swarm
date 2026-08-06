@@ -69,16 +69,19 @@ def _edge_length(
         previous = edges.get(key)
         edges[key] = length if previous is None else min(previous, length)
 
+    exploration_frontiers = tuple(
+        frontier for frontier in state.frontiers if frontier.task_kind == "explore"
+    )
     for agent in state.agents:
         agent_node = f"agent:{agent.agent_id}"
-        for frontier in state.frontiers:
+        for frontier in exploration_frontiers:
             add(
                 agent_node,
                 f"frontier:{frontier.frontier_id}",
                 _distance(agent.position_m, frontier.position_m),
             )
-    for index, left in enumerate(state.frontiers):
-        for right in state.frontiers[index + 1 :]:
+    for index, left in enumerate(exploration_frontiers):
+        for right in exploration_frontiers[index + 1 :]:
             # This is a local-map adjacency edge.  It is only used for
             # Voronoi ownership, never as a command route.
             length = _distance(left.position_m, right.position_m)
@@ -101,17 +104,20 @@ def _edge_length(
             if rank != -1 or fragment.path[0] != fragment.path[-1]:
                 raise ValueError("GVP-port hold transit has inconsistent public features")
             continue
+        if role not in {"explore", "backtrack"}:
+            raise ValueError("GVP-port transit has an unsupported assignment role")
         if not isinstance(rank, int) or not 0 <= rank < len(state.frontiers):
             raise ValueError("GVP-port transit is missing its public frontier rank")
         path_length = sum(
             _distance(tuple(start), tuple(end))
             for start, end in zip(fragment.path[:-1], fragment.path[1:], strict=True)
         )
-        add(
-            f"agent:{fragment.agent_id}",
-            f"frontier:{state.frontiers[rank].frontier_id}",
-            path_length,
-        )
+        if role == "explore":
+            add(
+                f"agent:{fragment.agent_id}",
+                f"frontier:{state.frontiers[rank].frontier_id}",
+                path_length,
+            )
     return edges
 
 
@@ -140,7 +146,9 @@ def _frontier_regions(
 ) -> tuple[dict[str, int], dict[int, int]]:
     """Approximate GVP history-node regions on the shared public frontier graph."""
 
-    frontier_ids = {frontier.frontier_id for frontier in state.frontiers}
+    frontier_ids = {
+        frontier.frontier_id for frontier in state.frontiers if frontier.task_kind == "explore"
+    }
     adjacency = {frontier_id: set() for frontier_id in frontier_ids}
     for left, right in edges:
         if not left.startswith("frontier:") or not right.startswith("frontier:"):
@@ -272,6 +280,15 @@ def _score_candidate(
             assigned_regions[agent.agent_id] = -1
             travel_distances[agent.agent_id] = 0.0
             continue
+        if role == "backtrack":
+            if not isinstance(rank, int) or not 0 <= rank < len(state.frontiers):
+                raise ValueError("GVP-port backtrack transit has an invalid frontier rank")
+            if state.frontiers[rank].task_kind != "backtrack":
+                raise ValueError("GVP-port backtrack transit does not bind a recovery frontier")
+            assigned_frontiers[agent.agent_id] = "OUTCOME_BACKTRACK"
+            assigned_regions[agent.agent_id] = -2
+            travel_distances[agent.agent_id] = _distance(agent.position_m, endpoint)
+            continue
         if not isinstance(rank, int) or not 0 <= rank < len(state.frontiers):
             raise ValueError("GVP-port explore transit has an invalid frontier rank")
         frontier = state.frontiers[rank]
@@ -295,7 +312,7 @@ def _score_candidate(
     voronoi_fraction = voronoi_matches / len(state.agents)
     connectivity = _predicted_connected_fraction(endpoints, state.communication_range_m)
     arrival_by_agent = {
-        agent_id: distance / state.transit_timing_model.effective_speed_mps
+        agent_id: state.transit_timing_model.motion_seconds_for_distance(distance)
         for agent_id, distance in travel_distances.items()
     }
     author_gain_by_agent: dict[str, float] = {}
@@ -303,7 +320,7 @@ def _score_candidate(
     for agent in state.agents:
         agent_id = agent.agent_id
         frontier_id = assigned_frontiers[agent_id]
-        if frontier_id == "HOLD":
+        if frontier_id in {"HOLD", "OUTCOME_BACKTRACK"}:
             author_gain_by_agent[agent_id] = 0.0
             delayed_competitors_by_agent[agent_id] = 0
             continue

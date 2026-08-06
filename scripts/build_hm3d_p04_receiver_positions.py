@@ -3,7 +3,7 @@
 This preparation step deliberately has no camera dependency.  It rebuilds the
 frozen collision-derived ESDF only to select spread-out calibration positions;
 the positions and the ESDF remain evaluator-side.  The eventual method receives
-only the real range receipts measured by ``run_hm3d_public_observation_admission``.
+only the real range outcomes measured by ``run_hm3d_public_observation_admission``.
 """
 
 # ruff: noqa: E402

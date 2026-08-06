@@ -1,6 +1,6 @@
 """Checkpoint-gated single-RL selector used only as a P07 weak baseline.
 
-It deliberately has no archive and no receipt-fragment reuse.  The policy can
+It deliberately has no archive and no outcome-fragment reuse.  The policy can
 rank only the public candidate pool produced by the shared P07 guard.  A
 randomly initialized network is rejected rather than being mislabeled as a
 trained RL baseline.
@@ -15,13 +15,17 @@ from pathlib import Path
 from typing import Any
 
 from aerocity_method.adapters.hm3d_baselines import PublicSearchState
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
+)
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
 from aerocity_method.contracts.models import CandidateFragmentManifest
 from aerocity_method.learning.rb_sf_sac import RBSFSAC, RBSFSACConfig
 
-SINGLE_RL_CHECKPOINT_SCHEMA_VERSION = "hm3d-p07-single-rl-checkpoint-v1"
+SINGLE_RL_CHECKPOINT_SCHEMA_VERSION = "hm3d-p07-single-rl-checkpoint-v2"
 SINGLE_RL_FEATURE_SCHEMA_VERSION = "hm3d-p07-public-candidate-features-v1"
-SINGLE_RL_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-p07-single-rl-train-transition-v2"
+SINGLE_RL_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-p07-single-rl-train-transition-v4"
 _CONTEXT_DIM = 4
 _CANDIDATE_DIM = 5
 
@@ -77,9 +81,10 @@ def build_single_rl_training_transition(
     execution: Mapping[str, Any],
     explored_free_flight_volume_auc_time_contribution: float,
     duration_s: float,
-    done: bool,
+    terminated: bool,
+    truncated: bool,
 ) -> dict[str, object]:
-    """Serialize one decision-level, receipt-backed train-only SAC transition.
+    """Serialize one decision-level, outcome-backed train-only SAC transition.
 
     The immediate reward is the selected execution segment's additive
     contribution to the frozen episode AUC.  Repeated gradient updates may
@@ -100,15 +105,15 @@ def build_single_rl_training_transition(
     if not rows[action].feasible:
         raise ValueError("single-RL training transition cannot select an illegal candidate")
     if not isinstance(execution, Mapping):
-        raise ValueError("execution must be a public receipt mapping")
-    receipt_hashes = execution.get("receipt_hashes")
-    if not isinstance(receipt_hashes, list) or not receipt_hashes:
-        raise ValueError("single-RL training requires one or more real receipt hashes")
-    for receipt_hash in receipt_hashes:
-        _require_sha256(receipt_hash, "execution receipt hash")
+        raise ValueError("execution must be a public outcome mapping")
+    outcome_hashes = execution.get("outcome_hashes")
+    if not isinstance(outcome_hashes, list) or not outcome_hashes:
+        raise ValueError("single-RL training requires one or more real outcome hashes")
+    for outcome_hash in outcome_hashes:
+        _require_sha256(outcome_hash, "execution outcome hash")
     manifest_hash = execution.get("manifest_hash")
     if manifest_hash != selected.manifest_hash:
-        raise ValueError("execution receipt manifest does not match the selected candidate")
+        raise ValueError("execution outcome manifest does not match the selected candidate")
     energy_j = finite_number(execution.get("total_energy_used_j"), "total_energy_used_j")
     if energy_j < 0.0:
         raise ValueError("total_energy_used_j must be non-negative")
@@ -121,8 +126,10 @@ def build_single_rl_training_transition(
     duration = finite_number(duration_s, "duration_s")
     if duration <= 0.0:
         raise ValueError("duration_s must be positive")
-    if not isinstance(done, bool):
-        raise ValueError("done must be boolean")
+    if not isinstance(terminated, bool) or not isinstance(truncated, bool):
+        raise ValueError("terminated and truncated must be boolean")
+    if terminated and truncated:
+        raise ValueError("a transition cannot be both terminated and truncated")
     require_identifier(scene_id, "scene_id")
     transition = {
         "schema_version": SINGLE_RL_TRAINING_TRANSITION_SCHEMA_VERSION,
@@ -136,6 +143,7 @@ def build_single_rl_training_transition(
         "decision_id": state.context.decision_id,
         "public_context_hash": state.context.digest,
         "public_candidate_pool_hash": canonical_sha256([row.to_dict() for row in rows]),
+        **public_schema_fields(),
         "context_features": list(public_context_features(state)),
         "candidate_features": [list(public_candidate_features(row)) for row in rows],
         "legal_mask": [row.feasible for row in rows],
@@ -145,7 +153,8 @@ def build_single_rl_training_transition(
         "reward_explored_free_flight_volume_auc_time_contribution": reward,
         "cost_energy_j": energy_j,
         "duration_s": duration,
-        "done": done,
+        "terminated": terminated,
+        "truncated": truncated,
         "next_public_context_hash": next_state.context.digest,
         "next_public_candidate_pool_hash": canonical_sha256(
             [row.to_dict() for row in next_rows]
@@ -155,10 +164,10 @@ def build_single_rl_training_transition(
             list(public_candidate_features(row)) for row in next_rows
         ],
         "next_legal_mask": [row.feasible for row in next_rows],
-        "receipt_hash": canonical_sha256(
+        "outcome_hash": canonical_sha256(
             {
                 "manifest_hash": selected.manifest_hash,
-                "receipt_hashes": receipt_hashes,
+                "outcome_hashes": outcome_hashes,
             }
         ),
     }
@@ -197,7 +206,7 @@ class SingleRLSelection:
             "feature_schema_version": SINGLE_RL_FEATURE_SCHEMA_VERSION,
             "claim_limit": (
                 "Target-free, archive-free single-RL baseline selection. It does not use "
-                "QD elites, RFG fragments, private targets or evaluator geometry."
+                "QD elites, OGFR fragments, private targets or evaluator geometry."
             ),
         }
 
@@ -237,6 +246,7 @@ def _load_checkpoint(
         raise ValueError("single-RL checkpoint lacks training scene provenance")
     if payload.get("feature_schema_version") != SINGLE_RL_FEATURE_SCHEMA_VERSION:
         raise ValueError("single-RL feature schema mismatch")
+    require_current_public_schema(payload, context="single-RL checkpoint")
     training_updates = payload.get("training_updates")
     if (
         not isinstance(training_updates, int)
@@ -329,6 +339,7 @@ def build_single_rl_checkpoint_payload(
     split_hash = _require_sha256(split_manifest_sha256, "split_manifest_sha256")
     if provenance.get("split_manifest_sha256") != split_hash:
         raise ValueError("single-RL checkpoint provenance is not bound to the frozen scene split")
+    require_current_public_schema(provenance, context="single-RL training provenance")
     return {
         "schema_version": SINGLE_RL_CHECKPOINT_SCHEMA_VERSION,
         "training_partition": "train",
@@ -337,6 +348,7 @@ def build_single_rl_checkpoint_payload(
         "training_updates": training_updates,
         "training_provenance_sha256": canonical_sha256(provenance),
         "feature_schema_version": SINGLE_RL_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "rbsfsac_state": model.state_dict(),
     }
 

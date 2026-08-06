@@ -25,7 +25,7 @@
   edges disappearing before team assignment because their endpoints are not
   connected through the current public FREE component or fail the continuous
   route guard. Test: for every decision in the two immutable route-progress
-  receipts, compare the longest observed edge, longest individually admitted
+  outcomes, compare the longest observed edge, longest individually admitted
   edge, longest edge admitted into a feasible team manifest, and the selected
   edge. If long observed edges exist but no long feasible-team edge does,
   selection cannot be the primary cause.
@@ -33,7 +33,7 @@
 
 - H-5: The low fleet distance is primarily a selector bias toward short
   manifests despite the presence of longer, equally legal team candidates.
-  Test: enumerate every feasible manifest in the receipt opportunity catalog;
+  Test: enumerate every feasible manifest in the outcome opportunity catalog;
   if a substantially longer legal candidate has an equal or higher frozen
   frontier score, H-5 survives. If it is absent or scores lower under the
   existing public score, H-5 is eliminated.
@@ -42,7 +42,7 @@
 - H-6: The controller is the primary cause of the low fleet distance because
   it cannot track longer guarded paths at the active speed envelope. Test:
   inspect planned versus realised travel and terminal tracking in the immutable
-  receipts, then run a frozen route-level tracking test only if a long public
+  outcomes, then run a frozen route-level tracking test only if a long public
   route is actually admitted. A lack of long admitted paths falsifies H-6 as
   the primary explanation for the current episode.
   Confidence: medium
@@ -89,4 +89,13 @@
   after sparse belief growth, leaving Isaac native work alive while pure Python
   planning explodes. Test: bound those stages with fixed budgets and rerun the
   same two-scene fresh pair. Confidence: confirmed by iteration 6; both clean
-  smoke receipts completed without access violation.
+  smoke outcomes completed without access violation.
+
+- H-14: Reusing an Isaac SimulationContext for a second episode causes
+  context.new_stage() to trigger the old stop callback, whose render loop
+  cannot exit because the timeline remains stopped. Test: run the same two-run
+  plan in one process and sample with py-spy; a fresh-process single-run control
+  should complete normally. Confidence: confirmed by iteration 7; the in-process
+  second run hangs at worker line 4926, while fresh frontier_3d and random
+  runs complete. Collection therefore uses one fresh Isaac process per episode
+  until a separate lifecycle fix is implemented.

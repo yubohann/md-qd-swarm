@@ -144,7 +144,7 @@ def test_persistent_collection_fails_fast_after_a_worker_error() -> None:
     assert '"status": "COLLECTION_RUN_STARTED"' in source
 
 
-def test_worker_completion_audit_rejects_receipt_backed_terminal_failure() -> None:
+def test_worker_completion_audit_rejects_outcome_backed_terminal_failure() -> None:
     module = _module()
 
     completed, reasons = module._worker_completion_audit(

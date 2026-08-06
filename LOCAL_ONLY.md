@@ -1,12 +1,7 @@
-# Local-Only Boundary
+# 本地隔离声明
 
-本仓库可以发布代码、测试、公共配置、补丁和不含资产的文档。下列内容必须保持本地，不得加入 Git：
+> 当前方法状态：`realised-QD + RL` 固定主链；OGFR 为链内改进；MIQD-compatible 为强基线；BCRR 失活。本文件只声明隔离与发布边界，不决定算法。
 
-- HM3D `.glb`、纹理、转换后的 USD、语义标注和任何派生网格；
-- Isaac Sim/IsaacLab 安装、缓存、扩展、模型权重和 checkpoint；
-- evaluator-private 目标、机会真值、holdout 标识、原始传感器日志与运行录像；
-- `AeroCityBench` 的任何内容，包括 public/train/validation 的本地副本；
-- 第三方仓库、二进制、构建目录与未明确允许再分发的补丁以外源码；
-- 原始调试记录、临时报告、性能剖析和个人环境文件。
-
-`.gitignore` 已覆盖这些路径。发布前仍须检查 `git status --ignored` 和暂存区，确认没有资产、凭据或私有评测数据。
+- 本目录暂不初始化 Git remote，不 push，不发布 package、checkpoint 或论文结果。
+- AeroCityBench 不在本工作区的读取、转换、训练、适配或发布范围内；未经用户新的明确授权，任何公开 schema、train/validation、开发 evaluator、blind/private test 均不得访问。
+- 若未来需要公开本目录，必须先完成许可证、第三方 NOTICE、数据泄漏、secret、checkpoint 和 blind-test transcript 审计，并由用户明确授权。

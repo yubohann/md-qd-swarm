@@ -375,6 +375,85 @@ def grid_points(arrays: dict[str, Any], mask_name: str = "free_mask") -> Any:
     return origin + np.argwhere(mask).astype(np.float64) * resolution
 
 
+def reachable_component_mask(
+    arrays: dict[str, Any],
+    *,
+    start_positions_m: Iterable[tuple[float, float, float]],
+) -> tuple[Any, dict[str, Any]]:
+    """Return the evaluator-only free-space union reachable from episode starts.
+
+    P03 deliberately records the complete retained indoor flight space.  An
+    exploration episode, however, may only score components containing one of
+    its frozen physical resets.  This helper keeps that distinction explicit:
+    it never exposes the mask to method code and returns enough provenance to
+    make the episode-level denominator independently auditable.
+    """
+
+    import numpy as np
+
+    free = np.asarray(arrays["free_mask"], dtype=bool)
+    labels = np.asarray(arrays["component_labels"], dtype=np.int32)
+    origin = np.asarray(arrays["origin_center_m"], dtype=np.float64)
+    resolution = float(np.asarray(arrays["resolution_m"]).item())
+    if free.ndim != 3 or labels.shape != free.shape:
+        raise ValueError("reachable denominator requires aligned 3D free-space labels")
+    if origin.shape != (3,) or not np.isfinite(origin).all() or not math.isfinite(resolution):
+        raise ValueError("reachable denominator grid metadata is invalid")
+    if resolution <= 0.0:
+        raise ValueError("reachable denominator resolution must be positive")
+
+    starts = tuple(tuple(float(value) for value in point) for point in start_positions_m)
+    if not starts:
+        raise ValueError("reachable denominator requires at least one physical start")
+    component_ids: list[int] = []
+    start_indices: list[tuple[int, int, int]] = []
+    for start_index, start in enumerate(starts):
+        if len(start) != 3 or not all(math.isfinite(value) for value in start):
+            raise ValueError(f"reachable denominator start[{start_index}] is invalid")
+        continuous = (np.asarray(start, dtype=np.float64) - origin) / resolution
+        voxel = np.rint(continuous).astype(np.int64)
+        if (
+            any(voxel[axis] < 0 or voxel[axis] >= free.shape[axis] for axis in range(3))
+            or np.max(np.abs(continuous - voxel)) > 0.5 + 1.0e-6
+        ):
+            raise ValueError(f"reachable denominator start[{start_index}] is outside the ESDF grid")
+        voxel_index = tuple(int(value) for value in voxel)
+        component_id = int(labels[voxel_index])
+        if component_id <= 0 or not bool(free[voxel_index]):
+            raise ValueError(
+                f"reachable denominator start[{start_index}] is not in retained free flight space"
+            )
+        start_indices.append(voxel_index)
+        component_ids.append(component_id)
+
+    selected_ids = tuple(sorted(set(component_ids)))
+    mask = free & np.isin(labels, selected_ids)
+    if not mask.any():
+        raise RuntimeError("reachable denominator selected no free-flight voxels")
+    component_voxel_counts = {
+        str(component_id): int(np.count_nonzero(free & (labels == component_id)))
+        for component_id in selected_ids
+    }
+    voxel_count = int(mask.sum())
+    mask_sha256 = hashlib.sha256(np.ascontiguousarray(mask).tobytes()).hexdigest()
+    metadata = {
+        "schema_version": "hm3d-reachable-evaluation-denominator-v1",
+        "connectivity": 26,
+        "origin_center_m": origin.tolist(),
+        "resolution_m": resolution,
+        "start_positions_m": [list(point) for point in starts],
+        "start_voxel_indices": [list(index) for index in start_indices],
+        "start_component_ids": list(component_ids),
+        "component_ids": list(selected_ids),
+        "component_voxel_counts": component_voxel_counts,
+        "reachable_voxel_count": voxel_count,
+        "reachable_volume_m3": float(voxel_count * resolution**3),
+        "mask_sha256": mask_sha256,
+    }
+    metadata["metadata_sha256"] = canonical_sha256(metadata)
+    return mask, metadata
+
+
 def select_spread_points(
     arrays: dict[str, Any],
     *,

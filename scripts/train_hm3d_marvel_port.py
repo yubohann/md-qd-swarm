@@ -1,4 +1,4 @@
-"""Train the receipt-backed MARVEL author-network discrete SAC baseline."""
+"""Train the outcome-backed MARVEL author-network discrete SAC baseline."""
 
 # ruff: noqa: E402
 

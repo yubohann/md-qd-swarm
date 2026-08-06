@@ -10,7 +10,7 @@ from aerocity_method.contracts.io import finite_number, require_identifier
 
 Point3 = tuple[float, float, float]
 
-HM3D_TEAM_TRAJECTORY_AUDIT_SCHEMA_VERSION = "hm3d-team-trajectory-diversity-v1"
+HM3D_TEAM_TRAJECTORY_AUDIT_SCHEMA_VERSION = "hm3d-team-trajectory-diversity-v2"
 DEFAULT_MOVEMENT_THRESHOLD_M = 0.10
 DEFAULT_TRANSLATED_RMSE_THRESHOLD_M = 0.125
 DEFAULT_TRANSLATED_MAX_DEVIATION_THRESHOLD_M = 0.25
@@ -114,7 +114,7 @@ class TeamTrajectoryDiversityAudit:
     scope: str
     agent_count: int
     moving_explorer_agent_ids: tuple[str, ...]
-    hold_or_relay_agent_ids: tuple[str, ...]
+    excluded_from_explorer_pair_audit_agent_ids: tuple[str, ...]
     pair_audits: tuple[TranslationInvariantTrajectoryPairAudit, ...]
     duplicate_pair_agent_ids: tuple[tuple[str, str], ...]
     movement_threshold_m: float
@@ -139,7 +139,9 @@ class TeamTrajectoryDiversityAudit:
             "scope": self.scope,
             "agent_count": self.agent_count,
             "moving_explorer_agent_ids": list(self.moving_explorer_agent_ids),
-            "hold_or_relay_agent_ids": list(self.hold_or_relay_agent_ids),
+            "excluded_from_explorer_pair_audit_agent_ids": list(
+                self.excluded_from_explorer_pair_audit_agent_ids
+            ),
             "moving_explorer_count": len(self.moving_explorer_agent_ids),
             "pair_audits": [row.to_dict() for row in self.pair_audits],
             "duplicate_pair_agent_ids": [list(pair) for pair in self.duplicate_pair_agent_ids],
@@ -174,10 +176,11 @@ def audit_translation_invariant_team_trajectories(
 ) -> TeamTrajectoryDiversityAudit:
     """Reject moving explorer paths that become the same after translation.
 
-    Holds and relays are excluded from pairwise copy detection because a real
-    relay role may be intentionally stationary. Fewer than two moving explorers
-    is reported as unobservable rather than fabricated as either diverse or
-    duplicated; the episode-level audit must still prove multi-agent use.
+    Non-explorers and explorers below the movement threshold are excluded from
+    pairwise copy detection. This audit does not infer why an agent is
+    stationary: execution outcomes own relay, collision and controller-failure
+    attribution. Fewer than two moving explorers is reported as unobservable
+    rather than fabricated as either diverse or duplicated.
     """
 
     if len(paths_by_agent) < 2:
@@ -270,7 +273,7 @@ def audit_translation_invariant_team_trajectories(
         scope=scope,
         agent_count=len(agent_ids),
         moving_explorer_agent_ids=moving_explorers,
-        hold_or_relay_agent_ids=holds,
+        excluded_from_explorer_pair_audit_agent_ids=holds,
         pair_audits=tuple(pair_rows),
         duplicate_pair_agent_ids=tuple(duplicate_pairs),
         movement_threshold_m=movement_threshold,

@@ -17,7 +17,7 @@ The next falsifiable test is a frozen-belief differential benchmark. It will rep
 
 ## Route-quality symptom (separate from candidate-generation wall time)
 
-The immutable fresh-process 40 s PhysX receipts recorded only 23.277 m
+The immutable fresh-process 40 s PhysX outcomes recorded only 23.277 m
 (`00626`) and 22.021 m (`00803`) of fleet distance despite an active maximum
 speed of approximately 1.17--1.22 m/s and no collision, boundary, or separation
 violation. This is a route-supply problem until evidence proves otherwise, not a
@@ -33,16 +33,16 @@ of every decision or establish the minimal repair.
 
 ## Iteration 1: route-supply audit schema check
 
-The first receipt-only audit failed before producing a result because the live
+The first outcome-only audit failed before producing a result because the live
 catalog intentionally uses `guarded_path_length_m = null` when a public FREE
 route does not exist. It also uses the singular field
 `individual_exploration_edge_admitted`. This is an expected semantic absence,
-not a corrupt receipt. The audit now separately reports direct geometric
+not a corrupt outcome. The audit now separately reports direct geometric
 opportunity, existing public routed length, and admitted route length; its
 regression fixture exercises the distinction before it is run on immutable
 evidence.
 
-## Iteration 2: two-receipt route-supply results
+## Iteration 2: two-outcome route-supply results
 
 The audit passed under `env_isaaclab` and wrote new, non-overwriting artifacts
 to `E:\\asset\\hm3d_p0_route_supply_audit_20260806\\`.
@@ -77,21 +77,21 @@ gains before this candidate-authority issue is tested.
 
 ## Iteration 3: connected-route audit correction
 
-The receipt schema uses `guarded_path_length_m` for both executable public
+The outcome schema uses `guarded_path_length_m` for both executable public
 routes and diagnostic geometric fallback proposals. In particular,
 `public_free_component_disconnected` rows can contain a long direct proposal
 even though the route guard has proved that no public FREE path exists. The
 audit now reports these values separately as
 `max_guarded_path_proposal_length_m` and
 `max_public_free_connected_path_length_m`; the latter only accepts
-`revalidated_public_access_plan`, `admitted`, and `receipt_backtrack` statuses.
+`revalidated_public_access_plan`, `admitted`, and `outcome_backtrack` statuses.
 This prevents a disconnected 5--7 m line from being counted as route supply.
 
 ## Iteration 4: fresh PhysX smoke crash
 
 The post-change `00626` fresh-process smoke completed `decision0` (`12.4 s`
 physical time, about `49.64 s` wall time) and then terminated with a Windows
-access violation before producing an output receipt. The traceback points to
+access violation before producing an output outcome. The traceback points to
 `hm3d_frontiers.py:neighbors_26` while `_public_free_space_path_result` is
 building the next public route, not to a controller collision or safety guard.
 The process also logged a collision-mesh UV primvar size mismatch and a PhysX
@@ -126,3 +126,13 @@ PUBLIC_FRONTIER_VIEWPOINTS_PER_AGENT=8
 ```
 
 Fresh-process `00626` and `00803` 40-second runs both finished with `P07_EXECUTION_SMOKE_COMPLETE`, `terminal_outcome=budget_exhausted`, zero collisions, zero failed fragments, zero out-of-bounds, and zero inter-agent separation violations. `00626` reports `frontier_extraction_wall_s` between 0.67 and 3.14 seconds and completed 3 vertical edges; `00803` completed 6 decisions, with one 5.0 m selected agent route at decision2 and a valid `no_reachable_viewpoint` hold for `uav2` on later decisions. The native crash is therefore closed as a candidate-generation explosion, not a controller or safety-threshold failure.
+
+## Iteration 7: in-process Isaac episode reuse hangs in context.new_stage
+
+The train_outcome canary initially put two episodes in one Isaac process. The first frontier_3d episode completed with P07_EXECUTION_SMOKE_COMPLETE, four decisions, and valid single_rl_training_transitions / marl_ipp_training_transitions. The second random episode printed COLLECTION_RUN_STARTED and then spent more than seven minutes without a first decision while CPU kept increasing.
+
+py-spy showed the main thread stuck at run_hm3d_p07_exploration_episode.py:4926 context.new_stage(), inside the IsaacLab stop callback _app_control_on_stop_handle_fn, which repeatedly called self.render() because the timeline was not playing. This is an Isaac lifecycle bug in this deployment, not a planning or physics failure.
+
+Mitigation for the current collection: run each P07 episode in a fresh Isaac process. A fresh random canary then completed in 185.05 s worker wall time with three decisions, single_rl_training_transitions=3, marl_ipp_training_transitions=3, terminal_outcome=budget_exhausted, and status=P07_EXECUTION_SMOKE_COMPLETE. No collision/failure was reported.
+
+The in-process hang evidence is preserved as an engineering finding. It does not invalidate either fresh canary outcome, and the 300-decision collection must use one fresh Isaac process per episode until the lifecycle path is separately fixed.

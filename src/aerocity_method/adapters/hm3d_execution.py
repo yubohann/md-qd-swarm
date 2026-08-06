@@ -1,8 +1,8 @@
-"""Receipt-complete concurrent execution contract for the HM3D P07 matrix.
+"""Outcome-complete concurrent execution contract for the HM3D P07 matrix.
 
 This module owns no target truth and contains no simulator-specific control
 code.  It translates a selected, authorized high-level multi-UAV manifest into
-complete ``FragmentReceipt`` records through an injected backend.  A real
+complete ``FragmentOutcome`` records through an injected backend.  A real
 Isaac/CF2X backend must execute the whole manifest concurrently; deterministic
 backends exist only to test the contract and are never formal evidence.
 """
@@ -23,16 +23,22 @@ from aerocity_method.contracts.models import (
     ActionToken,
     CandidateFragmentManifest,
     FragmentInstance,
-    FragmentReceipt,
+    FragmentOutcome,
     FragmentReplayRecord,
     ProvenanceDecision,
 )
 from aerocity_method.contracts.privacy import walk_public_payload
-from aerocity_method.fragments.provenance import receipt_to_replay
+from aerocity_method.fragments.provenance import outcome_to_replay
 
 Point3 = tuple[float, float, float]
 PHYSICAL_FAILURE_OUTCOMES = frozenset(
-    {"collision", "out_of_bounds", "guard_intervention", "static_clearance_contract_violation"}
+    {
+        "collision",
+        "out_of_bounds",
+        "guard_intervention",
+        "static_clearance_contract_violation",
+        "inter_agent_separation_violation",
+    }
 )
 
 
@@ -52,7 +58,7 @@ class FragmentExecutionSample:
 
     ``command_path_m`` is the high-level guarded command that reached the
     controller.  ``actual_path_m`` is a sampled physical trace; it is retained
-    by hash in the public receipt ledger rather than substituted for the
+    by hash in the public outcome ledger rather than substituted for the
     command path.  This distinction prevents physical tracking error from
     being misrepresented as a perfect planned trajectory.
     """
@@ -68,6 +74,7 @@ class FragmentExecutionSample:
     out_of_bounds: bool = False
     guard_intervened: bool = False
     static_clearance_contract_violation: bool = False
+    inter_agent_separation_violation: bool = False
     minimum_clearance_m: float = 0.0
     energy_used_j: float = 0.0
     communication_connected_at_every_telemetry_tick: bool = True
@@ -100,6 +107,7 @@ class FragmentExecutionSample:
             "out_of_bounds",
             "guard_intervened",
             "static_clearance_contract_violation",
+            "inter_agent_separation_violation",
             "communication_connected_at_every_telemetry_tick",
         ):
             if not isinstance(getattr(self, name), bool):
@@ -146,6 +154,7 @@ class FragmentExecutionSample:
             or self.out_of_bounds
             or self.guard_intervened
             or self.static_clearance_contract_violation
+            or self.inter_agent_separation_violation
             or self.command_path_m
         ):
             raise ValueError("unexecuted samples cannot claim a physical outcome or command path")
@@ -178,7 +187,7 @@ class HM3DExecutionLedger:
     evidence_class: str
     manifest_hash: str
     token_hash: str
-    receipts: tuple[FragmentReceipt, ...]
+    outcomes: tuple[FragmentOutcome, ...]
     provenance_decisions: tuple[ProvenanceDecision, ...]
     replay_records: tuple[FragmentReplayRecord | None, ...]
     trace_hashes: tuple[tuple[str, str], ...]
@@ -187,6 +196,7 @@ class HM3DExecutionLedger:
     out_of_bounds_count: int
     guard_intervention_count: int
     static_clearance_contract_violation_count: int
+    inter_agent_separation_violation_count: int
     executed_fragment_count: int
     failed_fragment_count: int
     total_energy_used_j: float
@@ -199,20 +209,21 @@ class HM3DExecutionLedger:
         require_identifier(self.evidence_class, "evidence_class")
         require_sha256(self.manifest_hash, "manifest_hash")
         require_sha256(self.token_hash, "token_hash")
-        receipts = tuple(self.receipts)
+        outcomes = tuple(self.outcomes)
         decisions = tuple(self.provenance_decisions)
         records = tuple(self.replay_records)
-        if not receipts or len(receipts) != len(decisions) or len(receipts) != len(records):
-            raise ValueError("execution ledger must align each receipt, decision and replay record")
-        if self.executed_fragment_count + self.failed_fragment_count != len(receipts):
+        if not outcomes or len(outcomes) != len(decisions) or len(outcomes) != len(records):
+            raise ValueError("execution ledger must align each outcome, decision and replay record")
+        if self.executed_fragment_count + self.failed_fragment_count != len(outcomes):
             raise ValueError("execution ledger failure denominator is incomplete")
-        if self.executed_fragment_count != sum(receipt.executed for receipt in receipts):
-            raise ValueError("execution ledger executed count disagrees with receipts")
+        if self.executed_fragment_count != sum(outcome.executed for outcome in outcomes):
+            raise ValueError("execution ledger executed count disagrees with outcomes")
         for name in (
             "collision_count",
             "out_of_bounds_count",
             "guard_intervention_count",
             "static_clearance_contract_violation_count",
+            "inter_agent_separation_violation_count",
         ):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -246,7 +257,7 @@ class HM3DExecutionLedger:
             "evidence_class": self.evidence_class,
             "manifest_hash": self.manifest_hash,
             "token_hash": self.token_hash,
-            "receipt_hashes": [receipt.digest for receipt in self.receipts],
+            "outcome_hashes": [outcome.digest for outcome in self.outcomes],
             "provenance": [decision.to_dict() for decision in self.provenance_decisions],
             "trace_hashes": dict(self.trace_hashes),
             "actual_path_hashes": dict(self.actual_path_hashes),
@@ -255,6 +266,9 @@ class HM3DExecutionLedger:
             "guard_intervention_count": self.guard_intervention_count,
             "static_clearance_contract_violation_count": (
                 self.static_clearance_contract_violation_count
+            ),
+            "inter_agent_separation_violation_count": (
+                self.inter_agent_separation_violation_count
             ),
             "executed_fragment_count": self.executed_fragment_count,
             "failed_fragment_count": self.failed_fragment_count,
@@ -301,6 +315,7 @@ def _outcomes(sample: FragmentExecutionSample) -> tuple[tuple[str, float], ...]:
             "static_clearance_contract_violation",
             float(sample.static_clearance_contract_violation),
         ),
+        ("inter_agent_separation_violation", float(sample.inter_agent_separation_violation)),
         (
             "execution_success",
             float(
@@ -310,6 +325,7 @@ def _outcomes(sample: FragmentExecutionSample) -> tuple[tuple[str, float], ...]:
                 and not sample.out_of_bounds
                 and not sample.guard_intervened
                 and not sample.static_clearance_contract_violation
+                and not sample.inter_agent_separation_violation
             ),
         ),
         ("guard_intervention", float(sample.guard_intervened)),
@@ -325,15 +341,15 @@ def _costs(sample: FragmentExecutionSample) -> tuple[tuple[str, float], ...]:
     )
 
 
-def _receipt_for_sample(
+def _outcome_for_sample(
     planned: FragmentInstance,
     sample: FragmentExecutionSample,
     token: ActionToken,
     manifest: CandidateFragmentManifest,
-) -> FragmentReceipt:
+) -> FragmentOutcome:
     if not sample.executed:
-        return FragmentReceipt(
-            receipt_id=f"receipt-{planned.instance_fragment_id}",
+        return FragmentOutcome(
+            outcome_id=f"outcome-{planned.instance_fragment_id}",
             token_hash=token.digest,
             manifest_hash=manifest.manifest_hash,
             episode_id=planned.episode_id,
@@ -353,8 +369,8 @@ def _receipt_for_sample(
         executed=True,
         guard_rewritten=sample.guard_intervened,
     )
-    return FragmentReceipt(
-        receipt_id=f"receipt-{planned.instance_fragment_id}",
+    return FragmentOutcome(
+        outcome_id=f"outcome-{planned.instance_fragment_id}",
         token_hash=token.digest,
         manifest_hash=manifest.manifest_hash,
         episode_id=planned.episode_id,
@@ -386,13 +402,16 @@ def execute_hm3d_manifest(
     *,
     time_tolerance_s: float = 0.25,
     command_path_tolerance_m: float = 0.25,
+    replay_exclusion_reason: str | None = None,
 ) -> HM3DExecutionLedger:
     """Execute one authorized concurrent manifest and retain every outcome.
 
     ``time_tolerance_s`` and ``command_path_tolerance_m`` are frozen P07
     protocol parameters.  They bound physical tracking error for replay
     eligibility; they do not change the recorded trace hashes or erase failed
-    fragments.
+    fragments.  ``replay_exclusion_reason`` retains the same complete physical
+    outcome ledger while explicitly preventing an exceptional safety maneuver
+    from becoming a reusable OGFR/replay record.
     """
 
     _validate_token(manifest, token)
@@ -404,11 +423,13 @@ def execute_hm3d_manifest(
     path_tolerance = finite_number(command_path_tolerance_m, "command_path_tolerance_m")
     if time_tolerance < 0.0 or path_tolerance < 0.0:
         raise ValueError("execution provenance tolerances must be non-negative")
+    if replay_exclusion_reason is not None:
+        require_identifier(replay_exclusion_reason, "replay exclusion reason")
     planned_by_hash = {fragment.digest: fragment for fragment in manifest.fragments}
     try:
         raw_samples = tuple(backend.execute_manifest(manifest, token))
     except Exception as error:
-        # Preserve the fail-closed unexecuted receipts while retaining the
+        # Preserve the fail-closed unexecuted outcomes while retaining the
         # actual backend cause for an Isaac worker's immutable failure record.
         # This is diagnostics only; no exception-derived label may reach replay.
         diagnostics = getattr(backend, "engineering_diagnostics", None)
@@ -424,23 +445,30 @@ def execute_hm3d_manifest(
     }
     if len(samples_by_hash) != len(raw_samples) or set(samples_by_hash) != set(planned_by_hash):
         raise ValueError("backend must return exactly one sample for every planned fragment")
-    receipts: list[FragmentReceipt] = []
+    outcomes: list[FragmentOutcome] = []
     decisions: list[ProvenanceDecision] = []
     records: list[FragmentReplayRecord | None] = []
     trace_hashes: list[tuple[str, str]] = []
     path_hashes: list[tuple[str, str]] = []
     for planned in manifest.fragments:
         sample = samples_by_hash[planned.digest]
-        receipt = _receipt_for_sample(planned, sample, token, manifest)
-        decision, record = receipt_to_replay(
-            planned,
-            receipt,
-            token,
-            manifest,
-            time_tolerance=time_tolerance,
-            path_tolerance=path_tolerance,
-        )
-        receipts.append(receipt)
+        outcome = _outcome_for_sample(planned, sample, token, manifest)
+        if replay_exclusion_reason is None:
+            decision, record = outcome_to_replay(
+                planned,
+                outcome,
+                token,
+                manifest,
+                time_tolerance=time_tolerance,
+                path_tolerance=path_tolerance,
+            )
+        else:
+            # The actual outcome remains in the execution denominator.  Only
+            # its future reuse is denied: a recovery trajectory proves that a
+            # vehicle escaped safely, not that it discovered reusable map gain.
+            decision = ProvenanceDecision(False, replay_exclusion_reason, outcome.digest)
+            record = None
+        outcomes.append(outcome)
         decisions.append(decision)
         records.append(record)
         trace_hashes.append((planned.digest, sample.execution_trace_hash))
@@ -455,7 +483,7 @@ def execute_hm3d_manifest(
         evidence_class=backend.evidence_class,
         manifest_hash=manifest.manifest_hash,
         token_hash=token.digest,
-        receipts=tuple(receipts),
+        outcomes=tuple(outcomes),
         provenance_decisions=tuple(decisions),
         replay_records=tuple(records),
         trace_hashes=tuple(trace_hashes),
@@ -465,6 +493,9 @@ def execute_hm3d_manifest(
         guard_intervention_count=sum(sample.guard_intervened for sample in samples),
         static_clearance_contract_violation_count=sum(
             sample.static_clearance_contract_violation for sample in samples
+        ),
+        inter_agent_separation_violation_count=sum(
+            sample.inter_agent_separation_violation for sample in samples
         ),
         executed_fragment_count=executed,
         failed_fragment_count=len(samples) - executed,

@@ -1,4 +1,4 @@
-"""Receipt-only training ingestion for the MARVEL-style HM3D transfer."""
+"""Outcome-only training ingestion for the MARVEL-style HM3D transfer."""
 
 from __future__ import annotations
 
@@ -20,8 +20,12 @@ from aerocity_method.adapters.hm3d_marvel_author_sac import (
     marvel_graph_observation_from_dict,
 )
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
+)
 from aerocity_method.evaluation.hm3d_evidence_classification import (
-    require_trainable_p07_receipt,
+    require_trainable_p07_outcome,
 )
 from aerocity_method.evaluation.hm3d_p07_matrix import P07ProbeRecord
 
@@ -123,7 +127,8 @@ def training_scene_ids_from_split_manifest(payload: Mapping[str, Any]) -> tuple[
 def sample_from_p07_training_record(
     payload: Mapping[str, Any], *, allowed_train_scene_ids: Sequence[str]
 ) -> tuple[MarvelPortTrainingSample, ...]:
-    require_trainable_p07_receipt(payload)
+    require_trainable_p07_outcome(payload)
+    require_current_public_schema(payload, context="MARVEL P07 worker record")
     strategy = str(payload.get("strategy"))
     probe = P07ProbeRecord.from_raw(strategy, payload)
     if probe.partition != "train" or probe.scene_id not in set(allowed_train_scene_ids):
@@ -141,6 +146,10 @@ def sample_from_p07_training_record(
     ):
         emitted = _mapping(raw_emitted, f"marvel_training_transitions[{index}]")
         decision = _mapping(raw_decision, f"decisions[{index}]")
+        require_current_public_schema(decision, context=f"decisions[{index}]")
+        require_current_public_schema(
+            emitted, context=f"marvel_training_transitions[{index}]"
+        )
         if emitted.get("schema_version") != MARVEL_PORT_TRAINING_TRANSITION_SCHEMA_VERSION:
             raise ValueError("MARVEL-port transition schema mismatch")
         if emitted.get("author_model_commit") != MARVEL_AUTHOR_MODEL_COMMIT:
@@ -159,6 +168,9 @@ def sample_from_p07_training_record(
             "public_candidate_pool_hash"
         ):
             raise ValueError("MARVEL-port public state differs from executed decision")
+        for field, expected in public_schema_fields().items():
+            if emitted.get(field) != decision.get(field) or emitted.get(field) != expected:
+                raise ValueError("MARVEL-port public-task schema differs from execution")
         # The episode anchor precedes bootstrap sensing.  The learning state is the
         # source-bound decisions[0] state, which is checked above.
         selection = _mapping(decision.get("selection"), "decision selection")
@@ -167,14 +179,14 @@ def sample_from_p07_training_record(
             raise ValueError("MARVEL-port candidate differs from executed decision")
         if emitted.get("selected_manifest_hash") != selection.get("selected_manifest_hash"):
             raise ValueError("MARVEL-port manifest differs from executed decision")
-        receipt_hashes = execution.get("receipt_hashes")
-        if not isinstance(receipt_hashes, list) or not receipt_hashes:
-            raise ValueError("MARVEL-port transition has no execution receipt hashes")
-        expected_receipt = canonical_sha256(
-            {"manifest_hash": execution.get("manifest_hash"), "receipt_hashes": receipt_hashes}
+        outcome_hashes = execution.get("outcome_hashes")
+        if not isinstance(outcome_hashes, list) or not outcome_hashes:
+            raise ValueError("MARVEL-port transition has no execution outcome hashes")
+        expected_outcome = canonical_sha256(
+            {"manifest_hash": execution.get("manifest_hash"), "outcome_hashes": outcome_hashes}
         )
-        if emitted.get("receipt_hash") != expected_receipt:
-            raise ValueError("MARVEL-port receipt identity differs from execution")
+        if emitted.get("outcome_hash") != expected_outcome:
+            raise ValueError("MARVEL-port outcome identity differs from execution")
         candidates = _candidates(emitted.get("candidate_features"))
         legal = tuple(emitted.get("legal_mask", ()))
         if len(legal) != len(candidates) or not any(legal):
@@ -197,9 +209,16 @@ def sample_from_p07_training_record(
         duration = finite_number(emitted.get("duration_s"), "MARVEL-port duration")
         if duration != finite_number(decision.get("duration_s"), "decision duration"):
             raise ValueError("MARVEL-port duration differs from actual decision")
-        done = emitted.get("done")
-        if done != (index == len(decisions) - 1):
-            raise ValueError("only the final MARVEL-port decision may be terminal")
+        is_final = index == len(decisions) - 1
+        expected_terminated = (
+            is_final and probe.terminal_outcome == "executed_terminal_safety_failure"
+        )
+        expected_truncated = is_final and probe.terminal_outcome == "budget_exhausted"
+        terminated = emitted.get("terminated")
+        truncated = emitted.get("truncated")
+        if terminated is not expected_terminated or truncated is not expected_truncated:
+            raise ValueError("MARVEL-port terminal cause differs from P07 outcome")
+        done = terminated or truncated
         if not done:
             next_emitted = _mapping(emitted_rows[index + 1], "next MARVEL transition")
             if emitted.get("next_public_context_hash") != next_emitted.get(
@@ -283,11 +302,12 @@ def train_marvel_port_baseline(
         "claim_limit": (
             "Train-only MARVEL author PolicyNet/QNet and discrete SAC migration. All model "
             "inputs are public sparse-range candidate graphs and all rewards are actual "
-            "decision-level receipt scores."
+            "decision-level outcome scores."
         ),
         "training_partition": "train",
         "split_manifest_sha256": _sha(split_manifest_sha256, "split_manifest_sha256"),
         "feature_schema_version": MARVEL_PORT_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "training_scene_ids": list(scenes),
         "episode_count": len({(row.scene_id, row.public_episode_id) for row in ordered}),
         "transition_count": len(ordered),
@@ -305,7 +325,7 @@ def train_marvel_port_baseline(
             "learned_temperature": True,
             "duration_discount": True,
             "qd": False,
-            "rfg": False,
+            "ogfr": False,
         },
         "aggregate_training_diagnostics": diagnostics,
     }

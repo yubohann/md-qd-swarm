@@ -25,12 +25,22 @@ P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION = "hm3d-p07-evidence-classification-v
 PUBLIC_RANGE_QUERY_CONTRACT = "static_hm3d_collision_only_dynamic_agents_skipped_v1"
 PUBLIC_CANDIDATE_SOURCE_CONTRACT = "public_sparse_voxel_frontier_and_guard_v1"
 DECISION_REWARD_CONTRACT = "time_integral_increment_conservation_v1"
-REALISED_QD_SOURCE_CONTRACT = "post_execution_public_receipt_v1"
-INITIAL_MAP_CONTRACT = "episode_local_empty_then_bootstrap_receipts_v1"
+REALISED_QD_SOURCE_CONTRACT = "post_execution_public_outcome_v1"
+INITIAL_MAP_CONTRACT = "episode_local_empty_then_bootstrap_outcomes_v1"
 REAL_EXECUTION_EVIDENCE_CLASS = "real_isaac_physx_cf2x"
 P07_RECORD_PURPOSES = frozenset(
-    {"engineering_smoke", "train_receipt", "qd_calibration"}
+    {"engineering_smoke", "train_outcome", "qd_calibration"}
 )
+P07_RECORD_PURPOSE_ALIASES = {
+    "engineering_receipt": "engineering_smoke",
+    "train_receipt": "train_outcome",
+    "qd_receipt": "qd_calibration",
+}
+P07_RECORD_PURPOSE_ALIASES = {
+    "engineering_receipt": "engineering_smoke",
+    "train_receipt": "train_outcome",
+    "qd_receipt": "qd_calibration",
+}
 
 _KNOWN_DEFECT_FIELDS = {
     "PUBLIC_RANGE_DYNAMIC_BODY_CONTAMINATION": {
@@ -154,7 +164,7 @@ def _integrity_contract_reasons(payload: Mapping[str, Any]) -> list[str]:
 
 
 def _public_schema_reasons(payload: Mapping[str, Any]) -> list[str]:
-    """Keep old lifecycle receipts useful for dynamics, but out of selection evidence."""
+    """Keep old lifecycle outcomes useful for dynamics, but out of selection evidence."""
 
     reasons: list[str] = []
     try:
@@ -202,10 +212,10 @@ def _real_execution_reasons(payload: Mapping[str, Any]) -> list[str]:
             continue
         if execution.get("evidence_class") != REAL_EXECUTION_EVIDENCE_CLASS:
             reasons.append(f"NON_PHYSX_DECISION_EXECUTION:{index}")
-        receipt_hashes = execution.get("receipt_hashes")
+        outcome_hashes = execution.get("outcome_hashes")
         trace_hashes = execution.get("trace_hashes")
-        if not isinstance(receipt_hashes, list) or not receipt_hashes:
-            reasons.append(f"MISSING_DECISION_RECEIPTS:{index}")
+        if not isinstance(outcome_hashes, list) or not outcome_hashes:
+            reasons.append(f"MISSING_DECISION_OUTCOMES:{index}")
         if not isinstance(trace_hashes, (list, Mapping)) or not trace_hashes:
             reasons.append(f"MISSING_DECISION_TRACES:{index}")
     return reasons
@@ -217,8 +227,8 @@ def _successful_execution_reasons(
     """Return reasons a real execution cannot enter score or learning data.
 
     This is intentionally stricter than _real_execution_reasons.  A legacy
-    record may claim COMPLETE while its terminal receipt contains a failure;
-    the receipt remains useful for engineering diagnostics but is rejected
+    record may claim COMPLETE while its terminal outcome contains a failure;
+    the outcome remains useful for engineering diagnostics but is rejected
     from coverage, QD, replay and formal comparisons.
     """
 
@@ -241,7 +251,7 @@ def _successful_execution_reasons(
     stationarity = _mapping(payload.get("stationarity_supervision"))
     if stationarity is None:
         # A successful status without the episode-level stationarity audit is
-        # an incomplete/legacy receipt.  It may still support dynamics
+        # an incomplete/legacy outcome.  It may still support dynamics
         # diagnostics, but it cannot cross the score or replay boundary.
         reasons.append("STATIONARITY_SUPERVISION_MISSING")
     elif stationarity.get("status") != (
@@ -309,7 +319,14 @@ def _transition_reasons(payload: Mapping[str, Any]) -> list[str]:
 def _record_purpose(payload: Mapping[str, Any]) -> str | None:
     """Return the declared downstream-use class without guessing from a claim string."""
 
+    return normalize_p07_record_purpose(payload)
+
+
+def normalize_p07_record_purpose(payload: Mapping[str, Any]) -> str | None:
+    """Normalize legacy record purpose names without mutating the source record."""
+
     purpose = payload.get("record_purpose")
+    purpose = P07_RECORD_PURPOSE_ALIASES.get(purpose, purpose)
     return purpose if purpose in P07_RECORD_PURPOSES else None
 
 
@@ -339,12 +356,12 @@ def audit_p07_record_evidence(
     record_purpose = _record_purpose(payload)
     train_purpose_reasons = (
         []
-        if record_purpose == "train_receipt"
-        else ["RECORD_PURPOSE_NOT_TRAIN_RECEIPT"]
+        if record_purpose == "train_outcome"
+        else ["RECORD_PURPOSE_NOT_TRAIN_OUTCOME"]
     )
     qd_purpose_reasons = (
         []
-        if record_purpose in {"train_receipt", "qd_calibration"}
+        if record_purpose in {"train_outcome", "qd_calibration"}
         else ["RECORD_PURPOSE_EXCLUDES_QD_HISTORY"]
     )
 
@@ -394,7 +411,7 @@ def audit_p07_record_evidence(
         train_reasons.append("TIMEOUT_PROBE_CANNOT_TRAIN")
     use_cases = {
         "formal_performance_evidence": fields["formal_performance"],
-        "trainable_real_receipt": _entry(not train_reasons, train_reasons),
+        "trainable_real_outcome": _entry(not train_reasons, train_reasons),
         "dynamics_calibration_evidence": fields["execution_dynamics"],
         "engineering_diagnostic_evidence": _entry(not hash_reasons, hash_reasons),
     }
@@ -413,14 +430,14 @@ def audit_p07_record_evidence(
     return result
 
 
-def require_trainable_p07_receipt(payload: Mapping[str, Any]) -> dict[str, Any]:
+def require_trainable_p07_outcome(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Fail closed unless the record is eligible for decision-level training."""
 
     audit = audit_p07_record_evidence(payload)
-    eligibility = audit["use_cases"]["trainable_real_receipt"]
+    eligibility = audit["use_cases"]["trainable_real_outcome"]
     if eligibility["eligible"] is not True:
         raise ValueError(
-            "P07 record is not eligible for real-receipt training: "
+            "P07 record is not eligible for real-outcome training: "
             + ", ".join(eligibility["reasons"])
         )
     return audit
@@ -450,11 +467,13 @@ __all__ = [
     "P07_EVIDENCE_CLASSIFICATION_SCHEMA_VERSION",
     "P07_EVIDENCE_INTEGRITY_SCHEMA_VERSION",
     "P07_RECORD_PURPOSES",
+    "P07_RECORD_PURPOSE_ALIASES",
     "PUBLIC_CANDIDATE_SOURCE_CONTRACT",
     "PUBLIC_RANGE_QUERY_CONTRACT",
     "REALISED_QD_SOURCE_CONTRACT",
     "audit_p07_record_evidence",
     "build_current_evidence_integrity_contract",
+    "normalize_p07_record_purpose",
     "require_p07_evidence_field",
-    "require_trainable_p07_receipt",
+    "require_trainable_p07_outcome",
 ]

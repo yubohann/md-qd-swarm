@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from aerocity_method.adapters.hm3d_runtime import (
@@ -11,6 +12,7 @@ from aerocity_method.adapters.hm3d_runtime import (
     HM3DAssetRecord,
     audit_asset_scope,
     lock_asset,
+    reachable_component_mask,
     summarize_official_metadata,
 )
 
@@ -99,3 +101,38 @@ def test_metadata_summary_keeps_area_units_explicit() -> None:
     assert report["metrics"]["navigable_area"]["max"] == 400.0
     assert "square metres" in report["note"]
     assert report["largest_by_navigable_area"][0]["scene_id"] == "scene-b"
+
+
+def test_reachable_denominator_uses_the_union_of_start_components_only() -> None:
+    arrays = {
+        "free_mask": np.asarray([[[True]], [[True]], [[False]], [[True]]]),
+        "component_labels": np.asarray([[[1]], [[1]], [[0]], [[2]]], dtype=np.int32),
+        "origin_center_m": np.asarray((0.0, 0.0, 0.0), dtype=np.float64),
+        "resolution_m": np.asarray(1.0, dtype=np.float64),
+    }
+
+    mask, metadata = reachable_component_mask(
+        arrays,
+        start_positions_m=((0.0, 0.0, 0.0), (3.0, 0.0, 0.0)),
+    )
+
+    assert mask[:, 0, 0].tolist() == [True, True, False, True]
+    assert metadata["component_ids"] == [1, 2]
+    assert metadata["start_component_ids"] == [1, 2]
+    assert metadata["component_voxel_counts"] == {"1": 2, "2": 1}
+    assert metadata["reachable_voxel_count"] == 3
+    assert metadata["reachable_volume_m3"] == pytest.approx(3.0)
+    assert len(metadata["mask_sha256"]) == 64
+    assert len(metadata["metadata_sha256"]) == 64
+
+
+def test_reachable_denominator_rejects_a_start_outside_retained_free_space() -> None:
+    arrays = {
+        "free_mask": np.asarray([[[True]], [[False]]]),
+        "component_labels": np.asarray([[[1]], [[0]]], dtype=np.int32),
+        "origin_center_m": np.asarray((0.0, 0.0, 0.0), dtype=np.float64),
+        "resolution_m": np.asarray(1.0, dtype=np.float64),
+    }
+
+    with pytest.raises(ValueError, match="not in retained free flight space"):
+        reachable_component_mask(arrays, start_positions_m=((1.0, 0.0, 0.0),))

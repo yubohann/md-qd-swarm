@@ -2,7 +2,7 @@
 
 This is an admission measurement, not an exploration-policy rollout. It places
 a calibration receiver at previously audited free-flight positions and uses
-PhysX scene queries to generate the only ray receipts an eventual method may
+PhysX scene queries to generate the only ray outcomes an eventual method may
 consume. The P03 ESDF, collision mesh, and denominator membership remain
 evaluator-side throughout.
 """
@@ -35,19 +35,14 @@ from aerocity_method.evaluation.hm3d_exploration_metrics import (  # noqa: E402
     evaluation_denominator_sha256,
 )
 from aerocity_method.runtime.hm3d_belief import (  # noqa: E402
-    PublicRangeRayReceipt,
+    PublicRangeRayOutcome,
     SparseVoxelBelief,
+)
+from aerocity_method.runtime.range_sensing import (  # noqa: E402
+    resolve_public_range_directions,
 )
 
 RUNNER_VERSION = "hm3d-p04-public-sparse-range-v1"
-_DIRECTIONS = (
-    (1.0, 0.0, 0.0),
-    (-1.0, 0.0, 0.0),
-    (0.0, 1.0, 0.0),
-    (0.0, -1.0, 0.0),
-    (0.0, 0.0, 1.0),
-    (0.0, 0.0, -1.0),
-)
 
 
 def _sha256(path: Path) -> str:
@@ -116,18 +111,18 @@ def _public_payload(
     evaluation_denominator_digest: str,
     episode_id: str,
     source_observation_ids_total: int,
-    accepted_receipt_count: int,
+    accepted_outcome_count: int,
     observed_free_voxels_total: int,
     observation_voxel_resolution_m: float,
-    receipt_aggregate_sha256: str,
+    outcome_aggregate_sha256: str,
     belief_sha256: str,
     receiver_position_source_sha256: str,
     receiver_position_count: int,
 ) -> dict[str, Any]:
-    if source_observation_ids_total < 1 or accepted_receipt_count < 1:
-        raise ValueError("P04 requires at least one real accepted range receipt")
+    if source_observation_ids_total < 1 or accepted_outcome_count < 1:
+        raise ValueError("P04 requires at least one real accepted range outcome")
     if observed_free_voxels_total < 1:
-        raise ValueError("P04 range receipts did not observe any free voxel")
+        raise ValueError("P04 range outcomes did not observe any free voxel")
     return {
         "schema_version": "hm3d-p04-public-observation-ledger-v1",
         "status": "P04_PUBLIC_SPARSE_RANGE_COMPLETE",
@@ -149,12 +144,12 @@ def _public_payload(
         "sensor_profile": "sparse-range-3d-vfov90",
         "ray_pattern": "six-axis-range-rays",
         "source_observation_ids_total": source_observation_ids_total,
-        "accepted_range_receipts_total": accepted_receipt_count,
+        "accepted_range_outcomes_total": accepted_outcome_count,
         "observed_free_voxels_total": observed_free_voxels_total,
         "observation_voxel_resolution_m": observation_voxel_resolution_m,
         "source_observation_binding": True,
         "method_private_truth_fields": [],
-        "public_receipt_aggregate_sha256": receipt_aggregate_sha256,
+        "public_outcome_aggregate_sha256": outcome_aggregate_sha256,
         "public_belief_sha256": belief_sha256,
         "receiver_position_source_sha256": receiver_position_source_sha256,
         "receiver_position_count": receiver_position_count,
@@ -163,7 +158,7 @@ def _public_payload(
             "calibration inputs and are not method-visible exploration waypoints."
         ),
         "claim_limit": (
-            "Real PhysX public sparse-range receipts only. This artifact is not an "
+            "Real PhysX public sparse-range outcomes only. This artifact is not an "
             "exploration-policy result, target-search result, or coverage score."
         ),
     }
@@ -263,10 +258,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         agent_id="p04-calibration-receiver",
         resolution_m=resolution_m,
     )
-    accepted_receipts: list[dict[str, Any]] = []
+    accepted_outcomes: list[dict[str, Any]] = []
     source_observation_count = 0
+    ray_directions = resolve_public_range_directions(str(sensor["ray_pattern"]))
     for view_index, origin in enumerate(positions):
-        for direction_index, direction in enumerate(_DIRECTIONS):
+        for direction_index, direction in enumerate(ray_directions):
             source_observation_count += 1
             observation_id = f"p04-{args.scene_id}-{args.seed}-{view_index:03d}-{direction_index}"
             hit = interface.raycast_closest(origin, direction, maximum_range_m)
@@ -276,7 +272,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             if not 0.02 < distance <= maximum_range_m:
                 continue
             endpoint = tuple(origin[axis] + direction[axis] * distance for axis in range(3))
-            receipt = PublicRangeRayReceipt(
+            outcome = PublicRangeRayOutcome(
                 observation_id=observation_id,
                 agent_id="p04-calibration-receiver",
                 timestamp_s=source_observation_count / update_hz,
@@ -284,8 +280,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 endpoint_m=endpoint,
                 hit_occupied=True,
             )
-            if belief.integrate_ray(receipt):
-                accepted_receipts.append(receipt.to_dict())
+            if belief.integrate_ray(outcome):
+                accepted_outcomes.append(outcome.to_dict())
         sim.step(render=False)
     payload = _public_payload(
         scene_id=args.scene_id,
@@ -296,10 +292,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         evaluation_denominator_digest=denominator_digest,
         episode_id=f"p04-public-range-{args.scene_id}-{args.seed}",
         source_observation_ids_total=source_observation_count,
-        accepted_receipt_count=len(accepted_receipts),
+        accepted_outcome_count=len(accepted_outcomes),
         observed_free_voxels_total=belief.observed_free_count,
         observation_voxel_resolution_m=resolution_m,
-        receipt_aggregate_sha256=canonical_sha256(accepted_receipts),
+        outcome_aggregate_sha256=canonical_sha256(accepted_outcomes),
         belief_sha256=belief.content_sha256,
         receiver_position_source_sha256=_sha256(paths["positions"]),
         receiver_position_count=len(positions),
@@ -310,7 +306,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             {
                 "status": payload["status"],
                 "scene_id": args.scene_id,
-                "accepted_range_receipts_total": payload["accepted_range_receipts_total"],
+                "accepted_range_outcomes_total": payload["accepted_range_outcomes_total"],
                 "observed_free_voxels_total": payload["observed_free_voxels_total"],
                 "output": str(paths["output"]),
             },

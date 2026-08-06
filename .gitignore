@@ -3,7 +3,6 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-.ruff_cache/
 runs/
 checkpoints/
 artifacts/
@@ -14,87 +13,7 @@ private_eval/
 *.pt
 *.pth
 *.ckpt
-*.glb
-*.usd
-*.usda
-*.usdc
-*.fbx
-*.obj
-*.mp4
-*.avi
-*.mkv
 
 # Third-party checkouts, their build products, and tool-specific environments
 # are reproducible from the locked manifests but are not project source.
 /external/
-
-# C2 overlay runtime directories contain local selector IDs, sensor-lineage
-# witnesses and ROS logs. Commit only target-free aggregate JSON reports in
-# reports/benchmark-qualification/c2/ whose names start with "overlay-".
-/reports/benchmark-qualification/c2/c2-native-mask-*/
-/reports/benchmark-qualification/c2/c2-overlay-*/
-/reports/benchmark-qualification/c2/overlay-runtime-*/
-
-# Raw experiment evidence, local datasets, third-party worktrees, and retired
-# plans are reproducible or private workspace material.  The repository keeps
-# schemas, source, tests, and generators instead of uploading their outputs.
-/debug/
-/reports/
-/dist/
-/results/
-/external/
-/third_party/
-/archive_noncore_*/
-/workspace_archive_*/
-/T32_SPLIT_PLANS_*/
-/HANDOFF_*/
-/retired_*/
-/reason/
-/isaaclab_high_fidelity_scenes/
-/method/
-/paper_notes/
-/rl/
-/figures/
-/autoresearch-results.tsv
-/fix-results.tsv
-/progress.png
-/ship-log.md
-/DESCRIPTOR_INTERNAL_EXECUTOR_ALGORITHM_FLOW_2026-07-01.mmd
-/DESCRIPTOR_INTERNAL_EXECUTOR_ALGORITHM_FLOW_2026-07-01.png
-/DESCRIPTOR_INTERNAL_EXECUTOR_ALGORITHM_FLOW_2026-07-01.svg
-
-# Retired C2/Falcon work and historical notes remain local only.  The public
-# repository deliberately exposes a small, current HM3D research surface.
-/docs/*
-!/docs/README.md
-!/docs/HM3D多层基线与QD科学闭环总结_2026-08-03.md
-!/docs/HM3D多层QD正式实验解决清单_2026-08-03.md
-!/docs/HM3D无目标三维协作探索执行说明_2026-08-02.md
-
-/patches/c2/
-/configs/external/benchmark_and_baseline_matrix.json
-/configs/external/benchmark_qualification_candidates.json
-/configs/external/benchmark_qualification_protocol.json
-/configs/external/c2*
-/configs/external/falcon*
-/scripts/*c2*
-/scripts/*falcon*
-/scripts/*roam*
-/scripts/audit_external_baselines.py
-/scripts/build_benchmark_qualification_evidence.py
-/scripts/run_external_smoke.py
-/scripts/report_external_baselines.py
-/scripts/external_smoke_helpers/
-/src/aerocity_method/adapters/c2*.py
-/src/aerocity_method/adapters/external.py
-/src/aerocity_method/adapters/falcon.py
-/tests/unit/test_c2*.py
-/tests/unit/test_falcon_adapter.py
-/tests/unit/test_external_baselines.py
-/tests/unit/test_benchmark_qualification*.py
-/.gitattributes
-/rivermark_benchmark/
-/run_patch334_sobol_idx23.bat
-/run_patch334_sobol_idx23.ps1
-/tools/
-/scripts/audit_legacy_hm3d_p07_communication.py

@@ -1,4 +1,4 @@
-"""A deterministic receipt-grounded QD archive."""
+"""A deterministic outcome-grounded QD archive."""
 
 from __future__ import annotations
 

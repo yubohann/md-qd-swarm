@@ -20,6 +20,50 @@ def segment_length_m(start: Point3, end: Point3) -> float:
     return math.sqrt(sum((start[index] - end[index]) ** 2 for index in range(3)))
 
 
+def minimum_rest_to_rest_duration_s(
+    distance_m: float,
+    *,
+    cruise_speed_mps: float,
+    max_accel_mps2: float,
+) -> float:
+    """Return the triangular/trapezoidal travel time for one line segment."""
+
+    distance = finite_number(distance_m, "distance_m")
+    speed = finite_number(cruise_speed_mps, "cruise_speed_mps")
+    acceleration = finite_number(max_accel_mps2, "max_accel_mps2")
+    if distance < 0.0:
+        raise ValueError("distance_m must be non-negative")
+    if speed <= 0.0 or acceleration <= 0.0:
+        raise ValueError("cruise speed and acceleration must be positive")
+    if distance == 0.0:
+        return 0.0
+    acceleration_distance_m = speed**2 / acceleration
+    if distance <= acceleration_distance_m:
+        return 2.0 * math.sqrt(distance / acceleration)
+    return distance / speed + speed / acceleration
+
+
+def maximum_rest_to_rest_distance_m(
+    duration_s: float,
+    *,
+    cruise_speed_mps: float,
+    max_accel_mps2: float,
+) -> float:
+    """Invert the shared line profile for a fixed motion-time budget."""
+
+    duration = finite_number(duration_s, "duration_s")
+    speed = finite_number(cruise_speed_mps, "cruise_speed_mps")
+    acceleration = finite_number(max_accel_mps2, "max_accel_mps2")
+    if duration < 0.0:
+        raise ValueError("duration_s must be non-negative")
+    if speed <= 0.0 or acceleration <= 0.0:
+        raise ValueError("cruise speed and acceleration must be positive")
+    acceleration_time_s = speed / acceleration
+    if duration <= 2.0 * acceleration_time_s:
+        return 0.25 * acceleration * duration**2
+    return speed * (duration - acceleration_time_s)
+
+
 @dataclass(frozen=True, slots=True)
 class TrajectoryTimingConfig:
     cruise_speed_mps: float
@@ -100,12 +144,10 @@ class ContinuousTrajectory:
 
 
 def _segment_duration(distance_m: float, config: TrajectoryTimingConfig) -> float:
-    accel_distance = config.cruise_speed_mps**2 / config.max_accel_mps2
-    if distance_m <= accel_distance:
-        return 2.0 * math.sqrt(distance_m / config.max_accel_mps2)
-    return (
-        2.0 * config.cruise_speed_mps / config.max_accel_mps2
-        + (distance_m - accel_distance) / config.cruise_speed_mps
+    return minimum_rest_to_rest_duration_s(
+        distance_m,
+        cruise_speed_mps=config.cruise_speed_mps,
+        max_accel_mps2=config.max_accel_mps2,
     )
 
 
@@ -117,7 +159,7 @@ def plan_continuous_trajectory(
     config: TrajectoryTimingConfig,
     stop_at_final: bool = True,
 ) -> ContinuousTrajectory:
-    """Parameterize a polyline while blending through intermediate waypoints."""
+    """Parameterize a guarded polyline as rest-to-rest waypoint segments."""
 
     require_identifier(agent_id, "agent_id")
     if len(path_m) < 2:
@@ -136,7 +178,13 @@ def plan_continuous_trajectory(
         total_distance += distance
         cumulative += _segment_duration(distance, config)
         is_final = index == len(path) - 1
-        rows.append(TimedWaypoint(right, cumulative, stop_required=is_final and stop_at_final))
+        rows.append(
+            TimedWaypoint(
+                right,
+                cumulative,
+                stop_required=(stop_at_final if is_final else True),
+            )
+        )
     cumulative += config.tracking_margin_s
     if config.tracking_margin_s:
         rows[-1] = TimedWaypoint(rows[-1].position_m, cumulative, stop_required=stop_at_final)
@@ -154,6 +202,8 @@ __all__ = [
     "Point3",
     "TimedWaypoint",
     "TrajectoryTimingConfig",
+    "maximum_rest_to_rest_distance_m",
+    "minimum_rest_to_rest_duration_s",
     "plan_continuous_trajectory",
     "segment_length_m",
 ]

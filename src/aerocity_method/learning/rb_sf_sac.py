@@ -2,7 +2,7 @@
 
 The public behavior is based on tests and semantics from the locally owned
 ``md_qd_swarm.method.rb_sf_sac`` snapshot.  The implementation is decoupled
-from its old route, scene, receipt and archive models.
+from its old route, scene, outcome and archive models.
 """
 
 from __future__ import annotations

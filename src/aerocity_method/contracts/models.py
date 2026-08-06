@@ -454,8 +454,8 @@ class ActionToken:
 
 
 @dataclass(frozen=True, slots=True)
-class FragmentReceipt:
-    receipt_id: str
+class FragmentOutcome:
+    outcome_id: str
     token_hash: str
     manifest_hash: str
     episode_id: str
@@ -481,24 +481,24 @@ class FragmentReceipt:
 
     def __post_init__(self) -> None:
         _schema(self.schema_version)
-        for name in ("receipt_id", "episode_id", "decision_id", "agent_id"):
+        for name in ("outcome_id", "episode_id", "decision_id", "agent_id"):
             require_identifier(getattr(self, name), name)
         for name in ("token_hash", "manifest_hash", "planned_fragment_hash"):
             require_sha256(getattr(self, name), name)
         start = finite_number(self.actual_start, "actual_start")
         end = finite_number(self.actual_end, "actual_end")
         if start < 0.0 or end < start:
-            raise ValueError("receipt time window must satisfy 0 <= start <= end")
+            raise ValueError("outcome time window must satisfy 0 <= start <= end")
         object.__setattr__(self, "actual_start", start)
         object.__setattr__(self, "actual_end", end)
         object.__setattr__(self, "outcome_fields", _numeric_pairs(self.outcome_fields, "outcome"))
         object.__setattr__(self, "cost_fields", _numeric_pairs(self.cost_fields, "cost"))
         if self.executed and self.applied_fragment is None:
-            raise ValueError("executed receipt requires applied_fragment")
+            raise ValueError("executed outcome requires applied_fragment")
         if not self.executed and self.applied_fragment is not None:
-            raise ValueError("unexecuted receipt must not include applied_fragment")
+            raise ValueError("unexecuted outcome must not include applied_fragment")
         if not self.executed and (self.outcome_fields or self.cost_fields):
-            raise ValueError("unexecuted receipt must not contain outcome labels")
+            raise ValueError("unexecuted outcome must not contain outcome labels")
         observation_binding = (
             self.source_observation_id,
             self.source_observation_episode_id,
@@ -521,7 +521,7 @@ class FragmentReceipt:
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
-            "receipt_id": self.receipt_id,
+            "outcome_id": self.outcome_id,
             "token_hash": self.token_hash,
             "manifest_hash": self.manifest_hash,
             "episode_id": self.episode_id,
@@ -556,7 +556,7 @@ class FragmentReceipt:
 class FragmentReplayRecord:
     instance_fragment_id: str
     fragment_type_hash: str
-    receipt_hash: str
+    outcome_hash: str
     context_hash: str
     labels: NumericPairs
     costs: NumericPairs = ()
@@ -566,7 +566,7 @@ class FragmentReplayRecord:
     def __post_init__(self) -> None:
         _schema(self.schema_version)
         require_identifier(self.instance_fragment_id, "instance_fragment_id")
-        for name in ("fragment_type_hash", "receipt_hash", "context_hash"):
+        for name in ("fragment_type_hash", "outcome_hash", "context_hash"):
             require_sha256(getattr(self, name), name)
         labels = _numeric_pairs(self.labels, "labels")
         if not labels:
@@ -583,7 +583,7 @@ class FragmentReplayRecord:
             "schema_version": self.schema_version,
             "instance_fragment_id": self.instance_fragment_id,
             "fragment_type_hash": self.fragment_type_hash,
-            "receipt_hash": self.receipt_hash,
+            "outcome_hash": self.outcome_hash,
             "context_hash": self.context_hash,
             "labels": dict(self.labels),
             "costs": dict(self.costs),
@@ -595,7 +595,7 @@ class FragmentReplayRecord:
         return cls(
             instance_fragment_id=payload["instance_fragment_id"],
             fragment_type_hash=payload["fragment_type_hash"],
-            receipt_hash=payload["receipt_hash"],
+            outcome_hash=payload["outcome_hash"],
             context_hash=payload["context_hash"],
             labels=tuple(payload["labels"].items()),
             costs=tuple(payload.get("costs", {}).items()),

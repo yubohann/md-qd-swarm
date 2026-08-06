@@ -18,8 +18,12 @@ from aerocity_method.adapters.hm3d_single_rl import (
     build_single_rl_checkpoint_payload,
 )
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
+)
 from aerocity_method.evaluation.hm3d_evidence_classification import (
-    require_trainable_p07_receipt,
+    require_trainable_p07_outcome,
 )
 from aerocity_method.evaluation.hm3d_p07_matrix import P07ProbeRecord
 from aerocity_method.learning.rb_sf_sac import RBSFSAC, RBSFSACConfig
@@ -113,7 +117,8 @@ def sample_from_p07_training_record(
 ) -> tuple[SingleRLTrainingSample, ...]:
     """Validate one worker record and reconstruct every real SAC transition."""
 
-    require_trainable_p07_receipt(payload)
+    require_trainable_p07_outcome(payload)
+    require_current_public_schema(payload, context="single-RL P07 worker record")
     probe = P07ProbeRecord.from_raw(str(payload.get("strategy")), payload)
     if probe.partition != "train":
         raise ValueError("single-RL training accepts only train-partition worker records")
@@ -133,6 +138,10 @@ def sample_from_p07_training_record(
     ):
         emitted = _mapping(raw_emitted, f"single_rl_training_transitions[{index}]")
         decision = _mapping(raw_decision, f"decisions[{index}]")
+        require_current_public_schema(decision, context=f"decisions[{index}]")
+        require_current_public_schema(
+            emitted, context=f"single_rl_training_transitions[{index}]"
+        )
         if emitted.get("schema_version") != SINGLE_RL_TRAINING_TRANSITION_SCHEMA_VERSION:
             raise ValueError("single-RL training transition schema mismatch")
         supplied_hash = _sha(emitted.get("transition_sha256"), "transition_sha256")
@@ -149,6 +158,9 @@ def sample_from_p07_training_record(
             raise ValueError("training transition context differs from its executed decision")
         if pool_hash != decision.get("public_candidate_pool_hash"):
             raise ValueError("training transition pool differs from its executed decision")
+        for field, expected in public_schema_fields().items():
+            if emitted.get(field) != decision.get(field) or emitted.get(field) != expected:
+                raise ValueError("training transition public-task schema differs from execution")
         # The top-level public context is the pre-bootstrap audit anchor.  Training is
         # decision-level, so its first state is bound to decisions[0], after bootstrap
         # observations and communication have updated the public belief.
@@ -182,21 +194,28 @@ def sample_from_p07_training_record(
         cost = finite_number(emitted.get("cost_energy_j"), "transition cost")
         if cost != finite_number(execution.get("total_energy_used_j"), "actual energy"):
             raise ValueError("training cost differs from its actual decision energy")
-        receipt_hash = _sha(emitted.get("receipt_hash"), "transition receipt_hash")
-        expected_receipt_hash = canonical_sha256(
+        outcome_hash = _sha(emitted.get("outcome_hash"), "transition outcome_hash")
+        expected_outcome_hash = canonical_sha256(
             {
                 "manifest_hash": selection.get("selected_manifest_hash"),
-                "receipt_hashes": execution.get("receipt_hashes"),
+                "outcome_hashes": execution.get("outcome_hashes"),
             }
         )
-        if receipt_hash != expected_receipt_hash:
-            raise ValueError("training receipt identity differs from actual execution")
+        if outcome_hash != expected_outcome_hash:
+            raise ValueError("training outcome identity differs from actual execution")
         duration = finite_number(emitted.get("duration_s"), "duration_s")
         if duration != finite_number(decision.get("duration_s"), "decision duration_s"):
             raise ValueError("training duration differs from its actual decision duration")
-        done = emitted.get("done")
-        if done is not (index == len(decisions) - 1):
-            raise ValueError("only the final executed decision may be terminal")
+        is_final = index == len(decisions) - 1
+        expected_terminated = (
+            is_final and probe.terminal_outcome == "executed_terminal_safety_failure"
+        )
+        expected_truncated = is_final and probe.terminal_outcome == "budget_exhausted"
+        terminated = emitted.get("terminated")
+        truncated = emitted.get("truncated")
+        if terminated is not expected_terminated or truncated is not expected_truncated:
+            raise ValueError("training transition terminal cause differs from P07 outcome")
+        done = terminated or truncated
         next_context = _finite_vector(
             emitted.get("next_context_features"), "next_context_features", width=4
         )
@@ -238,7 +257,9 @@ def sample_from_p07_training_record(
                     next_preference=(),
                     done=done,
                     duration=duration,
-                    receipt_hash=receipt_hash,
+                    outcome_hash=outcome_hash,
+                    terminated=terminated,
+                    truncated=truncated,
                 ),
             )
         )
@@ -294,12 +315,13 @@ def train_single_rl_baseline(
         "schema_version": SINGLE_RL_TRAINING_PROVENANCE_SCHEMA_VERSION,
         "claim_limit": (
             "Train-only ordinary candidate-level RB-SF-SAC baseline. No realised-QD archive, "
-            "receipt fragment reuse, evaluator geometry, target coordinates, or oracle actions "
+            "outcome fragment reuse, evaluator geometry, target coordinates, or oracle actions "
             "are used as policy inputs."
         ),
         "training_partition": "train",
         "split_manifest_sha256": _sha(split_manifest_sha256, "split_manifest_sha256"),
         "feature_schema_version": SINGLE_RL_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "training_scene_ids": list(scenes),
         "episode_count": len({(row.scene_id, row.public_episode_id) for row in ordered}),
         "transition_count": len(ordered),
@@ -307,7 +329,7 @@ def train_single_rl_baseline(
         "transition_sha256": [sample.transition_sha256 for sample in ordered],
         "updates": updates,
         "seed": seed,
-        "model": {"hidden_dim": hidden_dim, "sf_dim": 0, "archive": False, "rfg": False},
+        "model": {"hidden_dim": hidden_dim, "sf_dim": 0, "archive": False, "ogfr": False},
         "aggregate_training_diagnostics": diagnostics,
     }
     checkpoint = build_single_rl_checkpoint_payload(

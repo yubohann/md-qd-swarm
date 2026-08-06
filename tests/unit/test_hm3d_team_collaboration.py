@@ -34,7 +34,7 @@ def test_different_directions_are_admitted_after_translation_alignment() -> None
     assert len(audit.pair_audits) == 3
 
 
-def test_stationary_relay_is_not_mistaken_for_a_copied_explorer() -> None:
+def test_stationary_agent_is_not_mistaken_for_a_copied_explorer() -> None:
     audit = audit_translation_invariant_team_trajectories(
         {
             "uav0": ((0.0, 0.0, 0.0), (0.8, 0.0, 0.0)),
@@ -46,7 +46,7 @@ def test_stationary_relay_is_not_mistaken_for_a_copied_explorer() -> None:
     )
 
     assert audit.status == "TEAM_TRAJECTORY_DIVERSITY_ADMITTED"
-    assert audit.hold_or_relay_agent_ids == ("uav1",)
+    assert audit.excluded_from_explorer_pair_audit_agent_ids == ("uav1",)
     assert len(audit.pair_audits) == 1
 
 

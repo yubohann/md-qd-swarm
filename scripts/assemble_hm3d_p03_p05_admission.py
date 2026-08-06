@@ -136,7 +136,7 @@ def build_p03_scene_row(
     Keeping this construction independent of P04 avoids a circular admission
     dependency.  The operational sensor is sparse range, so P03 proves the
     collision-derived flight geometry, vertical pressure, and PhysX replay;
-    P04 separately proves the public range-receipt contract.
+    P04 separately proves the public range-outcome contract.
     """
 
     scene_id = flight.get("scene_id")
@@ -188,8 +188,8 @@ def build_p03_scene_row(
             raise ValueError("vertical counterfactual route evidence is missing")
         if int(route.get("route_pose_count", 0)) < 2:
             raise ValueError("vertical counterfactual route has too few poses")
-        if int(route.get("accepted_range_receipts_total", 0)) < 1:
-            raise ValueError("vertical counterfactual has no accepted PhysX receipts")
+        if int(route.get("accepted_range_outcomes_total", 0)) < 1:
+            raise ValueError("vertical counterfactual has no accepted PhysX outcomes")
         metric = route.get("metric")
         if (
             not isinstance(metric, dict)

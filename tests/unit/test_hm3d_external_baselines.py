@@ -35,7 +35,7 @@ def _state() -> PublicSearchState:
         ),
         decision_start_s=0.0,
         decision_duration_s=20.0,
-        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 2.0, 0.0),
         observe_dwell_s=0.5,
         communication_range_m=8.0,
     )
@@ -100,7 +100,7 @@ def test_gvp_port_handles_four_agents_and_real_vertical_frontier_assignments() -
         ),
         decision_start_s=0.0,
         decision_duration_s=20.0,
-        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 2.0, 0.0),
         observe_dwell_s=0.5,
         communication_range_m=20.0,
     )
@@ -138,7 +138,7 @@ def test_candidate_builder_skips_route_queries_that_fail_the_direct_time_lower_b
         ),
         decision_start_s=0.0,
         decision_duration_s=2.0,
-        transit_timing_model=ConservativeTransitTimingModel("short-window", 1.0, 0.0),
+        transit_timing_model=ConservativeTransitTimingModel("short-window", 4.0, 4.0, 0.0),
         observe_dwell_s=0.5,
         communication_range_m=state.communication_range_m,
     )

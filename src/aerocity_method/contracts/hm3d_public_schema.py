@@ -1,6 +1,6 @@
 """Versioned public HM3D candidate/task contracts.
 
-These values are part of the receipt identity, not documentation labels.  A
+These values are part of the outcome identity, not documentation labels.  A
 candidate-pool hash alone cannot distinguish an older producer that happened
 to emit the same shaped rows from the current persistent-task semantics.
 """
@@ -34,7 +34,7 @@ def require_current_public_schema(
 
 
 def public_schema_fields() -> dict[str, str]:
-    """Return the immutable schema fields to copy into a receipt/transition."""
+    """Return the immutable schema fields to copy into a outcome/transition."""
 
     return {
         "candidate_pool_schema_version": PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION,

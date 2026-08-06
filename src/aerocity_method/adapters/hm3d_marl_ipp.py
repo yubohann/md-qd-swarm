@@ -2,7 +2,7 @@
 
 The adapter imports the authors' ``AttentionNet`` directly from a pinned
 source checkout.  It replaces the target-mapping environment and reward with
-the common HM3D candidate graph and receipt-backed exploration return.  It is
+the common HM3D candidate graph and outcome-backed exploration return.  It is
 therefore a controlled transfer, not an original-task reproduction.
 """
 
@@ -19,6 +19,10 @@ from types import ModuleType
 from typing import Any
 
 from aerocity_method.adapters.hm3d_baselines import PublicSearchState
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
+)
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
 from aerocity_method.contracts.models import CandidateFragmentManifest
 from aerocity_method.contracts.privacy import walk_public_payload
@@ -29,9 +33,9 @@ except ModuleNotFoundError:  # pragma: no cover - explicit runtime failure
     torch = None  # type: ignore[assignment]
 
 MARL_IPP_PORT_ID = "marl_ipp_port"
-MARL_IPP_CHECKPOINT_SCHEMA_VERSION = "hm3d-marl-ipp-port-checkpoint-v1"
+MARL_IPP_CHECKPOINT_SCHEMA_VERSION = "hm3d-marl-ipp-port-checkpoint-v2"
 MARL_IPP_FEATURE_SCHEMA_VERSION = "hm3d-marl-ipp-public-candidate-graph-v1"
-MARL_IPP_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-marl-ipp-train-transition-v2"
+MARL_IPP_TRAINING_TRANSITION_SCHEMA_VERSION = "hm3d-marl-ipp-train-transition-v4"
 MARL_IPP_INPUT_DIM = 8
 MARL_IPP_EMBEDDING_DIM = 128
 MARL_IPP_POSITION_DIM = 32
@@ -339,7 +343,7 @@ class MarlIPPPortPolicy:
     def update(self, rows: Sequence[MarlIPPTrainingRow]) -> dict[str, float]:
         rows = tuple(rows)
         if not rows:
-            raise ValueError("MARL-IPP update requires receipt-backed training rows")
+            raise ValueError("MARL-IPP update requires outcome-backed training rows")
         self.model.train()
         policy_losses = []
         value_losses = []
@@ -452,7 +456,8 @@ def build_marl_ipp_training_transition(
     execution: Mapping[str, Any],
     explored_free_flight_volume_auc_time_contribution: float,
     duration_s: float,
-    done: bool,
+    terminated: bool,
+    truncated: bool,
 ) -> dict[str, object]:
     rows = tuple(pool)
     next_rows = tuple(next_pool)
@@ -462,11 +467,11 @@ def build_marl_ipp_training_transition(
         action = tuple(row.manifest_hash for row in rows).index(selected.manifest_hash)
     except ValueError as error:
         raise ValueError("selected MARL-IPP candidate is absent from the public pool") from error
-    receipt_hashes = execution.get("receipt_hashes")
-    if not isinstance(receipt_hashes, list) or not receipt_hashes:
-        raise ValueError("MARL-IPP training needs actual execution receipt hashes")
-    for receipt_hash in receipt_hashes:
-        _require_sha256(receipt_hash, "execution receipt hash")
+    outcome_hashes = execution.get("outcome_hashes")
+    if not isinstance(outcome_hashes, list) or not outcome_hashes:
+        raise ValueError("MARL-IPP training needs actual execution outcome hashes")
+    for outcome_hash in outcome_hashes:
+        _require_sha256(outcome_hash, "execution outcome hash")
     if execution.get("manifest_hash") != selected.manifest_hash:
         raise ValueError("MARL-IPP execution manifest does not match the selected candidate")
     reward = finite_number(
@@ -474,7 +479,13 @@ def build_marl_ipp_training_transition(
         "explored_free_flight_volume_auc_time_contribution",
     )
     duration = finite_number(duration_s, "duration_s")
-    if not 0.0 <= reward <= 1.0 or duration <= 0.0 or not isinstance(done, bool):
+    if (
+        not 0.0 <= reward <= 1.0
+        or duration <= 0.0
+        or not isinstance(terminated, bool)
+        or not isinstance(truncated, bool)
+        or (terminated and truncated)
+    ):
         raise ValueError("MARL-IPP reward or duration is outside the public contract")
     require_identifier(scene_id, "scene_id")
     graph = public_marl_ipp_graph_input(state, rows)
@@ -485,6 +496,7 @@ def build_marl_ipp_training_transition(
         "decision_id": state.context.decision_id,
         "public_context_hash": state.context.digest,
         "public_candidate_pool_hash": canonical_sha256([row.to_dict() for row in rows]),
+        **public_schema_fields(),
         "node_features": [list(row) for row in graph.node_features],
         "adjacency": [list(row) for row in graph.adjacency],
         "budget_features": [list(row) for row in graph.budget_features],
@@ -496,7 +508,8 @@ def build_marl_ipp_training_transition(
         "reward_explored_free_flight_volume_auc_time_contribution": reward,
         "cost_energy_j": finite_number(execution.get("total_energy_used_j"), "energy cost"),
         "duration_s": duration,
-        "done": done,
+        "terminated": terminated,
+        "truncated": truncated,
         "next_public_context_hash": next_state.context.digest,
         "next_public_candidate_pool_hash": canonical_sha256(
             [row.to_dict() for row in next_rows]
@@ -506,12 +519,12 @@ def build_marl_ipp_training_transition(
         "next_budget_features": [list(row) for row in next_graph.budget_features],
         "next_position_encoding": [list(row) for row in next_graph.position_encoding],
         "next_legal_mask": list(next_graph.legal_mask),
-        "execution_receipt_hashes": list(receipt_hashes),
-        "receipt_hash": canonical_sha256(
-            {"manifest_hash": selected.manifest_hash, "receipt_hashes": receipt_hashes}
+        "execution_outcome_hashes": list(outcome_hashes),
+        "outcome_hash": canonical_sha256(
+            {"manifest_hash": selected.manifest_hash, "outcome_hashes": outcome_hashes}
         ),
         "claim_limit": (
-            "Train-only public candidate graph and receipt-backed exploration return. "
+            "Train-only public candidate graph and outcome-backed exploration return. "
             "No target or evaluator-private geometry is present."
         ),
     }
@@ -545,6 +558,7 @@ def build_marl_ipp_checkpoint_payload(
     provenance = dict(training_provenance)
     if not provenance:
         raise ValueError("MARL-IPP checkpoint lacks training provenance")
+    require_current_public_schema(provenance, context="MARL-IPP training provenance")
     return {
         "schema_version": MARL_IPP_CHECKPOINT_SCHEMA_VERSION,
         "training_partition": "train",
@@ -553,6 +567,7 @@ def build_marl_ipp_checkpoint_payload(
         "training_updates": training_updates,
         "training_provenance_sha256": canonical_sha256(provenance),
         "feature_schema_version": MARL_IPP_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "marl_ipp_port_state": model.state_dict(),
     }
 
@@ -585,6 +600,7 @@ def _load_checkpoint(
         raise ValueError("MARL-IPP checkpoint lacks training-scene provenance")
     if payload.get("feature_schema_version") != MARL_IPP_FEATURE_SCHEMA_VERSION:
         raise ValueError("MARL-IPP feature schema mismatch")
+    require_current_public_schema(payload, context="MARL-IPP checkpoint")
     provenance_hash = _require_sha256(
         payload.get("training_provenance_sha256"), "training_provenance_sha256"
     )

@@ -99,7 +99,7 @@ def _raw(method: str, *, metric: float = 0.25, timeout: bool = False) -> dict[st
         "action_budget_utilization": 1.0,
         "candidate_limit": 4,
         "physics_dt_s": 1.0 / 120.0,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "communication_contract": contract_payload,
         "communication_contract_sha256": contract.digest,
         "engineering_debug": {
@@ -131,7 +131,7 @@ def _raw(method: str, *, metric: float = 0.25, timeout: bool = False) -> dict[st
             "out_of_bounds_count": 0,
             "failed_fragment_count": 1 if timeout else 0,
             "executed_fragment_count": 3 if timeout else 4,
-            "receipt_count": 4,
+            "outcome_count": 4,
             "total_energy_used_j": 2.5,
         },
     }
@@ -243,7 +243,7 @@ def test_p07_rejects_a_worker_that_did_not_use_its_physical_time_budget() -> Non
         P07ProbeRecord.from_raw("random", raw)
 
 
-def test_p07_keeps_a_receipt_backed_early_terminal_failure_in_the_denominator() -> None:
+def test_p07_keeps_a_outcome_backed_early_terminal_failure_in_the_denominator() -> None:
     raw = _raw("random")
     raw["status"] = "P07_EXECUTION_SMOKE_FAILED"
     raw["decision_count"] = 1

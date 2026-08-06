@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.contracts.io import canonical_sha256, read_json_object, write_json_atomic
 
@@ -22,7 +26,7 @@ def audit_p08_admission(
     if mechanism_matrix.get("qd_controls") != [
         "no_qd",
         "planned_qd",
-        "receipt_grounded_realised_qd",
+        "outcome_grounded_realised_qd",
     ]:
         reasons.append("QD_CONTROL_CHAIN_INCOMPLETE")
     if not isinstance(mechanism_matrix.get("qd_admission_rule"), str):

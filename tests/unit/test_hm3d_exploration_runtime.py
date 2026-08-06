@@ -6,7 +6,7 @@ from aerocity_method.runtime.hm3d_belief import (
     FREE,
     OCCUPIED,
     UNKNOWN,
-    PublicRangeRayReceipt,
+    PublicRangeRayOutcome,
     SparseVoxelBelief,
     public_free_voxel_transition,
 )
@@ -15,7 +15,10 @@ from aerocity_method.runtime.hm3d_candidates import (
     PublicExplorationAgentState,
     build_exploration_candidate_pool,
 )
-from aerocity_method.runtime.hm3d_frontiers import extract_frontier_clusters
+from aerocity_method.runtime.hm3d_frontiers import (
+    FrontierExtractionConfig,
+    extract_frontier_clusters,
+)
 from aerocity_method.runtime.hm3d_trajectory import (
     TrajectoryTimingConfig,
     plan_continuous_trajectory,
@@ -25,7 +28,7 @@ from aerocity_method.runtime.hm3d_trajectory import (
 def _belief() -> SparseVoxelBelief:
     belief = SparseVoxelBelief("scene0", "uav0", 1.0)
     belief.integrate_ray(
-        PublicRangeRayReceipt(
+        PublicRangeRayOutcome(
             "obs0",
             "uav0",
             0.0,
@@ -42,7 +45,7 @@ def test_sparse_belief_ray_replay_is_idempotent_and_occupied_wins():
     before = belief.content_sha256
     assert (
         belief.integrate_ray(
-            PublicRangeRayReceipt(
+            PublicRangeRayOutcome(
                 "obs0",
                 "uav0",
                 0.0,
@@ -83,14 +86,39 @@ def test_frontier_extraction_finds_vertical_unknown_boundaries():
     assert all(cluster.expected_gain_m3 > 0.0 for cluster in clusters)
 
 
-def test_continuous_trajectory_blends_through_intermediate_waypoints():
+def test_frontier_viewpoint_budget_represents_cluster_extent() -> None:
+    belief = SparseVoxelBelief("scene", "uav0", 0.25)
+    for index in range(1, 21):
+        belief.integrate_ray(
+            PublicRangeRayOutcome(
+                observation_id=f"ray-{index}",
+                agent_id="uav0",
+                timestamp_s=float(index),
+                origin_m=(0.125, 0.125, 0.125),
+                endpoint_m=(index * 0.25 + 0.125, 0.125, 0.125),
+                hit_occupied=False,
+            )
+        )
+
+    clusters = extract_frontier_clusters(
+        belief,
+        config=FrontierExtractionConfig(max_viewpoints_per_cluster=4),
+    )
+    largest = max(clusters, key=lambda cluster: cluster.unknown_voxel_count)
+    xs = [point[0] for point in largest.viewpoint_candidates_m]
+
+    assert len(xs) == 4
+    assert max(xs) - min(xs) >= 4.0
+
+
+def test_continuous_trajectory_settles_at_intermediate_waypoints():
     trajectory = plan_continuous_trajectory(
         "uav0",
         ((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (2.0, 0.0, 1.0)),
         start_time_s=2.0,
         config=TrajectoryTimingConfig(1.0, 2.0, tracking_margin_s=0.2),
     )
-    assert trajectory.intermediate_stops == 0
+    assert trajectory.intermediate_stops == 1
     assert trajectory.waypoints[-1].stop_required is True
     assert trajectory.duration_s > 2.0
 

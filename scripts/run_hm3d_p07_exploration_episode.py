@@ -3,7 +3,7 @@
 This is the only P07 entry point that emits the target-free exploration worker
 schema accepted by ``hm3d_p07_matrix``.  It keeps the CF2X
 fleet alive across decisions, derives its public map solely from real sparse
-range receipts, and uses the P03 ESDF only after execution to score the frozen
+range outcomes, and uses the P03 ESDF only after execution to score the frozen
 free-flight-volume denominator.
 """
 
@@ -50,7 +50,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     build_public_candidate_pool,
     is_non_alias_exploration_path,
     public_candidate_pool_hash,
-    receipt_calibrated_path_length_budget_m,
+    outcome_calibrated_path_length_budget_m,
     select_public_baseline,
     task_reservation_matches_frontier,
 )
@@ -85,6 +85,9 @@ from aerocity_method.evaluation.hm3d_exploration_metrics import (
     ExplorationMetricSample,
     score_exploration_episode,
 )
+from aerocity_method.evaluation.hm3d_exploration_contract import (
+    load_exploration_observation_contract,
+)
 from aerocity_method.evaluation.hm3d_safety import (
     TimedPolyline,
     TimedStationary,
@@ -95,7 +98,7 @@ from aerocity_method.evaluation.hm3d_safety import (
 from aerocity_method.runtime import hm3d_cf2x_execution as cf2x
 from aerocity_method.runtime.hm3d_belief import (
     FREE,
-    PublicRangeRayReceipt,
+    PublicRangeRayOutcome,
     SparseVoxelBelief,
     public_free_voxel_transition,
 )
@@ -108,12 +111,12 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_QD_CALIBRATION_INTENT_MODES,
     HM3D_REALISED_QD_ARCHIVE_SPEC,
     HM3D_REALISED_QD_SCHEMA_VERSION,
-    MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+    MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     PlannedQDSelector,
     PublicExplorationNeed,
     RealisedQDDescriptor,
-    ReceiptGroundedQDSelector,
-    ReceiptQDFeatureVector,
+    OutcomeGroundedQDSelector,
+    OutcomeQDFeatureVector,
     audit_intent_realised_alignment,
     audit_pre_registered_qd_descriptor_families,
     audit_public_candidate_intent_richness,
@@ -123,10 +126,10 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     audit_realised_qd_richness,
     audit_value_protected_candidate_diversity,
     public_exploration_need_from_public_belief,
-    public_observation_workload_balance_from_range_receipts,
+    public_observation_workload_balance_from_range_outcomes,
     qd_selector_backbone_sha256,
-    realised_descriptor_from_public_receipts,
-    receipt_qd_feature_vector_from_public_receipts,
+    realised_descriptor_from_public_outcomes,
+    outcome_qd_feature_vector_from_public_outcomes,
 )
 from aerocity_method.runtime.hm3d_start_resets import (
     P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
@@ -138,6 +141,7 @@ from aerocity_method.runtime.hm3d_team_collaboration import (
 )
 from aerocity_method.runtime.hm3d_trajectory import maximum_rest_to_rest_distance_m
 from aerocity_method.runtime.physx_query_cache import MemoizedRaycastClosestQuery
+from aerocity_method.runtime.range_sensing import resolve_public_range_directions
 from aerocity_method.runtime.sensors import SensorProfile
 from aerocity_method.runtime.tokens import authorize_manifest
 
@@ -178,6 +182,10 @@ PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH = 2
 # later rejected by the common static guard, while leaving room for frontier
 # observation poses shared by the whole team.
 PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
+# A route prefix at least this long is an access-route action, not a sensing
+# hold. It may carry full cluster-gain ranking while still being admitted by
+# the shared static guard and producing real outcomes.
+PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M = 2.0
 PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
 PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
 PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
@@ -200,17 +208,24 @@ PUBLIC_NO_GAIN_VIEWPOINT_COOLDOWN_CHEBYSHEV_RADIUS_VOXELS = 1
 # A recovery route must be a previously completed exploration command.  It is
 # intentionally no shorter than a normal meaningful exploration edge, so the
 # matcher cannot replace a hold with settling noise.
-RECEIPT_BACKTRACK_MIN_PATH_M = MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+OUTCOME_BACKTRACK_MIN_PATH_M = MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
+# A failed public voxel-chain route may still have a physically safe long
+# alternative that the sparse belief cannot represent.  The exact clearance
+# grid planner is used only as a bounded evaluator-side rescue for public
+# exploration endpoints, never for ranking or method-specific path shaping.
+EXACT_CLEARANCE_GRID_RESCUE_MAX_ATTEMPTS_PER_PATH = 4
+EXACT_CLEARANCE_GRID_RESCUE_MAX_PATHS_PER_DECISION = 8
+EXACT_CLEARANCE_GRID_RESCUE_MIN_PATH_LENGTH_M = 2.0
 
 
-class _ReceiptBacktrackRoute(NamedTuple):
+class _OutcomeBacktrackRoute(NamedTuple):
     """One own-history route that may be reversed once after its success."""
 
     route_id: str
     agent_id: str
     source_decision_id: str
     source_manifest_hash: str
-    source_transit_receipt_sha256: str
+    source_transit_outcome_sha256: str
     source_minimum_static_mesh_clearance_m: float
     source_static_clearance_contract_required_m: float
     path_m: tuple[tuple[float, float, float], ...]
@@ -220,28 +235,380 @@ def _path_length_m(path_m: Sequence[tuple[float, float, float]]) -> float:
     return sum(math.dist(left, right) for left, right in zip(path_m, path_m[1:], strict=False))
 
 
-def _receipt_backtrack_frontier(
+def _point_at_path_arc_length_m(
+    path_m: Sequence[tuple[float, float, float]],
+    target_distance_m: float,
+) -> tuple[float, float, float]:
+    """Return the point at an arc-length distance along one polyline."""
+
+    path = tuple(tuple(point) for point in path_m)
+    total = _path_length_m(path)
+    target = min(max(float(target_distance_m), 0.0), total)
+    remaining = target
+    for left, right in zip(path, path[1:], strict=False):
+        length = math.dist(left, right)
+        if length <= 1.0e-12:
+            continue
+        if remaining > length + 1.0e-12:
+            remaining -= length
+            continue
+        ratio = min(1.0, max(0.0, remaining / length))
+        return tuple(left[axis] + ratio * (right[axis] - left[axis]) for axis in range(3))
+    return path[-1]
+
+
+def _path_prefix_to_arc_length_m(
+    path_m: Sequence[tuple[float, float, float]],
+    target_distance_m: float,
+) -> tuple[tuple[float, float, float], ...]:
+    """Truncate a polyline at an arc length while preserving original turns."""
+
+    path = tuple(tuple(point) for point in path_m)
+    total = _path_length_m(path)
+    target = min(max(float(target_distance_m), 0.0), total)
+    prefix: list[tuple[float, float, float]] = [path[0]]
+    remaining = target
+    for left, right in zip(path, path[1:], strict=False):
+        length = math.dist(left, right)
+        if length <= 1.0e-12:
+            continue
+        if remaining > length + 1.0e-12:
+            remaining -= length
+            if math.dist(prefix[-1], right) > 1.0e-9:
+                prefix.append(right)
+            continue
+        ratio = min(1.0, max(0.0, remaining / length))
+        point = tuple(left[axis] + ratio * (right[axis] - left[axis]) for axis in range(3))
+        if math.dist(prefix[-1], point) > 1.0e-9:
+            prefix.append(point)
+        return tuple(prefix)
+    if math.dist(prefix[-1], path[-1]) > 1.0e-9:
+        prefix.append(path[-1])
+    return tuple(prefix)
+
+
+def _exact_clearance_grid_rescue_path(
+    scene_query: Any,
+    clearance_oracle: Any,
+    agent_id: str,
+    start_m: tuple[float, float, float],
+    endpoint_candidates_m: Sequence[tuple[float, float, float]],
+    bounds_min: tuple[float, float, float],
+    bounds_max: tuple[float, float, float],
+    *,
+    minimum_path_length_m: float,
+    maximum_attempts: int = EXACT_CLEARANCE_GRID_RESCUE_MAX_ATTEMPTS_PER_PATH,
+    diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    attempt_budget: dict[str, int] | None = None,
+    requested_route_length_m: float | None = None,
+    corridor_path_m: Sequence[tuple[float, float, float]] | None = None,
+) -> tuple[GuardedPath | None, dict[str, object]]:
+    """Route a public exploration endpoint through the exact clearance grid.
+
+    The sparse public map can produce a long voxel chain through a corridor
+    while the exact collision mesh rejects its chord or compressed waypoints.
+    This helper only rescues endpoints that are already public exploration
+    poses.  It uses the same exact PhysX line guard and clearance oracle as the
+    shared route guard, and the resulting path is admitted only through the
+    same trackability contract.  It never changes candidate ranking.
+    """
+
+    if maximum_attempts < 1:
+        return None, {"attempted": False, "reason": "maximum_attempts_below_one"}
+    attempts = 0
+    seen_endpoints: set[tuple[float, float, float]] = set()
+    fine_grid_route_audit: dict[str, object] | None = None
+    for endpoint in endpoint_candidates_m:
+        point = tuple(endpoint)
+        if point in seen_endpoints or math.dist(start_m, point) <= 1.0e-9:
+            continue
+        seen_endpoints.add(point)
+        if attempts >= maximum_attempts:
+            break
+        if attempt_budget is not None and attempt_budget.get("remaining", 0) <= 0:
+            break
+        attempts += 1
+        if attempt_budget is not None:
+            attempt_budget["remaining"] = max(0, int(attempt_budget["remaining"]) - 1)
+        grid_route = cf2x._grid_route(
+            scene_query,
+            clearance_oracle,
+            agent_id,
+            start_m,
+            point,
+            bounds_min,
+            bounds_max,
+            diagnostic_sink,
+        )
+        grid_rescue_kind = "coarse_clearance_grid"
+        fine_grid_route_audit = None
+        if grid_route is None:
+            fine_result = cf2x._fine_clearance_grid_route(
+                scene_query,
+                clearance_oracle,
+                agent_id,
+                start_m,
+                point,
+                bounds_min,
+                bounds_max,
+                diagnostic_sink,
+                requested_path_m=corridor_path_m or (start_m, point),
+            )
+            if fine_result is not None:
+                grid_route, fine_grid_route_audit = fine_result
+                if grid_route is not None:
+                    grid_rescue_kind = "fine_clearance_grid"
+        if grid_route is None:
+            continue
+        route = tuple(tuple(waypoint) for waypoint in grid_route)
+        route_length_m = _path_length_m(route)
+        if route_length_m + 1.0e-9 < minimum_path_length_m:
+            continue
+        guarded = cf2x._admit_trackable_path(
+            GuardedPath(
+                True,
+                route,
+                reason=(
+                    "public_flight_fine_grid_route"
+                    if grid_rescue_kind == "fine_clearance_grid"
+                    else "public_flight_grid_route"
+                ),
+            ),
+            bounds_min,
+            bounds_max,
+        )
+        if guarded.legal:
+            audit: dict[str, object] = {
+                "attempted": True,
+                "admitted": True,
+                "candidate_guards_attempted": attempts,
+                "original_route_length_m": requested_route_length_m,
+                "grid_route_length_m": route_length_m,
+                "pullback_route_length_m": route_length_m,
+                "requested_pullback_endpoint_m": point,
+                "pullback_endpoint_m": route[-1],
+                "pullback_source": "exact_clearance_grid_route",
+                "grid_rescue_kind": grid_rescue_kind,
+                "fine_grid_route_audit": fine_grid_route_audit,
+                "pullback_retained_fraction": (
+                    route_length_m / requested_route_length_m
+                    if requested_route_length_m and requested_route_length_m > 1.0e-9
+                    else None
+                ),
+            }
+            return guarded, audit
+    return None, {
+        "attempted": True,
+        "admitted": False,
+        "candidate_guards_attempted": attempts,
+        "fine_grid_route_audit": fine_grid_route_audit,
+        "reason": "no_exact_clearance_grid_route_admitted",
+    }
+
+
+def _terminal_clearance_pullback_guarded_path(
+    belief: SparseVoxelBelief,
+    scene_query: Any,
+    clearance_oracle: Any,
+    agent_id: str,
+    requested_path_m: Sequence[tuple[float, float, float]],
+    bounds_min: tuple[float, float, float],
+    bounds_max: tuple[float, float, float],
+    *,
+    minimum_path_length_m: float = PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M,
+    maximum_candidate_guards: int = 8,
+    voxel_keys: Sequence[tuple[int, int, int]] | None = None,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+    exact_clearance_grid_rescue_budget: dict[str, int] | None = None,
+    diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+) -> tuple[GuardedPath | None, dict[str, object]]:
+    """Pull a wall-adjacent observation endpoint back along the same public route.
+
+    A frontier pose can satisfy the public-map support test while sitting too
+    close to static geometry for the common 0.90 m terminal planning reserve.
+    Rather than discarding the whole long route, this helper searches backwards
+    along the already generated received-free polyline for the farthest
+    endpoint that still passes the exact PhysX route guard. The shared guard
+    remains the sole authority; the pullback is only an alternative route
+    proposal derived from the same public path.
+    """
+
+    path = tuple(tuple(point) for point in requested_path_m)
+    if len(path) < 2:
+        return None, {"attempted": False, "reason": "path_too_short"}
+    total_length_m = _path_length_m(path)
+    if total_length_m + 1.0e-9 < minimum_path_length_m:
+        return None, {"attempted": False, "reason": "path_below_minimum_length"}
+    exact_clearance_grid_rescue_audit: dict[str, object] = {
+        "attempted": False,
+        "reason": (
+            "below_minimum_grid_rescue_length"
+            if total_length_m
+            < EXACT_CLEARANCE_GRID_RESCUE_MIN_PATH_LENGTH_M - 1.0e-9
+            else "not_reached"
+        ),
+    }
+    step_m = max(cf2x.ROUTE_CLEARANCE_SAMPLE_STEP_M, belief.resolution_m * 0.5)
+    target_distances: set[float] = set()
+    cumulative = 0.0
+    for left, right in zip(path, path[1:], strict=False):
+        cumulative += math.dist(left, right)
+        if minimum_path_length_m + 1.0e-9 <= cumulative <= total_length_m - 1.0e-9:
+            target_distances.add(round(cumulative, 9))
+    maximum_samples = max(8, math.ceil((total_length_m - minimum_path_length_m) / step_m))
+    for index in range(1, maximum_samples + 1):
+        target = total_length_m - index * step_m
+        if target < minimum_path_length_m - 1.0e-9:
+            continue
+        target_distances.add(round(target, 9))
+    candidates: list[tuple[float, tuple[float, float, float]]] = []
+    for target_distance_m in sorted(target_distances, reverse=True):
+        point = _point_at_path_arc_length_m(path, target_distance_m)
+        if (
+            point is not None
+            and clearance_oracle.admits_many((point,), cf2x.REQUIRED_TERMINAL_CLEARANCE_M)
+        ):
+            candidates.append((target_distance_m, point))
+        if len(candidates) >= maximum_candidate_guards:
+            break
+    voxel_prefix_candidates: list[tuple[float, tuple[float, float, float]]] = []
+    if voxel_keys is not None:
+        # The requested polyline is compressed and may skip public voxel
+        # centers that are the safest terminal poses.  Adding the original
+        # voxel chain lets the exact guard rescue a long route whose final
+        # requested waypoint is wall-adjacent without inventing a new route.
+        for index in range(max(1, len(voxel_keys) - 1), 0, -1):
+            point = belief.voxel_center(voxel_keys[index])
+            route_prefix = _public_route_prefix_from_voxel_chain(
+                belief,
+                voxel_keys=voxel_keys,
+                start_m=path[0],
+                progress_point_m=point,
+                minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                received_free_support_cache=received_free_support_cache,
+            )
+            if route_prefix is None:
+                continue
+            distance_m = _path_length_m(route_prefix)
+            if distance_m + 1.0e-9 < minimum_path_length_m:
+                continue
+            if (
+                clearance_oracle.admits_many(
+                    (point,), cf2x.REQUIRED_TERMINAL_CLEARANCE_M
+                )
+                and point not in tuple(candidate[1] for candidate in candidates)
+            ):
+                voxel_prefix_candidates.append((distance_m, point))
+            if len(voxel_prefix_candidates) >= maximum_candidate_guards:
+                break
+    combined_candidates = sorted(
+        (*candidates, *voxel_prefix_candidates),
+        key=lambda row: (-row[0], row[1]),
+    )
+    candidate_attempts = 0
+    for target_distance_m, point in combined_candidates:
+        candidate_attempts += 1
+        voxel_prefix = (
+            _public_route_prefix_from_voxel_chain(
+                belief,
+                voxel_keys=voxel_keys,
+                start_m=path[0],
+                progress_point_m=point,
+                minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                received_free_support_cache=received_free_support_cache,
+            )
+            if voxel_keys is not None
+            else None
+        )
+        used_public_voxel_chain = voxel_prefix is not None
+        prefix = (
+            voxel_prefix
+            if voxel_prefix is not None
+            else _path_prefix_to_arc_length_m(path, target_distance_m)
+        )
+        prefix_length_m = _path_length_m(prefix)
+        if prefix_length_m + 1.0e-9 < minimum_path_length_m:
+            continue
+        guarded = cf2x._routed_guard(
+            scene_query,
+            clearance_oracle,
+            (),
+            agent_id,
+            prefix,
+            bounds_min,
+            bounds_max,
+            allow_public_reroute=False,
+        )
+        if guarded.legal and is_non_alias_exploration_path(guarded.path_m):
+            return guarded, {
+                "attempted": True,
+                "admitted": True,
+                "candidate_guards_attempted": candidate_attempts,
+                "original_route_length_m": total_length_m,
+                "pullback_route_length_m": prefix_length_m,
+                "pullback_endpoint_m": point,
+                "pullback_source": (
+                    "public_voxel_chain" if used_public_voxel_chain else "arc_length"
+                ),
+                "pullback_retained_fraction": (
+                    prefix_length_m / total_length_m if total_length_m > 1.0e-9 else 0.0
+                ),
+            }
+    if (
+        combined_candidates
+        and total_length_m + 1.0e-9
+        >= EXACT_CLEARANCE_GRID_RESCUE_MIN_PATH_LENGTH_M
+    ):
+        grid_guarded, grid_audit = _exact_clearance_grid_rescue_path(
+            scene_query,
+            clearance_oracle,
+            agent_id,
+            path[0],
+            tuple(point for _, point in combined_candidates),
+            bounds_min,
+            bounds_max,
+            minimum_path_length_m=minimum_path_length_m,
+            maximum_attempts=EXACT_CLEARANCE_GRID_RESCUE_MAX_ATTEMPTS_PER_PATH,
+            diagnostic_sink=diagnostic_sink,
+            attempt_budget=exact_clearance_grid_rescue_budget,
+            requested_route_length_m=total_length_m,
+            corridor_path_m=requested_path_m,
+        )
+        exact_clearance_grid_rescue_audit = grid_audit
+        if grid_guarded is not None:
+            return grid_guarded, grid_audit
+    return None, {
+        "attempted": True,
+        "admitted": False,
+        "candidate_guards_attempted": candidate_attempts,
+        "original_route_length_m": total_length_m,
+        "exact_clearance_grid_rescue": exact_clearance_grid_rescue_audit,
+        "reason": "no_terminal_clearance_pullback_guard_admitted",
+    }
+
+
+def _outcome_backtrack_frontier(
     *,
     current_position_m: tuple[float, float, float],
-    route: _ReceiptBacktrackRoute,
+    route: _OutcomeBacktrackRoute,
     arrival_tolerance_m: float,
     occupied_endpoints_m: Sequence[tuple[float, float, float]],
 ) -> tuple[PublicFrontier, tuple[tuple[float, float, float], ...]] | None:
     """Expose one exact reverse route without promoting it to map evidence.
 
-    The current physical root may be slightly offset from the last receipt
+    The current physical root may be slightly offset from the last outcome
     sample.  Replacing only the first point keeps all historical interior
     vertices intact; source-clearance slack later certifies this short join.
     """
 
     if arrival_tolerance_m <= 0.0:
-        raise ValueError("receipt-backtrack arrival tolerance must be positive")
+        raise ValueError("outcome-backtrack arrival tolerance must be positive")
     if len(route.path_m) < 2:
-        raise ValueError("receipt-backtrack source path needs at least two points")
+        raise ValueError("outcome-backtrack source path needs at least two points")
     if math.dist(current_position_m, route.path_m[-1]) > arrival_tolerance_m:
         return None
     path_m = (current_position_m, *tuple(reversed(route.path_m[:-1])))
-    if _path_length_m(path_m) + 1.0e-9 < RECEIPT_BACKTRACK_MIN_PATH_M:
+    if _path_length_m(path_m) + 1.0e-9 < OUTCOME_BACKTRACK_MIN_PATH_M:
         return None
     endpoint = path_m[-1]
     # RouteGuard identifies recovery by the requested endpoint.  Do not create
@@ -249,31 +616,31 @@ def _receipt_backtrack_frontier(
     if any(math.dist(endpoint, other) <= 1.0e-9 for other in occupied_endpoints_m):
         return None
     frontier = PublicFrontier(
-        frontier_id=f"receipt-backtrack-{route.route_id}",
+        frontier_id=f"outcome-backtrack-{route.route_id}",
         position_m=endpoint,
         information_gain=0.0,
         traversal_risk=0.0,
         source_agent_id=route.agent_id,
         task_kind="backtrack",
         exclusive_agent_id=route.agent_id,
-        viewpoint_kind="receipt_backtrack",
+        viewpoint_kind="outcome_backtrack",
     )
     return frontier, path_m
 
 
-def _receipt_backtrack_clearance_reuse_audit(
+def _outcome_backtrack_clearance_reuse_audit(
     *,
     current_position_m: tuple[float, float, float],
-    route: _ReceiptBacktrackRoute,
+    route: _OutcomeBacktrackRoute,
     requested_path_m: Sequence[tuple[float, float, float]],
 ) -> dict[str, object]:
-    """Prove a receipt-backtrack stays inside its source clearance envelope.
+    """Prove a outcome-backtrack stays inside its source clearance envelope.
 
     The collision USD is immutable within an episode.  Distance to a closed
     static mesh is 1-Lipschitz, so a current root offset no greater than the
-    source receipt's observed clearance slack preserves the source clearance
+    source outcome's observed clearance slack preserves the source clearance
     requirement for the entire reversed path.  This avoids re-querying the
-    native triangle index for geometry that the source receipt already
+    native triangle index for geometry that the source outcome already
     certified, while retaining a conservative, auditable safety condition.
     """
 
@@ -282,7 +649,7 @@ def _receipt_backtrack_clearance_reuse_audit(
     if not math.isfinite(source_minimum) or not math.isfinite(required) or required <= 0.0:
         return {
             "admitted": False,
-            "reason": "source_clearance_receipt_malformed",
+            "reason": "source_clearance_outcome_malformed",
         }
     expected_tail = tuple(reversed(route.path_m[:-1]))
     path = tuple(tuple(point) for point in requested_path_m)
@@ -296,14 +663,14 @@ def _receipt_backtrack_clearance_reuse_audit(
     if clearance_slack_m < -1.0e-9:
         return {
             "admitted": False,
-            "reason": "source_receipt_failed_clearance_contract",
+            "reason": "source_outcome_failed_clearance_contract",
             "source_minimum_static_mesh_clearance_m": source_minimum,
             "source_static_clearance_contract_required_m": required,
         }
     admitted = endpoint_offset_m <= clearance_slack_m + 1.0e-9
     return {
         "admitted": admitted,
-        "reason": "source_receipt_clearance_slack" if admitted else "endpoint_offset_exceeds_source_clearance_slack",
+        "reason": "source_outcome_clearance_slack" if admitted else "endpoint_offset_exceeds_source_clearance_slack",
         "endpoint_offset_m": endpoint_offset_m,
         "source_minimum_static_mesh_clearance_m": source_minimum,
         "source_static_clearance_contract_required_m": required,
@@ -312,7 +679,7 @@ def _receipt_backtrack_clearance_reuse_audit(
 
 
 class _PublicObservationCooldown:
-    """Receipt-only, short-lived suppression of repeated empty observations."""
+    """Outcome-only, short-lived suppression of repeated empty observations."""
 
     def __init__(
         self,
@@ -369,7 +736,7 @@ class _PublicObservationCooldown:
                     self._expires_after_decision.get(key, -1),
                 )
         return {
-            "source": "actual_public_range_receipt_transition",
+            "source": "actual_public_range_outcome_transition",
             "public_new_free_voxel_count": public_new_free_voxel_count,
             "selected_exploration_target_voxel_keys": [list(key) for key in unique_keys],
             "applied": applied,
@@ -406,6 +773,7 @@ def _route_guard_record(
     guarded: Any,
     events: list[dict[str, object]],
     public_route_status: str | None = None,
+    terminal_pullback: dict[str, object] | None = None,
 ) -> dict[str, object]:
     raycast_hits = tuple(event for event in events if event.get("event_type") == "raycast_hit")
     clearance_rejections = tuple(
@@ -445,6 +813,16 @@ def _route_guard_record(
         "legal": bool(guarded.legal),
         "reason": guarded.reason,
         "guarded_path_m": guarded.path_m,
+        "terminal_pullback": terminal_pullback,
+        "terminal_pullback_attempted": bool(terminal_pullback is not None),
+        "terminal_pullback_admitted": bool(
+            terminal_pullback is not None and terminal_pullback.get("admitted") is True
+        ),
+        "terminal_pullback_failure_reason": (
+            None
+            if terminal_pullback is None
+            else terminal_pullback.get("reason")
+        ),
         "blocked_segment_count": len(raycast_hits),
         "hit_class_counts": dict(sorted(hit_classes.items())),
         "hit_prim_path_counts": dict(sorted(hit_prims.items())),
@@ -619,7 +997,7 @@ def _decision_stationarity_supervision(
 ) -> dict[str, object]:
     """Audit every agent-second as transit, dwell, synchronization wait or hold.
 
-    This is an execution receipt audit, not a control input.  Selection remains
+    This is an execution outcome audit, not a control input.  Selection remains
     fair because every method receives the same candidate movement floor and
     cooldown.  The report makes any residual stationary time actionable for
     common route generation and assignment instead of hiding it in an episode
@@ -687,7 +1065,7 @@ def _decision_stationarity_supervision(
             fragment.path
         )
         # The realised trajectory has no planned endpoint sequence here, so
-        # this only rejects a numerical no-motion receipt. It deliberately
+        # this only rejects a numerical no-motion outcome. It deliberately
         # does not reintroduce a fixed 0.50 m eligibility threshold.
         meaningful_realised_exploration = (
             role == "explore"
@@ -711,12 +1089,12 @@ def _decision_stationarity_supervision(
         )
         meaningful_planned_backtrack = (
             role == "backtrack"
-            and planned_length_m + 1.0e-9 >= RECEIPT_BACKTRACK_MIN_PATH_M
+            and planned_length_m + 1.0e-9 >= OUTCOME_BACKTRACK_MIN_PATH_M
         )
         meaningful_realised_backtrack = (
             role == "backtrack"
             and raw_agent.get("transit_completed") is True
-            and realised_length_m + 1.0e-9 >= RECEIPT_BACKTRACK_MIN_PATH_M / 2.0
+            and realised_length_m + 1.0e-9 >= OUTCOME_BACKTRACK_MIN_PATH_M / 2.0
         )
         if role == "explore" and not meaningful_planned_exploration:
             violations.append(f"{agent_id}:subthreshold_planned_exploration")
@@ -852,6 +1230,12 @@ def _vertical_opportunity_summary(
             public_free_path = route_status in {
                 "admitted",
                 "revalidated_public_access_plan",
+                # Terminal pullback and exact-clearance grid rescue are both
+                # derived from an already received-free public route and are
+                # then rechecked by the same static guard. They remain one
+                # stage here, not a relaxation of collision safety.
+                "terminal_clearance_pullback",
+                "exact_clearance_grid_route",
             }
             # This is deliberately stricter than a bare static clearance verdict:
             # the route must also be non-alias and fit in the current physical
@@ -1014,7 +1398,7 @@ def _candidate_role_summary(
             if viewpoint_kind not in {
                 "observation",
                 "route_progress",
-                "receipt_backtrack",
+                "outcome_backtrack",
                 "collision_avoidance_recovery",
                 "hold",
             }:
@@ -1106,7 +1490,7 @@ def _per_agent_candidate_edge_diagnostics(
     unexplained ``hold``.  The feasibility matcher intentionally omits edges
     whose straight-line lower bound cannot fit the current action deadline;
     it also calls the route guard repeatedly while forming manifests.  This
-    receipt-only summary separates those two facts from rejected public paths.
+    outcome-only summary separates those two facts from rejected public paths.
     It consumes no evaluator geometry and has no authority over selection.
     """
 
@@ -1222,6 +1606,16 @@ def _per_agent_candidate_edge_diagnostics(
         public_route_status_counts = Counter(
             str(record.get("public_route_status") or "not_applicable") for record in unique_records
         )
+        terminal_pullback_attempted = sum(
+            bool(record.get("terminal_pullback_attempted")) for record in unique_records
+        )
+        terminal_pullback_admitted = sum(
+            bool(record.get("terminal_pullback_admitted")) for record in unique_records
+        )
+        terminal_pullback_failure_reason_counts = Counter(
+            str(record.get("terminal_pullback_failure_reason") or "not_attempted")
+            for record in unique_records
+        )
         guard_legal_distances: list[tuple[float, str, bool]] = []
         backtrack_records: list[tuple[float, str, bool, str]] = []
         for frontier_id, record in records_by_agent[agent.agent_id].items():
@@ -1281,7 +1675,7 @@ def _per_agent_candidate_edge_diagnostics(
                 "time_lower_bound_admitted_edge_count": lower_bound_admitted,
                 "time_lower_bound_rejected_edge_count": lower_bound_rejected,
                 "route_guard_unique_frontier_query_count": len(unique_records),
-                "receipt_backtrack_route_guard_query_count": len(recovery_unique_records),
+                "outcome_backtrack_route_guard_query_count": len(recovery_unique_records),
                 "guard_legal_frontier_edge_count": len(guard_legal_distances),
                 "meaningful_guard_legal_exploration_edge_count": len(
                     meaningful_guard_legal_distances
@@ -1304,7 +1698,12 @@ def _per_agent_candidate_edge_diagnostics(
                     sorted(clearance_rejections_by_stage.items())
                 ),
                 "public_route_status_counts": dict(sorted(public_route_status_counts.items())),
-                # Retain the legacy names for old receipt readers.  New code
+                "terminal_pullback_attempted_count": terminal_pullback_attempted,
+                "terminal_pullback_admitted_count": terminal_pullback_admitted,
+                "terminal_pullback_failure_reason_counts": dict(
+                    sorted(terminal_pullback_failure_reason_counts.items())
+                ),
+                # Retain the legacy names for old outcome readers.  New code
                 # must use the explicit guard/legal names above.
                 "nearest_legal_frontier_id": (
                     None if nearest_guard_legal is None else nearest_guard_legal[1]
@@ -1328,10 +1727,10 @@ def _per_agent_candidate_edge_diagnostics(
                     if nearest_meaningful_guard_legal is None
                     else nearest_meaningful_guard_legal[0]
                 ),
-                "receipt_backtrack_available": bool(backtrack_records),
-                "receipt_backtrack_guard_legal": any(row[2] for row in backtrack_records),
-                "receipt_backtrack_frontier_ids": [row[1] for row in backtrack_records],
-                "receipt_backtrack_path_lengths_m": [row[0] for row in backtrack_records],
+                "outcome_backtrack_available": bool(backtrack_records),
+                "outcome_backtrack_guard_legal": any(row[2] for row in backtrack_records),
+                "outcome_backtrack_frontier_ids": [row[1] for row in backtrack_records],
+                "outcome_backtrack_path_lengths_m": [row[0] for row in backtrack_records],
             }
         )
     return rows
@@ -1702,7 +2101,7 @@ def _candidate_route_opportunity_catalog(
             "Engineering diagnosis only. This catalog reads the current public frontier "
             "graph, individual static-guard outcomes, and already admitted team manifests; "
             "it does not alter candidate construction, ranking, safety, execution, rewards, "
-            "training, QD, or RFG. Each team-feasible edge records the admitted public "
+            "training, QD, or OGFR. Each team-feasible edge records the admitted public "
             "candidate IDs and manifest hashes that contain it, so membership is distinct "
             "from selection."
         ),
@@ -1927,10 +2326,10 @@ P07_EXECUTION_SMOKE_FAILED_STATUS = "P07_EXECUTION_SMOKE_FAILED"
 def _classify_execution_status(
     *, terminal_outcome: str, failed_fragment_count: int
 ) -> tuple[str, str | None]:
-    """Classify a physically executed episode without hiding receipt failures.
+    """Classify a physically executed episode without hiding outcome failures.
 
     A budget-exhausted episode is scoreable only when every executed fragment
-    completed under the safety/timing contract.  A receipt-backed terminal
+    completed under the safety/timing contract.  A outcome-backed terminal
     failure remains a useful engineering artifact, but it must never look like
     a completed smoke to collectors or downstream evidence readers.
     """
@@ -1987,9 +2386,9 @@ def _load_train_qd_history(
     *,
     split_manifest_sha256: str,
 ) -> tuple[tuple[QDHistoryRow, ...], dict[str, Any]]:
-    """Load only prior *train* execution receipts for a QD mechanism run.
+    """Load only prior *train* execution outcomes for a QD mechanism run.
 
-    The history contains descriptors and public scalar receipts, never a prior
+    The history contains descriptors and public scalar outcomes, never a prior
     trajectory.  Validation and test artifacts are rejected so a selector
     cannot learn from the evaluation partition before its own episode starts.
     """
@@ -2000,7 +2399,7 @@ def _load_train_qd_history(
         raise ValueError("QD history requires a valid frozen split manifest hash")
     int(split_manifest_sha256, 16)
     rows: list[QDHistoryRow] = []
-    candidate_descriptor_features: list[ReceiptQDFeatureVector] = []
+    candidate_descriptor_features: list[OutcomeQDFeatureVector] = []
     candidate_descriptor_feature_scenes: list[str] = []
     calibration_samples: list[tuple[str, RealisedQDDescriptor, str]] = []
     source_runtime_record_hashes: list[str] = []
@@ -2015,7 +2414,7 @@ def _load_train_qd_history(
         ):
             raise ValueError("QD history must be a completed non-synthetic execution")
         if payload.get("selection_partition") != "train":
-            raise ValueError("QD history may only use train-scene execution receipts")
+            raise ValueError("QD history may only use train-scene execution outcomes")
         if payload.get("calibration_only_timeout_probe") is True:
             raise ValueError("calibration-only timeout probes cannot enter QD history")
         if payload.get("split_manifest_sha256") != split_manifest_sha256:
@@ -2041,7 +2440,7 @@ def _load_train_qd_history(
             raise ValueError("QD calibration history record lacks its public intent mode")
         qd = payload.get("realised_qd")
         if not isinstance(qd, dict) or not isinstance(qd.get("admissions"), list):
-            raise ValueError("QD history lacks realised receipt admissions")
+            raise ValueError("QD history lacks realised outcome admissions")
         for index, row in enumerate(qd["admissions"]):
             if not isinstance(row, dict) or row.get("feasible") is not True:
                 continue
@@ -2066,13 +2465,13 @@ def _load_train_qd_history(
             public_cost = float(row.get("cost_energy_j"))
             candidate_id = row.get("candidate_id")
             manifest_hash = row.get("candidate_manifest_sha256")
-            receipt_hash = row.get("execution_receipt_sha256")
+            outcome_hash = row.get("execution_outcome_sha256")
             raw_footprint = row.get("public_new_free_voxel_keys")
             if not isinstance(candidate_id, str) or not candidate_id:
                 raise ValueError("QD history candidate ID is invalid")
             for value, label in (
                 (manifest_hash, "QD history candidate manifest hash"),
-                (receipt_hash, "QD history execution receipt hash"),
+                (outcome_hash, "QD history execution outcome hash"),
             ):
                 if not isinstance(value, str) or len(value) != 64:
                     raise ValueError(f"{label} is invalid")
@@ -2104,24 +2503,24 @@ def _load_train_qd_history(
                     public_cost,
                     candidate_id,
                     manifest_hash,
-                    receipt_hash,
+                    outcome_hash,
                     tuple(footprint),
                     scene_id,
                 )
             )
             candidate_descriptor_features.append(
-                ReceiptQDFeatureVector.from_dict(raw_candidate_features)
+                OutcomeQDFeatureVector.from_dict(raw_candidate_features)
             )
             candidate_descriptor_feature_scenes.append(scene_id)
             if calibration_mode is not None:
                 calibration_samples.append((calibration_mode, descriptor, scene_id))
-    if len(rows) < MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION:
+    if len(rows) < MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION:
         raise ValueError(
             "QD history needs at least "
-            f"{MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION} feasible train execution receipts"
+            f"{MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION} feasible train execution outcomes"
         )
     if len({row[8] for row in rows}) < 2:
-        raise ValueError("QD history needs receipts from at least two train scenes")
+        raise ValueError("QD history needs outcomes from at least two train scenes")
     descriptors = tuple(row[1] for row in rows)
     intents = tuple(row[0] for row in rows)
     footprints = tuple(row[7] for row in rows)
@@ -2157,12 +2556,12 @@ def _load_train_qd_history(
         "status": "QD_TRAIN_DESCRIPTOR_ADMITTED",
         "descriptor_schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
         "archive_spec_sha256": HM3D_REALISED_QD_ARCHIVE_SPEC.digest,
-        "receipt_count": len(rows),
+        "outcome_count": len(rows),
         "scene_ids": sorted({row[8] for row in rows}),
         "split_manifest_sha256": split_manifest_sha256,
         "source_runtime_record_sha256s": sorted(source_runtime_record_hashes),
         "richness_audit": richness.to_dict(),
-        "intent_receipt_alignment": alignment.to_dict(),
+        "intent_outcome_alignment": alignment.to_dict(),
         "footprint_separation_audit": footprint_separation.to_dict(),
         "descriptor_family_screen": descriptor_family_screen.to_dict(),
         "reproducibility_audit": reproducibility.to_dict(),
@@ -2261,7 +2660,7 @@ def _current_transit_execution_profile(
     fleet_size: int,
     physics_dt_s: float,
     arrival_tolerance_m: float,
-    receipt_time_tolerance_s: float,
+    outcome_time_tolerance_s: float,
     controller_id: str = cf2x.CF2X_DEFAULT_CONTROLLER_ID,
 ) -> dict[str, object]:
     return {
@@ -2269,7 +2668,7 @@ def _current_transit_execution_profile(
         "fleet_size": fleet_size,
         "physics_dt_s": physics_dt_s,
         "arrival_tolerance_m": arrival_tolerance_m,
-        "receipt_time_tolerance_s": receipt_time_tolerance_s,
+        "outcome_time_tolerance_s": outcome_time_tolerance_s,
         "backend_id": cf2x.CF2X_EXECUTION_BACKEND_ID,
         "evidence_class": cf2x.CF2X_EXECUTION_EVIDENCE_CLASS,
         "controller_tracking": cf2x._transit_timing_controller_tracking_profile(
@@ -2283,9 +2682,17 @@ def _write_new(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise FileExistsError(f"refusing to overwrite runtime evidence: {path}")
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(
+        f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    )
+    try:
+        temporary.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _progress_path(output: Path) -> Path:
@@ -2311,7 +2718,7 @@ def _write_decision_progress(
         "trainable": False,
         "claim_limit": (
             "Crash-recovery engineering evidence only; final metrics, next-state "
-            "transitions and formal eligibility require the completed P07 receipt."
+            "transitions and formal eligibility require the completed P07 outcome."
         ),
         "scene_id": scene_id,
         "strategy": strategy,
@@ -2448,7 +2855,7 @@ def _initial_position_candidates(
 ) -> tuple[tuple[float, float, float], ...]:
     """Load only a dedicated P07 environment reset manifest.
 
-    P04 positions calibrate sparse range receipts and are evaluator-side.  They
+    P04 positions calibrate sparse range outcomes and are evaluator-side.  They
     must never double as P07 starts: their count and spatial design differ,
     and that would couple environment initialization to sensor calibration.
     """
@@ -3009,7 +3416,7 @@ def _budget_tail_manifest(
     not enough for the smallest admitted frontier leg.  This action is not a
     candidate or a method decision: every method holds at its realised final
     positions until the common episode horizon, and its map update remains
-    receipt-bound.  The scheduled boundary is deliberate here; otherwise an
+    outcome-bound.  The scheduled boundary is deliberate here; otherwise an
     event-driven stationary hold would immediately finish and recreate the
     discarded tail.
     """
@@ -3069,7 +3476,7 @@ def _unexecuted_budget_tail_record(
     """Record a final remainder that is too short to authorize an observation.
 
     This is deliberately not a manifest.  The remainder is accounted for by
-    the fixed-horizon metric, but no physical observation, reward, or receipt
+    the fixed-horizon metric, but no physical observation, reward, or outcome
     may be fabricated for it.  ``_budget_tail_manifest`` remains strict for
     the executable case where the frozen dwell can actually be completed.
     """
@@ -3495,7 +3902,7 @@ def _public_free_space_path_result(
             return _PublicFreePathResult(None, "public_free_component_disconnected")
         # The bounded result alone cannot distinguish a genuinely disconnected
         # public graph from a route that needs more than this receding-horizon
-        # action.  The second traversal is receipt-map only and produces a
+        # action.  The second traversal is outcome-map only and produces a
         # diagnostic label; it never authorizes the longer route.
         connected: set[tuple[int, int, int]] = {start_key}
         unbounded_queue: deque[tuple[int, int, int]] = deque((start_key,))
@@ -3580,7 +3987,7 @@ def _public_route_prefix_from_voxel_chain(
     voxel.  If that voxel belongs to the already searched observation route,
     every interior voxel up to it has already passed the public support check;
     rebuilding the prefix is therefore equivalent to truncating the same
-    receipt-backed route.  A point that is not on the chain returns ``None``
+    outcome-backed route.  A point that is not on the chain returns ``None``
     and the caller retains the original conservative BFS fallback.
     """
 
@@ -3618,6 +4025,109 @@ def _public_route_prefix_from_voxel_chain(
         start_m=start_m,
         goal_m=progress_point_m,
     )
+
+
+def _public_component_progress_path_result(
+    belief: SparseVoxelBelief,
+    start_m: tuple[float, float, float],
+    goal_m: tuple[float, float, float],
+    *,
+    maximum_path_length_m: float,
+    minimum_advance_m: float,
+) -> _PublicFreePathResult:
+    """Advance inside the current received-free component toward a frontier.
+
+    A sparse six-axis range sensor often exposes a corridor component without
+    yet connecting it to a distant frontier cluster.  Treating that target as
+    unreachable discards the useful progress already supported by the public
+    map.  This helper returns a bounded route to the farthest received-free
+    voxel in the source component that reduces Euclidean distance to the goal.
+    It is a public-map proposal only; the common static route guard remains the
+    authority that admits the exact path against frozen collision geometry.
+    """
+
+    if maximum_path_length_m <= 0.0 or minimum_advance_m < 0.0:
+        raise ValueError("progress path budget and minimum advance must be valid")
+    start_key = _nearest_public_free_key(
+        belief,
+        start_m,
+        maximum_distance_m=belief.resolution_m * 1.5,
+    )
+    if start_key is None:
+        return _PublicFreePathResult(None, "start_anchor_missing")
+    goal_key = _nearest_public_free_key(
+        belief,
+        goal_m,
+        maximum_distance_m=belief.resolution_m * 1.5,
+    )
+    goal_point_m = belief.voxel_center(goal_key) if goal_key is not None else goal_m
+    start_point_m = belief.voxel_center(start_key)
+    initial_distance_m = math.dist(start_point_m, goal_point_m)
+    if initial_distance_m <= minimum_advance_m:
+        return _PublicFreePathResult(None, "no_public_component_progress")
+    maximum_steps = max(1, math.floor(maximum_path_length_m / belief.resolution_m))
+    queue: deque[tuple[int, int, int]] = deque((start_key,))
+    parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {
+        start_key: None
+    }
+    depth: dict[tuple[int, int, int], int] = {start_key: 0}
+    best_key: tuple[int, int, int] | None = None
+    while queue:
+        current = queue.popleft()
+        if depth[current] >= maximum_steps:
+            continue
+        for neighbor in neighbors_26(current):
+            if neighbor in parent or belief.state(neighbor) != FREE:
+                continue
+            parent[neighbor] = current
+            depth[neighbor] = depth[current] + 1
+            queue.append(neighbor)
+            path_length_m = depth[neighbor] * belief.resolution_m
+            if path_length_m + 1.0e-9 < minimum_advance_m:
+                continue
+            distance_to_goal_m = math.dist(belief.voxel_center(neighbor), goal_point_m)
+            if distance_to_goal_m >= initial_distance_m - 1.0e-9:
+                continue
+            candidate_score = (
+                path_length_m,
+                -distance_to_goal_m,
+                tuple(-coordinate for coordinate in neighbor),
+            )
+            if best_key is None:
+                best_key = neighbor
+                continue
+            best_length_m = depth[best_key] * belief.resolution_m
+            best_distance_m = math.dist(belief.voxel_center(best_key), goal_point_m)
+            best_score = (
+                best_length_m,
+                -best_distance_m,
+                tuple(-coordinate for coordinate in best_key),
+            )
+            if candidate_score > best_score:
+                best_key = neighbor
+    if best_key is None:
+        return _PublicFreePathResult(None, "no_public_component_progress")
+    keys: list[tuple[int, int, int]] = []
+    cursor: tuple[int, int, int] | None = best_key
+    while cursor is not None:
+        keys.append(cursor)
+        cursor = parent[cursor]
+    keys.reverse()
+    progress_point_m = belief.voxel_center(best_key)
+    route = _compress_public_voxel_path(
+        belief,
+        keys,
+        start_m=start_m,
+        goal_m=progress_point_m,
+    )
+    route_length_m = sum(
+        math.dist(left, right) for left, right in zip(route, route[1:], strict=False)
+    )
+    if route_length_m > maximum_path_length_m + 1.0e-9:
+        return _PublicFreePathResult(None, "path_exceeds_step_budget")
+    if route_length_m + 1.0e-9 < minimum_advance_m:
+        return _PublicFreePathResult(None, "no_public_component_progress")
+    return _PublicFreePathResult(route, "public_component_progress", tuple(keys))
 
 
 def _known_free_observation_points(
@@ -3834,6 +4344,30 @@ def _polyline_prefix_distance_m(
     return best[1]
 
 
+def _public_route_progress_gain(
+    *,
+    cluster_gain: float,
+    progress_length_m: float,
+    route_length_m: float,
+) -> float:
+    """Weigh an access prefix as real exploration when it advances far enough.
+
+    Route prefixes are still public-map proposals; this only affects candidate
+    ranking, never outcomes or the shared static guard. Short prefixes keep
+    the discounted gain so the selector does not confuse a sensor hold with
+    exploration.
+    """
+
+    if route_length_m <= 0.0 or progress_length_m < 0.0:
+        raise ValueError("route progress gain requires positive route evidence")
+    if (
+        progress_length_m >= PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M
+        and progress_length_m <= route_length_m + 1.0e-9
+    ):
+        return cluster_gain
+    return cluster_gain * max(0.25, progress_length_m / route_length_m)
+
+
 def _public_frontiers_from_belief(
     positions: tuple[tuple[float, float, float], ...],
     belief: SparseVoxelBelief,
@@ -3850,7 +4384,7 @@ def _public_frontiers_from_belief(
     FUEL-style exploration clusters the free/unknown boundary, creates an
     interior observation pose, and evaluates a bounded public-free-space route
     to that pose. Every target and path here comes only from shared sparse
-    receipts. The common runtime guard remains the sole static-geometry safety
+    outcomes. The common runtime guard remains the sole static-geometry safety
     authority; it rechecks this public route against frozen collision geometry.
     """
 
@@ -4006,6 +4540,55 @@ def _public_frontiers_from_belief(
                 for agent_index, path_result in enumerate(path_results):
                     path = path_result.path_m
                     if path is None:
+                        if path_search_budget_exhausted():
+                            continue
+                        component_progress = _public_component_progress_path_result(
+                            belief,
+                            positions[agent_index],
+                            observation_point,
+                            maximum_path_length_m=maximum_step_m,
+                            minimum_advance_m=PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M,
+                        )
+                        progress_path = component_progress.path_m
+                        if progress_path is None:
+                            continue
+                        progress_length = sum(
+                            math.dist(left, right)
+                            for left, right in zip(
+                                progress_path,
+                                progress_path[1:],
+                                strict=False,
+                            )
+                        )
+                        consider_viewpoint(
+                            position_m=progress_path[-1],
+                            information_gain=_public_route_progress_gain(
+                                cluster_gain=gain,
+                                progress_length_m=progress_length,
+                                route_length_m=max(
+                                    math.dist(
+                                        positions[agent_index],
+                                        observation_point,
+                                    ),
+                                    belief.resolution_m,
+                                ),
+                            ),
+                            traversal_risk=risk,
+                            route_lengths_m=tuple(
+                                progress_length if index == agent_index else None
+                                for index in range(len(positions))
+                            ),
+                            route_paths_m=tuple(
+                                progress_path if index == agent_index else None
+                                for index in range(len(positions))
+                            ),
+                            source_agent_index=agent_index,
+                            viewpoint_kind="route_progress",
+                            frontier_cluster_id=cluster.frontier_id,
+                            task_anchor_m=cluster.centroid_m,
+                            task_normal_unit=cluster.outward_normal,
+                            observation_standoff_m=None,
+                        )
                         continue
                     path_length = route_lengths[agent_index]
                     if path_length is None:
@@ -4052,7 +4635,11 @@ def _public_frontiers_from_belief(
                         )
                         consider_viewpoint(
                             position_m=progress_point,
-                            information_gain=gain * max(0.25, progress_length / path_length),
+                            information_gain=_public_route_progress_gain(
+                                cluster_gain=gain,
+                                progress_length_m=progress_length,
+                                route_length_m=path_length,
+                            ),
                             traversal_risk=risk,
                             route_lengths_m=tuple(
                                 progress_length if index == agent_index else None
@@ -4456,7 +5043,7 @@ def _select(
     marl_ipp_source_root: Path,
     split_manifest_sha256: str,
     planned_qd_selector: PlannedQDSelector | None = None,
-    realised_qd_selector: ReceiptGroundedQDSelector | None = None,
+    realised_qd_selector: OutcomeGroundedQDSelector | None = None,
     public_exploration_need: PublicExplorationNeed | None = None,
     qd_calibration_mode: str | None = None,
 ) -> tuple[CandidateFragmentManifest, dict[str, Any]]:
@@ -4611,8 +5198,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="append",
         default=None,
         help=(
-            "One completed train-partition P07 receipt record. Repeat this option until the "
-            "same-fleet history has at least twelve executed receipts across two scenes."
+            "One completed train-partition P07 outcome record. Repeat this option until the "
+            "same-fleet history has at least twelve executed outcomes across two scenes."
         ),
     )
     parser.add_argument(
@@ -4643,7 +5230,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument("--action-budget-s", type=float, default=40.0)
-    parser.add_argument("--receipt-time-tolerance-s", type=float, default=0.25)
+    parser.add_argument("--outcome-time-tolerance-s", type=float, default=0.25)
     parser.add_argument("--arrival-tolerance-m", type=float, default=0.10)
     parser.add_argument(
         "--controller-id",
@@ -4655,7 +5242,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=cf2x.CF2X_DEFAULT_CONTROLLER_ID,
         help=(
             "Shared trajectory tracker. Bitcraze Lee requires a timing calibration with "
-            "the same execution profile before it can produce training or formal receipts."
+            "the same execution profile before it can produce training or formal outcomes."
         ),
     )
     parser.add_argument("--physics-dt-s", type=float, default=1.0 / 120.0)
@@ -4758,7 +5345,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         or args.action_budget_s <= 0.0
         or args.physics_dt_s <= 0.0
         or args.arrival_tolerance_m <= 0.0
-        or args.receipt_time_tolerance_s < 0.0
+        or args.outcome_time_tolerance_s < 0.0
     ):
         raise ValueError("invalid P07 online exploration budget or controller argument")
     # The multirotor actuator samples its physical response constants from
@@ -4795,11 +5382,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise ValueError("QD replay calibration requires record purpose qd_calibration")
     if args.record_purpose == "qd_calibration" and not qd_calibration:
         raise ValueError("record purpose qd_calibration requires strategy qd_calibration")
-    if args.record_purpose == "train_receipt" and (
+    if args.record_purpose == "train_outcome" and (
         args.split != "train" or qd_calibration or timeout_probe
     ):
         raise ValueError(
-            "train receipts require the train split and cannot be calibration or timeout probes"
+            "train outcomes require the train split and cannot be calibration or timeout probes"
         )
     if qd_calibration and args.qd_calibration_mode is None:
         raise ValueError("QD replay calibration requires --qd-calibration-mode")
@@ -4808,7 +5395,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     if (qd_strategy or qd_calibration) and args.candidate_limit < 6:
         raise ValueError("QD mechanism runs require at least six public candidates per decision")
     if qd_strategy and args.qd_history is None:
-        raise ValueError("planned/realised-QD requires a completed train receipt history")
+        raise ValueError("planned/realised-QD requires a completed train outcome history")
     if args.p0_start_eligibility_audit:
         if args.p0_start_candidate_ids is None:
             raise ValueError("P0 start eligibility audit requires four explicit start candidate IDs")
@@ -4888,7 +5475,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         fleet_size=fleet_size,
         physics_dt_s=args.physics_dt_s,
         arrival_tolerance_m=args.arrival_tolerance_m,
-        receipt_time_tolerance_s=args.receipt_time_tolerance_s,
+        outcome_time_tolerance_s=args.outcome_time_tolerance_s,
         controller_id=args.controller_id,
     )
     execution_profile_sha256 = canonical_sha256(execution_profile)
@@ -4903,7 +5490,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "action_budget_s": args.action_budget_s,
         "physics_dt_s": args.physics_dt_s,
         "arrival_tolerance_m": args.arrival_tolerance_m,
-        "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "outcome_time_tolerance_s": args.outcome_time_tolerance_s,
         "random_key": args.random_key,
     }
 
@@ -5142,6 +5729,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         execution_deadline_s: float | None = None,
         event_driven_action_completion: bool = True,
     ) -> Any:
+        observation_contract = load_exploration_observation_contract()
+        sensor_profile = observation_contract.payload["sensor_profile"]
+        range_directions = resolve_public_range_directions(
+            str(sensor_profile["ray_pattern"])
+        )
+        range_max_m = float(sensor_profile["maximum_range_m"])
         return cf2x.IsaacCF2XExecutionBackend(
             sim=sim,
             robot=robot,
@@ -5163,6 +5756,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             ),
             communication_update_hz=float(communication_contract.network["telemetry_update_hz"]),
             sparse_range_update_hz=profile.update_hz,
+            sparse_range_directions=range_directions,
+            sparse_range_max_m=range_max_m,
             communication_message_ttl_s=float(
                 communication_contract.message_policy["time_to_live_s"]
             ),
@@ -5225,7 +5820,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     total_oob_count = 0
     total_failed_fragments = 0
     total_executed_fragments = 0
-    receipt_hashes: list[str] = []
+    outcome_hashes: list[str] = []
     terminal_budget_tail: dict[str, object] | None = None
     realised_qd_archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
     realised_qd_descriptors: list[RealisedQDDescriptor] = []
@@ -5237,9 +5832,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     team_trajectory_diversity_audits: list[dict[str, Any]] = []
     observation_cooldown = _PublicObservationCooldown()
     planned_qd_selector: PlannedQDSelector | None = None
-    realised_qd_selector: ReceiptGroundedQDSelector | None = None
-    qd_history_summary: dict[str, Any] = {"mode": "none", "receipt_count": 0}
-    # Every selected candidate becomes one receipt-bound training transition.
+    realised_qd_selector: OutcomeGroundedQDSelector | None = None
+    qd_history_summary: dict[str, Any] = {"mode": "none", "outcome_count": 0}
+    # Every selected candidate becomes one outcome-bound training transition.
     # The same real transition may be replayed for multiple gradient updates;
     # no gradient step is allowed to manufacture a new PhysX interaction.
     decision_training_rows: list[dict[str, Any]] = []
@@ -5251,10 +5846,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             split_manifest_sha256=split_manifest_sha256,
         )
         qd_history_summary = {
-            "mode": "planned_intent" if args.strategy == "planned_qd" else "receipt_grounded",
+            "mode": "planned_intent" if args.strategy == "planned_qd" else "outcome_grounded",
             "paths": [str(path) for path in history_paths],
             "sha256s": [_sha256(path) for path in history_paths],
-            "receipt_count": len(history),
+            "outcome_count": len(history),
             "source_partition": "train",
             "source_scene_count": len({row[8] for row in history}),
             "train_descriptor_admission": train_descriptor_admission,
@@ -5272,7 +5867,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     source_id=f"trainhistory{history_index}",
                 )
         else:
-            realised_qd_selector = ReceiptGroundedQDSelector(
+            realised_qd_selector = OutcomeGroundedQDSelector(
                 realised_qd_archive,
                 utility_slack=QD_UTILITY_SLACK,
             )
@@ -5283,7 +5878,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 cost,
                 candidate_id,
                 manifest_hash,
-                receipt_hash,
+                outcome_hash,
                 _footprint,
                 _,
             ) in enumerate(history):
@@ -5291,12 +5886,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     Elite(
                         candidate_id=f"trainhistory{history_index}-{candidate_id}",
                         manifest_hash=manifest_hash,
-                        behavior_hash=receipt_hash,
+                        behavior_hash=outcome_hash,
                         realised_descriptor=descriptor.values,
                         quality=quality,
                         cost=cost,
                         feasible=True,
-                        source="hm3d-train-receipt-history",
+                        source="hm3d-train-outcome-history",
                     )
                 )
                 realised_qd_selector.observe_intent(
@@ -5304,18 +5899,18 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     descriptor,
                     public_quality=quality,
                     public_cost=cost,
-                    execution_receipt_sha256=receipt_hash,
+                    execution_outcome_sha256=outcome_hash,
                 )
     terminal_outcome = "budget_exhausted"
 
-    def absorb_receipts(
+    def absorb_outcomes(
         backend: Any,
         *,
         stage_id: str,
         timestamp_offset_s: float,
         communication_audit: dict[str, Any],
         integrate_into_belief: bool = True,
-    ) -> tuple[PublicRangeRayReceipt, ...]:
+    ) -> tuple[PublicRangeRayOutcome, ...]:
         nonlocal team_belief
         if communication_audit.get("passed") is not True:
             raise RuntimeError("undelivered range-map updates cannot enter the shared belief")
@@ -5329,34 +5924,34 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         ):
             raise RuntimeError("CF2X map-delivery evidence has invalid public senders")
         delivered_sender_ids = frozenset(sender_ids)
-        stage_receipts: list[PublicRangeRayReceipt] = []
-        for raw_receipt in backend.public_range_receipts:
-            if raw_receipt.agent_id not in delivered_sender_ids:
+        stage_outcomes: list[PublicRangeRayOutcome] = []
+        for raw_outcome in backend.public_range_outcomes:
+            if raw_outcome.agent_id not in delivered_sender_ids:
                 continue
             # Each isolated executor starts its local frame clock at zero.  The
             # stage prefix makes the physical observation identity unique in
             # the episode-level public belief without changing its content.
-            shifted = PublicRangeRayReceipt(
-                observation_id=f"{stage_id}-{raw_receipt.observation_id}",
-                agent_id=raw_receipt.agent_id,
-                timestamp_s=timestamp_offset_s + raw_receipt.timestamp_s,
-                origin_m=raw_receipt.origin_m,
-                endpoint_m=raw_receipt.endpoint_m,
-                hit_occupied=raw_receipt.hit_occupied,
+            shifted = PublicRangeRayOutcome(
+                observation_id=f"{stage_id}-{raw_outcome.observation_id}",
+                agent_id=raw_outcome.agent_id,
+                timestamp_s=timestamp_offset_s + raw_outcome.timestamp_s,
+                origin_m=raw_outcome.origin_m,
+                endpoint_m=raw_outcome.endpoint_m,
+                hit_occupied=raw_outcome.hit_occupied,
             )
-            stage_receipts.append(shifted)
+            stage_outcomes.append(shifted)
             if integrate_into_belief:
                 agent_beliefs[shifted.agent_id].integrate_ray(shifted)
         if integrate_into_belief:
             team_belief = SparseVoxelBelief(args.scene_id, "team", 0.25)
             for belief in agent_beliefs.values():
                 team_belief.merge_public(belief)
-        if not stage_receipts:
+        if not stage_outcomes:
             # A dropped segment delta is a valid communication outcome.  The
             # next decision receives no new map evidence, rather than silently
             # receiving raw rays that never entered the public fusion state.
             return ()
-        return tuple(stage_receipts)
+        return tuple(stage_outcomes)
 
     setup_wall_s = time.perf_counter() - runtime_wall_started
     bootstrap_wall_started = time.perf_counter()
@@ -5384,7 +5979,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         bootstrap_manifest,
         bootstrap_token,
         bootstrap_backend,
-        time_tolerance_s=args.receipt_time_tolerance_s,
+        time_tolerance_s=args.outcome_time_tolerance_s,
         command_path_tolerance_m=0.25,
     )
     bootstrap_communication = bootstrap_backend.engineering_diagnostics["communication"]
@@ -5399,14 +5994,14 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "public sparse-range bootstrap violates the frozen communication contract: "
             f"{json.dumps(bootstrap_communication_audit, sort_keys=True)}"
         )
-    latest_public_receipts = absorb_receipts(
+    latest_public_outcomes = absorb_outcomes(
         bootstrap_backend,
         stage_id="bootstrap",
         timestamp_offset_s=0.0,
         communication_audit=bootstrap_communication_audit,
     )
     bootstrap_elapsed_s = max(
-        (receipt.actual_end for receipt in bootstrap_ledger.receipts if receipt.executed),
+        (outcome.actual_end for outcome in bootstrap_ledger.outcomes if outcome.executed),
         default=bootstrap_duration_s,
     )
     if (
@@ -5436,7 +6031,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     total_oob_count += bootstrap_ledger.out_of_bounds_count
     total_failed_fragments += bootstrap_ledger.failed_fragment_count
     total_executed_fragments += bootstrap_ledger.executed_fragment_count
-    receipt_hashes.extend(receipt.digest for receipt in bootstrap_ledger.receipts)
+    outcome_hashes.extend(outcome.digest for outcome in bootstrap_ledger.outcomes)
     samples.append(
         _metric_sample(
             timestamp_s=elapsed_s,
@@ -5450,7 +6045,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     bootstrap = {
         "manifest_hash": bootstrap_manifest.manifest_hash,
         "public_observation_frame_count": len(bootstrap_backend.public_range_frames),
-        "public_range_ray_count": len(latest_public_receipts),
+        "public_range_ray_count": len(latest_public_outcomes),
         "elapsed_physics_s": elapsed_s,
         "execution": bootstrap_ledger.to_public_dict(),
     }
@@ -5471,12 +6066,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     decision_index = 0
     # Per-agent, in-memory recovery history. It is intentionally absent from
     # SparseVoxelBelief: a successful physical path is a guarded execution
-    # receipt, not a new public FREE observation.
-    backtrack_history_by_agent: dict[str, list[_ReceiptBacktrackRoute]] = {
+    # outcome, not a new public FREE observation.
+    backtrack_history_by_agent: dict[str, list[_OutcomeBacktrackRoute]] = {
         f"uav{index}": [] for index in range(fleet_size)
     }
-    receipt_backtrack_audit: list[dict[str, object]] = []
-    # Reservations retain only public task association plus successful receipt
+    outcome_backtrack_audit: list[dict[str, object]] = []
+    # Reservations retain only public task association plus successful outcome
     # provenance. They never retain a stale manifest as an executable action.
     task_reservations_by_agent: dict[str, PublicTaskReservation] = {}
     task_reservation_audit: list[dict[str, object]] = []
@@ -5498,7 +6093,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # Fragment timestamps are local to one action token.  The episode
         # clock is retained in the public remaining-budget field and in the
         # worker record; passing its non-zero value into the executor would
-        # compare a local PhysX receipt against a previous round's timestamp.
+        # compare a local PhysX outcome against a previous round's timestamp.
         decision_context = replace(
             root_context,
             decision_id=f"decision{decision_index}",
@@ -5512,7 +6107,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # observation dwell.  The remaining episode budget is only a hard
         # physical deadline, never a fixed idle window.
         decision_duration_s = args.action_budget_s - elapsed_s
-        reachable_path_length_m = receipt_calibrated_path_length_budget_m(
+        reachable_path_length_m = outcome_calibrated_path_length_budget_m(
             decision_duration_s=decision_duration_s,
             observe_dwell_s=observation_dwell_s,
             transit_timing_model=transit_timing,
@@ -5525,9 +6120,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         if effective_frontier_step_m < 0.25:
             if decision_duration_s < observation_dwell_s:
                 # There is no legal observation left in this physical
-                # remainder.  End at the last executed receipt and let the
+                # remainder.  End at the last executed outcome and let the
                 # fixed-horizon metric carry its coverage forward; do not
-                # manufacture a dwell receipt merely to reach the deadline.
+                # manufacture a dwell outcome merely to reach the deadline.
                 terminal_budget_tail = _unexecuted_budget_tail_record(
                     duration_s=decision_duration_s,
                     observe_dwell_s=observation_dwell_s,
@@ -5573,7 +6168,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 tail_manifest,
                 tail_token,
                 tail_backend,
-                time_tolerance_s=args.receipt_time_tolerance_s,
+                time_tolerance_s=args.outcome_time_tolerance_s,
                 command_path_tolerance_m=0.25,
             )
             tail_communication = tail_backend.engineering_diagnostics["communication"]
@@ -5586,14 +6181,14 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             )
             if tail_communication_audit["passed"] is not True:
                 raise RuntimeError("CF2X budget tail violates the frozen communication contract")
-            absorb_receipts(
+            absorb_outcomes(
                 tail_backend,
                 stage_id="budget_tail",
                 timestamp_offset_s=elapsed_s,
                 communication_audit=tail_communication_audit,
             )
             tail_elapsed_s = max(
-                (receipt.actual_end for receipt in tail_ledger.receipts if receipt.executed),
+                (outcome.actual_end for outcome in tail_ledger.outcomes if outcome.executed),
                 default=0.0,
             )
             if (
@@ -5637,7 +6232,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             total_oob_count += tail_ledger.out_of_bounds_count
             total_failed_fragments += tail_ledger.failed_fragment_count
             total_executed_fragments += tail_ledger.executed_fragment_count
-            receipt_hashes.extend(receipt.digest for receipt in tail_ledger.receipts)
+            outcome_hashes.extend(outcome.digest for outcome in tail_ledger.outcomes)
             terminal_budget_tail = {
                 "manifest_hash": tail_manifest.manifest_hash,
                 "elapsed_physics_s": tail_elapsed_s,
@@ -5659,7 +6254,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # The public belief is immutable while this decision's candidate pool is
         # constructed. Share one component diagnostic cache across frontier
         # generation and any later public-route fallback guards, then discard it
-        # before the next receipt changes the belief.
+        # before the next outcome changes the belief.
         public_reachability_cache = _PublicFreeReachabilityCache(team_belief)
         public_frontiers = _public_frontiers_from_belief(
             current_positions,
@@ -5695,25 +6290,25 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "matching_frontier_ids": [],
                 }
             )
-        receipt_backtrack_routes: dict[
+        outcome_backtrack_routes: dict[
             tuple[str, tuple[float, float, float]],
-            tuple[_ReceiptBacktrackRoute, tuple[tuple[float, float, float], ...]],
+            tuple[_OutcomeBacktrackRoute, tuple[tuple[float, float, float], ...]],
         ] = {}
-        receipt_backtrack_offers: list[dict[str, object]] = []
+        outcome_backtrack_offers: list[dict[str, object]] = []
         ordinary_endpoints = tuple(frontier.position_m for frontier in public_frontiers)
         for agent_index, current_position_m in enumerate(current_positions):
             agent_id = f"uav{agent_index}"
             history = backtrack_history_by_agent[agent_id]
             if not history:
                 continue
-            candidate = _receipt_backtrack_frontier(
+            candidate = _outcome_backtrack_frontier(
                 current_position_m=current_position_m,
                 route=history[-1],
                 arrival_tolerance_m=args.arrival_tolerance_m,
                 occupied_endpoints_m=ordinary_endpoints,
             )
             if candidate is None:
-                receipt_backtrack_offers.append(
+                outcome_backtrack_offers.append(
                     {
                         "agent_id": agent_id,
                         "route_id": history[-1].route_id,
@@ -5724,14 +6319,14 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 continue
             frontier, reverse_path_m = candidate
             public_frontiers = (*public_frontiers, frontier)
-            receipt_backtrack_routes[(agent_id, frontier.position_m)] = (history[-1], reverse_path_m)
-            receipt_backtrack_offers.append(
+            outcome_backtrack_routes[(agent_id, frontier.position_m)] = (history[-1], reverse_path_m)
+            outcome_backtrack_offers.append(
                 {
                     "agent_id": agent_id,
                     "route_id": history[-1].route_id,
                     "available": True,
                     "source_decision_id": history[-1].source_decision_id,
-                    "source_transit_receipt_sha256": history[-1].source_transit_receipt_sha256,
+                    "source_transit_outcome_sha256": history[-1].source_transit_outcome_sha256,
                     "path_length_m": _path_length_m(reverse_path_m),
                 }
             )
@@ -5759,6 +6354,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             tuple[str, tuple[tuple[float, float, float], ...]],
             tuple[Any, dict[str, object]],
         ] = {}
+        exact_clearance_grid_rescue_budget = {
+            "remaining": EXACT_CLEARANCE_GRID_RESCUE_MAX_PATHS_PER_DECISION
+        }
         route_guard_records: list[dict[str, object]] = []
         route_guard_timing = {"unique_wall_s": 0.0, "unique_query_count": 0}
         joint_guard_timing = {"wall_s": 0.0, "call_count": 0}
@@ -5786,10 +6384,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             records: list[dict[str, object]] = route_guard_records,
             timing: dict[str, float | int] = route_guard_timing,
             maximum_path_length_m: float = effective_frontier_step_m,
-            receipt_backtracks: dict[
+            outcome_backtracks: dict[
                 tuple[str, tuple[float, float, float]],
-                tuple[_ReceiptBacktrackRoute, tuple[tuple[float, float, float], ...]],
-            ] = receipt_backtrack_routes,
+                tuple[_OutcomeBacktrackRoute, tuple[tuple[float, float, float], ...]],
+            ] = outcome_backtrack_routes,
             access_path_authority: dict[
                 tuple[str, tuple[tuple[float, float, float], ...]], str
             ] = public_access_path_authority,
@@ -5802,15 +6400,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 public_route_status: str | None = None
                 public_access_frontier_id: str | None = None
                 recovery_audit: dict[str, object] = {}
+                terminal_pullback: dict[str, object] | None = None
                 requested_path = path
+                public_path_result: _PublicFreePathResult | None = None
                 try:
                     if len(path) >= 2 and math.dist(path[0], path[-1]) > 1.0e-9:
-                        recovery = receipt_backtracks.get((agent_id, path[-1]))
+                        recovery = outcome_backtracks.get((agent_id, path[-1]))
                         if recovery is not None:
                             source_route, reverse_path_m = recovery
                             requested_path = reverse_path_m
-                            public_route_status = "receipt_backtrack"
-                            clearance_reuse = _receipt_backtrack_clearance_reuse_audit(
+                            public_route_status = "outcome_backtrack"
+                            clearance_reuse = _outcome_backtrack_clearance_reuse_audit(
                                 current_position_m=path[0],
                                 route=source_route,
                                 requested_path_m=requested_path,
@@ -5850,7 +6450,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                     guarded = GuardedPath(
                                         False,
                                         requested_path,
-                                        reason="receipt_backtrack_connector_blocked",
+                                        reason="outcome_backtrack_connector_blocked",
                                     )
                                 else:
                                     guarded = cf2x._admit_trackable_path(
@@ -5859,12 +6459,12 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                         bounds_max,
                                     )
                             recovery_audit = {
-                                "route_authority": "receipt_backtrack_source_clearance_reuse",
+                                "route_authority": "outcome_backtrack_source_clearance_reuse",
                                 "backtrack_route_id": source_route.route_id,
                                 "source_decision_id": source_route.source_decision_id,
                                 "source_manifest_hash": source_route.source_manifest_hash,
-                                "source_transit_receipt_sha256": (
-                                    source_route.source_transit_receipt_sha256
+                                "source_transit_outcome_sha256": (
+                                    source_route.source_transit_outcome_sha256
                                 ),
                                 "source_path_sha256": canonical_sha256(source_route.path_m),
                                 "route_consumption_count": 1,
@@ -5937,6 +6537,40 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                             hit_events.append,
                             allow_public_reroute=False,
                         )
+                    if (
+                        not guarded.legal
+                        and guarded.reason == "insufficient_continuous_collision_clearance"
+                        and public_route_status not in {"outcome_backtrack", None}
+                        and len(requested_path) >= 2
+                    ):
+                        pullback_guarded, terminal_pullback = (
+                            _terminal_clearance_pullback_guarded_path(
+                                team_belief,
+                                scene_query,
+                                clearance_oracle,
+                                agent_id,
+                                requested_path,
+                                bounds_min,
+                                bounds_max,
+                                voxel_keys=(
+                                    public_path_result.voxel_keys
+                                    if public_path_result is not None
+                                    and public_path_result.path_m is not None
+                                    else None
+                                ),
+                                exact_clearance_grid_rescue_budget=exact_clearance_grid_rescue_budget,
+                                diagnostic_sink=hit_events.append,
+                            )
+                        )
+                        if pullback_guarded is not None:
+                            guarded = pullback_guarded
+                            public_route_status = (
+                                "exact_clearance_grid_route"
+                                if terminal_pullback is not None
+                                and terminal_pullback.get("pullback_source")
+                                == "exact_clearance_grid_route"
+                                else "terminal_clearance_pullback"
+                            )
                 finally:
                     timing["unique_wall_s"] += time.perf_counter() - query_wall_started
                     timing["unique_query_count"] += 1
@@ -5946,6 +6580,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     guarded=guarded,
                     events=hit_events,
                     public_route_status=public_route_status,
+                    terminal_pullback=terminal_pullback,
                 )
                 base_record.update(recovery_audit)
                 base_record["public_access_frontier_id"] = public_access_frontier_id
@@ -6124,6 +6759,42 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             transit_by_agent = {fragment.agent_id: fragment for fragment in transit_fragments}
             traffic_reservation_rows: list[dict[str, object]] = []
             unauthorized_route_tube_pairs: list[dict[str, object]] = []
+
+            def _traffic_reservation_chain_reaches(
+                delayed_agent_id: str, predecessor_agent_id: str
+            ) -> tuple[bool, list[str]]:
+                visited: set[str] = set()
+                chain: list[str] = [delayed_agent_id]
+                current = delayed_agent_id
+                while current != predecessor_agent_id:
+                    if current in visited:
+                        return False, []
+                    visited.add(current)
+                    features = dict(
+                        transit_by_agent[current].type_signature.public_features
+                    )
+                    direct_predecessor = str(
+                        features.get("traffic_reservation_predecessor_agent_id", "")
+                    )
+                    delay_s = float(features.get("traffic_reservation_delay_s", 0.0))
+                    if (
+                        delay_s <= 0.0
+                        or direct_predecessor not in transit_by_agent
+                        or direct_predecessor == current
+                    ):
+                        return False, []
+                    current_transit = transit_by_agent[current]
+                    predecessor_transit = transit_by_agent[direct_predecessor]
+                    if (
+                        current_transit.planned_start + 1.0e-9
+                        < predecessor_transit.planned_end
+                        + cf2x.TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S
+                    ):
+                        return False, []
+                    current = direct_predecessor
+                    chain.append(current)
+                return True, chain
+
             for left_index, left_route in enumerate(transit_routes):
                 for right_route in transit_routes[left_index + 1 :]:
                     pair_assessment = assess_route_tube_separation(
@@ -6137,6 +6808,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     left_features = dict(left_fragment.type_signature.public_features)
                     right_features = dict(right_fragment.type_signature.public_features)
                     serialized = False
+                    serialization_chain: list[str] = []
                     for delayed_fragment, predecessor_fragment in (
                         (left_fragment, right_fragment),
                         (right_fragment, left_fragment),
@@ -6146,31 +6818,49 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                         predecessor_agent_id = str(
                             features.get("traffic_reservation_predecessor_agent_id", "")
                         )
-                        if delay_s <= 0.0 or predecessor_agent_id != predecessor_fragment.agent_id:
+                        if delay_s <= 0.0:
                             continue
-                        scheduled_after_predecessor = (
-                            delayed_fragment.planned_start + 1.0e-9
-                            >= predecessor_fragment.planned_end
-                            + cf2x.TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S
-                        )
                         declared_delay_matches_window = math.isclose(
                             delay_s,
                             delayed_fragment.planned_start - decision_start_s,
                             abs_tol=1.0e-9,
                         )
-                        if scheduled_after_predecessor and declared_delay_matches_window:
-                            serialized = True
-                            traffic_reservation_rows.append(
-                                {
-                                    "delayed_agent_id": delayed_fragment.agent_id,
-                                    "predecessor_agent_id": predecessor_fragment.agent_id,
-                                    "planned_delay_s": delay_s,
-                                    "predecessor_planned_end_s": predecessor_fragment.planned_end,
-                                    "delayed_planned_start_s": delayed_fragment.planned_start,
-                                    "pair_route_tube_assessment": pair_assessment.to_public_dict(),
-                                }
+                        if not declared_delay_matches_window:
+                            continue
+                        if predecessor_agent_id == predecessor_fragment.agent_id:
+                            scheduled_after_predecessor = (
+                                delayed_fragment.planned_start + 1.0e-9
+                                >= predecessor_fragment.planned_end
+                                + cf2x.TRAFFIC_RESERVATION_MINIMUM_RELEASE_MARGIN_S
                             )
-                            break
+                            if not scheduled_after_predecessor:
+                                continue
+                            serialized = True
+                            serialization_chain = [
+                                delayed_fragment.agent_id,
+                                predecessor_fragment.agent_id,
+                            ]
+                        else:
+                            chain_ok, reached_chain = _traffic_reservation_chain_reaches(
+                                delayed_fragment.agent_id,
+                                predecessor_fragment.agent_id,
+                            )
+                            if not chain_ok:
+                                continue
+                            serialized = True
+                            serialization_chain = reached_chain
+                        traffic_reservation_rows.append(
+                            {
+                                "delayed_agent_id": delayed_fragment.agent_id,
+                                "predecessor_agent_id": predecessor_fragment.agent_id,
+                                "planned_delay_s": delay_s,
+                                "predecessor_planned_end_s": predecessor_fragment.planned_end,
+                                "delayed_planned_start_s": delayed_fragment.planned_start,
+                                "serialization_chain": serialization_chain,
+                                "pair_route_tube_assessment": pair_assessment.to_public_dict(),
+                            }
+                        )
+                        break
                     if not serialized:
                         unauthorized_route_tube_pairs.append(
                             {
@@ -6367,6 +7057,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     candidate_limit=args.candidate_limit,
                     joint_guard=joint_guard,
                     minimum_feasible_candidates=(cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
+                    minimum_multi_agent_route_candidates=1,
                     include_route_extreme=not args.disable_route_extreme,
                 )
             )
@@ -6475,7 +7166,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "elapsed_physics_s": bootstrap_elapsed_s,
                     "execution": bootstrap_ledger.to_public_dict(),
                     "public_observation_frame_count": len(bootstrap_backend.public_range_frames),
-                    "public_range_ray_count": len(latest_public_receipts),
+                    "public_range_ray_count": len(latest_public_outcomes),
                 },
                 "bootstrap_communication_contract_audit": bootstrap_communication_audit,
                 "first_pool": {
@@ -6635,7 +7326,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             selected,
             token,
             backend,
-            time_tolerance_s=args.receipt_time_tolerance_s,
+            time_tolerance_s=args.outcome_time_tolerance_s,
             command_path_tolerance_m=0.25,
             replay_exclusion_reason=(
                 "COLLISION_AVOIDANCE_RECOVERY"
@@ -6728,7 +7419,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         round_start_s = elapsed_s
         public_free_before = team_belief.observed_free_count
         public_free_keys_before = frozenset(team_belief.free_keys())
-        latest_public_receipts = absorb_receipts(
+        latest_public_outcomes = absorb_outcomes(
             backend,
             stage_id=f"decision{decision_index}",
             timestamp_offset_s=round_start_s,
@@ -6738,35 +7429,35 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         applied_paths: dict[str, list[tuple[float, float, float]]] = {
             f"uav{index}": [current_positions[index]] for index in range(fleet_size)
         }
-        for receipt in ledger.receipts:
-            applied = receipt.applied_fragment
-            if not receipt.executed or applied is None:
+        for outcome in ledger.outcomes:
+            applied = outcome.applied_fragment
+            if not outcome.executed or applied is None:
                 continue
-            applied_paths[receipt.agent_id].extend(tuple(point) for point in applied.path)
-        candidate_descriptor_features = receipt_qd_feature_vector_from_public_receipts(
+            applied_paths[outcome.agent_id].extend(tuple(point) for point in applied.path)
+        candidate_descriptor_features = outcome_qd_feature_vector_from_public_outcomes(
             scene_id=args.scene_id,
             agent_ids=tuple(applied_paths),
             applied_paths_by_agent=applied_paths,
-            range_receipts=latest_public_receipts,
+            range_outcomes=latest_public_outcomes,
             resolution_m=0.25,
             spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
         )
         # v4 remains the currently proposed family.  The full pre-registered
-        # feature vector is also bound into each receipt so train-only
+        # feature vector is also bound into each outcome so train-only
         # calibration can reject v4 if a less redundant three-axis family is
         # stronger.  Validation never chooses this family.
-        descriptor = realised_descriptor_from_public_receipts(
+        descriptor = realised_descriptor_from_public_outcomes(
             scene_id=args.scene_id,
             agent_ids=tuple(applied_paths),
             applied_paths_by_agent=applied_paths,
-            range_receipts=latest_public_receipts,
+            range_outcomes=latest_public_outcomes,
             resolution_m=0.25,
             spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
         )
-        workload_balance = public_observation_workload_balance_from_range_receipts(
+        workload_balance = public_observation_workload_balance_from_range_outcomes(
             scene_id=args.scene_id,
             agent_ids=tuple(applied_paths),
-            range_receipts=latest_public_receipts,
+            range_outcomes=latest_public_outcomes,
             resolution_m=0.25,
         )
         # FREE is intentionally revisable: a later occupied observation wins
@@ -6819,13 +7510,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             for row in execution_calibration["agents"]
             if isinstance(row, dict) and isinstance(row.get("agent_id"), str)
         }
-        transit_receipts = {
-            receipt.agent_id: receipt
-            for receipt in ledger.receipts
+        transit_outcomes = {
+            outcome.agent_id: outcome
+            for outcome in ledger.outcomes
             if (
-                receipt.executed
-                and receipt.applied_fragment is not None
-                and receipt.applied_fragment.type_signature.fragment_type == "transit"
+                outcome.executed
+                and outcome.applied_fragment is not None
+                and outcome.applied_fragment.type_signature.fragment_type == "transit"
             )
         }
         selected_backtrack_agent_ids: list[str] = []
@@ -6836,7 +7527,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             role = features.get("assignment_role")
             viewpoint_kind = features.get("viewpoint_kind")
             agent_row = agent_execution.get(agent_id)
-            transit_receipt = transit_receipts.get(agent_id)
+            transit_outcome = transit_outcomes.get(agent_id)
             if not isinstance(agent_row, dict):
                 raise RuntimeError("selected transit is missing per-agent execution evidence")
             transit_safe_and_complete = (
@@ -6873,7 +7564,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 and role == "explore"
                 and viewpoint_kind in {"observation", "route_progress"}
                 and transit_safe_and_complete
-                and transit_receipt is not None
+                and transit_outcome is not None
             ):
                 if not is_non_alias_exploration_path(fragment.path):
                     raise RuntimeError("completed exploration transit aliases its settled endpoint")
@@ -6892,7 +7583,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     agent_id=agent_id,
                     source_decision_id=decision_context.decision_id,
                     source_manifest_hash=selected.manifest_hash,
-                    source_transit_receipt_sha256=transit_receipt.digest,
+                    source_transit_outcome_sha256=transit_outcome.digest,
                     public_path_m=fragment.path,
                     task_anchor_m=source_frontier.task_anchor_m,
                     task_normal_unit=source_frontier.task_normal_unit,
@@ -6931,7 +7622,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                 "execution_or_safety_failure"
                                 if not execution_complete or not transit_safe_and_complete
                                 else (
-                                    "selected_receipt_backtrack"
+                                    "selected_outcome_backtrack"
                                     if role == "backtrack"
                                     else (
                                         "selected_hold"
@@ -6947,7 +7638,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             task_reservation_outcomes.append(reservation_outcome)
             if role == "backtrack":
                 selected_backtrack_agent_ids.append(agent_id)
-                recovery = receipt_backtrack_routes.get((agent_id, tuple(fragment.path[-1])))
+                recovery = outcome_backtrack_routes.get((agent_id, tuple(fragment.path[-1])))
                 if recovery is None and selected_is_collision_avoidance_recovery:
                     backtrack_outcomes.append(
                         {
@@ -6962,13 +7653,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     )
                     continue
                 if recovery is None:
-                    raise RuntimeError("selected receipt backtrack omits its route authority")
+                    raise RuntimeError("selected outcome backtrack omits its route authority")
                 source_route, _ = recovery
                 consumed = False
                 if transit_safe_and_complete:
                     history = backtrack_history_by_agent[agent_id]
                     if not history or history[-1].route_id != source_route.route_id:
-                        raise RuntimeError("selected receipt backtrack is not the current owned history")
+                        raise RuntimeError("selected outcome backtrack is not the current owned history")
                     history.pop()
                     consumed = True
                 backtrack_outcomes.append(
@@ -6982,13 +7673,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     }
                 )
                 continue
-            if role != "explore" or not transit_safe_and_complete or transit_receipt is None:
+            if role != "explore" or not transit_safe_and_complete or transit_outcome is None:
                 continue
             if _path_length_m(fragment.path) + 1.0e-9 < MINIMUM_MEANINGFUL_EXPLORATION_PATH_M:
                 continue
-            source_path = tuple(tuple(point) for point in transit_receipt.applied_fragment.path)
+            source_path = tuple(tuple(point) for point in transit_outcome.applied_fragment.path)
             if _path_length_m(source_path) + 1.0e-9 < MINIMUM_MEANINGFUL_EXPLORATION_PATH_M:
-                raise RuntimeError("completed exploration receipt violates the shared movement floor")
+                raise RuntimeError("completed exploration outcome violates the shared movement floor")
             source_minimum_clearance = agent_row.get("minimum_static_mesh_clearance_m")
             source_required_clearance = agent_row.get("static_clearance_contract_required_m")
             if (
@@ -7002,19 +7693,19 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 or float(source_minimum_clearance) + 1.0e-9 < float(source_required_clearance)
             ):
                 # A completed path without a measured static-clearance margin
-                # remains a valid exploration receipt, but cannot authorize a
+                # remains a valid exploration outcome, but cannot authorize a
                 # future source-clearance-backed recovery.
                 continue
             backtrack_history_by_agent[agent_id] = [
-                _ReceiptBacktrackRoute(
+                _OutcomeBacktrackRoute(
                     route_id=(
                         f"{decision_context.decision_id}-{agent_id}-"
-                        f"{transit_receipt.digest[:12]}"
+                        f"{transit_outcome.digest[:12]}"
                     ),
                     agent_id=agent_id,
                     source_decision_id=decision_context.decision_id,
                     source_manifest_hash=selected.manifest_hash,
-                    source_transit_receipt_sha256=transit_receipt.digest,
+                    source_transit_outcome_sha256=transit_outcome.digest,
                     source_minimum_static_mesh_clearance_m=float(source_minimum_clearance),
                     source_static_clearance_contract_required_m=float(source_required_clearance),
                     path_m=source_path,
@@ -7051,10 +7742,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 },
             }
         )
-        receipt_backtrack_audit.append(
+        outcome_backtrack_audit.append(
             {
                 "decision_id": decision_context.decision_id,
-                "offers": receipt_backtrack_offers,
+                "offers": outcome_backtrack_offers,
                 "selected_agent_ids": selected_backtrack_agent_ids,
                 "outcomes": backtrack_outcomes,
                 "retained_route_ids_by_agent": {
@@ -7077,7 +7768,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         elif timeout_probe:
             qd_exclusion_reasons = ["CALIBRATION_TIMEOUT_PROBE"]
         elif selected_backtrack_agent_ids:
-            qd_exclusion_reasons = ["RECEIPT_BACKTRACK_RECOVERY"]
+            qd_exclusion_reasons = ["OUTCOME_BACKTRACK_RECOVERY"]
         elif qd_feasible or not execution_complete:
             qd_exclusion_reasons = []
         elif stationarity_supervision["status"] != "STATIONARITY_SUPERVISION_ADMITTED":
@@ -7089,7 +7780,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         behavior_hash = canonical_sha256(
             {
                 "selected_manifest_hash": selected.manifest_hash,
-                "receipt_hashes": [receipt.digest for receipt in ledger.receipts],
+                "outcome_hashes": [outcome.digest for outcome in ledger.outcomes],
                 "descriptor": descriptor.to_dict(),
                 "candidate_descriptor_features": candidate_descriptor_features.to_dict(),
                 "public_new_free_footprint": sorted(public_new_free_footprint),
@@ -7118,7 +7809,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 realised_alignment - predicted_alignment
             )
         if selected_is_collision_avoidance_recovery:
-            # A recovery receipt is physically important, but it is not a
+            # A recovery outcome is physically important, but it is not a
             # realised exploration mode.  In particular, do not update the
             # selector's intent predictor or archive from an escape motion.
             admission = AdmissionDecision(
@@ -7131,17 +7822,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         elif realised_qd_selector is not None:
             # The realised-QD selector owns the online archive update.  Keeping
             # this in one method prevents a predictor-only history from being
-            # mistaken for a populated receipt-grounded repertoire.
+            # mistaken for a populated outcome-grounded repertoire.
             admission = realised_qd_selector.observe(
                 selected,
                 descriptor,
                 public_quality=public_free_delta_m3,
                 public_cost=ledger.total_energy_used_j,
-                execution_receipt_sha256=behavior_hash,
+                execution_outcome_sha256=behavior_hash,
                 execution_feasible=qd_feasible,
             )
         else:
-            # Non-QD branches still emit comparable receipt diagnostics, but
+            # Non-QD branches still emit comparable outcome diagnostics, but
             # they never consult this archive to choose an action.
             admission = realised_qd_archive.add_or_update(
                 Elite(
@@ -7158,7 +7849,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         realised_qd_record = {
             "candidate_id": selected.candidate_id,
             "candidate_manifest_sha256": selected.manifest_hash,
-            "execution_receipt_sha256": behavior_hash,
+            "execution_outcome_sha256": behavior_hash,
             "executed": execution_complete,
             "public_candidate_intent": list(selected.planned_descriptor),
             "descriptor": descriptor.to_dict(),
@@ -7176,7 +7867,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 [list(key) for key in sorted(public_new_free_footprint)]
             ),
             "public_new_free_volume_m3": public_free_delta_m3,
-            "quality_source": "public_sparse_range_receipts",
+            "quality_source": "public_sparse_range_outcomes",
             "cost_energy_j": ledger.total_energy_used_j,
             "feasible": qd_feasible,
             "collision_avoidance_recovery": recovery_execution_audit,
@@ -7194,7 +7885,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             realised_qd_descriptors.append(descriptor)
             realised_qd_intents.append(tuple(selected.planned_descriptor))
             realised_qd_footprints.append(tuple(sorted(public_new_free_footprint)))
-        round_elapsed_s = max((receipt.actual_end for receipt in ledger.receipts), default=0.0)
+        round_elapsed_s = max((outcome.actual_end for outcome in ledger.outcomes), default=0.0)
         if round_elapsed_s <= 0.0:
             raise RuntimeError("CF2X round has no positive physical duration")
         elapsed_s = min(args.action_budget_s, round_start_s + round_elapsed_s)
@@ -7300,7 +7991,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                         and frontier.viewpoint_kind == "route_progress"
                         for frontier in state.frontiers
                     ),
-                    "receipt_backtrack_offers": receipt_backtrack_offers,
+                    "outcome_backtrack_offers": outcome_backtrack_offers,
                     "task_reservation_count": len(state.task_reservations),
                     "task_reservation_source_decision_ids": [
                         reservation.source_decision_id
@@ -7368,13 +8059,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "execution": execution,
                 "execution_calibration": execution_calibration,
                 "stationarity_supervision": stationarity_supervision,
-                "receipt_backtrack": receipt_backtrack_audit[-1],
+                "outcome_backtrack": outcome_backtrack_audit[-1],
                 "task_reservation": task_reservation_audit[-1],
                 "collision_avoidance_recovery": recovery_execution_audit,
                 "empty_observation_cooldown_update": cooldown_update,
                 "team_trajectory_diversity": decision_team_diversity,
                 "source_observation_frame_count": len(backend.public_range_frames),
-                "source_range_ray_count": len(backend.public_range_receipts),
+                "source_range_ray_count": len(backend.public_range_outcomes),
                 "realised_qd": realised_qd_record,
                 "public_belief_sha256_after": team_belief.content_sha256,
                 "metric_explored_free_flight_volume_auc_time_contribution": (
@@ -7428,9 +8119,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         total_oob_count += ledger.out_of_bounds_count
         total_failed_fragments += ledger.failed_fragment_count
         total_executed_fragments += ledger.executed_fragment_count
-        receipt_hashes.extend(receipt.digest for receipt in ledger.receipts)
+        outcome_hashes.extend(outcome.digest for outcome in ledger.outcomes)
         if not execution_complete:
-            # A receipt-backed safety failure remains a scored episode.  The
+            # A outcome-backed safety failure remains a scored episode.  The
             # metric keeps its observed volume constant through the frozen T.
             terminal_outcome = "executed_terminal_safety_failure"
             break
@@ -7443,7 +8134,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         decision_index += 1
 
     if terminal_outcome != "budget_exhausted" and not decisions:
-        raise RuntimeError("P07 terminal outcome has no executed decision receipt")
+        raise RuntimeError("P07 terminal outcome has no executed decision outcome")
     action_budget_utilization = elapsed_s / args.action_budget_s
     if (
         terminal_outcome == "budget_exhausted"
@@ -7501,7 +8192,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     ):
         raise RuntimeError("decision metric contributions do not add up to the frozen episode AUC")
     realised_qd_audit = audit_realised_qd_richness(realised_qd_descriptors)
-    intent_receipt_alignment = audit_intent_realised_alignment(
+    intent_outcome_alignment = audit_intent_realised_alignment(
         realised_qd_intents,
         realised_qd_descriptors,
     )
@@ -7561,8 +8252,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         * (len(decisions) + 1 + int(terminal_budget_tail is not None)),
         "terminal_outcome": terminal_outcome,
         "terminal_budget_tail": terminal_budget_tail,
-        "receipt_count": len(receipt_hashes),
-        "receipt_hashes": receipt_hashes,
+        "outcome_count": len(outcome_hashes),
+        "outcome_hashes": outcome_hashes,
         "total_energy_used_j": total_energy_j,
     }
     execution_status, execution_status_reason = _classify_execution_status(
@@ -7570,7 +8261,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         failed_fragment_count=total_failed_fragments,
     )
     training_transitions: dict[str, Any] = {}
-    if args.record_purpose == "train_receipt":
+    if args.record_purpose == "train_outcome":
         single_rl_rows: list[dict[str, object]] = []
         marl_ipp_rows: list[dict[str, object]] = []
         for index, transition_row in enumerate(decision_training_rows):
@@ -7581,7 +8272,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             # A frozen episode horizon is a truncation, not a task or safety
             # terminal.  The legacy ``done`` flag collapsed these cases and
             # made a successful budget-exhausted rollout indistinguishable
-            # from a receipt-backed safety stop.
+            # from a outcome-backed safety stop.
             terminated = (
                 is_final_transition and terminal_outcome == "executed_terminal_safety_failure"
             )
@@ -7640,7 +8331,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         ),
         "calibration_only_timeout_probe": timeout_probe,
         "claim_limit": (
-            "Train-only QD replay calibration only; it validates public-receipt descriptor "
+            "Train-only QD replay calibration only; it validates public-outcome descriptor "
             "richness and repeatability and is not a P07 baseline or formal result."
             if qd_calibration
             else (
@@ -7648,13 +8339,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "cannot enter QD history and is not a baseline result."
                 if timeout_probe
                 else (
-                    "Train-split real target-free receipt collection. It validates the online "
-                    "public-receipt loop and can enter train-only RL/QD datasets only after "
+                    "Train-split real target-free outcome collection. It validates the online "
+                    "public-outcome loop and can enter train-only RL/QD datasets only after "
                     "field-level evidence validation."
-                    if args.record_purpose == "train_receipt"
+                    if args.record_purpose == "train_outcome"
                     else (
                         "Engineering-only real target-free development episode. It validates "
-                        "the online public-receipt loop and may support execution diagnostics, "
+                        "the online public-outcome loop and may support execution diagnostics, "
                         "but cannot enter RL, QD, or fragment-reuse datasets."
                     )
                 )
@@ -7707,7 +8398,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "bootstrap": bootstrap,
         "physics_dt_s": args.physics_dt_s,
         "arrival_tolerance_m": args.arrival_tolerance_m,
-        "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "outcome_time_tolerance_s": args.outcome_time_tolerance_s,
         "controller_id": args.controller_id,
         "action_completion_mode": "event_driven_all_routes_completed_plus_minimum_dwell",
         "execution_profile": execution_profile,
@@ -7732,23 +8423,23 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "metric_report": metric.to_dict(),
         "mobility_summary": _episode_mobility_summary(decisions, starts),
         "stationarity_supervision": _episode_stationarity_summary(decisions),
-        "receipt_backtrack_protocol": {
+        "outcome_backtrack_protocol": {
             "enabled": True,
             "claim_limit": (
                 "A recovery route is an own-agent reversal of one completed, guarded "
-                "exploration receipt. Static clearance is reused only when the source "
-                "receipt's measured clearance slack covers the current endpoint offset; "
+                "exploration outcome. Static clearance is reused only when the source "
+                "outcome's measured clearance slack covers the current endpoint offset; "
                 "the connector ray, team separation and real execution checks still run. "
                 "It is never fused into SparseVoxelBelief as FREE and is excluded from QD "
                 "archive admission."
             ),
-            "minimum_path_length_m": RECEIPT_BACKTRACK_MIN_PATH_M,
-            "decisions": receipt_backtrack_audit,
+            "minimum_path_length_m": OUTCOME_BACKTRACK_MIN_PATH_M,
+            "decisions": outcome_backtrack_audit,
         },
         "task_reservation": {
             "schema_version": PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
             "claim_limit": (
-                "A receipt-grounded public task association may retain one matching "
+                "A outcome-grounded public task association may retain one matching "
                 "frontier through a fresh extraction. Every next-step access route is "
                 "rebuilt from current public belief and must pass the ordinary route "
                 "guard and joint safety certificate; old frontier manifests are never replayed."
@@ -7770,7 +8461,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         },
         "realised_qd": {
             "claim_limit": (
-                "Receipt-grounded archive diagnostics only. This worker does not claim a "
+                "Outcome-grounded archive diagnostics only. This worker does not claim a "
                 "realised-QD selection gain until the paired planned-QD/no-QD matrix is run."
             ),
             "archive_spec": realised_qd_archive.spec.to_dict(),
@@ -7782,7 +8473,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "value_protected_candidate_diversity_audits": (
                 value_protected_candidate_diversity_audits
             ),
-            "intent_receipt_alignment": intent_receipt_alignment.to_dict(),
+            "intent_outcome_alignment": intent_outcome_alignment.to_dict(),
             "selection_mode": args.strategy,
             "selector_backbone_sha256": qd_selector_backbone_sha256(utility_slack=QD_UTILITY_SLACK),
             "utility_slack": QD_UTILITY_SLACK,
@@ -7859,7 +8550,16 @@ def _write_failure(args: argparse.Namespace, error: BaseException) -> None:
         "selection_partition": args.split,
         "strategy": args.strategy,
         "failure_denominator": {"planned": 1, "executed": 0, "failed": 1},
-        "failure": {"type": type(error).__name__, "message": str(error)},
+        "failure": {
+            "type": type(error).__name__,
+            "message": str(error),
+            "traceback": "".join(
+                traceback.format_exception(
+                    type(error), error, error.__traceback__
+                )
+            )[-8000:],
+            "partial_progress_path": _progress_path(args.output).name,
+        },
         "status_reason": "runner_exception",
     }
     if isinstance(error, CandidateRouteGuardError):
@@ -7883,7 +8583,7 @@ def _write_failure(args: argparse.Namespace, error: BaseException) -> None:
                     "eligible": False,
                     "reasons": ["EPISODE_INTERRUPTED_BEFORE_FROZEN_BUDGET"],
                 },
-                "trainable_real_receipt": {
+                "trainable_real_outcome": {
                     "eligible": False,
                     "reasons": ["INCOMPLETE_DECISION_SEQUENCE"],
                 },

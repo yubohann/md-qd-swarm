@@ -33,7 +33,7 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION,
     MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT,
     MINIMUM_REALISED_QD_JOINT_CELLS,
-    MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+    MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS,
 )
 from aerocity_method.runtime.sensors import (
@@ -47,7 +47,15 @@ PREFLIGHT_PROTOCOL_SCHEMA_VERSION = "hm3d-formal-preflight-protocol-v4"
 PREFLIGHT_EVIDENCE_SCHEMA_VERSION = "hm3d-formal-preflight-evidence-v1"
 PREFLIGHT_ARTIFACT_SCHEMA_VERSION = "hm3d-formal-preflight-artifact-v1"
 PRIMARY_METRIC = "Explored-Free-Flight-Volume-AUC_time"
-METHOD_CORE = "realised-QD+RFG-enhanced-RB-SF-SAC"
+METHOD_CORE = "realised-QD+OGFR-enhanced-RB-SF-SAC"
+METHOD_CORE_ALIASES = {
+    "realised-QD+RFG-enhanced-RB-SF-SAC": METHOD_CORE,
+}
+MECHANISM_VARIANT_ALIASES = {
+    "no_rfg": "no_ogfr",
+    "rfg": "ogfr",
+    "realised_qd_rfg_rb_sf_sac": "realised_qd_ogfr_rb_sf_sac",
+}
 
 PHASE_SPECS = (
     ("P01", "asset_lock", "source_license_audit"),
@@ -71,8 +79,8 @@ MECHANISM_VARIANTS = (
     "no_qd",
     "planned_qd",
     "realised_qd",
-    "no_rfg",
-    "rfg",
+    "no_ogfr",
+    "ogfr",
     "rb_sf_sac_reference",
     "rb_sf_sac_selected",
 )
@@ -80,8 +88,7 @@ FORMAL_MATRIX_METHODS = (
     *TASK_VALIDITY_METHODS,
     "gvp_mrep_port",
     "single_rl",
-    "marvel_port",
-    "realised_qd_rfg_rb_sf_sac",
+    "realised_qd_ogfr_rb_sf_sac",
 )
 ALLOWED_FLIGHT_REPRESENTATIONS = (
     "voxel_esdf_3d",
@@ -233,7 +240,7 @@ class HM3DFormalPreflightProtocol:
         if self.task_interface != "hm3d-derived-multi-uav-exploration-3d":
             raise ValueError("HM3D task interface mismatch")
         if self.method_core != METHOD_CORE:
-            raise ValueError("QD/RFG/RB-SF-SAC method core cannot be removed or renamed")
+            raise ValueError("QD/OGFR/RB-SF-SAC method core cannot be removed or renamed")
         actual_phases = tuple((row.phase_id, row.kind, row.required_origin) for row in self.phases)
         if actual_phases != PHASE_SPECS:
             raise ValueError("preflight phases must exactly cover P01 through P10")
@@ -244,7 +251,7 @@ class HM3DFormalPreflightProtocol:
         if self.task_validity_methods != TASK_VALIDITY_METHODS:
             raise ValueError("task validity baseline matrix is incomplete")
         if self.mechanism_variants != MECHANISM_VARIANTS:
-            raise ValueError("QD/RFG/RB-SF-SAC mechanism matrix is incomplete")
+            raise ValueError("QD/OGFR/RB-SF-SAC mechanism matrix is incomplete")
         if self.formal_matrix_methods != FORMAL_MATRIX_METHODS:
             raise ValueError("formal method matrix is incomplete")
         if self.primary_metric != PRIMARY_METRIC:
@@ -310,13 +317,21 @@ class HM3DFormalPreflightProtocol:
             schema_version=str(payload["schema_version"]),
             dataset=str(payload["dataset"]),
             task_interface=str(payload["task_interface"]),
-            method_core=str(payload["method_core"]),
+            method_core=METHOD_CORE_ALIASES.get(
+                str(payload["method_core"]), str(payload["method_core"])
+            ),
             phases=tuple(PreflightPhaseRequirement.from_dict(row) for row in raw_phases),
             fleet_size=_integer(payload["fleet_size"], "fleet_size", minimum=1),
             sensor_pilot_modes=tuple(payload["sensor_pilot_modes"]),
             task_validity_methods=tuple(payload["task_validity_methods"]),
-            mechanism_variants=tuple(payload["mechanism_variants"]),
-            formal_matrix_methods=tuple(payload["formal_matrix_methods"]),
+            mechanism_variants=tuple(
+                MECHANISM_VARIANT_ALIASES.get(variant, variant)
+                for variant in payload["mechanism_variants"]
+            ),
+            formal_matrix_methods=tuple(
+                MECHANISM_VARIANT_ALIASES.get(variant, variant)
+                for variant in payload["formal_matrix_methods"]
+            ),
             primary_metric=str(payload["primary_metric"]),
             split_policy=str(payload["split_policy"]),
             allowed_flight_representations=tuple(payload["allowed_flight_representations"]),
@@ -416,7 +431,9 @@ class HM3DFormalPreflightEvidence:
             schema_version=str(payload["schema_version"]),
             protocol_hash=str(payload["protocol_hash"]),
             requested_gate=str(payload["requested_gate"]),
-            method_core=str(payload["method_core"]),
+            method_core=METHOD_CORE_ALIASES.get(
+                str(payload["method_core"]), str(payload["method_core"])
+            ),
             aerocity_bench_accesses=tuple(payload["aerocity_bench_accesses"]),
             artifacts=tuple(
                 PreflightEvidenceArtifact.from_dict(row) for row in payload["artifacts"]
@@ -839,7 +856,7 @@ def _validate_p06(
         "P06 payload",
     )
     if payload["source_observation_binding"] is not True:
-        raise ValueError("H15 sensing must preserve source observation receipts")
+        raise ValueError("H15 sensing must preserve source observation outcomes")
     if payload["selection_partition"] not in {"train", "validation"}:
         raise ValueError("H15 sensor selection may only use train/validation")
     if not isinstance(payload["records"], list):
@@ -890,6 +907,7 @@ def _validate_p07(
             "sensor_profile_sha256",
             "public_contract_sha256",
             "evaluation_denominator_sha256",
+            "evaluation_geometry_denominator_sha256",
             "primary_metric",
             "rows",
             "task_validity_passed",
@@ -903,8 +921,16 @@ def _validate_p07(
         raise ValueError("P07 sensor profile differs from H15 selection")
     if payload["public_contract_sha256"] != context.get("public_contract_sha256"):
         raise ValueError("P07 public observation contract differs from P04")
-    if payload["evaluation_denominator_sha256"] != context.get("evaluation_denominator_sha256"):
-        raise ValueError("P07 evaluator denominator differs from P04")
+    require_sha256(payload["evaluation_denominator_sha256"], "P07 episode evaluator denominator")
+    require_sha256(
+        payload["evaluation_geometry_denominator_sha256"],
+        "P07 geometry evaluator denominator",
+    )
+    if (
+        payload["evaluation_geometry_denominator_sha256"]
+        != context.get("evaluation_denominator_sha256")
+    ):
+        raise ValueError("P07 geometry evaluator denominator differs from P04")
     if payload["primary_metric"] != protocol.primary_metric:
         raise ValueError("P07 primary metric mismatch")
     rows = payload["rows"]
@@ -922,6 +948,7 @@ def _validate_p07(
             "sensor_profile_sha256",
             "public_contract_sha256",
             "evaluation_denominator_sha256",
+            "evaluation_geometry_denominator_sha256",
             "planned",
             "executed",
             "failed",
@@ -949,7 +976,12 @@ def _validate_p07(
         if row["public_contract_sha256"] != payload["public_contract_sha256"]:
             raise ValueError("P07 methods have unequal public observation contracts")
         if row["evaluation_denominator_sha256"] != payload["evaluation_denominator_sha256"]:
-            raise ValueError("P07 methods have unequal evaluator denominators")
+            raise ValueError("P07 methods have unequal reachable evaluator denominators")
+        if (
+            row["evaluation_geometry_denominator_sha256"]
+            != payload["evaluation_geometry_denominator_sha256"]
+        ):
+            raise ValueError("P07 methods have unequal geometry evaluator denominators")
         _failure_denominator(row, f"P07 {method_id}")
         for name in ("explored_free_flight_volume_auc_time", "final_coverage_at_budget"):
             value = finite_number(row[name], name)
@@ -969,6 +1001,9 @@ def _validate_p07(
     if payload["task_validity_passed"] is not True:
         raise ValueError("P07 task validity was not approved")
     context["budget_sha256"] = payload["budget_sha256"]
+    context["p07_evaluation_geometry_denominator_sha256"] = payload[
+        "evaluation_geometry_denominator_sha256"
+    ]
 
 
 def _validate_p08(
@@ -994,7 +1029,7 @@ def _validate_p08(
             "qd_mechanism_evidence",
             "archive_build_time_s",
             "archive_bytes",
-            "receipt_utilization",
+            "outcome_utilization",
             "negative_transfer_rate",
             "negative_transfer_limit",
             "calibration_error",
@@ -1003,7 +1038,7 @@ def _validate_p08(
             "selected_method_core_sha256",
             "mainline_components_removed",
             "recurrent_history_selector_exercised",
-            "fragment_receipt_schema_sha256",
+            "fragment_outcome_schema_sha256",
             "mechanism_pilot_passed",
         },
         "P08 payload",
@@ -1044,10 +1079,10 @@ def _validate_p08(
                 "other_failed",
                 "explored_free_flight_volume_auc_time",
                 "final_coverage_at_budget",
-                "receipt_only_supervision",
-                "fragment_receipt_count",
-                "accepted_fragment_receipt_count",
-                "receipt_gated_fragment_credit_count",
+                "outcome_only_supervision",
+                "fragment_outcome_count",
+                "accepted_fragment_outcome_count",
+                "outcome_gated_fragment_credit_count",
                 "archive_effective_cells",
                 "archive_coverage",
                 "selector_history_mode",
@@ -1055,6 +1090,7 @@ def _validate_p08(
             "P08 variant row",
         )
         variant = require_identifier(row["variant_id"], "variant_id")
+        variant = MECHANISM_VARIANT_ALIASES.get(variant, variant)
         if variant in by_variant:
             raise ValueError("P08 variant rows must be unique")
         require_sha256(row["configuration_sha256"], "configuration hash")
@@ -1075,9 +1111,9 @@ def _validate_p08(
         if not 0.0 <= final_coverage <= 1.0:
             raise ValueError("P08 final coverage must be in [0, 1]")
         for name in (
-            "fragment_receipt_count",
-            "accepted_fragment_receipt_count",
-            "receipt_gated_fragment_credit_count",
+            "fragment_outcome_count",
+            "accepted_fragment_outcome_count",
+            "outcome_gated_fragment_credit_count",
             "archive_effective_cells",
         ):
             _integer(row[name], f"P08 {variant} {name}")
@@ -1085,8 +1121,8 @@ def _validate_p08(
         if not 0.0 <= archive_coverage <= 1.0:
             raise ValueError("P08 archive coverage must be in [0, 1]")
         require_identifier(row["selector_history_mode"], "selector_history_mode")
-        if variant in {"rfg", "rb_sf_sac_selected"} and row["receipt_only_supervision"] is not True:
-            raise ValueError("RFG/RB-SF-SAC supervision must remain receipt grounded")
+        if variant in {"ogfr", "rb_sf_sac_selected"} and row["outcome_only_supervision"] is not True:
+            raise ValueError("OGFR/RB-SF-SAC supervision must remain outcome grounded")
         by_variant[variant] = row
     if tuple(by_variant) != protocol.mechanism_variants:
         raise ValueError("P08 variants must use the frozen order and complete set")
@@ -1097,17 +1133,17 @@ def _validate_p08(
     # are interpreted together with the frozen P10 holdout matrix.
     if payload["recurrent_history_selector_exercised"] is not True:
         raise ValueError("P08 recurrent history selector was not exercised")
-    require_sha256(payload["fragment_receipt_schema_sha256"], "fragment receipt schema hash")
-    if by_variant["rb_sf_sac_selected"]["selector_history_mode"] != "recurrent_public_receipts":
-        raise ValueError("selected mechanism did not use public receipt history")
-    for variant in ("rfg", "rb_sf_sac_selected"):
+    require_sha256(payload["fragment_outcome_schema_sha256"], "fragment outcome schema hash")
+    if by_variant["rb_sf_sac_selected"]["selector_history_mode"] != "recurrent_public_outcomes":
+        raise ValueError("selected mechanism did not use public outcome history")
+    for variant in ("ogfr", "rb_sf_sac_selected"):
         row = by_variant[variant]
-        if row["receipt_only_supervision"] is not True:
-            raise ValueError("RFG/RB-SF-SAC supervision must remain receipt grounded")
-        if row["fragment_receipt_count"] < 1 or row["accepted_fragment_receipt_count"] < 1:
-            raise ValueError("RFG requires real FragmentReceipt evidence")
-        if row["receipt_gated_fragment_credit_count"] < 1:
-            raise ValueError("RFG requires accepted receipt-gated credit transfer")
+        if row["outcome_only_supervision"] is not True:
+            raise ValueError("OGFR/RB-SF-SAC supervision must remain outcome grounded")
+        if row["fragment_outcome_count"] < 1 or row["accepted_fragment_outcome_count"] < 1:
+            raise ValueError("OGFR requires real FragmentOutcome evidence")
+        if row["outcome_gated_fragment_credit_count"] < 1:
+            raise ValueError("OGFR requires accepted outcome-gated credit transfer")
     if by_variant["realised_qd"]["archive_effective_cells"] < MINIMUM_REALISED_QD_JOINT_CELLS:
         raise ValueError("realised-QD archive has too few effective behaviour cells")
     if (
@@ -1125,13 +1161,13 @@ def _validate_p08(
             "selector_backbone_sha256",
             "candidate_intent_admission",
             "train_descriptor_admission",
-            "validation_receipt_schema",
+            "validation_outcome_schema",
             "paired_effect",
         },
         "P08 QD mechanism evidence",
     )
     if qd_evidence["descriptor_schema_version"] != HM3D_REALISED_QD_SCHEMA_VERSION:
-        raise ValueError("P08 must use the current receipt-grounded QD descriptor schema")
+        raise ValueError("P08 must use the current outcome-grounded QD descriptor schema")
     require_sha256(qd_evidence["selector_backbone_sha256"], "P08 QD selector backbone")
     for variant in ("no_qd", "planned_qd", "realised_qd"):
         if (
@@ -1217,18 +1253,18 @@ def _validate_p08(
     if archive_spec_hash != HM3D_REALISED_QD_ARCHIVE_SPEC.digest:
         raise ValueError("P08 train archive specification drifted from the frozen runtime")
     _integer(
-        train_admission.get("receipt_count"),
-        "P08 train descriptor receipts",
-        minimum=MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+        train_admission.get("outcome_count"),
+        "P08 train descriptor outcomes",
+        minimum=MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     )
     scene_ids = train_admission.get("scene_ids")
     if not isinstance(scene_ids, list) or len(set(scene_ids)) < 2:
         raise ValueError("P08 train descriptor admission lacks two train scenes")
     source_hashes = train_admission.get("source_runtime_record_sha256s")
     if not isinstance(source_hashes, list) or not source_hashes:
-        raise ValueError("P08 train descriptor admission lacks raw receipt provenance")
+        raise ValueError("P08 train descriptor admission lacks raw outcome provenance")
     for source_hash in source_hashes:
-        require_sha256(source_hash, "P08 train descriptor source receipt hash")
+        require_sha256(source_hash, "P08 train descriptor source outcome hash")
     for name, status in (
         ("richness_audit", "QD_DESCRIPTOR_ADMITTED"),
         ("footprint_separation_audit", "QD_FOOTPRINT_SEPARATION_ADMITTED"),
@@ -1241,7 +1277,7 @@ def _validate_p08(
     _integer(
         richness.get("sample_count"),
         "P08 train descriptor richness sample count",
-        minimum=MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+        minimum=MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     )
     _integer(
         richness.get("joint_effective_cells"),
@@ -1289,12 +1325,12 @@ def _validate_p08(
         or observed_determinant + 1.0e-12 < determinant_floor
     ):
         raise ValueError("P08 train descriptor axes are effectively collinear")
-    validation_schema = qd_evidence["validation_receipt_schema"]
+    validation_schema = qd_evidence["validation_outcome_schema"]
     if not isinstance(validation_schema, dict) or validation_schema != {
-        "status": "QD_VALIDATION_RECEIPTS_SCHEMA_VALID",
-        "policy": "validation_receipts_do_not_tune_or_admit_descriptor_axes",
+        "status": "QD_VALIDATION_OUTCOMES_SCHEMA_VALID",
+        "policy": "validation_outcomes_do_not_tune_or_admit_descriptor_axes",
     }:
-        raise ValueError("P08 validation receipts may not tune QD descriptors")
+        raise ValueError("P08 validation outcomes may not tune QD descriptors")
     paired_effect = qd_evidence["paired_effect"]
     if not isinstance(paired_effect, dict):
         raise ValueError("P08 QD paired effect must be an object")
@@ -1394,14 +1430,14 @@ def _validate_p08(
         raise ValueError("P08 selection regret is invalid")
     _nonnegative(payload["archive_build_time_s"], "archive_build_time_s")
     _integer(payload["archive_bytes"], "archive_bytes", minimum=1)
-    receipt = finite_number(payload["receipt_utilization"], "receipt_utilization")
+    outcome = finite_number(payload["outcome_utilization"], "outcome_utilization")
     transfer = finite_number(payload["negative_transfer_rate"], "negative_transfer_rate")
     transfer_limit = finite_number(payload["negative_transfer_limit"], "negative_transfer_limit")
     calibration = finite_number(payload["calibration_error"], "calibration_error")
-    if not 0.0 < receipt <= 1.0:
-        raise ValueError("P08 receipt utilization must be in (0, 1]")
+    if not 0.0 < outcome <= 1.0:
+        raise ValueError("P08 outcome utilization must be in (0, 1]")
     if not 0.0 <= transfer <= 1.0 or not 0.0 <= transfer_limit <= 1.0:
-        raise ValueError("P08 RFG negative-transfer report is invalid")
+        raise ValueError("P08 OGFR negative-transfer report is invalid")
     if not 0.0 <= calibration <= 1.0:
         raise ValueError("P08 calibration error must be in [0, 1]")
     iterations = _integer(payload["tuning_iterations"], "tuning_iterations", minimum=1)
@@ -1416,7 +1452,7 @@ def _validate_p08(
             raise ValueError("P08 adjustment log cannot use test data")
         require_sha256(row["configuration_sha256"], "adjustment configuration hash")
     if payload["mainline_components_removed"] != []:
-        raise ValueError("P08 cannot delete QD, RFG or RB-SF-SAC after a negative pilot")
+        raise ValueError("P08 cannot delete QD, OGFR or RB-SF-SAC after a negative pilot")
     require_sha256(payload["selected_method_core_sha256"], "selected method core hash")
     if payload["mechanism_pilot_passed"] is not True:
         raise ValueError("P08 mechanism pilot is not ready")
@@ -1777,7 +1813,7 @@ def audit_preflight_contract(protocol: HM3DFormalPreflightProtocol) -> dict[str,
 
 
 def preflight_failure_attribution(rows: list[dict[str, Any]], global_reasons: list[str]) -> str:
-    """Locate the first unresolved layer without blaming QD/RFG prematurely."""
+    """Locate the first unresolved layer without blaming QD/OGFR prematurely."""
 
     if global_reasons:
         return "ATTRIBUTION_UNRESOLVED"

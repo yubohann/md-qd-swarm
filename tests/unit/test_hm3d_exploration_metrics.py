@@ -5,7 +5,7 @@ import pytest
 from aerocity_method.contracts.exploration import (
     AgentExecutionOutcome,
     AgentExplorationPlan,
-    ExplorationExecutionReceipt,
+    ExplorationExecutionOutcome,
     TeamExplorationCandidate,
 )
 from aerocity_method.contracts.io import canonical_sha256
@@ -92,7 +92,7 @@ def test_exploration_metrics_reject_nonmonotone_unique_volume():
         )
 
 
-def test_episode_ledger_binds_selected_candidate_to_receipt():
+def test_episode_ledger_binds_selected_candidate_to_outcome():
     belief_hash = canonical_sha256({"belief": 1})
     candidate = TeamExplorationCandidate(
         candidate_id="candidate0",
@@ -113,8 +113,8 @@ def test_episode_ledger_binds_selected_candidate_to_receipt():
         planned_descriptor=(0.0, 1.0),
         feasible=True,
     )
-    receipt = ExplorationExecutionReceipt(
-        receipt_id="receipt0",
+    outcome = ExplorationExecutionOutcome(
+        outcome_id="outcome0",
         episode_id="episode0",
         decision_id="decision0",
         candidate_sha256=candidate.digest,
@@ -141,7 +141,7 @@ def test_episode_ledger_binds_selected_candidate_to_receipt():
         decision_id="decision0",
         candidate_set=(candidate,),
         selected_candidate=candidate,
-        receipt=receipt,
+        outcome=outcome,
     )
     ledger = assemble_episode_ledger(
         episode_id="episode0",
@@ -157,7 +157,7 @@ def test_episode_ledger_binds_selected_candidate_to_receipt():
     assert ledger.ledger_hash == ledger.to_dict()["ledger_hash"]
 
 
-def test_episode_ledger_rejects_receipt_for_unselected_candidate():
+def test_episode_ledger_rejects_outcome_for_unselected_candidate():
     candidate = TeamExplorationCandidate(
         candidate_id="candidate0",
         context_sha256=canonical_sha256({"context": 1}),
@@ -177,8 +177,8 @@ def test_episode_ledger_rejects_receipt_for_unselected_candidate():
         planned_descriptor=(0.0, 1.0),
         feasible=True,
     )
-    bad_receipt = ExplorationExecutionReceipt(
-        receipt_id="receipt0",
+    bad_outcome = ExplorationExecutionOutcome(
+        outcome_id="outcome0",
         episode_id="episode0",
         decision_id="decision0",
         candidate_sha256=canonical_sha256({"other": 1}),
@@ -201,12 +201,12 @@ def test_episode_ledger_rejects_receipt_for_unselected_candidate():
         observed_occupied_delta=0,
         realised_descriptor=(0.0, 1.0),
     )
-    with pytest.raises(ValueError, match="receipt candidate hash"):
+    with pytest.raises(ValueError, match="outcome candidate hash"):
         build_decision_record(
             decision_id="decision0",
             candidate_set=(candidate,),
             selected_candidate=candidate,
-            receipt=bad_receipt,
+            outcome=bad_outcome,
         )
 
 

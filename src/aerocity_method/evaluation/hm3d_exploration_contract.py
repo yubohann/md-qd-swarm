@@ -7,9 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from aerocity_method.contracts.io import canonical_sha256, read_json_object
+from aerocity_method.runtime.range_sensing import (
+    DENSE_26_RAY_PATTERN,
+    LEGACY_SIX_AXIS_PATTERN,
+    validate_public_range_directions,
+)
 
-SCHEMA_VERSION = "hm3d-exploration-observation-contract-v2"
-CONTRACT_ID = "hm3d-sparse-range-public-exploration-v2"
+SCHEMA_VERSION = "hm3d-exploration-observation-contract-v3"
+CONTRACT_ID = "hm3d-sparse-range-public-exploration-v3"
 TASK_INTERFACE = "hm3d-derived-multi-uav-exploration-3d"
 PRIMARY_METRIC = "Explored-Free-Flight-Volume-AUC_time"
 DEFAULT_PATH = (
@@ -52,7 +57,15 @@ class HM3DExplorationObservationContract:
         sensor = self._object("sensor_profile")
         if sensor.get("profile_id") != "sparse-range-3d-vfov90":
             raise ValueError("P04 requires the sparse-range public sensor profile")
-        if sensor.get("ray_pattern") != "six-axis-range-rays":
+        ray_pattern = sensor.get("ray_pattern")
+        if ray_pattern == DENSE_26_RAY_PATTERN:
+            ray_directions = sensor.get("ray_directions")
+            if not isinstance(ray_directions, list):
+                raise ValueError("P04 dense range pattern must declare ray_directions")
+            validate_public_range_directions(ray_directions)
+        elif ray_pattern == LEGACY_SIX_AXIS_PATTERN:
+            pass
+        else:
             raise ValueError("P04 range-ray geometry changed")
         if sensor.get("source_observation_id_required") is not True:
             raise ValueError("P04 requires source_observation_id binding")
@@ -70,8 +83,8 @@ class HM3DExplorationObservationContract:
             raise ValueError("P04 sensor rate must be positive")
         visible = self._identifiers("method_visible")
         forbidden = self._identifiers("method_forbidden")
-        if "public_sparse_range_ray_receipts" not in visible:
-            raise ValueError("P04 must expose only real public sensor receipts")
+        if "public_sparse_range_ray_outcomes" not in visible:
+            raise ValueError("P04 must expose only real public sensor outcomes")
         required_forbidden = {
             "complete_hm3d_mesh",
             "private_esdf_or_distance_field",
@@ -83,10 +96,10 @@ class HM3DExplorationObservationContract:
         belief = self._object("public_belief")
         if belief.get("representation") != "sparse_occupancy_voxels":
             raise ValueError("P04 belief representation mismatch")
-        if belief.get("merge_rule") != "own_receipts_and_delivered_peer_deltas_only":
-            raise ValueError("P04 map merge would bypass communication receipts")
+        if belief.get("merge_rule") != "own_outcomes_and_delivered_peer_deltas_only":
+            raise ValueError("P04 map merge would bypass communication outcomes")
         if belief.get("ray_replay") != "idempotent_by_observation_id":
-            raise ValueError("P04 receipt replay semantics mismatch")
+            raise ValueError("P04 outcome replay semantics mismatch")
         evaluation = self._object("evaluation")
         if evaluation.get("primary_metric") != PRIMARY_METRIC:
             raise ValueError("P04 primary exploration metric mismatch")

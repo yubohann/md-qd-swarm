@@ -22,13 +22,13 @@ from aerocity_method.contracts.models import PublicMethodContext
 
 ROOT = Path(__file__).resolve().parents[2]
 CALIBRATOR = ROOT / "scripts" / "calibrate_hm3d_cf2x_transit_timing.py"
-VECTORIZED_PROBE = ROOT / "scripts" / "run_hm3d_cf2x_vectorized_receipt_probe.py"
+VECTORIZED_PROBE = ROOT / "scripts" / "run_hm3d_cf2x_vectorized_outcome_probe.py"
 
 
 def _load_vectorized_probe():
     spec = importlib.util.spec_from_file_location("hm3d_vectorized_probe", VECTORIZED_PROBE)
     if spec is None or spec.loader is None:
-        raise RuntimeError("cannot load vectorized CF2X receipt probe")
+        raise RuntimeError("cannot load vectorized CF2X outcome probe")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -43,7 +43,7 @@ def _context() -> PublicMethodContext:
     )
 
 
-def test_public_candidate_timing_uses_the_receipt_calibrated_upper_envelope() -> None:
+def test_public_candidate_timing_uses_the_outcome_calibrated_upper_envelope() -> None:
     model = ConservativeTransitTimingModel("unit-timing", 1.0, 1.0, 0.5)
     state = PublicSearchState(
         context=_context(),
@@ -182,7 +182,7 @@ def _agent(
     }
 
 
-def _receipt_payload(
+def _outcome_payload(
     agents: list[dict[str, object]],
     *,
     maximum_reference_speed_mps: float = 0.65,
@@ -205,7 +205,7 @@ def _receipt_payload(
         "execution_deadline_s": execution_deadline_s,
         "calibration_only_timeout_probe": calibration_only_timeout_probe,
         "arrival_tolerance_m": 0.1,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "physics_dt_s": 1.0 / 120.0,
         "engineering_debug": {
             "execution": {
@@ -249,7 +249,7 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -260,7 +260,7 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
     )
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
@@ -322,7 +322,7 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
         "fleet_size": 4,
         "physics_dt_s": 1.0 / 120.0,
         "arrival_tolerance_m": 0.1,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "backend_id": "legacy-unrecorded-backend",
         "evidence_class": "legacy-unrecorded-evidence",
         "controller_tracking": calibration["controller_tracking_profile"],
@@ -333,7 +333,7 @@ def test_calibrator_keeps_censored_timeout_and_rejects_it_under_the_shared_budge
         "source_trace_scope": "unit physics trace",
     }
     assert calibration["minimum_terminal_tracking_margin_s"] == pytest.approx(0.5)
-    assert calibration["receipt_time_tolerance_s"] == pytest.approx(0.25)
+    assert calibration["outcome_time_tolerance_s"] == pytest.approx(0.25)
     assert calibration["time_model"]["terminal_tracking_margin_s"] >= 0.5
 
 
@@ -346,7 +346,7 @@ def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -360,7 +360,7 @@ def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
     timed_out["transit_attempt_actual_end_s"] = 10.0
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     timed_out,
                 ],
@@ -372,7 +372,7 @@ def test_calibrator_uses_a_real_short_probe_deadline_as_the_timeout_lower_bound(
     )
     third.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(agent_id="uav1", endpoint_x=11.0, completed_at_s=18.0),
@@ -425,7 +425,7 @@ def test_calibrator_reports_safe_false_negatives_without_rejecting_the_model(
     output = tmp_path / "timing.json"
     completed.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=0.1, completed_at_s=1.2),
                     _agent(agent_id="uav1", endpoint_x=0.2, completed_at_s=1.5),
@@ -441,7 +441,7 @@ def test_calibrator_reports_safe_false_negatives_without_rejecting_the_model(
     timeout["transit_attempt_actual_end_s"] = 4.0
     timeout_path.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [timeout],
                 execution_deadline_s=4.0,
                 calibration_only_timeout_probe=True,
@@ -496,7 +496,7 @@ def test_calibrator_rejects_mixed_controller_tracking_profiles(tmp_path: Path) -
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -507,7 +507,7 @@ def test_calibrator_rejects_mixed_controller_tracking_profiles(tmp_path: Path) -
     )
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
@@ -549,7 +549,7 @@ def test_calibrator_rejects_the_old_intermediate_waypoint_settling_abi(
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -560,7 +560,7 @@ def test_calibrator_rejects_the_old_intermediate_waypoint_settling_abi(
     )
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(agent_id="uav1", endpoint_x=12.0, completed_at_s=None),
@@ -681,7 +681,7 @@ def _multi_decision_payload(decisions: list[dict[str, object]]) -> dict[str, obj
         "action_budget_s": 40.0,
         "arrival_tolerance_m": 0.1,
         "physics_dt_s": 1.0 / 120.0,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "decisions": decisions,
     }
 
@@ -811,7 +811,7 @@ def test_calibrator_rejects_non_timeout_as_a_speed_censor(tmp_path: Path) -> Non
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -822,7 +822,7 @@ def test_calibrator_rejects_non_timeout_as_a_speed_censor(tmp_path: Path) -> Non
     )
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=10.0, completed_at_s=16.0),
                     _agent(
@@ -868,7 +868,7 @@ def test_calibrator_rejects_a_completed_trace_that_breaches_static_clearance(
     output = tmp_path / "timing.json"
     first.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(agent_id="uav0", endpoint_x=4.0, completed_at_s=7.5),
                     _agent(agent_id="uav1", endpoint_x=8.0, completed_at_s=13.0),
@@ -879,7 +879,7 @@ def test_calibrator_rejects_a_completed_trace_that_breaches_static_clearance(
     )
     second.write_text(
         json.dumps(
-            _receipt_payload(
+            _outcome_payload(
                 [
                     _agent(
                         agent_id="uav0",

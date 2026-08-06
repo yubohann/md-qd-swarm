@@ -15,7 +15,7 @@ is not the confirmed crash cause for this reproduction.
 ## H-8: audit counted disconnected proposals as route supply
 
 Eliminated as an active code defect after the status-classification test. The
-receipt field is overloaded diagnostically, but the audit now restricts its
+outcome field is overloaded diagnostically, but the audit now restricts its
 connected-route metric to statuses that certify a public FREE route. The
 underlying planner issue remains under H-4/H-7; this item was only an accounting
 error.

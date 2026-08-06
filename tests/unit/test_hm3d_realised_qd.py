@@ -9,15 +9,15 @@ from aerocity_method.adapters.hm3d_baselines import (
     build_public_candidate_pool,
 )
 from aerocity_method.archives.qd import Elite, QDArchive
-from aerocity_method.runtime.hm3d_belief import FREE, PublicRangeRayReceipt, SparseVoxelBelief
+from aerocity_method.runtime.hm3d_belief import FREE, PublicRangeRayOutcome, SparseVoxelBelief
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_CURRENT_QD_DESCRIPTOR_FAMILY_ID,
     HM3D_REALISED_QD_ARCHIVE_SPEC,
     PlannedQDSelector,
     PublicExplorationNeed,
     RealisedQDDescriptor,
-    ReceiptGroundedQDSelector,
-    ReceiptQDFeatureVector,
+    OutcomeGroundedQDSelector,
+    OutcomeQDFeatureVector,
     audit_intent_realised_alignment,
     audit_pre_registered_qd_descriptor_families,
     audit_public_candidate_intent_richness,
@@ -29,10 +29,10 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     audit_value_protected_candidate_diversity,
     descriptor_values_for_qd_family,
     public_exploration_need_from_public_belief,
-    public_free_footprint_from_range_receipts,
-    public_observation_workload_balance_from_range_receipts,
-    realised_descriptor_from_public_receipts,
-    receipt_qd_feature_vector_from_public_receipts,
+    public_free_footprint_from_range_outcomes,
+    public_observation_workload_balance_from_range_outcomes,
+    realised_descriptor_from_public_outcomes,
+    outcome_qd_feature_vector_from_public_outcomes,
 )
 
 
@@ -46,14 +46,14 @@ def _candidate_pool() -> tuple:
     )
 
 
-def _receipt(
-    receipt_id: str,
+def _outcome(
+    outcome_id: str,
     agent_id: str,
     origin: tuple[float, float, float],
     endpoint: tuple[float, float, float],
-) -> PublicRangeRayReceipt:
-    return PublicRangeRayReceipt(
-        observation_id=receipt_id,
+) -> PublicRangeRayOutcome:
+    return PublicRangeRayOutcome(
+        observation_id=outcome_id,
         agent_id=agent_id,
         timestamp_s=1.0,
         origin_m=origin,
@@ -73,11 +73,11 @@ def _need(values: tuple[float, float, float]) -> PublicExplorationNeed:
         duplicate_observation_deficit=values[2],
         source_public_belief_sha256="a" * 64,
         source_agent_footprints_sha256="b" * 64,
-        source_public_receipt_count=4,
+        source_public_outcome_count=4,
     )
 
 
-def _seed_receipt_archive(archive: QDArchive) -> None:
+def _seed_outcome_archive(archive: QDArchive) -> None:
     for index, descriptor in enumerate(
         (
             (0.1, 0.1, 0.1),
@@ -96,29 +96,29 @@ def _seed_receipt_archive(archive: QDArchive) -> None:
     ):
         archive.add_or_update(
             Elite(
-                candidate_id=f"receipt-history-{index}",
+                candidate_id=f"outcome-history-{index}",
                 manifest_hash=_execution_hash(100 + index),
                 behavior_hash=_execution_hash(200 + index),
                 realised_descriptor=descriptor,
                 quality=1.0,
                 cost=1.0,
                 feasible=True,
-                source="unit-test-receipt-history",
+                source="unit-test-outcome-history",
             )
         )
 
 
-def test_realised_qd_uses_actual_vertical_motion_and_public_team_receipts() -> None:
-    descriptor = realised_descriptor_from_public_receipts(
+def test_realised_qd_uses_actual_vertical_motion_and_public_team_outcomes() -> None:
+    descriptor = realised_descriptor_from_public_outcomes(
         scene_id="scene0",
         agent_ids=("uav0", "uav1"),
         applied_paths_by_agent={
             "uav0": ((0.0, 0.0, 1.0), (0.0, 0.0, 3.0)),
             "uav1": ((2.0, 0.0, 1.0), (4.0, 0.0, 1.0)),
         },
-        range_receipts=(
-            _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 2.0, 1.0)),
-            _receipt("uav1-ray", "uav1", (2.0, 0.0, 1.0), (2.0, 2.0, 1.0)),
+        range_outcomes=(
+            _outcome("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 2.0, 1.0)),
+            _outcome("uav1-ray", "uav1", (2.0, 0.0, 1.0), (2.0, 2.0, 1.0)),
         ),
         resolution_m=0.5,
         spatial_reference_m=10.0,
@@ -129,8 +129,8 @@ def test_realised_qd_uses_actual_vertical_motion_and_public_team_receipts() -> N
     assert descriptor.public_observation_complementarity == pytest.approx(1.0)
 
 
-def test_receipt_feature_vector_separates_vertical_observation_from_empty_climbing() -> None:
-    features = receipt_qd_feature_vector_from_public_receipts(
+def test_outcome_feature_vector_separates_vertical_observation_from_empty_climbing() -> None:
+    features = outcome_qd_feature_vector_from_public_outcomes(
         scene_id="scene0",
         agent_ids=("uav0", "uav1"),
         applied_paths_by_agent={
@@ -140,9 +140,9 @@ def test_receipt_feature_vector_separates_vertical_observation_from_empty_climbi
         # The team climbed, but its delivered public observations are all at
         # one altitude.  A motion-only coordinate must not be mistaken for
         # evidence of vertical exploration.
-        range_receipts=(
-            _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 2.0, 1.0)),
-            _receipt("uav1-ray", "uav1", (2.0, 0.0, 1.0), (2.0, 2.0, 1.0)),
+        range_outcomes=(
+            _outcome("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 2.0, 1.0)),
+            _outcome("uav1-ray", "uav1", (2.0, 0.0, 1.0), (2.0, 2.0, 1.0)),
         ),
         resolution_m=0.5,
         spatial_reference_m=10.0,
@@ -160,7 +160,7 @@ def test_receipt_feature_vector_separates_vertical_observation_from_empty_climbi
 
 
 def test_descriptor_family_screen_rejects_current_redundant_axes() -> None:
-    features: list[ReceiptQDFeatureVector] = []
+    features: list[OutcomeQDFeatureVector] = []
     footprints: list[tuple[tuple[int, int, int], ...]] = []
     scene_ids: list[str] = []
     # 12 train-only behaviour cells, each replayed once.  The deployed v4
@@ -177,7 +177,7 @@ def test_descriptor_family_screen_rejects_current_redundant_axes() -> None:
             )
             for _ in range(2):
                 features.append(
-                    ReceiptQDFeatureVector(
+                    OutcomeQDFeatureVector(
                         vertical_motion_ratio=motion,
                         public_vertical_observation_span=span,
                         team_spatial_dispersion=motion,
@@ -199,7 +199,7 @@ def test_descriptor_family_screen_rejects_current_redundant_axes() -> None:
 def test_descriptor_family_screen_rejects_richness_concentrated_in_one_scene() -> None:
     descriptors: list[RealisedQDDescriptor] = []
     scene_ids: list[str] = []
-    # The pooled archive covers many cells, but every receipt from scene_b has
+    # The pooled archive covers many cells, but every outcome from scene_b has
     # the same descriptor.  A QD family that only exists in one layout is not
     # allowed to become the frozen HM3D repertoire.
     patterns = (
@@ -222,16 +222,16 @@ def test_descriptor_family_screen_rejects_richness_concentrated_in_one_scene() -
 
 
 def test_realised_qd_represents_repeated_sensing_without_rewarding_idle_agents() -> None:
-    descriptor = realised_descriptor_from_public_receipts(
+    descriptor = realised_descriptor_from_public_outcomes(
         scene_id="scene0",
         agent_ids=("uav0", "uav1"),
         applied_paths_by_agent={
             "uav0": ((0.0, 0.0, 1.0), (2.0, 0.0, 1.0)),
             "uav1": ((0.0, 0.0, 1.0),),
         },
-        range_receipts=(
-            _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
-            _receipt("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
+        range_outcomes=(
+            _outcome("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
+            _outcome("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
         ),
         resolution_m=0.5,
         spatial_reference_m=10.0,
@@ -241,12 +241,12 @@ def test_realised_qd_represents_repeated_sensing_without_rewarding_idle_agents()
     assert descriptor.team_spatial_dispersion <= 0.1
     assert descriptor.public_observation_complementarity < 1.0
     assert (
-        public_observation_workload_balance_from_range_receipts(
+        public_observation_workload_balance_from_range_outcomes(
             scene_id="scene0",
             agent_ids=("uav0", "uav1"),
-            range_receipts=(
-                _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
-                _receipt("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
+            range_outcomes=(
+                _outcome("uav0-ray", "uav0", (0.0, 0.0, 1.0), (3.0, 0.0, 1.0)),
+                _outcome("uav1-ray", "uav1", (0.0, 0.0, 1.0), (1.0, 0.0, 1.0)),
             ),
             resolution_m=0.5,
         )
@@ -256,16 +256,16 @@ def test_realised_qd_represents_repeated_sensing_without_rewarding_idle_agents()
 
 def test_team_dispersion_uses_public_communication_scale_not_one_metre_curve() -> None:
     def descriptor_at(distance_m: float):
-        return realised_descriptor_from_public_receipts(
+        return realised_descriptor_from_public_outcomes(
             scene_id="scene0",
             agent_ids=("uav0", "uav1"),
             applied_paths_by_agent={
                 "uav0": ((0.0, 0.0, 1.0),),
                 "uav1": ((distance_m, 0.0, 1.0),),
             },
-            range_receipts=(
-                _receipt("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 1.0, 1.0)),
-                _receipt(
+            range_outcomes=(
+                _outcome("uav0-ray", "uav0", (0.0, 0.0, 1.0), (0.0, 1.0, 1.0)),
+                _outcome(
                     "uav1-ray",
                     "uav1",
                     (distance_m, 0.0, 1.0),
@@ -349,13 +349,13 @@ def test_qd_richness_audit_rejects_a_nominally_full_but_collinear_archive() -> N
     assert "QD_DESCRIPTOR_EFFECTIVE_DIMENSION_TOO_LOW" in audit.reasons
 
 
-def test_public_footprint_is_derived_only_from_the_current_public_range_receipts() -> None:
-    footprint = public_free_footprint_from_range_receipts(
+def test_public_footprint_is_derived_only_from_the_current_public_range_outcomes() -> None:
+    footprint = public_free_footprint_from_range_outcomes(
         scene_id="scene0",
         agent_ids=("uav0", "uav1"),
-        range_receipts=(
-            _receipt("r0", "uav0", (0.0, 0.0, 1.0), (2.0, 0.0, 1.0)),
-            _receipt("r1", "uav1", (0.0, 1.0, 1.0), (2.0, 1.0, 1.0)),
+        range_outcomes=(
+            _outcome("r0", "uav0", (0.0, 0.0, 1.0), (2.0, 0.0, 1.0)),
+            _outcome("r1", "uav1", (0.0, 1.0, 1.0), (2.0, 1.0, 1.0)),
         ),
         resolution_m=0.5,
     )
@@ -468,7 +468,7 @@ def test_qd_reproducibility_rejects_history_without_repeated_candidate_manifests
 
     assert audit.status == "QD_DESCRIPTOR_REPRODUCIBILITY_NOT_ADMITTED"
     assert "INSUFFICIENT_REPEATED_PUBLIC_CANDIDATE_GROUPS" in audit.reasons
-    assert "INSUFFICIENT_REPEATED_RECEIPT_PAIRS" in audit.reasons
+    assert "INSUFFICIENT_REPEATED_OUTCOME_PAIRS" in audit.reasons
 
 
 def test_qd_calibration_requires_each_public_intent_to_control_its_axis() -> None:
@@ -646,7 +646,7 @@ def test_value_protected_diversity_requires_near_value_distinct_modes() -> None:
     assert admitted.value_protected_joint_cells == 2
 
 
-def test_intent_receipt_alignment_requires_realised_modes_to_follow_emitter_intent() -> None:
+def test_intent_outcome_alignment_requires_realised_modes_to_follow_emitter_intent() -> None:
     intents = tuple((index / 11.0, index / 11.0, index / 11.0) for index in range(12))
     descriptors = tuple(
         RealisedQDDescriptor(
@@ -659,7 +659,7 @@ def test_intent_receipt_alignment_requires_realised_modes_to_follow_emitter_inte
 
     audit = audit_intent_realised_alignment(intents, descriptors)
 
-    assert audit.status == "QD_INTENT_RECEIPT_ALIGNMENT_ADMITTED"
+    assert audit.status == "QD_INTENT_OUTCOME_ALIGNMENT_ADMITTED"
     assert audit.aligned_axis_count == 3
     assert all(correlation > 0.9 for correlation in audit.axis_correlations)
 
@@ -676,17 +676,17 @@ def test_intent_alignment_rejects_correlation_without_out_of_sample_prediction_g
 
     assert audit.aligned_axis_count == 3
     assert audit.relative_prediction_mse_reduction < 0.0
-    assert audit.status == "QD_INTENT_RECEIPT_ALIGNMENT_NOT_ADMITTED"
+    assert audit.status == "QD_INTENT_OUTCOME_ALIGNMENT_NOT_ADMITTED"
     assert "INTENT_PREDICTOR_DOES_NOT_OUTPERFORM_GLOBAL_MEAN" in audit.reasons
 
 
-def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_need() -> None:
+def test_outcome_grounded_selector_refuses_warmup_then_prefers_an_active_public_need() -> None:
     low, high, *_ = _candidate_pool()
     low = replace(low, planned_descriptor=(0.2, 0.2, 0.2), quality_hint=1.0, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    _seed_receipt_archive(archive)
-    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=3, neighbours=1)
+    _seed_outcome_archive(archive)
+    selector = OutcomeGroundedQDSelector(archive, minimum_evidence=3, neighbours=1)
 
     with pytest.raises(ValueError, match="not qualified"):
         selector.select((low, high), public_exploration_need=_need((0.2, 0.2, 0.2)))
@@ -696,7 +696,7 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_
         RealisedQDDescriptor(0.2, 0.2, 0.2),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(1),
+        execution_outcome_sha256=_execution_hash(1),
         execution_feasible=True,
     )
     selector.observe(
@@ -704,7 +704,7 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_
         RealisedQDDescriptor(0.9, 0.9, 0.9),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(2),
+        execution_outcome_sha256=_execution_hash(2),
         execution_feasible=True,
     )
     selector.observe(
@@ -712,7 +712,7 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_
         RealisedQDDescriptor(0.9, 0.9, 0.9),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(3),
+        execution_outcome_sha256=_execution_hash(3),
         execution_feasible=True,
     )
 
@@ -727,16 +727,16 @@ def test_receipt_grounded_selector_refuses_warmup_then_prefers_an_active_public_
     assert archive.get(archive.spec.cell((0.2, 0.2, 0.2))) is not None
 
 
-def test_receipt_grounded_selector_refuses_an_underpopulated_archive() -> None:
+def test_outcome_grounded_selector_refuses_an_underpopulated_archive() -> None:
     low, *_ = _candidate_pool()
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=1, neighbours=1)
+    selector = OutcomeGroundedQDSelector(archive, minimum_evidence=1, neighbours=1)
     selector.observe(
         low,
         RealisedQDDescriptor(0.1, 0.1, 0.1),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(10),
+        execution_outcome_sha256=_execution_hash(10),
         execution_feasible=True,
     )
 
@@ -744,21 +744,21 @@ def test_receipt_grounded_selector_refuses_an_underpopulated_archive() -> None:
         selector.select((low,), public_exploration_need=_need((0.1, 0.1, 0.1)))
 
 
-def test_receipt_grounded_selector_refuses_a_non_receipt_digest() -> None:
+def test_outcome_grounded_selector_refuses_a_non_outcome_digest() -> None:
     low, *_ = _candidate_pool()
-    selector = ReceiptGroundedQDSelector(
+    selector = OutcomeGroundedQDSelector(
         QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC),
         minimum_evidence=1,
         neighbours=1,
     )
 
-    with pytest.raises(ValueError, match="execution receipt hash"):
+    with pytest.raises(ValueError, match="execution outcome hash"):
         selector.observe(
             low,
             RealisedQDDescriptor(0.1, 0.1, 0.1),
             public_quality=1.0,
             public_cost=1.0,
-            execution_receipt_sha256="planned-route-hash",
+            execution_outcome_sha256="planned-route-hash",
             execution_feasible=True,
         )
 
@@ -766,9 +766,9 @@ def test_receipt_grounded_selector_refuses_a_non_receipt_digest() -> None:
     assert selector.evidence_count == 0
 
 
-def test_receipt_grounded_selector_excludes_incomplete_or_unsafe_execution() -> None:
+def test_outcome_grounded_selector_excludes_incomplete_or_unsafe_execution() -> None:
     low, *_ = _candidate_pool()
-    selector = ReceiptGroundedQDSelector(
+    selector = OutcomeGroundedQDSelector(
         QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC),
         minimum_evidence=1,
         neighbours=1,
@@ -779,7 +779,7 @@ def test_receipt_grounded_selector_excludes_incomplete_or_unsafe_execution() -> 
         RealisedQDDescriptor(0.1, 0.1, 0.1),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(11),
+        execution_outcome_sha256=_execution_hash(11),
         execution_feasible=False,
     )
 
@@ -789,13 +789,13 @@ def test_receipt_grounded_selector_excludes_incomplete_or_unsafe_execution() -> 
     assert selector.evidence_count == 0
 
 
-def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty() -> None:
+def test_outcome_grounded_selector_never_trades_large_public_value_for_novelty() -> None:
     low, high, *_ = _candidate_pool()
     low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=0.1, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    _seed_receipt_archive(archive)
-    selector = ReceiptGroundedQDSelector(
+    _seed_outcome_archive(archive)
+    selector = OutcomeGroundedQDSelector(
         archive,
         minimum_evidence=3,
         neighbours=1,
@@ -806,7 +806,7 @@ def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty()
         RealisedQDDescriptor(0.1, 0.1, 0.1),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(4),
+        execution_outcome_sha256=_execution_hash(4),
         execution_feasible=True,
     )
     selector.observe(
@@ -814,7 +814,7 @@ def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty()
         RealisedQDDescriptor(0.9, 0.9, 0.9),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(5),
+        execution_outcome_sha256=_execution_hash(5),
         execution_feasible=True,
     )
     selector.observe(
@@ -822,7 +822,7 @@ def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty()
         RealisedQDDescriptor(0.9, 0.9, 0.9),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(6),
+        execution_outcome_sha256=_execution_hash(6),
         execution_feasible=True,
     )
 
@@ -838,13 +838,13 @@ def test_receipt_grounded_selector_never_trades_large_public_value_for_novelty()
     assert selection.diversity_changed_selection is False
 
 
-def test_receipt_grounded_selector_abstains_when_receipts_are_too_uncertain() -> None:
+def test_outcome_grounded_selector_abstains_when_outcomes_are_too_uncertain() -> None:
     low, high, *_ = _candidate_pool()
     low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=1.0, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=2.0, cost_hint=1.0)
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    _seed_receipt_archive(archive)
-    selector = ReceiptGroundedQDSelector(
+    _seed_outcome_archive(archive)
+    selector = OutcomeGroundedQDSelector(
         archive,
         minimum_evidence=3,
         neighbours=3,
@@ -855,7 +855,7 @@ def test_receipt_grounded_selector_abstains_when_receipts_are_too_uncertain() ->
         RealisedQDDescriptor(0.0, 0.0, 0.0),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(7),
+        execution_outcome_sha256=_execution_hash(7),
         execution_feasible=True,
     )
     selector.observe(
@@ -863,7 +863,7 @@ def test_receipt_grounded_selector_abstains_when_receipts_are_too_uncertain() ->
         RealisedQDDescriptor(0.7, 0.7, 0.7),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(8),
+        execution_outcome_sha256=_execution_hash(8),
         execution_feasible=True,
     )
     selector.observe(
@@ -871,7 +871,7 @@ def test_receipt_grounded_selector_abstains_when_receipts_are_too_uncertain() ->
         RealisedQDDescriptor(1.0, 1.0, 1.0),
         public_quality=1.0,
         public_cost=1.0,
-        execution_receipt_sha256=_execution_hash(9),
+        execution_outcome_sha256=_execution_hash(9),
         execution_feasible=True,
     )
 
@@ -910,7 +910,7 @@ def test_public_exploration_need_uses_only_public_sparse_range_beliefs() -> None
     assert "ESDF" not in str(need.to_dict())
 
 
-def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> None:
+def test_outcome_grounded_qd_changes_only_for_a_better_current_public_need() -> None:
     first, second, *_ = _candidate_pool()
     candidates = tuple(
         replace(candidate, planned_descriptor=descriptor, quality_hint=1.0, cost_hint=1.0)
@@ -928,15 +928,15 @@ def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> 
     )
     need_values = tuple(1.0 if axis == alternative_axis else 0.0 for axis in range(3))
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    _seed_receipt_archive(archive)
-    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
+    _seed_outcome_archive(archive)
+    selector = OutcomeGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
     for index, candidate in enumerate(candidates):
         selector.observe(
             candidate,
             RealisedQDDescriptor(*candidate.planned_descriptor),
             public_quality=1.0,
             public_cost=1.0,
-            execution_receipt_sha256=_execution_hash(50 + index),
+            execution_outcome_sha256=_execution_hash(50 + index),
             execution_feasible=True,
         )
 
@@ -952,20 +952,20 @@ def test_receipt_grounded_qd_changes_only_for_a_better_current_public_need() -> 
     assert selection.qd_abstained is False
 
 
-def test_receipt_grounded_qd_abstains_when_current_public_need_is_closed() -> None:
+def test_outcome_grounded_qd_abstains_when_current_public_need_is_closed() -> None:
     low, high, *_ = _candidate_pool()
     low = replace(low, planned_descriptor=(0.1, 0.1, 0.1), quality_hint=1.0, cost_hint=1.0)
     high = replace(high, planned_descriptor=(0.9, 0.9, 0.9), quality_hint=1.0, cost_hint=1.0)
     archive = QDArchive(HM3D_REALISED_QD_ARCHIVE_SPEC)
-    _seed_receipt_archive(archive)
-    selector = ReceiptGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
+    _seed_outcome_archive(archive)
+    selector = OutcomeGroundedQDSelector(archive, minimum_evidence=2, neighbours=1)
     for index, candidate in enumerate((low, high)):
         selector.observe(
             candidate,
             RealisedQDDescriptor(*candidate.planned_descriptor),
             public_quality=1.0,
             public_cost=1.0,
-            execution_receipt_sha256=_execution_hash(60 + index),
+            execution_outcome_sha256=_execution_hash(60 + index),
             execution_feasible=True,
         )
 

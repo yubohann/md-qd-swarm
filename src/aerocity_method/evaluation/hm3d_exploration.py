@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from aerocity_method.contracts.exploration import (
-    ExplorationExecutionReceipt,
+    ExplorationExecutionOutcome,
     TeamExplorationCandidate,
 )
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
@@ -23,12 +23,12 @@ class ExplorationDecisionRecord:
     decision_id: str
     candidate_set_sha256: str
     selected_candidate_sha256: str
-    receipt_sha256: str
+    outcome_sha256: str
     duration_s: float
 
     def __post_init__(self) -> None:
         require_identifier(self.decision_id, "decision_id")
-        for name in ("candidate_set_sha256", "selected_candidate_sha256", "receipt_sha256"):
+        for name in ("candidate_set_sha256", "selected_candidate_sha256", "outcome_sha256"):
             value = getattr(self, name)
             if not isinstance(value, str) or len(value) != 64:
                 raise ValueError(f"{name} must be a SHA-256 digest")
@@ -42,7 +42,7 @@ class ExplorationDecisionRecord:
             "decision_id": self.decision_id,
             "candidate_set_sha256": self.candidate_set_sha256,
             "selected_candidate_sha256": self.selected_candidate_sha256,
-            "receipt_sha256": self.receipt_sha256,
+            "outcome_sha256": self.outcome_sha256,
             "duration_s": self.duration_s,
         }
 
@@ -103,18 +103,18 @@ def build_decision_record(
     decision_id: str,
     candidate_set: tuple[TeamExplorationCandidate, ...],
     selected_candidate: TeamExplorationCandidate,
-    receipt: ExplorationExecutionReceipt,
+    outcome: ExplorationExecutionOutcome,
 ) -> ExplorationDecisionRecord:
     if selected_candidate not in candidate_set:
         raise ValueError("selected candidate must belong to the common candidate set")
-    if receipt.candidate_sha256 != selected_candidate.digest:
-        raise ValueError("receipt candidate hash does not match selected candidate")
+    if outcome.candidate_sha256 != selected_candidate.digest:
+        raise ValueError("outcome candidate hash does not match selected candidate")
     return ExplorationDecisionRecord(
         decision_id=decision_id,
         candidate_set_sha256=candidate_set_hash(candidate_set),
         selected_candidate_sha256=selected_candidate.digest,
-        receipt_sha256=receipt.digest,
-        duration_s=receipt.ended_timestamp_s - receipt.started_timestamp_s,
+        outcome_sha256=outcome.digest,
+        duration_s=outcome.ended_timestamp_s - outcome.started_timestamp_s,
     )
 
 

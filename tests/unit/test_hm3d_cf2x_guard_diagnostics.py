@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import concurrent.futures
 import math
+import threading
 
+import numpy as np
 import pytest
 import torch
 
+from aerocity_method.evaluation.hm3d_safety import ConservativeVoxelClearance
 from aerocity_method.runtime.hm3d_cf2x_execution import (
     CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
     CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
@@ -16,8 +20,10 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _clear_static_collision_los,
     _controller_tracking_profile,
     _desired_rotation_from_force_and_yaw,
+    _EvaluatorStaticClearance,
     _first_static_scene_hit,
     _line_guard,
+    _minimum_observation_dwell_completed,
     _minimum_time_line_reference,
     _observation_failure_reason,
     _observation_source_identity,
@@ -25,6 +31,7 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _routed_guard,
     _scheduled_observation_completed,
     _so3_attitude_error,
+    _sparse_range_sampling_phase,
     _waypoint_reached,
 )
 
@@ -36,6 +43,37 @@ class _Clearance:
 
     def exact_static_distances_m(self, points):
         return tuple(1.25 for _ in points)
+
+
+def test_exact_clearance_serializes_shared_native_rtree_queries() -> None:
+    """The Windows ``rtree`` backend faults if one mesh is queried concurrently."""
+
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.icosphere(subdivisions=3)
+    oracle = _EvaluatorStaticClearance(
+        field=ConservativeVoxelClearance(
+            collision_distance_m=np.ones((1, 1, 1), dtype=np.float64),
+            origin_center_m=(0.0, 0.0, 0.0),
+            resolution_m=0.25,
+        ),
+        collision_mesh=mesh,
+    )
+    points = tuple(
+        (float(index) * 0.01, 0.3, 1.1) for index in range(96)
+    )
+    ready = threading.Barrier(4)
+
+    def query() -> tuple[float, ...]:
+        ready.wait(timeout=5.0)
+        return oracle.exact_static_distances_m(points)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        futures = tuple(executor.submit(query) for _ in range(4))
+        results = tuple(future.result(timeout=30.0) for future in futures)
+
+    assert all(result == pytest.approx(results[0]) for result in results[1:])
+    assert oracle.exact_batch_call_count == 1
+    assert len(oracle._exact_cache_m) == len(points)
 
 
 def test_observation_uses_absolute_decision_boundary_after_early_arrival() -> None:
@@ -63,6 +101,19 @@ def test_observation_does_not_claim_unsimulated_substep_or_short_dwell() -> None
         minimum_dwell_s=1.0,
         final_physics_timestamp_s=7.991666666666666,
     )
+
+
+def test_event_driven_observation_finishes_after_its_actual_minimum_dwell() -> None:
+    assert not _minimum_observation_dwell_completed(
+        timestamp_s=4.99,
+        actual_start_s=4.0,
+        minimum_dwell_s=1.0,
+    )
+    assert _minimum_observation_dwell_completed(
+        timestamp_s=5.0,
+        actual_start_s=4.0,
+        minimum_dwell_s=1.0,
+    )
     assert not _scheduled_observation_completed(
         timestamp_s=7.991666666666666,
         planned_end_s=8.0,
@@ -72,23 +123,60 @@ def test_observation_does_not_claim_unsimulated_substep_or_short_dwell() -> None
     )
 
 
-def test_intermediate_waypoint_allows_nonzero_speed_but_terminal_requires_settle() -> None:
-    assert _waypoint_reached(
+@pytest.mark.parametrize(
+    ("transit_completed", "observation_completed", "failed", "reservation_waiting", "expected"),
+    (
+        (False, False, False, False, "transit"),
+        (True, False, False, False, "dwell"),
+        (False, False, False, True, None),
+        (False, False, True, False, None),
+        (True, True, False, False, None),
+    ),
+)
+def test_sparse_range_sampling_phase_only_accepts_real_transit_or_dwell(
+    transit_completed: bool,
+    observation_completed: bool,
+    failed: bool,
+    reservation_waiting: bool,
+    expected: str | None,
+) -> None:
+    assert _sparse_range_sampling_phase(
+        transit_completed=transit_completed,
+        observation_completed=observation_completed,
+        failed=failed,
+        reservation_waiting=reservation_waiting,
+    ) == expected
+
+
+def test_waypoint_requires_a_settle_before_the_next_rest_to_rest_segment() -> None:
+    assert not _waypoint_reached(
         error_m=0.05,
         speed_mps=0.8,
-        is_final=False,
+        requires_settle=True,
         arrival_tolerance_m=0.1,
     )
     assert not _waypoint_reached(
         error_m=0.05,
-        speed_mps=0.8,
-        is_final=True,
+        speed_mps=0.2,
+        requires_settle=True,
+        arrival_tolerance_m=0.1,
+    )
+    assert not _waypoint_reached(
+        error_m=0.02,
+        speed_mps=0.06,
+        requires_settle=True,
+        arrival_tolerance_m=0.1,
+    )
+    assert _waypoint_reached(
+        error_m=0.02,
+        speed_mps=0.04,
+        requires_settle=True,
         arrival_tolerance_m=0.1,
     )
     assert _waypoint_reached(
         error_m=0.05,
-        speed_mps=0.2,
-        is_final=True,
+        speed_mps=0.8,
+        requires_settle=False,
         arrival_tolerance_m=0.1,
     )
 
@@ -121,7 +209,9 @@ def test_long_line_reference_contains_a_speed_limited_cruise_phase() -> None:
 
 def test_controller_profile_records_racer_scale_speed_and_acceleration() -> None:
     profile = _controller_tracking_profile()
-    assert profile["speed_profile"] == "time-parameterized-trapezoid-so3-guarded-v5"
+    assert profile["speed_profile"] == "time-parameterized-trapezoid-so3-guarded-v8"
+    assert profile["intermediate_waypoint_requires_settle"] is True
+    assert profile["waypoint_settle_position_tolerance_m"] == pytest.approx(0.03)
     assert profile["attitude_control"] == "force-rate-limited-yaw-so3-v2"
     assert profile["maximum_yaw_rate_deg_s"] == 10.0
     assert profile["maximum_reference_speed_mps"] == pytest.approx(1.0)
@@ -140,9 +230,7 @@ def test_force_aligned_attitude_keeps_world_thrust_direction_across_yaw() -> Non
 
     desired_rotation = _desired_rotation_from_force_and_yaw(force, yaw)
 
-    assert desired_rotation[0, :, 2].tolist() == pytest.approx(
-        desired_rotation[1, :, 2].tolist()
-    )
+    assert desired_rotation[0, :, 2].tolist() == pytest.approx(desired_rotation[1, :, 2].tolist())
     identity_error = _so3_attitude_error(desired_rotation, desired_rotation)
     torch.testing.assert_close(identity_error, torch.zeros_like(identity_error))
 
@@ -244,9 +332,7 @@ def test_static_query_skips_cf2x_and_returns_later_hm3d_hit() -> None:
                     "distance": 0.07,
                     "position": (0.07, 0.0, 0.0),
                     "rigidBody": "/World/envs/env_1/P07Agents/Agent_1/Robot/body",
-                    "collider": (
-                        "/World/envs/env_1/P07Agents/Agent_1/Robot/body/collisions"
-                    ),
+                    "collider": ("/World/envs/env_1/P07Agents/Agent_1/Robot/body/collisions"),
                 }
             return {
                 "hit": True,
@@ -282,9 +368,7 @@ def test_static_los_ignores_only_cf2x_colliders() -> None:
                 }
             return {"hit": False}
 
-    assert _clear_static_collision_los(
-        _DynamicOnlyQuery(), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
-    )
+    assert _clear_static_collision_los(_DynamicOnlyQuery(), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
 
 
 def test_line_guard_emits_static_evidence_after_skipping_self_cf2x() -> None:
@@ -454,12 +538,8 @@ def test_stationary_hold_accepts_measured_pose_inside_planning_reserve() -> None
 
     safe = _MeasuredClearance(0.35)
     unsafe = _MeasuredClearance(0.29)
-    safe_hold = _line_guard(
-        _Query(), safe, "uav0", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
-    )
-    unsafe_hold = _line_guard(
-        _Query(), unsafe, "uav0", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
-    )
+    safe_hold = _line_guard(_Query(), safe, "uav0", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+    unsafe_hold = _line_guard(_Query(), unsafe, "uav0", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
 
     assert safe_hold.legal is True
     assert safe.requirements == [pytest.approx(FLIGHT_CLEARANCE_M)]
@@ -487,6 +567,99 @@ def test_new_endpoint_inside_planning_reserve_is_still_rejected() -> None:
     guarded = _line_guard(_Query(), _PointClearance(), "uav0", (start, end))
 
     assert guarded.legal is False
+    assert guarded.reason == "insufficient_continuous_collision_clearance"
+
+
+@pytest.mark.parametrize(
+    ("distances", "path", "expected_stage", "expected_point"),
+    (
+        (
+            (
+                {(0.0, 0.0, 0.0): 0.29},
+                ((0.0, 0.0, 0.0), (0.25, 0.0, 0.0)),
+                "start",
+                (0.0, 0.0, 0.0),
+            ),
+            (
+                {(0.0, 0.0, 0.0): 0.60, (0.25, 0.0, 0.0): 0.35},
+                ((0.0, 0.0, 0.0), (0.25, 0.0, 0.0)),
+                "endpoint",
+                (0.25, 0.0, 0.0),
+            ),
+            (
+                {(0.0, 0.0, 0.0): 0.60, (0.50, 0.0, 0.0): 0.35, (1.0, 0.0, 0.0): 0.60},
+                ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+                "interior",
+                (0.50, 0.0, 0.0),
+            ),
+        )
+    ),
+)
+def test_clearance_guard_diagnostic_identifies_rejected_route_stage(
+    distances, path, expected_stage, expected_point
+) -> None:
+    class _Query:
+        @staticmethod
+        def raycast_closest(origin, direction, distance):
+            del origin, direction, distance
+            return {"hit": False}
+
+    class _DistanceClearance:
+        def admits_many(self, points, required_clearance_m):
+            return tuple(
+                distances.get(tuple(point), 0.60) >= required_clearance_m for point in points
+            )
+
+        def exact_static_distances_m(self, points):
+            return tuple(distances.get(tuple(point), 0.60) for point in points)
+
+    events: list[dict[str, object]] = []
+    guarded = _line_guard(
+        _Query(),
+        _DistanceClearance(),
+        "uav3",
+        path,
+        events.append,
+    )
+
+    assert guarded.legal is False
+    assert guarded.reason == "insufficient_continuous_collision_clearance"
+    assert len(events) == 1
+    assert events[0]["event_type"] == "static_clearance_rejection"
+    assert events[0]["stage"] == expected_stage
+    assert events[0]["minimum_clearance_position_m"] == expected_point
+    assert events[0]["minimum_static_mesh_clearance_m"] == pytest.approx(distances[expected_point])
+
+
+def test_routed_guard_checks_each_supplied_public_polyline_segment() -> None:
+    class _Query:
+        @staticmethod
+        def raycast_closest(origin, direction, distance):
+            del origin, direction, distance
+            return {"hit": False}
+
+    start = (0.0, 0.0, 0.0)
+    unsafe_waypoint = (0.5, 0.0, 0.0)
+    end = (1.0, 0.0, 0.0)
+
+    class _WaypointClearance:
+        def admits_many(self, points, required_clearance_m):
+            return tuple(
+                tuple(point) != unsafe_waypoint or required_clearance_m <= FLIGHT_CLEARANCE_M
+                for point in points
+            )
+
+    guarded = _routed_guard(
+        _Query(),
+        _WaypointClearance(),
+        (),
+        "uav0",
+        (start, unsafe_waypoint, end),
+        allow_public_reroute=False,
+    )
+
+    assert guarded.legal is False
+    assert guarded.path_m == (start, unsafe_waypoint, end)
     assert guarded.reason == "insufficient_continuous_collision_clearance"
 
 

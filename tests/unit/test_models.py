@@ -10,7 +10,7 @@ from aerocity_method.contracts.models import (
     BudgetLedger,
     CandidateGraphBatch,
     FragmentInstance,
-    FragmentReceipt,
+    FragmentOutcome,
     FragmentReplayRecord,
     FragmentTypeSignature,
     InteractionEdge,
@@ -119,11 +119,11 @@ def test_action_token_rejects_invalid_time(token):
         replace(token, duration=0.0)
 
 
-def test_unexecuted_receipt_cannot_carry_labels(manifests, token):
+def test_unexecuted_outcome_cannot_carry_labels(manifests, token):
     planned = manifests[0].fragments[0]
     with pytest.raises(ValueError):
-        FragmentReceipt(
-            receipt_id="r",
+        FragmentOutcome(
+            outcome_id="r",
             token_hash=token.digest,
             manifest_hash=manifests[0].manifest_hash,
             episode_id=planned.episode_id,
@@ -137,13 +137,13 @@ def test_unexecuted_receipt_cannot_carry_labels(manifests, token):
         )
 
 
-def test_replay_requires_label(receipts, manifests):
-    receipt = receipts[0]
+def test_replay_requires_label(outcomes, manifests):
+    outcome = outcomes[0]
     with pytest.raises(ValueError):
         FragmentReplayRecord(
             instance_fragment_id=manifests[0].fragments[0].instance_fragment_id,
             fragment_type_hash=manifests[0].fragments[0].type_signature.digest,
-            receipt_hash=receipt.digest,
+            outcome_hash=outcome.digest,
             context_hash=manifests[0].context_hash,
             labels=(),
         )

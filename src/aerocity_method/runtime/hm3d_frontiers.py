@@ -18,10 +18,31 @@ _NEIGHBORS_6: tuple[VoxelKey, ...] = (
     (0, 0, -1),
 )
 
+# Public range rays are not restricted to axis-aligned sensor directions.  A
+# route graph that follows received free space therefore needs the full local
+# voxel neighbourhood.  Frontier extraction deliberately continues to use
+# ``_NEIGHBORS_6`` below: face adjacency is the intended frontier topology.
+_NEIGHBORS_26: tuple[VoxelKey, ...] = tuple(
+    (delta_x, delta_y, delta_z)
+    for delta_x in (-1, 0, 1)
+    for delta_y in (-1, 0, 1)
+    for delta_z in (-1, 0, 1)
+    if (delta_x, delta_y, delta_z) != (0, 0, 0)
+)
+
 
 def neighbors_6(key: VoxelKey) -> tuple[VoxelKey, ...]:
     return tuple(
         (key[0] + delta[0], key[1] + delta[1], key[2] + delta[2]) for delta in _NEIGHBORS_6
+    )
+
+
+def neighbors_26(key: VoxelKey) -> tuple[VoxelKey, ...]:
+    """Return the deterministic full local neighbourhood for route connectivity."""
+
+    return tuple(
+        (key[0] + delta[0], key[1] + delta[1], key[2] + delta[2])
+        for delta in _NEIGHBORS_26
     )
 
 
@@ -72,6 +93,34 @@ def _normal_for_cluster(
     return (vector[0] / norm, vector[1] / norm, vector[2] / norm)
 
 
+def _representative_viewpoints(
+    centers: tuple[tuple[float, float, float], ...],
+    *,
+    maximum_count: int,
+) -> tuple[tuple[float, float, float], ...]:
+    """Cover a frontier cluster deterministically instead of slicing voxel order."""
+
+    if len(centers) <= maximum_count:
+        return centers
+    centroid = tuple(sum(point[axis] for point in centers) / len(centers) for axis in range(3))
+    first = min(centers, key=lambda point: (math.dist(point, centroid), point))
+    selected = [first]
+    remaining = set(centers)
+    remaining.remove(first)
+    while remaining and len(selected) < maximum_count:
+        chosen = max(
+            remaining,
+            key=lambda point: (
+                min(math.dist(point, prior) for prior in selected),
+                math.dist(point, centroid),
+                point,
+            ),
+        )
+        selected.append(chosen)
+        remaining.remove(chosen)
+    return tuple(selected)
+
+
 def extract_frontier_clusters(
     belief: SparseVoxelBelief,
     *,
@@ -108,7 +157,10 @@ def extract_frontier_clusters(
         centers = tuple(belief.voxel_center(key) for key in keys)
         centroid = tuple(sum(point[axis] for point in centers) / len(centers) for axis in range(3))
         unknown_count = sum(_frontier_unknown_count(belief, key) for key in keys)
-        viewpoints = centers[: cfg.max_viewpoints_per_cluster]
+        viewpoints = _representative_viewpoints(
+            centers,
+            maximum_count=cfg.max_viewpoints_per_cluster,
+        )
         relative_height_band = math.floor((centroid[2] - belief.origin_m[2]) / cfg.height_band_m)
         rows.append(
             FrontierCluster(
@@ -128,5 +180,6 @@ def extract_frontier_clusters(
 __all__ = [
     "FrontierExtractionConfig",
     "extract_frontier_clusters",
+    "neighbors_26",
     "neighbors_6",
 ]

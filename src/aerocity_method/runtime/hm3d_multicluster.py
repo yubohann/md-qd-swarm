@@ -126,10 +126,10 @@ def validate_cluster_start_sets(
     return tuple(normalized)
 
 
-def ordered_qd_receipt_updates(
+def ordered_qd_outcome_updates(
     rows: Sequence[Mapping[str, Any]],
 ) -> tuple[Mapping[str, Any], ...]:
-    """Freeze one archive snapshot, then merge receipts in a deterministic order."""
+    """Freeze one archive snapshot, then merge outcomes in a deterministic order."""
 
     required = ("scene_id", "cluster_id", "episode_id", "decision_id")
     normalized: list[Mapping[str, Any]] = []
@@ -145,7 +145,7 @@ def ordered_qd_receipt_updates(
             str(row["decision_id"]),
         )
         if key in keys:
-            raise ValueError("duplicate cluster QD receipt update")
+            raise ValueError("duplicate cluster QD outcome update")
         keys.add(key)
         normalized.append(row)
     return tuple(
@@ -172,7 +172,7 @@ def audit_reference_cluster_invariance(
     if not math.isfinite(tolerance_m) or tolerance_m < 0.0:
         raise ValueError("tolerance_m must be finite and non-negative")
     reasons: list[str] = []
-    for field in ("selected_candidate_ids", "action_hashes", "receipt_hashes"):
+    for field in ("selected_candidate_ids", "action_hashes", "outcome_hashes"):
         if reference.get(field) != perturbed_peer.get(field):
             reasons.append(f"REFERENCE_CLUSTER_{field.upper()}_CHANGED")
     ref_trace = reference.get("local_root_trace_m")
@@ -222,6 +222,6 @@ __all__ = [
     "HM3DClusterLayout",
     "audit_reference_cluster_invariance",
     "cluster_seed",
-    "ordered_qd_receipt_updates",
+    "ordered_qd_outcome_updates",
     "validate_cluster_start_sets",
 ]

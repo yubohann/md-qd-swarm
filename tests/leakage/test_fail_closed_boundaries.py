@@ -103,9 +103,9 @@ def test_request_rejects_candidate_replacement_with_recomputed_outer_hash(contex
         validate_public_request(request)
 
 
-def test_source_observation_cannot_be_rebound_across_agent(manifests, receipts, token):
-    receipt = replace(receipts[1], source_observation_agent_id="uav-other")
-    decision = evaluate_provenance(manifests[0].fragments[1], receipt, token, manifests[0])
+def test_source_observation_cannot_be_rebound_across_agent(manifests, outcomes, token):
+    outcome = replace(outcomes[1], source_observation_agent_id="uav-other")
+    decision = evaluate_provenance(manifests[0].fragments[1], outcome, token, manifests[0])
     assert decision.reason_code == "SOURCE_OBSERVATION_IDENTITY_MISMATCH"
 
 

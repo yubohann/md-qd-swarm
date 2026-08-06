@@ -5,6 +5,7 @@ from copy import deepcopy
 import pytest
 
 from aerocity_method.contracts.io import canonical_sha256
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 from aerocity_method.evaluation.hm3d_p08_qd_matrix import (
     P08QDUnit,
     assemble_p08_qd_paired_evidence,
@@ -84,13 +85,13 @@ def _train_descriptor_admission() -> dict[str, object]:
         "status": "QD_TRAIN_DESCRIPTOR_ADMITTED",
         "descriptor_schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
         "archive_spec_sha256": HM3D_REALISED_QD_ARCHIVE_SPEC.digest,
-        "receipt_count": richness.sample_count,
+        "outcome_count": richness.sample_count,
         "scene_ids": ["train_scene0", "train_scene1"],
         "split_manifest_sha256": "3" * 64,
         "source_runtime_record_sha256s": ["1" * 64, "2" * 64],
         "richness_audit": richness.to_dict(),
-        "intent_receipt_alignment": {
-            "status": "QD_INTENT_RECEIPT_ALIGNMENT_ADMITTED",
+        "intent_outcome_alignment": {
+            "status": "QD_INTENT_OUTCOME_ALIGNMENT_ADMITTED",
             "scene_count": 2,
             "cross_scene_relative_prediction_mse_reduction": 0.2,
         },
@@ -143,7 +144,7 @@ def _record(
                 "feasible": True,
                 "executed": True,
                 "candidate_id": f"candidate-{unit_index}-{offset}",
-                "execution_receipt_sha256": "f" * 64,
+                "execution_outcome_sha256": "f" * 64,
                 "public_candidate_intent": list(descriptor),
                 "descriptor": {
                     "schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
@@ -174,6 +175,7 @@ def _record(
         "public_episode_id": f"episode-{unit_index}",
         "public_context_hash": canonical_sha256(public_context),
         "public_candidate_pool_hash": f"{unit_index:064x}",
+        **public_schema_fields(),
         "sensor_profile_sha256": "a" * 64,
         "public_contract_sha256": "b" * 64,
         "evaluation_denominator_sha256": "c" * 64,
@@ -181,7 +183,7 @@ def _record(
         "action_budget_s": 40.0,
         "candidate_limit": 8,
         "physics_dt_s": 1.0 / 120.0,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "selector_backbone_sha256": "e" * 64,
         "metric_report": {"explored_free_flight_volume_auc_time": metric},
         "decisions": [
@@ -199,7 +201,7 @@ def _record(
                         "minimum_active_strength": 0.15,
                         "source_public_belief_sha256": "9" * 64,
                         "source_agent_footprints_sha256": "8" * 64,
-                        "source_public_receipt_count": 12,
+                        "source_public_outcome_count": 12,
                     },
                     "selected_need_alignment": 0.9 if selection_changed else 0.5,
                     "base_best_need_alignment": 0.5,
@@ -412,7 +414,7 @@ def test_p08_qd_matrix_rejects_a_train_admission_without_frozen_split_provenance
         assemble_p08_qd_paired_evidence(tuple(units))
 
 
-def test_p08_qd_matrix_rejects_active_qd_without_a_populated_receipt_archive() -> None:
+def test_p08_qd_matrix_rejects_active_qd_without_a_populated_outcome_archive() -> None:
     units = tuple(
         P08QDUnit(
             unit_id=f"unit{index}",
@@ -431,7 +433,7 @@ def test_p08_qd_matrix_rejects_active_qd_without_a_populated_receipt_archive() -
     evidence = assemble_p08_qd_paired_evidence(units)
 
     assert evidence["status"] == "P08_QD_PILOT_COMPLETE"
-    assert "QD_ACTIVE_WITHOUT_A_RICH_RECEIPT_GROUNDED_ARCHIVE" in evidence["reasons"]
+    assert "QD_ACTIVE_WITHOUT_A_RICH_OUTCOME_GROUNDED_ARCHIVE" in evidence["reasons"]
 
 
 def test_p08_qd_matrix_rejects_pairing_or_backbone_drift() -> None:

@@ -18,6 +18,7 @@ from aerocity_method.adapters.hm3d_single_rl import (
     select_single_rl,
 )
 from aerocity_method.contracts.models import PublicMethodContext
+from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
 from aerocity_method.learning.rb_sf_sac import RBSFSAC, RBSFSACConfig
 
 try:
@@ -51,7 +52,7 @@ def _state() -> PublicSearchState:
         ),
         decision_start_s=0.0,
         decision_duration_s=40.0,
-        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 0.1),
+        transit_timing_model=ConservativeTransitTimingModel("unit", 2.0, 2.0, 0.1),
         observe_dwell_s=0.5,
     )
 
@@ -63,8 +64,9 @@ def _checkpoint(tmp_path):
         training_scene_ids=("00244-E64sjs3Dyfd",),
         training_updates=1,
         training_provenance={
-            "real_runtime_receipts": ["a" * 64],
+            "real_runtime_outcomes": ["a" * 64],
             "split_manifest_sha256": SPLIT_HASH,
+            **public_schema_fields(),
         },
         split_manifest_sha256=SPLIT_HASH,
     )
@@ -97,7 +99,7 @@ def test_single_rl_checkpoint_builder_rejects_an_untrained_payload():
             training_scene_ids=("00244-E64sjs3Dyfd",),
             training_updates=0,
             training_provenance={
-                "real_runtime_receipts": ["a" * 64],
+                "real_runtime_outcomes": ["a" * 64],
                 "split_manifest_sha256": SPLIT_HASH,
             },
             split_manifest_sha256=SPLIT_HASH,
@@ -117,4 +119,4 @@ def test_single_rl_rejects_a_checkpoint_from_another_frozen_split(tmp_path) -> N
 
 
 def test_single_rl_checkpoint_schema_is_explicit():
-    assert SINGLE_RL_CHECKPOINT_SCHEMA_VERSION == "hm3d-p07-single-rl-checkpoint-v1"
+    assert SINGLE_RL_CHECKPOINT_SCHEMA_VERSION == "hm3d-p07-single-rl-checkpoint-v2"

@@ -3,7 +3,7 @@
 This launcher is deliberately outside P07/P08 ranking.  It selects six public
 intent extremes, runs every case twice from the exact same public reset, and
 then verifies that the selected manifest really repeated before the resulting
-receipts may be offered as QD train history.  It does not invent a descriptor,
+outcomes may be offered as QD train history.  It does not invent a descriptor,
 score an episode, or turn calibration output into a formal result.
 """
 
@@ -27,7 +27,7 @@ from aerocity_method.contracts.io import canonical_sha256  # noqa: E402
 from aerocity_method.runtime.hm3d_realised_qd import (  # noqa: E402
     HM3D_QD_CALIBRATION_INTENT_MODES,
     RealisedQDDescriptor,
-    ReceiptQDFeatureVector,
+    OutcomeQDFeatureVector,
     audit_pre_registered_qd_descriptor_families,
     audit_realised_qd_calibration_mode_contrasts,
     audit_realised_qd_reproducibility,
@@ -167,14 +167,14 @@ def _record_manifests(payload: dict[str, Any]) -> tuple[str, ...]:
         raise ValueError("QD replay calibration output has the wrong strategy")
     qd = payload.get("realised_qd")
     if not isinstance(qd, dict):
-        raise ValueError("QD replay calibration output lacks realised-QD receipts")
+        raise ValueError("QD replay calibration output lacks realised-QD outcomes")
     raw_admissions = qd.get("admissions")
     if not isinstance(raw_admissions, list) or not raw_admissions:
         raise ValueError("QD replay calibration output has no executed descriptor admissions")
     manifests: list[str] = []
     for row in raw_admissions:
         if not isinstance(row, dict) or row.get("executed") is not True:
-            raise ValueError("QD replay calibration has an incomplete execution receipt")
+            raise ValueError("QD replay calibration has an incomplete execution outcome")
         if row.get("feasible") is not True:
             raise ValueError("QD replay calibration cannot admit unsafe or empty exploration")
         footprint = row.get("public_new_free_voxel_keys")
@@ -198,7 +198,7 @@ def _record_descriptors(payload: dict[str, Any]) -> tuple[tuple[str, RealisedQDD
         assert isinstance(row, dict)
         descriptor = row.get("descriptor")
         if not isinstance(descriptor, dict):
-            raise ValueError("QD replay calibration receipt lacks a realised descriptor")
+            raise ValueError("QD replay calibration outcome lacks a realised descriptor")
         descriptors.append(
             (
                 str(row["candidate_manifest_sha256"]),
@@ -217,12 +217,12 @@ def _record_descriptors(payload: dict[str, Any]) -> tuple[tuple[str, RealisedQDD
 
 def _record_candidate_descriptor_features(
     payload: dict[str, Any],
-) -> tuple[ReceiptQDFeatureVector, ...]:
-    """Read the complete pre-registered receipt-only feature vector.
+) -> tuple[OutcomeQDFeatureVector, ...]:
+    """Read the complete pre-registered outcome-only feature vector.
 
     A v4 descriptor by itself cannot tell whether spatial dispersion is
     redundant with complementarity.  Each worker record must therefore bind
-    all candidate features into its execution receipt before train-only
+    all candidate features into its execution outcome before train-only
     calibration can decide whether v4 is still defensible.
     """
 
@@ -230,13 +230,13 @@ def _record_candidate_descriptor_features(
     assert isinstance(qd, dict)
     rows = qd["admissions"]
     assert isinstance(rows, list)
-    features: list[ReceiptQDFeatureVector] = []
+    features: list[OutcomeQDFeatureVector] = []
     for row in rows:
         assert isinstance(row, dict)
         raw_features = row.get("candidate_descriptor_features")
         if not isinstance(raw_features, dict):
-            raise ValueError("QD replay calibration receipt lacks descriptor-family features")
-        features.append(ReceiptQDFeatureVector.from_dict(raw_features))
+            raise ValueError("QD replay calibration outcome lacks descriptor-family features")
+        features.append(OutcomeQDFeatureVector.from_dict(raw_features))
     return tuple(features)
 
 
@@ -252,7 +252,7 @@ def _record_public_footprints(
         assert isinstance(row, dict)
         raw_footprint = row.get("public_new_free_voxel_keys")
         if not isinstance(raw_footprint, list):
-            raise ValueError("QD replay calibration receipt lacks a public new-free footprint")
+            raise ValueError("QD replay calibration outcome lacks a public new-free footprint")
         footprint: list[tuple[int, int, int]] = []
         for raw_key in raw_footprint:
             if not isinstance(raw_key, list) or len(raw_key) != 3:
@@ -291,7 +291,7 @@ def _calibration_admitted(
     silently dropping either condition.  The descriptor-family screen is a
     third requirement: the current v4 axes must not be retained merely
     because they themselves pass while a pre-registered alternative is less
-    redundant on the same train receipts.
+    redundant on the same train outcomes.
     """
 
     return (
@@ -327,7 +327,7 @@ def run_calibration(
     descriptors_by_manifest: dict[str, list[RealisedQDDescriptor]] = {}
     mode_labels: list[str] = []
     descriptors: list[RealisedQDDescriptor] = []
-    candidate_features: list[ReceiptQDFeatureVector] = []
+    candidate_features: list[OutcomeQDFeatureVector] = []
     candidate_feature_scenes: list[str] = []
     public_footprints: list[tuple[tuple[int, int, int], ...]] = []
     scene_ids: list[str] = []

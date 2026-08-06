@@ -15,15 +15,16 @@ from typing import Any
 
 from aerocity_method.contracts import FORMAL_FLEET_SIZE
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
+from aerocity_method.contracts.hm3d_public_schema import require_current_public_schema
 from aerocity_method.runtime.hm3d_realised_qd import (
     HM3D_REALISED_QD_ARCHIVE_SPEC,
     HM3D_REALISED_QD_SCHEMA_VERSION,
     MAXIMUM_REALISED_QD_AXIS_ABSOLUTE_CORRELATION,
     MINIMUM_REALISED_QD_AXIS_CORRELATION_DETERMINANT,
     MINIMUM_REALISED_QD_JOINT_CELLS,
-    MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION,
+    MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION,
     MINIMUM_REALISED_QD_SHANNON_EFFECTIVE_CELLS,
-    MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION,
+    MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION,
     RealisedQDDescriptor,
 )
 
@@ -38,7 +39,7 @@ MINIMUM_QD_PRACTICAL_RELATIVE_AUC_GAIN = 0.05
 # pre-registered relative effect stable while still requiring an absolute
 # improvement of at least 0.0005 on the [0, 1] primary-metric scale.
 MINIMUM_QD_EFFECT_DENOMINATOR_AUC = 0.01
-MINIMUM_QD_ARCHIVE_ENTRIES_FOR_ACTIVE_SELECTION = MINIMUM_RECEIPT_ARCHIVE_ENTRIES_FOR_SELECTION
+MINIMUM_QD_ARCHIVE_ENTRIES_FOR_ACTIVE_SELECTION = MINIMUM_OUTCOME_ARCHIVE_ENTRIES_FOR_SELECTION
 _REQUIRED_STRATEGIES = ("no_qd", "planned_qd", "realised_qd")
 _PAIR_FIELDS = (
     "scene_id",
@@ -47,6 +48,8 @@ _PAIR_FIELDS = (
     "public_episode_id",
     "public_context_hash",
     "public_candidate_pool_hash",
+    "candidate_pool_schema_version",
+    "task_reservation_schema_version",
     "sensor_profile_sha256",
     "public_contract_sha256",
     "evaluation_denominator_sha256",
@@ -54,7 +57,7 @@ _PAIR_FIELDS = (
     "action_budget_s",
     "candidate_limit",
     "physics_dt_s",
-    "receipt_time_tolerance_s",
+    "outcome_time_tolerance_s",
 )
 
 
@@ -91,6 +94,7 @@ def _verify_worker(payload: Mapping[str, Any], strategy: str) -> None:
         raise ValueError("P08 QD comparison may use validation records only")
     if payload.get("strategy") != strategy:
         raise ValueError("P08 QD input strategy does not match its declared branch")
+    require_current_public_schema(payload, context="P08 QD worker record")
     unsigned = dict(payload)
     recorded_hash = _sha(unsigned.pop("runtime_record_sha256", None), "P07 runtime record hash")
     if canonical_sha256(unsigned) != recorded_hash:
@@ -314,7 +318,7 @@ def _value_protected_candidate_opportunities(
     )
 
 
-def _realised_receipts(
+def _realised_outcomes(
     payloads: Sequence[Mapping[str, Any]],
 ) -> tuple[
     tuple[tuple[float, float, float], ...],
@@ -327,7 +331,7 @@ def _realised_receipts(
     for payload in payloads:
         qd = payload.get("realised_qd")
         if not isinstance(qd, Mapping) or not isinstance(qd.get("admissions"), list):
-            raise ValueError("P08 QD record lacks receipt admissions")
+            raise ValueError("P08 QD record lacks outcome admissions")
         for entry in qd["admissions"]:
             if not isinstance(entry, Mapping) or entry.get("feasible") is not True:
                 continue
@@ -339,12 +343,12 @@ def _realised_receipts(
                 or len(intent) != 3
                 or not isinstance(descriptor, Mapping)
             ):
-                raise ValueError("P08 QD receipt admission is malformed")
+                raise ValueError("P08 QD outcome admission is malformed")
             if entry.get("executed") is not True:
                 raise ValueError("P08 QD admission does not describe an executed candidate")
             if not isinstance(entry.get("candidate_id"), str) or not entry["candidate_id"]:
                 raise ValueError("P08 QD admission lacks its executed candidate ID")
-            _sha(entry.get("execution_receipt_sha256"), "P08 QD execution receipt hash")
+            _sha(entry.get("execution_outcome_sha256"), "P08 QD execution outcome hash")
             raw_footprint = entry.get("public_new_free_voxel_keys")
             if not isinstance(raw_footprint, list) or not raw_footprint:
                 raise ValueError("P08 QD admission lacks its public execution footprint")
@@ -365,14 +369,14 @@ def _realised_receipts(
             descriptors.append(
                 RealisedQDDescriptor(
                     vertical_motion_ratio=_number(
-                        descriptor.get("vertical_motion_ratio"), "receipt vertical motion"
+                        descriptor.get("vertical_motion_ratio"), "outcome vertical motion"
                     ),
                     team_spatial_dispersion=_number(
-                        descriptor.get("team_spatial_dispersion"), "receipt dispersion"
+                        descriptor.get("team_spatial_dispersion"), "outcome dispersion"
                     ),
                     public_observation_complementarity=_number(
                         descriptor.get("public_observation_complementarity"),
-                        "receipt public observation complementarity",
+                        "outcome public observation complementarity",
                     ),
                     schema_version=str(descriptor.get("schema_version")),
                 )
@@ -416,15 +420,15 @@ def _verified_train_descriptor_admission(
             raise ValueError("P08 train descriptor schema does not match the frozen runtime")
         if admission.get("archive_spec_sha256") != HM3D_REALISED_QD_ARCHIVE_SPEC.digest:
             raise ValueError("P08 train archive spec does not match the frozen runtime")
-        receipt_count = admission.get("receipt_count")
+        outcome_count = admission.get("outcome_count")
         scene_ids = admission.get("scene_ids")
         split_manifest_sha256 = admission.get("split_manifest_sha256")
         source_hashes = admission.get("source_runtime_record_sha256s")
         if (
-            not isinstance(receipt_count, int)
-            or receipt_count < MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION
+            not isinstance(outcome_count, int)
+            or outcome_count < MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION
         ):
-            raise ValueError("P08 train descriptor admission has too few receipts")
+            raise ValueError("P08 train descriptor admission has too few outcomes")
         if not isinstance(scene_ids, list) or len(set(scene_ids)) < 2:
             raise ValueError("P08 train descriptor admission lacks cross-scene evidence")
         _sha(split_manifest_sha256, "P08 train descriptor split manifest hash")
@@ -436,7 +440,7 @@ def _verified_train_descriptor_admission(
         if not isinstance(richness, Mapping) or richness.get("status") != "QD_DESCRIPTOR_ADMITTED":
             raise ValueError("P08 train descriptor lacks realised-QD richness evidence")
         for name, minimum in (
-            ("sample_count", MINIMUM_REALISED_QD_RECEIPTS_FOR_ADMISSION),
+            ("sample_count", MINIMUM_REALISED_QD_OUTCOMES_FOR_ADMISSION),
             ("joint_effective_cells", MINIMUM_REALISED_QD_JOINT_CELLS),
         ):
             value = richness.get(name)
@@ -532,7 +536,7 @@ def _effect_status(
 def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, object]:
     """Assemble immutable P08 mechanism diagnostics from paired workers.
 
-    The function rejects malformed, incomparable, or non-receipt-grounded
+    The function rejects malformed, incomparable, or non-outcome-grounded
     evidence.  It deliberately reports rather than gates on a validation
     effect-size threshold: P10 is the frozen holdout comparison.
     """
@@ -573,9 +577,9 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
         minimum_value_protected_joint_cells,
         value_protected_utility_slack,
     ) = _value_protected_candidate_opportunities(qd_records)
-    # Parse every validation receipt to reject missing/old descriptor fields,
+    # Parse every validation outcome to reject missing/old descriptor fields,
     # but do not tune or admit a descriptor from validation observations.
-    intents, descriptors, footprints = _realised_receipts(tuple(unit.realised_qd for unit in rows))
+    intents, descriptors, footprints = _realised_outcomes(tuple(unit.realised_qd for unit in rows))
     del intents, descriptors, footprints
     train_descriptor_admission = _verified_train_descriptor_admission(
         tuple(unit.realised_qd for unit in rows)
@@ -637,9 +641,9 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
             "utility_slack": value_protected_utility_slack,
         },
         "train_descriptor_admission": dict(train_descriptor_admission),
-        "validation_receipt_schema": {
-            "status": "QD_VALIDATION_RECEIPTS_SCHEMA_VALID",
-            "policy": "validation_receipts_do_not_tune_or_admit_descriptor_axes",
+        "validation_outcome_schema": {
+            "status": "QD_VALIDATION_OUTCOMES_SCHEMA_VALID",
+            "policy": "validation_outcomes_do_not_tune_or_admit_descriptor_axes",
         },
         "paired_effect": {
             "unit_rows": list(pair_rows),
@@ -660,7 +664,7 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
             "changed_choice_count": changed,
             "policy": (
                 "Intent-prediction, replay stability and public-need alignment remain "
-                "train diagnostics; the formal mechanism claim rests on receipt-grounded "
+                "train diagnostics; the formal mechanism claim rests on outcome-grounded "
                 "archive use, changed choices, paired task AUC and safety."
             ),
         },
@@ -673,7 +677,7 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
     if not qd_active_rows:
         reasons.append("QD_ALWAYS_ABSTAINED_FOR_UNCERTAIN_REALISATION")
     elif underpopulated_active_rows:
-        reasons.append("QD_ACTIVE_WITHOUT_A_RICH_RECEIPT_GROUNDED_ARCHIVE")
+        reasons.append("QD_ACTIVE_WITHOUT_A_RICH_OUTCOME_GROUNDED_ARCHIVE")
     elif selection_change_rate + 1.0e-12 < MINIMUM_QD_SELECTION_CHANGE_RATE:
         reasons.append("QD_NEVER_CHANGED_THE_VALUE_PROTECTED_SELECTION")
     if not effect_passed:
@@ -691,7 +695,7 @@ def assemble_p08_qd_paired_evidence(units: Sequence[P08QDUnit]) -> dict[str, obj
         "synthetic": False,
         "formal_result": False,
         "claim_limit": (
-            "QD-only P08 diagnostic. It does not validate RFG, RB-SF-SAC, P08 as a whole, or P10."
+            "QD-only P08 diagnostic. It does not validate OGFR, RB-SF-SAC, P08 as a whole, or P10."
         ),
         "paired_independent_units": len(rows),
         "scenes": sorted(scene_ids),

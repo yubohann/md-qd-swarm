@@ -218,7 +218,7 @@ class RelayMessage:
 
 @dataclass(frozen=True, slots=True)
 class RelayDelivery:
-    """Auditable receipt for one recipient, including age and hop route."""
+    """Auditable outcome for one recipient, including age and hop route."""
 
     message_id: str
     sender_id: str

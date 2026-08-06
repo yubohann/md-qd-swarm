@@ -36,7 +36,7 @@ def transition(**changes):
         next_preference=(),
         done=False,
         duration=2.0,
-        receipt_hash=canonical_sha256({"transition": 1}),
+        outcome_hash=canonical_sha256({"transition": 1}),
     )
     values.update(changes)
     return CandidateTransition(**values)
@@ -81,11 +81,11 @@ def test_replay_is_bounded_and_rng_restorable():
     assert 1 not in replay.snapshot()
 
 
-def test_fragment_replay_deduplicates_receipt_binding():
+def test_fragment_replay_deduplicates_outcome_binding():
     record = FragmentReplayRecord(
         instance_fragment_id="f",
         fragment_type_hash=canonical_sha256({"type": 1}),
-        receipt_hash=canonical_sha256({"receipt": 1}),
+        outcome_hash=canonical_sha256({"outcome": 1}),
         context_hash=canonical_sha256({"context": 1}),
         labels=(("coverage", 1.0),),
     )
@@ -132,7 +132,7 @@ def test_candidate_permutation_equivariance():
 
 def test_update_returns_finite_task_cost_diagnostics():
     method = RBSFSAC(RBSFSACConfig(context_dim=2, candidate_dim=2, hidden_dim=16), seed=3)
-    diagnostics = method.update((transition(), transition(receipt_hash=canonical_sha256({"t": 2}))))
+    diagnostics = method.update((transition(), transition(outcome_hash=canonical_sha256({"t": 2}))))
     assert diagnostics["critic_loss"] >= 0.0
     assert diagnostics["cost_loss"] >= 0.0
     assert diagnostics["alpha"] > 0.0
@@ -155,7 +155,7 @@ def test_masked_ppo_updates_on_the_same_candidate_transition_contract():
     method = MaskedPPO(MaskedPPOConfig(context_dim=2, candidate_dim=2, hidden_dim=16), seed=15)
     probabilities = method.action_probabilities((0.0, 1.0), ((0.0, 0.0), (1.0, 1.0)), (True, False))
     assert probabilities == (1.0, 0.0)
-    diagnostics = method.update((transition(), transition(receipt_hash=canonical_sha256({"p": 2}))))
+    diagnostics = method.update((transition(), transition(outcome_hash=canonical_sha256({"p": 2}))))
     assert diagnostics["entropy"] >= 0.0
 
 
@@ -176,7 +176,7 @@ def test_adaptive_cost_multiplier_is_checkpointed_and_reported():
     diagnostics = method.update(
         (
             transition(cost=1.0),
-            transition(cost=1.0, receipt_hash=canonical_sha256({"t": 31})),
+            transition(cost=1.0, outcome_hash=canonical_sha256({"t": 31})),
         )
     )
     assert diagnostics["cost_multiplier"] > 0.2

@@ -2,7 +2,7 @@
 
 These contracts are deliberately independent from evaluator geometry.  They
 carry hashes, public map summaries, guarded trajectories, and execution
-receipts, but never complete meshes, private ESDFs, or truth coverage maps.
+outcomes, but never complete meshes, private ESDFs, or truth coverage maps.
 """
 
 from __future__ import annotations
@@ -378,8 +378,8 @@ class AgentExecutionOutcome:
 
 
 @dataclass(frozen=True, slots=True)
-class ExplorationExecutionReceipt:
-    receipt_id: str
+class ExplorationExecutionOutcome:
+    outcome_id: str
     episode_id: str
     decision_id: str
     candidate_sha256: str
@@ -396,18 +396,18 @@ class ExplorationExecutionReceipt:
 
     def __post_init__(self) -> None:
         _schema(self.schema_version)
-        for name in ("receipt_id", "episode_id", "decision_id"):
+        for name in ("outcome_id", "episode_id", "decision_id"):
             require_identifier(getattr(self, name), name)
         require_sha256(self.candidate_sha256, "candidate_sha256")
         start = _nonnegative(self.started_timestamp_s, "started_timestamp_s")
         end = _nonnegative(self.ended_timestamp_s, "ended_timestamp_s")
         if end <= start:
-            raise ValueError("receipt end must be after start")
+            raise ValueError("outcome end must be after start")
         object.__setattr__(self, "started_timestamp_s", start)
         object.__setattr__(self, "ended_timestamp_s", end)
         outcomes = tuple(sorted(self.agent_outcomes, key=lambda row: row.agent_id))
         if not outcomes or len({row.agent_id for row in outcomes}) != len(outcomes):
-            raise ValueError("execution receipt requires unique agent outcomes")
+            raise ValueError("execution outcome requires unique agent outcomes")
         object.__setattr__(self, "agent_outcomes", outcomes)
         for name in ("observation_ids", "delivered_message_ids"):
             values = tuple(sorted(set(getattr(self, name))))
@@ -430,7 +430,7 @@ class ExplorationExecutionReceipt:
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
-            "receipt_id": self.receipt_id,
+            "outcome_id": self.outcome_id,
             "episode_id": self.episode_id,
             "decision_id": self.decision_id,
             "candidate_sha256": self.candidate_sha256,
@@ -457,7 +457,7 @@ class ExplorationTransition:
     state_sha256: str
     candidate_set_sha256: str
     selected_candidate_sha256: str
-    receipt_sha256: str
+    outcome_sha256: str
     next_state_sha256: str
     duration_s: float
     reward_features: NumericPairs
@@ -474,7 +474,7 @@ class ExplorationTransition:
             "state_sha256",
             "candidate_set_sha256",
             "selected_candidate_sha256",
-            "receipt_sha256",
+            "outcome_sha256",
             "next_state_sha256",
         ):
             require_sha256(getattr(self, name), name)
@@ -503,7 +503,7 @@ class ExplorationTransition:
             "state_sha256": self.state_sha256,
             "candidate_set_sha256": self.candidate_set_sha256,
             "selected_candidate_sha256": self.selected_candidate_sha256,
-            "receipt_sha256": self.receipt_sha256,
+            "outcome_sha256": self.outcome_sha256,
             "next_state_sha256": self.next_state_sha256,
             "duration_s": self.duration_s,
             "reward_features": dict(self.reward_features),
@@ -518,7 +518,7 @@ __all__ = [
     "AgentExecutionOutcome",
     "AgentExplorationPlan",
     "BeliefVersion",
-    "ExplorationExecutionReceipt",
+    "ExplorationExecutionOutcome",
     "ExplorationTransition",
     "FrontierCluster",
     "MapDeltaMessage",

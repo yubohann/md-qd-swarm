@@ -1,7 +1,7 @@
 """Measure a target-free vertical-exploration counterfactual in Isaac Sim.
 
 This P03 probe is deliberately independent from the retired target-search
-pipeline.  It uses matched, target-free ESDF routes and PhysX range receipts to
+pipeline.  It uses matched, target-free ESDF routes and PhysX range outcomes to
 compare free-height sensing with a fixed-height control.  The ESDF mask is used
 only by the evaluator to score real ray-confirmed free cells; policies never
 receive it.
@@ -32,12 +32,15 @@ from aerocity_method.evaluation.hm3d_exploration_metrics import (  # noqa: E402
     score_exploration_episode,
 )
 from aerocity_method.runtime.hm3d_belief import (  # noqa: E402
-    PublicRangeRayReceipt,
+    PublicRangeRayOutcome,
     SparseVoxelBelief,
 )
-from aerocity_method.runtime.hm3d_calibration_geometry import farthest_spread_indices  # noqa: E402
+from aerocity_method.runtime.hm3d_calibration_geometry import (  # noqa: E402
+    densest_height_slice_index,
+    farthest_spread_indices,
+)
 
-RUNNER_VERSION = "hm3d-p03-target-free-vertical-counterfactual-v1"
+RUNNER_VERSION = "hm3d-p03-target-free-vertical-counterfactual-v2"
 _DIRECTIONS = (
     (1.0, 0.0, 0.0),
     (-1.0, 0.0, 0.0),
@@ -195,10 +198,9 @@ def _matched_routes(
     if len(free_points) < count:
         raise ValueError("largest free-flight component cannot supply the requested route")
     free_route = free_points[farthest_spread_indices(free_points, count=count, seed=seed)]
-    active_z = np.flatnonzero(np.any(component, axis=(0, 1)))
-    if not len(active_z):
-        raise ValueError("component has no active height slice")
-    fixed_z_index = int(active_z[len(active_z) // 2])
+    # Use the strongest feasible fixed-height control. A median active slice can
+    # be a narrow connector and can reject otherwise valid multi-level scenes.
+    fixed_z_index = densest_height_slice_index(component)
     fixed_mask = component & (np.indices(component.shape)[2] == fixed_z_index)
     fixed_points = _grid_points(arrays, fixed_mask)
     if len(fixed_points) < count:
@@ -266,7 +268,7 @@ def _run_route(
         resolution_m=resolution_m,
     )
     confirmed: set[tuple[int, int, int]] = set()
-    accepted_receipts: list[dict[str, Any]] = []
+    accepted_outcomes: list[dict[str, Any]] = []
     samples = [
         ExplorationMetricSample(
             timestamp_s=0.0,
@@ -292,7 +294,7 @@ def _run_route(
             if not 0.02 < distance <= maximum_range_m:
                 continue
             endpoint = tuple(origin[axis] + direction_values[axis] * distance for axis in range(3))
-            receipt = PublicRangeRayReceipt(
+            outcome = PublicRangeRayOutcome(
                 observation_id=(
                     f"p03-{scene_id}-{seed}-{route_name}-{pose_index:03d}-{direction_index}"
                 ),
@@ -302,8 +304,8 @@ def _run_route(
                 endpoint_m=endpoint,
                 hit_occupied=True,
             )
-            if belief.integrate_ray(receipt):
-                accepted_receipts.append(receipt.to_dict())
+            if belief.integrate_ray(outcome):
+                accepted_outcomes.append(outcome.to_dict())
                 confirmed.update(
                     _evaluator_free_indices(
                         origin=np.asarray(origin, dtype=np.float64),
@@ -337,8 +339,8 @@ def _run_route(
             "route_hash": canonical_sha256(route.tolist()),
             "route_pose_count": len(route),
             "physx_query_count": query_count,
-            "accepted_range_receipts_total": len(accepted_receipts),
-            "receipt_aggregate_sha256": canonical_sha256(accepted_receipts),
+            "accepted_range_outcomes_total": len(accepted_outcomes),
+            "outcome_aggregate_sha256": canonical_sha256(accepted_outcomes),
             "public_belief_sha256": belief.content_sha256,
             "evaluator_confirmed_free_voxel_count": len(confirmed),
             "metric": report.to_dict(),
@@ -452,7 +454,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     free_only = free_confirmed - fixed_confirmed
     vertical_fraction = len(free_only) / len(free_confirmed) if free_confirmed else 0.0
     payload = {
-        "schema_version": "hm3d-p03-target-free-vertical-counterfactual-v1",
+        "schema_version": "hm3d-p03-target-free-vertical-counterfactual-v2",
         "status": "P03_VERTICAL_COUNTERFACTUAL_COMPLETE",
         "synthetic": False,
         "formal_result": False,
@@ -469,6 +471,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "sensor_profile": "sparse-range-3d-vfov90",
         "ray_pattern": "six-axis-range-rays",
         "counterfactual_type": "matched-target-free-ESDF-routes-with-identical-physx-range-budget",
+        "fixed_altitude_selection_rule": "densest-slice-in-largest-connected-component",
         "fixed_altitude_m": fixed_altitude_m,
         "dwell_seconds": args.dwell_seconds,
         "observation_horizon_seconds": args.route_pose_count * args.dwell_seconds,
@@ -489,7 +492,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             "policy_claim": "not-a-learned-policy-result",
         },
         "vertical_geometry_probe": {
-            "probe_family": "target-free-real-PhysX-range-receipts",
+            "probe_family": "target-free-real-PhysX-range-outcomes",
             "free_height_confirmed_free_voxels": len(free_confirmed),
             "fixed_height_confirmed_free_voxels": len(fixed_confirmed),
             "free_height_only_confirmed_free_voxels": len(free_only),
@@ -497,7 +500,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         },
         "claim_limit": (
             "P03 geometry admission only. This is not an exploration-policy, baseline, "
-            "QD, RFG, RL, or formal-result comparison."
+            "QD, OGFR, RL, or formal-result comparison."
         ),
     }
     payload["counterfactual_sha256"] = canonical_sha256(payload)

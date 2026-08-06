@@ -62,6 +62,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--peer-mode", choices=("hover", "random"), default="hover")
     parser.add_argument("--duration-s", type=float, default=5.0)
     parser.add_argument("--physics-dt-s", type=float, default=1.0 / 120.0)
+    parser.add_argument(
+        "--controller-id",
+        choices=(
+            cf2x.CF2X_DEFAULT_CONTROLLER_ID,
+            cf2x.BITCRAZE_LEE_CONTROLLER_ID,
+            cf2x.BITCRAZE_MELLINGER_CONTROLLER_ID,
+        ),
+        default=cf2x.CF2X_DEFAULT_CONTROLLER_ID,
+    )
     parser.add_argument("--telemetry-hz", type=float, default=10.0)
     parser.add_argument("--environment-spacing-m", type=float, default=80.0)
     parser.add_argument("--base-seed", type=int, default=20260804)
@@ -167,9 +176,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     collision_root.GetPrim().GetReferences().AddReference(str(collision_usd))
     UsdGeom.Xform.Define(stage, f"{env_paths[0]}/P07Agents")
     for agent_index, position in enumerate(starts):
-        agent = UsdGeom.Xform.Define(
-            stage, f"{env_paths[0]}/P07Agents/Agent_{agent_index}"
-        )
+        agent = UsdGeom.Xform.Define(stage, f"{env_paths[0]}/P07Agents/Agent_{agent_index}")
         agent.AddTranslateOp().Set(Gf.Vec3d(*position))
     source_env.GetPrim().SetInstanceable(False)
     for _ in range(12):
@@ -241,9 +248,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
 
     from aerocity_method.runtime.physx_query_cache import MemoizedRaycastClosestQuery
 
-    scene_query = MemoizedRaycastClosestQuery(
-        omni.physx.get_physx_scene_query_interface()
-    )
+    scene_query = MemoizedRaycastClosestQuery(omni.physx.get_physx_scene_query_interface())
     target_offsets = [
         _target_offsets(
             cluster_id=cluster_id,
@@ -277,10 +282,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     ]
 
     agent_ids = tuple(f"uav{index}" for index in range(layout.fleet_size))
-    queues = [
-        RelayMessageQueue(agent_ids, 0.05, 0.02, 0.0)
-        for _ in range(layout.cluster_count)
-    ]
+    queues = [RelayMessageQueue(agent_ids, 0.05, 0.02, 0.0) for _ in range(layout.cluster_count)]
     for cluster_id, queue in enumerate(queues):
         queue.publish(
             RelayMessage(
@@ -296,13 +298,26 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
 
     telemetry_interval_steps = max(1, round(1.0 / (args.physics_dt_s * args.telemetry_hz)))
     maximum_steps = max(1, math.floor(args.duration_s / args.physics_dt_s))
-    local_traces: list[list[list[list[float]]]] = [
-        [] for _ in range(layout.cluster_count)
-    ]
+    local_traces: list[list[list[list[float]]]] = [[] for _ in range(layout.cluster_count)]
     public_map_voxels: list[set[tuple[int, int, int]]] = [
         set() for _ in range(layout.cluster_count)
     ]
     maximum_contact_force_n = [0.0 for _ in range(layout.total_agent_count)]
+    controller_mass_kg = (cf2x.HOVER_THRUST_PER_ROTOR_N * float(robot.num_thrusters)) / 9.81
+    if args.controller_id == cf2x.BITCRAZE_LEE_CONTROLLER_ID:
+        controller = cf2x.BitcrazeLeeTracker(
+            mass_kg=controller_mass_kg,
+            dt_s=float(sim.cfg.dt),
+            maximum_feedback_acceleration_mps2=cf2x.CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
+            maximum_tilt_rad=cf2x.CF2X_MAXIMUM_TILT_RAD,
+        )
+    elif args.controller_id == cf2x.BITCRAZE_MELLINGER_CONTROLLER_ID:
+        controller = cf2x.BitcrazeMellingerTracker(
+            mass_kg=controller_mass_kg,
+            dt_s=1.0 / cf2x.BITCRAZE_MELLINGER_OFFICIAL_CONTROL_RATE_HZ,
+        )
+    else:
+        controller = None
     minimum_cross_cluster_distance_m = math.inf
     started = time.perf_counter()
     for step in range(1, maximum_steps + 1):
@@ -313,9 +328,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             for start, target in zip(expected_world_starts, target_world, strict=True)
         ]
         headings = [
-            cf2x._yaw_from_delta(
-                tuple(float(value) for value in position), target_world[index]
-            )
+            cf2x._yaw_from_delta(tuple(float(value) for value in position), target_world[index])
             for index, position in enumerate(current)
         ]
         thrust = cf2x._bounded_rotor_thrust(
@@ -336,6 +349,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 dtype=torch.float32,
             ),
             headings,
+            controller=controller,
+            dt_s=float(sim.cfg.dt),
         )
         robot.set_thrust_target(thrust)
         robot.write_data_to_sim()
@@ -392,11 +407,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "cluster_id": cluster_id,
                 "environment_origin_m": list(layout.env_origins_m[cluster_id]),
                 "selected_candidate_ids": [
-                    f"cluster{cluster_id}-offset-uav{index}"
-                    for index in range(layout.fleet_size)
+                    f"cluster{cluster_id}-offset-uav{index}" for index in range(layout.fleet_size)
                 ],
                 "action_hashes": [action_hashes[cluster_id]],
-                "receipt_hashes": [trace_hash],
+                "outcome_hashes": [trace_hash],
                 "local_root_trace_m": local_traces[cluster_id],
                 "public_map_voxel_count": len(public_map_voxels[cluster_id]),
                 "message_outcome_count": len(outcomes),
@@ -420,6 +434,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "duration_s": args.duration_s,
         "physics_dt_s": args.physics_dt_s,
         "telemetry_hz": args.telemetry_hz,
+        "controller_tracking": cf2x._controller_tracking_profile(
+            args.controller_id,
+            physics_dt_s=args.physics_dt_s,
+        ),
         "collision_filter_applied": True,
         "collision_usd_sha256": _sha256(collision_usd),
         "cf2x_usd_sha256": _sha256(cf2x_usd),

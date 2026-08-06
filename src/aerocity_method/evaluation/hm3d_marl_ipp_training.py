@@ -1,4 +1,4 @@
-"""Receipt-only training ingestion for the MARL-IPP controlled transfer."""
+"""Outcome-only training ingestion for the MARL-IPP controlled transfer."""
 
 from __future__ import annotations
 
@@ -17,10 +17,14 @@ from aerocity_method.adapters.hm3d_marl_ipp import (
     build_marl_ipp_checkpoint_payload,
 )
 from aerocity_method.contracts.io import canonical_sha256, finite_number, require_identifier
-from aerocity_method.evaluation.hm3d_evidence_classification import (
-    require_trainable_p07_receipt,
+from aerocity_method.contracts.hm3d_public_schema import (
+    public_schema_fields,
+    require_current_public_schema,
 )
-from aerocity_method.evaluation.hm3d_marvel_training import (
+from aerocity_method.evaluation.hm3d_evidence_classification import (
+    require_trainable_p07_outcome,
+)
+from aerocity_method.evaluation.hm3d_single_rl_training import (
     training_scene_ids_from_split_manifest,
 )
 from aerocity_method.evaluation.hm3d_p07_matrix import P07ProbeRecord
@@ -99,7 +103,8 @@ def sample_from_p07_training_record(
     *,
     allowed_train_scene_ids: Sequence[str],
 ) -> tuple[MarlIPPTrainingSample, ...]:
-    require_trainable_p07_receipt(payload)
+    require_trainable_p07_outcome(payload)
+    require_current_public_schema(payload, context="MARL-IPP P07 worker record")
     probe = P07ProbeRecord.from_raw(str(payload.get("strategy")), payload)
     if probe.partition != "train" or probe.scene_id not in set(allowed_train_scene_ids):
         raise ValueError("MARL-IPP training accepts only frozen train scenes")
@@ -116,6 +121,10 @@ def sample_from_p07_training_record(
     ):
         emitted = _mapping(raw_emitted, f"marl_ipp_training_transitions[{index}]")
         decision = _mapping(raw_decision, f"decisions[{index}]")
+        require_current_public_schema(decision, context=f"decisions[{index}]")
+        require_current_public_schema(
+            emitted, context=f"marl_ipp_training_transitions[{index}]"
+        )
         if emitted.get("schema_version") != MARL_IPP_TRAINING_TRANSITION_SCHEMA_VERSION:
             raise ValueError("MARL-IPP transition schema mismatch")
         supplied_hash = _sha(emitted.get("transition_sha256"), "transition_sha256")
@@ -132,6 +141,9 @@ def sample_from_p07_training_record(
             "public_candidate_pool_hash"
         ):
             raise ValueError("MARL-IPP public state differs from executed decision")
+        for field, expected in public_schema_fields().items():
+            if emitted.get(field) != decision.get(field) or emitted.get(field) != expected:
+                raise ValueError("MARL-IPP public-task schema differs from execution")
         # The episode anchor precedes bootstrap sensing.  The learning state is the
         # source-bound decisions[0] state, which is checked above.
         selection = _mapping(decision.get("selection"), "decision selection")
@@ -140,16 +152,16 @@ def sample_from_p07_training_record(
             raise ValueError("MARL-IPP candidate differs from executed decision")
         if emitted.get("selected_manifest_hash") != selection.get("selected_manifest_hash"):
             raise ValueError("MARL-IPP manifest differs from executed decision")
-        receipt_hashes = emitted.get("execution_receipt_hashes")
-        if not isinstance(receipt_hashes, list) or receipt_hashes != execution.get(
-            "receipt_hashes"
+        outcome_hashes = emitted.get("execution_outcome_hashes")
+        if not isinstance(outcome_hashes, list) or outcome_hashes != execution.get(
+            "outcome_hashes"
         ):
-            raise ValueError("MARL-IPP receipt identities differ from execution")
-        expected_receipt = canonical_sha256(
-            {"manifest_hash": execution.get("manifest_hash"), "receipt_hashes": receipt_hashes}
+            raise ValueError("MARL-IPP outcome identities differ from execution")
+        expected_outcome = canonical_sha256(
+            {"manifest_hash": execution.get("manifest_hash"), "outcome_hashes": outcome_hashes}
         )
-        if emitted.get("receipt_hash") != expected_receipt:
-            raise ValueError("MARL-IPP transition receipt hash mismatch")
+        if emitted.get("outcome_hash") != expected_outcome:
+            raise ValueError("MARL-IPP transition outcome hash mismatch")
         node_features = _matrix(emitted.get("node_features"), "node_features", width=8)
         node_count = len(node_features)
         adjacency = _bool_matrix(emitted.get("adjacency"), "adjacency", node_count)
@@ -175,9 +187,16 @@ def sample_from_p07_training_record(
         duration = finite_number(emitted.get("duration_s"), "MARL-IPP duration")
         if duration != finite_number(decision.get("duration_s"), "decision duration"):
             raise ValueError("MARL-IPP duration differs from actual decision")
-        done = emitted.get("done")
-        if done != (index == len(decisions) - 1):
-            raise ValueError("only the final MARL-IPP decision may be terminal")
+        is_final = index == len(decisions) - 1
+        expected_terminated = (
+            is_final and probe.terminal_outcome == "executed_terminal_safety_failure"
+        )
+        expected_truncated = is_final and probe.terminal_outcome == "budget_exhausted"
+        terminated = emitted.get("terminated")
+        truncated = emitted.get("truncated")
+        if terminated is not expected_terminated or truncated is not expected_truncated:
+            raise ValueError("MARL-IPP terminal cause differs from P07 outcome")
+        done = terminated or truncated
         if not done:
             next_emitted = _mapping(emitted_rows[index + 1], "next MARL-IPP transition")
             if emitted.get("next_public_context_hash") != next_emitted.get(
@@ -245,11 +264,12 @@ def train_marl_ipp_port_baseline(
         "schema_version": MARL_IPP_TRAINING_PROVENANCE_SCHEMA_VERSION,
         "claim_limit": (
             "The authors' AttentionNet is initialized from the published checkpoint and "
-            "trained only on public HM3D candidate graphs and real CF2X receipt returns."
+            "trained only on public HM3D candidate graphs and real CF2X outcome returns."
         ),
         "training_partition": "train",
         "split_manifest_sha256": _sha(split_manifest_sha256, "split_manifest_sha256"),
         "feature_schema_version": MARL_IPP_FEATURE_SCHEMA_VERSION,
+        **public_schema_fields(),
         "training_scene_ids": list(scenes),
         "episode_count": len({(row.scene_id, row.public_episode_id) for row in ordered}),
         "transition_count": len(ordered),

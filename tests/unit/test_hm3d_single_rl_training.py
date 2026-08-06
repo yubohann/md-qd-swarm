@@ -13,13 +13,14 @@ from aerocity_method.evaluation.hm3d_communication_contract import (
 from aerocity_method.evaluation.hm3d_evidence_classification import (
     audit_p07_record_evidence,
     build_current_evidence_integrity_contract,
+    normalize_p07_record_purpose,
 )
 from aerocity_method.evaluation.hm3d_marl_ipp_training import (
     sample_from_p07_training_record as sample_marl_ipp_training_record,
 )
-from aerocity_method.evaluation.hm3d_receipt_dataset import (
-    RECEIPT_DATASET_SCHEMA_VERSION,
-    build_receipt_dataset_manifest,
+from aerocity_method.evaluation.hm3d_outcome_dataset import (
+    OUTCOME_DATASET_SCHEMA_VERSION,
+    build_outcome_dataset_manifest,
 )
 from aerocity_method.evaluation.hm3d_marvel_training import (
     sample_from_p07_training_record as sample_marvel_training_record,
@@ -107,7 +108,7 @@ def _raw(
         "reusable_fragment_count": 0,
         "provenance": [{"reason_code": "EXECUTION_MATCHED", "allowed": True}],
         "manifest_hash": selection["selected_manifest_hash"],
-        "receipt_hashes": [("1" if action == 0 else "2") * 64],
+        "outcome_hashes": [("1" if action == 0 else "2") * 64],
         "trace_hashes": [("4" if action == 0 else "5") * 64],
         "total_energy_used_j": 12.5 + action,
     }
@@ -142,10 +143,10 @@ def _raw(
             [0.2, 0.3, 0.4, 0.5, 3.0],
         ],
         "next_legal_mask": [True, True],
-        "receipt_hash": canonical_sha256(
+        "outcome_hash": canonical_sha256(
             {
                 "manifest_hash": selection["selected_manifest_hash"],
-                "receipt_hashes": execution["receipt_hashes"],
+                "outcome_hashes": execution["outcome_hashes"],
             }
         ),
     }
@@ -158,7 +159,7 @@ def _raw(
     second_execution = {
         "evidence_class": "real_isaac_physx_cf2x",
         "manifest_hash": "f" * 64,
-        "receipt_hashes": ["3" * 64],
+        "outcome_hashes": ["3" * 64],
         "trace_hashes": ["6" * 64],
         "total_energy_used_j": 1.0,
     }
@@ -177,10 +178,10 @@ def _raw(
             "truncated": True,
             "next_public_context_hash": second_context_hash,
             "next_public_candidate_pool_hash": second_pool_hash,
-            "receipt_hash": canonical_sha256(
+            "outcome_hash": canonical_sha256(
                 {
                     "manifest_hash": second_selection["selected_manifest_hash"],
-                    "receipt_hashes": second_execution["receipt_hashes"],
+                    "outcome_hashes": second_execution["outcome_hashes"],
                 }
             ),
         }
@@ -214,7 +215,7 @@ def _raw(
         "status": "P07_EXECUTION_SMOKE_COMPLETE",
         "synthetic": False,
         "formal_result": False,
-        "record_purpose": "train_receipt",
+        "record_purpose": "train_outcome",
         "p07_task_validity_closed": False,
         "evidence_integrity_contract": build_current_evidence_integrity_contract(
             runner_source_sha256="7" * 64,
@@ -241,7 +242,7 @@ def _raw(
         "candidate_limit": 4,
         "physics_dt_s": 1.0 / 120.0,
         "arrival_tolerance_m": 0.1,
-        "receipt_time_tolerance_s": 0.25,
+        "outcome_time_tolerance_s": 0.25,
         "controller_id": "isaac-so3-feedback-v6",
         "action_completion_mode": "event_driven_all_routes_completed_plus_minimum_dwell",
         "execution_profile_sha256": "9" * 64,
@@ -301,7 +302,7 @@ def _raw(
             "executed_fragment_count": 8,
             "failed_fragment_count": 0,
             "planned_fragment_count": 12,
-            "receipt_hashes": execution["receipt_hashes"] + ["3" * 64],
+            "outcome_hashes": execution["outcome_hashes"] + ["3" * 64],
             "total_energy_used_j": execution["total_energy_used_j"] + 1.0,
         },
         "stationarity_supervision": {
@@ -332,7 +333,7 @@ def _rewrite_record_hash(payload: dict[str, object]) -> None:
     )
 
 
-def test_receipt_dataset_indexes_event_driven_reachable_component_records(tmp_path) -> None:
+def test_outcome_dataset_indexes_event_driven_reachable_component_records(tmp_path) -> None:
     split_manifest = _split_manifest()
     payload = _raw()
     payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
@@ -340,9 +341,9 @@ def test_receipt_dataset_indexes_event_driven_reachable_component_records(tmp_pa
     record_path = tmp_path / "p07_event_driven.json"
     record_path.write_text(json.dumps(payload), encoding="utf-8")
 
-    dataset = build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+    dataset = build_outcome_dataset_manifest([record_path], split_manifest=split_manifest)
 
-    assert dataset["schema_version"] == RECEIPT_DATASET_SCHEMA_VERSION
+    assert dataset["schema_version"] == OUTCOME_DATASET_SCHEMA_VERSION
     assert dataset["real_decision_count"] == 2
     row = dataset["records"][0]
     assert row["evaluation_denominator_sha256"] == payload["evaluation_denominator_sha256"]
@@ -353,7 +354,7 @@ def test_receipt_dataset_indexes_event_driven_reachable_component_records(tmp_pa
     assert row["reachable_component_ids"] == [7]
 
 
-def test_receipt_dataset_rejects_legacy_completion_and_split_mismatch(tmp_path) -> None:
+def test_outcome_dataset_rejects_legacy_completion_and_split_mismatch(tmp_path) -> None:
     split_manifest = _split_manifest()
     payload = _raw()
     payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
@@ -362,20 +363,20 @@ def test_receipt_dataset_rejects_legacy_completion_and_split_mismatch(tmp_path) 
     record_path = tmp_path / "legacy_completion.json"
     record_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="event-driven"):
-        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+        build_outcome_dataset_manifest([record_path], split_manifest=split_manifest)
 
     payload["action_completion_mode"] = "event_driven_all_routes_completed_plus_minimum_dwell"
     payload["split_manifest_sha256"] = "0" * 64
     _rewrite_record_hash(payload)
     record_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="split manifest differs"):
-        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+        build_outcome_dataset_manifest([record_path], split_manifest=split_manifest)
 
 
-def test_receipt_dataset_rejects_mixed_execution_profiles(tmp_path) -> None:
+def test_outcome_dataset_rejects_mixed_execution_profiles(tmp_path) -> None:
     split_manifest = _split_manifest()
-    first = _raw(episode_id="p07-receipt-a")
-    second = _raw(episode_id="p07-receipt-b")
+    first = _raw(episode_id="p07-outcome-a")
+    second = _raw(episode_id="p07-outcome-b")
     for payload in (first, second):
         payload["split_manifest_sha256"] = split_manifest["split_manifest_sha256"]
         _rewrite_record_hash(payload)
@@ -387,13 +388,13 @@ def test_receipt_dataset_rejects_mixed_execution_profiles(tmp_path) -> None:
     second_path.write_text(json.dumps(second), encoding="utf-8")
 
     with pytest.raises(ValueError, match="different frozen collection contracts"):
-        build_receipt_dataset_manifest([first_path, second_path], split_manifest=split_manifest)
+        build_outcome_dataset_manifest([first_path, second_path], split_manifest=split_manifest)
 
 
 def test_field_level_evidence_keeps_dynamics_when_qd_is_degenerate() -> None:
     payload = _raw()
     audit = audit_p07_record_evidence(payload, known_defects=["QD_DESCRIPTOR_DEGENERATE"])
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is True
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is True
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["fields"]["realised_qd_descriptor"]["eligible"] is False
     assert audit["fields"]["coverage_metric"]["eligible"] is True
@@ -404,7 +405,7 @@ def test_field_level_evidence_rejects_sensor_contamination_from_training_only() 
     audit = audit_p07_record_evidence(
         payload, known_defects=["PUBLIC_RANGE_DYNAMIC_BODY_CONTAMINATION"]
     )
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["use_cases"]["engineering_diagnostic_evidence"]["eligible"] is True
 
@@ -418,7 +419,7 @@ def test_missing_stationarity_supervision_stays_diagnostic_only() -> None:
 
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["fields"]["coverage_metric"]["eligible"] is False
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
     assert "STATIONARITY_SUPERVISION_MISSING" in audit["fields"]["coverage_metric"]["reasons"]
 
 
@@ -431,9 +432,9 @@ def test_engineering_smoke_is_preserved_but_excluded_from_train_and_qd() -> None
 
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["use_cases"]["engineering_diagnostic_evidence"]["eligible"] is True
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
-    assert "RECORD_PURPOSE_NOT_TRAIN_RECEIPT" in audit["use_cases"][
-        "trainable_real_receipt"
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
+    assert "RECORD_PURPOSE_NOT_TRAIN_OUTCOME" in audit["use_cases"][
+        "trainable_real_outcome"
     ]["reasons"]
     assert audit["fields"]["realised_qd_descriptor"]["eligible"] is False
     assert "RECORD_PURPOSE_EXCLUDES_QD_HISTORY" in audit["fields"][
@@ -441,7 +442,21 @@ def test_engineering_smoke_is_preserved_but_excluded_from_train_and_qd() -> None
     ]["reasons"]
 
 
-def test_receipt_backed_failed_status_keeps_dynamics_but_not_score_or_learning() -> None:
+@pytest.mark.parametrize(
+    ("legacy", "expected"),
+    [
+        ("train_receipt", "train_outcome"),
+        ("engineering_receipt", "engineering_smoke"),
+        ("qd_receipt", "qd_calibration"),
+    ],
+)
+def test_legacy_record_purpose_aliases_are_normalized(
+    legacy: str, expected: str
+) -> None:
+    assert normalize_p07_record_purpose({"record_purpose": legacy}) == expected
+
+
+def test_outcome_backed_failed_status_keeps_dynamics_but_not_score_or_learning() -> None:
     """A physical failure is diagnostic evidence, never a successful sample."""
 
     payload = _raw()
@@ -457,17 +472,17 @@ def test_receipt_backed_failed_status_keeps_dynamics_but_not_score_or_learning()
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["fields"]["execution_dynamics"]["eligible"] is True
     assert audit["fields"]["formal_performance"]["eligible"] is False
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
     assert audit["fields"]["realised_qd_descriptor"]["eligible"] is False
     assert "P07_EXECUTION_NOT_COMPLETE" in audit["fields"][
         "formal_performance"
     ]["reasons"]
     assert "FAILED_FRAGMENTS_PRESENT" in audit["use_cases"][
-        "trainable_real_receipt"
+        "trainable_real_outcome"
     ]["reasons"]
 
 
-def test_legacy_complete_status_cannot_mask_a_failed_terminal_receipt() -> None:
+def test_legacy_complete_status_cannot_mask_a_failed_terminal_outcome() -> None:
     """Old hard-coded COMPLETE statuses must fail closed for downstream use."""
 
     payload = _raw()
@@ -481,7 +496,7 @@ def test_legacy_complete_status_cannot_mask_a_failed_terminal_receipt() -> None:
 
     assert audit["use_cases"]["dynamics_calibration_evidence"]["eligible"] is True
     assert audit["fields"]["formal_performance"]["eligible"] is False
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
     assert "TERMINAL_OUTCOME_NOT_BUDGET_EXHAUSTED" in audit["fields"][
         "formal_performance"
     ]["reasons"]
@@ -491,7 +506,7 @@ def test_legacy_complete_status_cannot_mask_a_failed_terminal_receipt() -> None:
 
 
 @pytest.mark.parametrize("record_purpose", ("engineering_smoke", None))
-def test_receipt_dataset_rejects_non_training_record_purpose(
+def test_outcome_dataset_rejects_non_training_record_purpose(
     tmp_path, record_purpose: str | None
 ) -> None:
     """Legacy and engineering records cannot cross the real replay boundary."""
@@ -507,8 +522,8 @@ def test_receipt_dataset_rejects_non_training_record_purpose(
     record_path = tmp_path / "non_training_record.json"
     record_path.write_text(json.dumps(payload), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="RECORD_PURPOSE_NOT_TRAIN_RECEIPT"):
-        build_receipt_dataset_manifest([record_path], split_manifest=split_manifest)
+    with pytest.raises(ValueError, match="RECORD_PURPOSE_NOT_TRAIN_OUTCOME"):
+        build_outcome_dataset_manifest([record_path], split_manifest=split_manifest)
 
 
 def test_qd_calibration_purpose_allows_qd_but_not_rl_transitions() -> None:
@@ -519,7 +534,7 @@ def test_qd_calibration_purpose_allows_qd_but_not_rl_transitions() -> None:
     audit = audit_p07_record_evidence(payload)
 
     assert audit["fields"]["realised_qd_descriptor"]["eligible"] is True
-    assert audit["use_cases"]["trainable_real_receipt"]["eligible"] is False
+    assert audit["use_cases"]["trainable_real_outcome"]["eligible"] is False
 
 
 def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[str, object]:
@@ -600,10 +615,10 @@ def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[
             "next_candidate_features": candidate_features,
             "next_marvel_graph_observation": graph_observation,
             "next_legal_mask": [True, True],
-            "receipt_hash": canonical_sha256(
+            "outcome_hash": canonical_sha256(
                 {
                     "manifest_hash": selection["selected_manifest_hash"],
-                    "receipt_hashes": execution["receipt_hashes"],
+                    "outcome_hashes": execution["outcome_hashes"],
                 }
             ),
         }
@@ -665,11 +680,11 @@ def _with_marl_ipp_transition(payload: dict[str, object], *, action: int) -> dic
             "next_budget_features": budgets,
             "next_position_encoding": positions,
             "next_legal_mask": [False, True, True],
-            "execution_receipt_hashes": execution["receipt_hashes"],
-            "receipt_hash": canonical_sha256(
+            "execution_outcome_hashes": execution["outcome_hashes"],
+            "outcome_hash": canonical_sha256(
                 {
                     "manifest_hash": selection["selected_manifest_hash"],
-                    "receipt_hashes": execution["receipt_hashes"],
+                    "outcome_hashes": execution["outcome_hashes"],
                 }
             ),
         }
@@ -682,7 +697,7 @@ def _with_marl_ipp_transition(payload: dict[str, object], *, action: int) -> dic
     return payload
 
 
-def test_training_ingestion_binds_actual_receipt_reward_and_frozen_train_split() -> None:
+def test_training_ingestion_binds_actual_outcome_reward_and_frozen_train_split() -> None:
     manifest = _split_manifest()
     samples = sample_from_p07_training_record(
         _raw(), allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest)
@@ -730,7 +745,7 @@ def test_training_ingestion_rejects_tampered_first_decision_binding() -> None:
 
 
 def test_training_ingestion_rejects_missing_public_task_schema_even_with_new_hash() -> None:
-    """A rehashed legacy receipt must not cross the current training boundary."""
+    """A rehashed legacy outcome must not cross the current training boundary."""
 
     manifest = _split_manifest()
     payload = deepcopy(_raw())
@@ -745,7 +760,7 @@ def test_training_ingestion_rejects_missing_public_task_schema_even_with_new_has
 
 
 def test_training_ingestion_rejects_decision_schema_drift() -> None:
-    """Every decision must remain in the same public-task semantic domain as its root receipt."""
+    """Every decision must remain in the same public-task semantic domain as its root outcome."""
 
     manifest = _split_manifest()
     payload = deepcopy(_raw())
@@ -904,4 +919,4 @@ def test_training_performs_real_updates_and_records_only_train_rollout_provenanc
     assert provenance["episode_count"] == 4
     assert provenance["transition_count"] == 8
     assert provenance["model"]["archive"] is False
-    assert provenance["model"]["rfg"] is False
+    assert provenance["model"]["ogfr"] is False

@@ -7,7 +7,7 @@ import pytest
 from aerocity_method.contracts.models import (
     CandidateFragmentManifest,
     FragmentInstance,
-    FragmentReceipt,
+    FragmentOutcome,
     FragmentTypeSignature,
     PublicMethodContext,
 )
@@ -102,7 +102,7 @@ def token(context, manifests):
 
 
 @pytest.fixture
-def receipts(manifests, token):
+def outcomes(manifests, token):
     manifest = manifests[0]
     rows = []
     for index, planned in enumerate(manifest.fragments):
@@ -110,8 +110,8 @@ def receipts(manifests, token):
         source_id = "public-range-frame-A" if is_observation else None
         applied = replace(planned, executed=True, source_observation_id=source_id)
         rows.append(
-            FragmentReceipt(
-                receipt_id=f"receipt-A-{index}",
+            FragmentOutcome(
+                outcome_id=f"outcome-A-{index}",
                 token_hash=token.digest,
                 manifest_hash=manifest.manifest_hash,
                 episode_id=planned.episode_id,

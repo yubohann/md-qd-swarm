@@ -1,4 +1,4 @@
-"""Freeze a conservative CF2X transit-time contract from immutable P07 receipts.
+"""Freeze a conservative CF2X transit-time contract from immutable P07 outcomes.
 
 The script accepts only real Isaac/PhysX smoke evidence and creates a new
 calibration artifact without copying evaluator-private task fields, private
@@ -98,10 +98,10 @@ def _route_geometry(path: Any) -> dict[str, object]:
 def _controller_tracking_profile(
     execution: dict[str, Any], source: Path, record_id: str
 ) -> dict[str, object]:
-    """Extract the control settings that determine receipt transit timing.
+    """Extract the control settings that determine outcome transit timing.
 
     This is deliberately a small, explicit contract rather than a hash of the
-    whole smoke artifact: candidate pools, routes and task receipts must vary
+    whole smoke artifact: candidate pools, routes and task outcomes must vary
     across calibration samples, whereas an altered near-waypoint controller
     invalidates their common speed envelope.  Rejecting a missing profile also
     prevents historical, pre-change evidence from silently entering a new
@@ -368,7 +368,7 @@ def _validate_source_safety(
     record_id: str,
     minimum_static_clearance_m: float,
 ) -> dict[str, object]:
-    """Reject every calibration input lacking a successful trace-safety receipt.
+    """Reject every calibration input lacking a successful trace-safety outcome.
 
     A completed maneuver is not speed evidence when it collided, left the
     admitted component, triggered an execution guard, or crossed the physical
@@ -442,9 +442,9 @@ def _source_execution_profile(
         "fleet_size": fleet_size,
         "physics_dt_s": _positive_source_number(payload, "physics_dt_s", source),
         "arrival_tolerance_m": _positive_source_number(payload, "arrival_tolerance_m", source),
-        "receipt_time_tolerance_s": _finite_source_number(
-            payload.get("receipt_time_tolerance_s"),
-            "receipt_time_tolerance_s",
+        "outcome_time_tolerance_s": _finite_source_number(
+            payload.get("outcome_time_tolerance_s"),
+            "outcome_time_tolerance_s",
             source,
         ),
         "backend_id": execution.get("backend_id", "legacy-unrecorded-backend"),
@@ -460,7 +460,7 @@ def _source_censoring_contract(
 
     A calibration-only timeout probe deliberately preserves the normal token
     and planning budget, then stops the physical executor earlier.  Its lower
-    bound is that real deadline, not the larger decision budget.  Old receipt
+    bound is that real deadline, not the larger decision budget.  Old outcome
     artifacts predate this field and are valid only when their implicit
     execution horizon equals the action budget.
     """
@@ -511,7 +511,7 @@ def _execution_records(
             merged,
         )
         return
-    if schema == "hm3d-cf2x-vectorized-receipt-probe-v1":
+    if schema == "hm3d-cf2x-vectorized-outcome-probe-v1":
         clusters = payload.get("clusters")
         if not isinstance(clusters, list) or not clusters:
             raise ValueError(f"vectorized probe has no cluster records: {source}")
@@ -565,7 +565,7 @@ def _parser() -> argparse.ArgumentParser:
         default=0.0,
         help=(
             "Optional non-negative lower bound for the fitted terminal tracking margin. "
-            "The final value is the larger of this bound and the receipt-derived value."
+            "The final value is the larger of this bound and the outcome-derived value."
         ),
     )
     parser.add_argument(
@@ -574,7 +574,7 @@ def _parser() -> argparse.ArgumentParser:
         default=0.0,
         help=(
             "Optional non-negative lower bound for the fitted per-intermediate-waypoint "
-            "settle margin. The final value is the larger of this bound and the receipt fit."
+            "settle margin. The final value is the larger of this bound and the outcome fit."
         ),
     )
     parser.add_argument(
@@ -589,11 +589,11 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--receipt-time-tolerance-s",
+        "--outcome-time-tolerance-s",
         type=float,
         default=0.25,
         help=(
-            "Frozen P07 receipt timing tolerance added to the physical tracking margin. "
+            "Frozen P07 outcome timing tolerance added to the physical tracking margin. "
             "It must match every source execution profile."
         ),
     )
@@ -629,15 +629,15 @@ def main() -> int:
         )
     if not math.isfinite(args.uncovered_segment_reserve_s) or args.uncovered_segment_reserve_s < 0.0:
         raise ValueError("uncovered segment reserve must be finite and non-negative")
-    if not math.isfinite(args.receipt_time_tolerance_s) or args.receipt_time_tolerance_s < 0.0:
-        raise ValueError("receipt time tolerance must be finite and non-negative")
+    if not math.isfinite(args.outcome_time_tolerance_s) or args.outcome_time_tolerance_s < 0.0:
+        raise ValueError("outcome time tolerance must be finite and non-negative")
     if not math.isfinite(args.minimum_static_clearance_m) or args.minimum_static_clearance_m <= 0.0:
         raise ValueError("minimum static clearance must be finite and positive")
     inputs = tuple(path.expanduser().resolve() for path in args.input)
     if len(inputs) < 2 or len(set(inputs)) != len(inputs):
-        raise ValueError("provide at least two distinct immutable P07 receipt files")
+        raise ValueError("provide at least two distinct immutable P07 outcome files")
     if any(not path.is_file() for path in inputs):
-        raise FileNotFoundError("a P07 receipt input is missing")
+        raise FileNotFoundError("a P07 outcome input is missing")
     rows: list[dict[str, object]] = []
     lower_bounds: list[dict[str, object]] = []
     excluded_stationary: list[dict[str, object]] = []
@@ -663,12 +663,12 @@ def main() -> int:
             elif source_execution_profile != execution_profile:
                 raise ValueError("calibration inputs use different execution profiles")
             if not math.isclose(
-                float(source_execution_profile["receipt_time_tolerance_s"]),
-                args.receipt_time_tolerance_s,
+                float(source_execution_profile["outcome_time_tolerance_s"]),
+                args.outcome_time_tolerance_s,
                 abs_tol=1.0e-12,
             ):
                 raise ValueError(
-                    "calibration receipt-time tolerance differs from the source execution profile"
+                    "calibration outcome-time tolerance differs from the source execution profile"
                 )
             source_safety_contract = _validate_source_safety(
                 execution, path, record_id, args.minimum_static_clearance_m
@@ -736,7 +736,7 @@ def main() -> int:
                         )
                     if calibration_only_timeout_probe:
                         if agent.get("transit_attempted") is not True:
-                            raise ValueError("timeout probe lacks a real attempted-transit receipt")
+                            raise ValueError("timeout probe lacks a real attempted-transit outcome")
                         attempt_end_s = _finite_source_number(
                             agent.get("transit_attempt_actual_end_s"),
                             "transit_attempt_actual_end_s",
@@ -815,7 +815,7 @@ def main() -> int:
             continue
         reference_motion_s = reference_model.estimate_seconds(path_m)
         observed_s = float(row["observed_transit_seconds"])
-        receipt_adjusted_s = observed_s + args.receipt_time_tolerance_s
+        outcome_adjusted_s = observed_s + args.outcome_time_tolerance_s
         direct_margin_rows.append(
             {
                 "source_file_sha256": row["source_file_sha256"],
@@ -824,20 +824,20 @@ def main() -> int:
                 "waypoint_segments": segment_count,
                 "reference_motion_seconds": reference_motion_s,
                 "observed_transit_seconds": observed_s,
-                "receipt_adjusted_transit_seconds": receipt_adjusted_s,
+                "outcome_adjusted_transit_seconds": outcome_adjusted_s,
                 "required_terminal_tracking_margin_s": max(
-                    0.0, receipt_adjusted_s - reference_motion_s
+                    0.0, outcome_adjusted_s - reference_motion_s
                 ),
             }
         )
     if not direct_margin_rows:
         raise ValueError("calibration needs at least one completed direct route")
-    receipt_fitted_terminal_tracking_margin_s = max(
+    outcome_fitted_terminal_tracking_margin_s = max(
         float(row["required_terminal_tracking_margin_s"]) for row in direct_margin_rows
     )
     terminal_tracking_margin_s = max(
         args.minimum_terminal_tracking_margin_s,
-        receipt_fitted_terminal_tracking_margin_s,
+        outcome_fitted_terminal_tracking_margin_s,
     )
     intermediate_margin_rows = []
     for row in rows:
@@ -847,7 +847,7 @@ def main() -> int:
             continue
         reference_motion_s = reference_model.estimate_seconds(path_m)
         observed_s = float(row["observed_transit_seconds"])
-        receipt_adjusted_s = observed_s + args.receipt_time_tolerance_s
+        outcome_adjusted_s = observed_s + args.outcome_time_tolerance_s
         intermediate_margin_rows.append(
             {
                 "source_file_sha256": row["source_file_sha256"],
@@ -856,18 +856,18 @@ def main() -> int:
                 "intermediate_waypoint_count": intermediate_waypoint_count,
                 "reference_motion_seconds": reference_motion_s,
                 "observed_transit_seconds": observed_s,
-                "receipt_adjusted_transit_seconds": receipt_adjusted_s,
+                "outcome_adjusted_transit_seconds": outcome_adjusted_s,
                 "terminal_tracking_margin_s": terminal_tracking_margin_s,
                 "required_intermediate_waypoint_settle_margin_s": max(
                     0.0,
-                    (receipt_adjusted_s - reference_motion_s - terminal_tracking_margin_s)
+                    (outcome_adjusted_s - reference_motion_s - terminal_tracking_margin_s)
                     / intermediate_waypoint_count,
                 ),
             }
         )
     if intermediate_waypoint_requires_settle and not intermediate_margin_rows:
         raise ValueError("intermediate-settling executor needs a completed multi-waypoint route")
-    receipt_fitted_intermediate_waypoint_settle_margin_s = max(
+    outcome_fitted_intermediate_waypoint_settle_margin_s = max(
         (
             float(row["required_intermediate_waypoint_settle_margin_s"])
             for row in intermediate_margin_rows
@@ -876,7 +876,7 @@ def main() -> int:
     )
     intermediate_waypoint_settle_margin_s = max(
         args.minimum_intermediate_waypoint_settle_margin_s,
-        receipt_fitted_intermediate_waypoint_settle_margin_s,
+        outcome_fitted_intermediate_waypoint_settle_margin_s,
     )
     model = ConservativeTransitTimingModel(
         calibration_id=args.calibration_id,
@@ -954,8 +954,8 @@ def main() -> int:
         "formal_result": False,
         "p07_task_validity_closed": False,
         "claim_limit": (
-            "Receipt-calibrated public transit-time contract only. It is not a weak-baseline "
-            "score, target-search metric, QD result, RFG result, or RL result."
+            "Outcome-calibrated public transit-time contract only. It is not a weak-baseline "
+            "score, target-search metric, QD result, OGFR result, or RL result."
         ),
         "time_model": model.to_dict(),
         "execution_profile": execution_profile,
@@ -967,17 +967,17 @@ def main() -> int:
         "static_trace_safety_contract": safety_contract,
         "decision_budget_s": args.decision_budget_s,
         "observation_dwell_s": args.observation_dwell_s,
-        "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "outcome_time_tolerance_s": args.outcome_time_tolerance_s,
         "minimum_terminal_tracking_margin_s": args.minimum_terminal_tracking_margin_s,
-        "receipt_fitted_terminal_tracking_margin_s": receipt_fitted_terminal_tracking_margin_s,
+        "outcome_fitted_terminal_tracking_margin_s": outcome_fitted_terminal_tracking_margin_s,
         "terminal_tracking_margin_fit_rows": direct_margin_rows,
         "minimum_intermediate_waypoint_settle_margin_s": (
             args.minimum_intermediate_waypoint_settle_margin_s
         ),
         "calibrated_max_segment_count": model.calibrated_max_segment_count,
         "uncovered_segment_reserve_s": model.uncovered_segment_reserve_s,
-        "receipt_fitted_intermediate_waypoint_settle_margin_s": (
-            receipt_fitted_intermediate_waypoint_settle_margin_s
+        "outcome_fitted_intermediate_waypoint_settle_margin_s": (
+            outcome_fitted_intermediate_waypoint_settle_margin_s
         ),
         "intermediate_waypoint_settle_margin_fit_rows": intermediate_margin_rows,
         "completed_transit_checks": completed_checks,
@@ -1020,8 +1020,8 @@ def main() -> int:
         "identifiability": {
             "reference_speed_and_acceleration": "bound_to_executor_profile",
             "three_dimensional_segments": "executor_aligned_rest_to_rest_profile",
-            "controller_terminal_convergence": "receipt_validated_terminal_tracking_margin",
-            "intermediate_waypoint_settling": "receipt_validated_turn_margin",
+            "controller_terminal_convergence": "outcome_validated_terminal_tracking_margin",
+            "intermediate_waypoint_settling": "outcome_validated_turn_margin",
             "multi_waypoint_route": (
                 "completed_turn_required_when_executor_requires_intermediate_settling"
             ),

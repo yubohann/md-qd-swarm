@@ -43,7 +43,9 @@ class CandidateTransition:
     next_preference: tuple[float, ...]
     done: bool
     duration: float
-    receipt_hash: str
+    outcome_hash: str
+    terminated: bool | None = None
+    truncated: bool = False
     schema_version: str = ABI_VERSION
 
     def __post_init__(self) -> None:
@@ -83,7 +85,20 @@ class CandidateTransition:
         duration = finite_number(self.duration, "duration")
         if cost < 0.0 or duration < 0.0:
             raise ValueError("cost and duration must be non-negative")
-        require_sha256(self.receipt_hash, "receipt_hash")
+        # ``done`` remains the Bellman-bootstrap mask for the fixed-horizon
+        # candidate-selection task.  Preserve the cause separately so outcome
+        # records never turn a normal time-budget truncation into a safety
+        # terminal failure.
+        terminated = self.done if self.terminated is None else self.terminated
+        if not isinstance(self.done, bool) or not isinstance(terminated, bool):
+            raise ValueError("done and terminated must be booleans")
+        if not isinstance(self.truncated, bool):
+            raise ValueError("truncated must be boolean")
+        if terminated and self.truncated:
+            raise ValueError("a transition cannot be both terminated and truncated")
+        if self.done != (terminated or self.truncated):
+            raise ValueError("done must equal terminated or truncated")
+        require_sha256(self.outcome_hash, "outcome_hash")
         object.__setattr__(self, "context", context)
         object.__setattr__(self, "next_context", next_context)
         object.__setattr__(self, "candidates", candidates)
@@ -96,6 +111,7 @@ class CandidateTransition:
         object.__setattr__(self, "reward", reward)
         object.__setattr__(self, "cost", cost)
         object.__setattr__(self, "duration", duration)
+        object.__setattr__(self, "terminated", terminated)
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,12 +210,12 @@ class FragmentReplayBuffer(ReplayBuffer[FragmentReplayRecord]):
         self._keys: set[tuple[str, str]] = set()
 
     def add(self, item: FragmentReplayRecord) -> None:
-        key = (item.instance_fragment_id, item.receipt_hash)
+        key = (item.instance_fragment_id, item.outcome_hash)
         if key in self._keys:
             return
         if len(self._items) == self.capacity:
             evicted = self._items[self._cursor]
-            self._keys.remove((evicted.instance_fragment_id, evicted.receipt_hash))
+            self._keys.remove((evicted.instance_fragment_id, evicted.outcome_hash))
         super().add(item)
         self._keys.add(key)
 

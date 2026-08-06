@@ -3,7 +3,7 @@
 P07 compares public methods on the same scene, reset, candidate pool, sensor
 entitlement and time budget.  The evaluator may own the complete collision
 field, but a worker record may expose only aggregate exploration metrics and
-receipt identities. Records carrying fields from a retired task contract are
+outcome identities. Records carrying fields from a retired task contract are
 deliberately rejected by this module.
 """
 
@@ -110,10 +110,10 @@ def _execution_payload(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     execution = payload.get("execution")
     if isinstance(execution, Mapping):
         return execution
-    receipt = _mapping(payload.get("execution_receipt"), "execution_receipt")
-    outcomes = receipt.get("agent_outcomes")
+    outcome = _mapping(payload.get("execution_outcome"), "execution_outcome")
+    outcomes = outcome.get("agent_outcomes")
     if not isinstance(outcomes, list):
-        raise ValueError("execution_receipt.agent_outcomes is required")
+        raise ValueError("execution_outcome.agent_outcomes is required")
     return {
         "collision_count": sum(
             int(bool(row.get("collision_count", 0))) for row in outcomes if isinstance(row, Mapping)
@@ -130,7 +130,7 @@ def _execution_payload(payload: Mapping[str, Any]) -> Mapping[str, Any]:
         "total_energy_used_j": sum(
             float(row.get("energy_j", 0.0)) for row in outcomes if isinstance(row, Mapping)
         ),
-        "receipt_hashes": [receipt.get("receipt_id")],
+        "outcome_hashes": [outcome.get("outcome_id")],
     }
 
 
@@ -185,7 +185,7 @@ class P07ProbeRecord:
     terminal_outcome: str
     candidate_limit: int
     physics_dt_s: float
-    receipt_time_tolerance_s: float
+    outcome_time_tolerance_s: float
     communication_contract_sha256: str
     communication_mode: str
     relay_telemetry_sample_count: int
@@ -246,8 +246,8 @@ class P07ProbeRecord:
             raise ValueError("action budget utilization disagrees with elapsed physics time")
         if self.terminal_outcome not in _TERMINAL_OUTCOMES:
             raise ValueError("P07 terminal outcome is not an allowed physical episode outcome")
-        if finite_number(self.receipt_time_tolerance_s, "receipt_time_tolerance_s") < 0.0:
-            raise ValueError("receipt_time_tolerance_s must be non-negative")
+        if finite_number(self.outcome_time_tolerance_s, "outcome_time_tolerance_s") < 0.0:
+            raise ValueError("outcome_time_tolerance_s must be non-negative")
         if self.communication_mode not in {
             "intermittent_rendezvous",
             "continuous_relay",
@@ -445,8 +445,8 @@ class P07ProbeRecord:
             terminal_outcome=terminal_outcome,
             candidate_limit=_integer(payload.get("candidate_limit"), "candidate_limit", minimum=1),
             physics_dt_s=finite_number(payload.get("physics_dt_s"), "physics_dt_s"),
-            receipt_time_tolerance_s=finite_number(
-                payload.get("receipt_time_tolerance_s", 0.25), "receipt_time_tolerance_s"
+            outcome_time_tolerance_s=finite_number(
+                payload.get("outcome_time_tolerance_s", 0.25), "outcome_time_tolerance_s"
             ),
             communication_contract_sha256=contract_hash,
             communication_mode=str(audit["mode"]),
@@ -516,15 +516,15 @@ class P07ProbeRecord:
                 ),
                 ("failed_fragments", failed_fragments),
                 (
-                    "receipt_count",
+                    "outcome_count",
                     _integer(
                         execution.get(
-                            "receipt_count",
-                            len(execution.get("receipt_hashes", []))
-                            if isinstance(execution.get("receipt_hashes"), list)
+                            "outcome_count",
+                            len(execution.get("outcome_hashes", []))
+                            if isinstance(execution.get("outcome_hashes"), list)
                             else 0,
                         ),
-                        "receipt_count",
+                        "outcome_count",
                     ),
                 ),
             ),
@@ -618,7 +618,7 @@ def assemble_p07_task_validity_pilot(
         "action_budget_s",
         "candidate_limit",
         "physics_dt_s",
-        "receipt_time_tolerance_s",
+        "outcome_time_tolerance_s",
         "communication_contract_sha256",
         "communication_mode",
     )
@@ -634,7 +634,7 @@ def assemble_p07_task_validity_pilot(
         "action_budget_s": anchor.action_budget_s,
         "candidate_limit": anchor.candidate_limit,
         "physics_dt_s": anchor.physics_dt_s,
-        "receipt_time_tolerance_s": anchor.receipt_time_tolerance_s,
+        "outcome_time_tolerance_s": anchor.outcome_time_tolerance_s,
         "sensor_profile_sha256": sensor_hash,
         "communication_contract_sha256": communication_hash,
     }

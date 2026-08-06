@@ -1,17 +1,17 @@
-"""Receipt-grounded fragment provenance."""
+"""Outcome-grounded fragment provenance."""
 
 from aerocity_method.fragments.provenance import (
-    RFGReuseContext,
-    RFGReuseDecision,
+    OGFRReuseContext,
+    OGFRReuseDecision,
     evaluate_provenance,
-    evaluate_rfg_reuse_context,
-    receipt_to_replay,
+    evaluate_ogfr_reuse_context,
+    outcome_to_replay,
 )
 
 __all__ = [
-    "RFGReuseContext",
-    "RFGReuseDecision",
+    "OGFRReuseContext",
+    "OGFRReuseDecision",
     "evaluate_provenance",
-    "evaluate_rfg_reuse_context",
-    "receipt_to_replay",
+    "evaluate_ogfr_reuse_context",
+    "outcome_to_replay",
 ]

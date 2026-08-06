@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 from aerocity_method.contracts.io import read_json_object, write_json_atomic
 from aerocity_method.evaluation.hm3d_p07_matrix import (

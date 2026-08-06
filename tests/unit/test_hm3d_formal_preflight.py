@@ -351,6 +351,7 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
                 "sensor_profile_sha256": selected.entitlement_hash,
                 "public_contract_sha256": public_contract_hash,
                 "evaluation_denominator_sha256": denominator_hash,
+                "evaluation_geometry_denominator_sha256": denominator_hash,
                 **_denominator(),
                 "explored_free_flight_volume_auc_time": 0.1 + 0.05 * index,
                 "final_coverage_at_budget": 0.1 + 0.1 * index,
@@ -366,6 +367,7 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
         "sensor_profile_sha256": selected.entitlement_hash,
         "public_contract_sha256": public_contract_hash,
         "evaluation_denominator_sha256": denominator_hash,
+        "evaluation_geometry_denominator_sha256": denominator_hash,
         "primary_metric": "Explored-Free-Flight-Volume-AUC_time",
         "rows": p07_rows,
         "task_validity_passed": True,
@@ -374,8 +376,8 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
         "no_qd": 0.30,
         "planned_qd": 0.36,
         "realised_qd": 0.42,
-        "no_rfg": 0.34,
-        "rfg": 0.46,
+        "no_ogfr": 0.34,
+        "ogfr": 0.46,
         "rb_sf_sac_reference": 0.39,
         "rb_sf_sac_selected": 0.50,
     }
@@ -392,19 +394,19 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
             "evaluation_denominator_sha256": denominator_hash,
             "explored_free_flight_volume_auc_time": variant_auc[variant],
             "final_coverage_at_budget": variant_auc[variant] + 0.03,
-            "receipt_only_supervision": variant in {"rfg", "rb_sf_sac_selected"},
-            "fragment_receipt_count": 2 if variant in {"rfg", "rb_sf_sac_selected"} else 0,
-            "accepted_fragment_receipt_count": 2 if variant in {"rfg", "rb_sf_sac_selected"} else 0,
-            "receipt_gated_fragment_credit_count": 2
-            if variant in {"rfg", "rb_sf_sac_selected"}
+            "outcome_only_supervision": variant in {"ogfr", "rb_sf_sac_selected"},
+            "fragment_outcome_count": 2 if variant in {"ogfr", "rb_sf_sac_selected"} else 0,
+            "accepted_fragment_outcome_count": 2 if variant in {"ogfr", "rb_sf_sac_selected"} else 0,
+            "outcome_gated_fragment_credit_count": 2
+            if variant in {"ogfr", "rb_sf_sac_selected"}
             else 0,
             "archive_effective_cells": (
                 12 if variant in {"realised_qd", "rb_sf_sac_selected"} else 1
             ),
             "archive_coverage": 0.25 if variant in {"realised_qd", "rb_sf_sac_selected"} else 0.05,
-            "selector_history_mode": "recurrent_public_receipts"
+            "selector_history_mode": "recurrent_public_outcomes"
             if variant == "rb_sf_sac_selected"
-            else "feedforward_public_receipts",
+            else "feedforward_public_outcomes",
         }
         for variant in MECHANISM_VARIANTS
     ]
@@ -412,13 +414,13 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
         "status": "QD_TRAIN_DESCRIPTOR_ADMITTED",
         "descriptor_schema_version": HM3D_REALISED_QD_SCHEMA_VERSION,
         "archive_spec_sha256": HM3D_REALISED_QD_ARCHIVE_SPEC.digest,
-        "receipt_count": 24,
+        "outcome_count": 24,
         "scene_ids": ["scene-train-a", "scene-train-b"],
         "split_manifest_sha256": split_hash,
         "source_runtime_record_sha256s": [SHA_A, SHA_B],
         "richness_audit": _admitted_richness_audit(),
-        "intent_receipt_alignment": {
-            "status": "QD_INTENT_RECEIPT_ALIGNMENT_ADMITTED",
+        "intent_outcome_alignment": {
+            "status": "QD_INTENT_OUTCOME_ALIGNMENT_ADMITTED",
             "scene_count": 2,
             "cross_scene_relative_prediction_mse_reduction": 0.20,
         },
@@ -516,9 +518,9 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
                 "minimum_joint_shannon_effective_cells": 4.0,
             },
             "train_descriptor_admission": train_descriptor_admission,
-            "validation_receipt_schema": {
-                "status": "QD_VALIDATION_RECEIPTS_SCHEMA_VALID",
-                "policy": "validation_receipts_do_not_tune_or_admit_descriptor_axes",
+            "validation_outcome_schema": {
+                "status": "QD_VALIDATION_OUTCOMES_SCHEMA_VALID",
+                "policy": "validation_outcomes_do_not_tune_or_admit_descriptor_axes",
             },
             "paired_effect": {
                 "unit_rows": [
@@ -545,7 +547,7 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
         },
         "archive_build_time_s": 10.0,
         "archive_bytes": 1024,
-        "receipt_utilization": 0.7,
+        "outcome_utilization": 0.7,
         "negative_transfer_rate": 0.05,
         "negative_transfer_limit": 0.1,
         "calibration_error": 0.08,
@@ -561,7 +563,7 @@ def _build_evidence(tmp_path: Path, *, include_results: bool = False) -> dict[st
         "selected_method_core_sha256": method_core_hash,
         "mainline_components_removed": [],
         "recurrent_history_selector_exercised": True,
-        "fragment_receipt_schema_sha256": SHA_B,
+        "fragment_outcome_schema_sha256": SHA_B,
         "mechanism_pilot_passed": True,
     }
     p09 = {
@@ -754,7 +756,7 @@ def test_complete_holdout_matrix_authorizes_results(tmp_path):
         ("P07", lambda row: row["payload"]["rows"][0].update(deployed=False), "undeployed"),
         (
             "P08",
-            lambda row: row["payload"].update(mainline_components_removed=["rfg"]),
+            lambda row: row["payload"].update(mainline_components_removed=["ogfr"]),
             "cannot delete",
         ),
         (

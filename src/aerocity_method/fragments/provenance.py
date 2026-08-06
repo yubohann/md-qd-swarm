@@ -15,17 +15,17 @@ from aerocity_method.contracts.models import (
     ActionToken,
     CandidateFragmentManifest,
     FragmentInstance,
-    FragmentReceipt,
+    FragmentOutcome,
     FragmentReplayRecord,
     ProvenanceDecision,
 )
 
-_RFG_REUSE_SCOPES = frozenset({"within_scene", "same_structure", "cross_structure_candidate"})
+_OGFR_REUSE_SCOPES = frozenset({"within_scene", "same_structure", "cross_structure_candidate"})
 
 
 @dataclass(frozen=True, slots=True)
-class RFGReuseContext:
-    """Public, versioned context required before an RFG retrieval can be proposed."""
+class OGFRReuseContext:
+    """Public, versioned context required before an OGFR retrieval can be proposed."""
 
     domain_id: str
     scene_id: str
@@ -72,7 +72,7 @@ class RFGReuseContext:
 
 
 @dataclass(frozen=True, slots=True)
-class RFGReuseDecision:
+class OGFRReuseDecision:
     proposal_allowed: bool
     reason_code: str
     residual_replanning_required: bool
@@ -83,21 +83,21 @@ class RFGReuseDecision:
         require_identifier(self.reason_code, "reason_code")
         require_sha256(self.evidence_hash, "evidence_hash")
         if self.supervision_transfer_allowed:
-            raise ValueError("RFG reward labels can only come from a new execution receipt")
+            raise ValueError("OGFR reward labels can only come from a new execution outcome")
 
 
-def evaluate_rfg_reuse_context(
-    source: RFGReuseContext,
-    target: RFGReuseContext,
+def evaluate_ogfr_reuse_context(
+    source: OGFRReuseContext,
+    target: OGFRReuseContext,
     *,
     scope: str,
     embedding_similarity: float | None = None,
     minimum_similarity: float = 0.0,
-) -> RFGReuseDecision:
+) -> OGFRReuseDecision:
     """Authorize a fragment *proposal*, never copied reward or an unexecuted suffix."""
 
-    if scope not in _RFG_REUSE_SCOPES:
-        raise ValueError("unsupported RFG reuse scope")
+    if scope not in _OGFR_REUSE_SCOPES:
+        raise ValueError("unsupported OGFR reuse scope")
     minimum = finite_number(minimum_similarity, "minimum_similarity")
     if not 0.0 <= minimum <= 1.0:
         raise ValueError("minimum_similarity must be in [0, 1]")
@@ -119,37 +119,37 @@ def evaluate_rfg_reuse_context(
         "agent_role",
     )
     if any(getattr(source, name) != getattr(target, name) for name in common_fields):
-        return RFGReuseDecision(False, "RFG_CONTEXT_MISMATCH", True, False, evidence_hash)
+        return OGFRReuseDecision(False, "OGFR_CONTEXT_MISMATCH", True, False, evidence_hash)
     same_scene = source.scene_id == target.scene_id
     if same_scene:
         if (
             source.layout_hash != target.layout_hash
             or source.flight_space_hash != target.flight_space_hash
         ):
-            return RFGReuseDecision(
+            return OGFRReuseDecision(
                 False,
-                "RFG_SCENE_GEOMETRY_REBOUND",
+                "OGFR_SCENE_GEOMETRY_REBOUND",
                 True,
                 False,
                 evidence_hash,
             )
-        return RFGReuseDecision(True, "ALLOW_PROPOSAL", False, False, evidence_hash)
+        return OGFRReuseDecision(True, "ALLOW_PROPOSAL", False, False, evidence_hash)
     if scope == "within_scene":
-        return RFGReuseDecision(False, "RFG_CROSS_SCENE_FORBIDDEN", True, False, evidence_hash)
+        return OGFRReuseDecision(False, "OGFR_CROSS_SCENE_FORBIDDEN", True, False, evidence_hash)
     if scope == "same_structure":
         allowed = source.structure_signature_hash == target.structure_signature_hash
-        return RFGReuseDecision(
+        return OGFRReuseDecision(
             allowed,
-            "ALLOW_PROPOSAL" if allowed else "RFG_STRUCTURE_MISMATCH",
+            "ALLOW_PROPOSAL" if allowed else "OGFR_STRUCTURE_MISMATCH",
             True,
             False,
             evidence_hash,
         )
 
     if embedding_similarity is None:
-        return RFGReuseDecision(
+        return OGFRReuseDecision(
             False,
-            "RFG_SIMILARITY_EVIDENCE_MISSING",
+            "OGFR_SIMILARITY_EVIDENCE_MISSING",
             True,
             False,
             evidence_hash,
@@ -158,9 +158,9 @@ def evaluate_rfg_reuse_context(
     if not 0.0 <= similarity <= 1.0:
         raise ValueError("embedding_similarity must be in [0, 1]")
     allowed = similarity >= minimum
-    return RFGReuseDecision(
+    return OGFRReuseDecision(
         allowed,
-        "ALLOW_PROPOSAL" if allowed else "RFG_SIMILARITY_BELOW_GATE",
+        "ALLOW_PROPOSAL" if allowed else "OGFR_SIMILARITY_BELOW_GATE",
         True,
         False,
         evidence_hash,
@@ -186,7 +186,7 @@ def _path_close(
 
 def evaluate_provenance(
     planned: FragmentInstance,
-    receipt: FragmentReceipt,
+    outcome: FragmentOutcome,
     token: ActionToken,
     manifest: CandidateFragmentManifest,
     *,
@@ -204,26 +204,26 @@ def evaluate_provenance(
     expected_fragment_hashes = tuple(fragment.digest for fragment in manifest.fragments)
     if token.planned_fragment_hashes != expected_fragment_hashes:
         return _deny("TOKEN_FRAGMENT_SET_MISMATCH", token.digest, manifest.manifest_hash)
-    if receipt.token_hash != token.digest:
-        return _deny("RECEIPT_TOKEN_MISMATCH", receipt.digest, token.digest)
-    if receipt.manifest_hash != manifest.manifest_hash:
-        return _deny("RECEIPT_MANIFEST_MISMATCH", receipt.digest, manifest.manifest_hash)
+    if outcome.token_hash != token.digest:
+        return _deny("OUTCOME_TOKEN_MISMATCH", outcome.digest, token.digest)
+    if outcome.manifest_hash != manifest.manifest_hash:
+        return _deny("OUTCOME_MANIFEST_MISMATCH", outcome.digest, manifest.manifest_hash)
     if planned.digest not in token.planned_fragment_hashes:
         return _deny("FRAGMENT_NOT_AUTHORIZED", planned.digest, token.digest)
-    if receipt.planned_fragment_hash != planned.digest:
-        return _deny("PLANNED_FRAGMENT_HASH_MISMATCH", receipt.digest, planned.digest)
-    if not receipt.executed:
-        return _deny("NOT_EXECUTED", receipt.digest)
-    applied = receipt.applied_fragment
+    if outcome.planned_fragment_hash != planned.digest:
+        return _deny("PLANNED_FRAGMENT_HASH_MISMATCH", outcome.digest, planned.digest)
+    if not outcome.executed:
+        return _deny("NOT_EXECUTED", outcome.digest)
+    applied = outcome.applied_fragment
     if applied is None:
-        return _deny("MISSING_APPLIED_FRAGMENT", receipt.digest)
+        return _deny("MISSING_APPLIED_FRAGMENT", outcome.digest)
     if not applied.executed:
         return _deny("APPLIED_FRAGMENT_NOT_MARKED_EXECUTED", applied.digest)
     # A guarded route can still be physically attempted and then time out.
     # Prefer that runtime outcome to the pre-execution guard label so a
     # calibration ledger cannot disguise a censored trace as merely rewritten.
-    if dict(receipt.outcome_fields).get("transit_timeout", 0.0) > 0.0:
-        return _deny("TRANSIT_TIMEOUT", receipt.digest)
+    if dict(outcome.outcome_fields).get("transit_timeout", 0.0) > 0.0:
+        return _deny("TRANSIT_TIMEOUT", outcome.digest)
     if applied.guard_rewritten or planned.guard_rewritten:
         return _deny("GUARD_REWRITTEN", planned.digest, applied.digest)
     if (
@@ -232,35 +232,37 @@ def evaluate_provenance(
     ):
         return _deny("FRAGMENT_ID_OR_TYPE_MISMATCH", planned.digest, applied.digest)
     if (
-        receipt.episode_id != token.episode_id
-        or receipt.decision_id != token.decision_id
+        outcome.episode_id != token.episode_id
+        or outcome.decision_id != token.decision_id
         or applied.episode_id != planned.episode_id
         or applied.decision_id != planned.decision_id
         or applied.agent_id != planned.agent_id
-        or receipt.agent_id != planned.agent_id
+        or outcome.agent_id != planned.agent_id
     ):
-        return _deny("EXECUTION_IDENTITY_MISMATCH", receipt.digest, planned.digest)
+        return _deny("EXECUTION_IDENTITY_MISMATCH", outcome.digest, planned.digest)
     # These outcomes have more diagnostic value than a later timing mismatch.
     # In particular, a deadline-truncated transit is a real attempted trace,
     # not an absent action, but it must never enter replay.
-    early_outcomes = dict(receipt.outcome_fields)
+    early_outcomes = dict(outcome.outcome_fields)
     if early_outcomes.get("collision", 0.0) > 0.0:
-        return _deny("PHYSICAL_COLLISION", receipt.digest)
+        return _deny("PHYSICAL_COLLISION", outcome.digest)
     if early_outcomes.get("out_of_bounds", 0.0) > 0.0:
-        return _deny("FLIGHT_BOUNDS_VIOLATION", receipt.digest)
+        return _deny("FLIGHT_BOUNDS_VIOLATION", outcome.digest)
     if early_outcomes.get("guard_intervention", 0.0) > 0.0:
-        return _deny("GUARD_INTERVENED", receipt.digest)
+        return _deny("GUARD_INTERVENED", outcome.digest)
     if early_outcomes.get("static_clearance_contract_violation", 0.0) > 0.0:
-        return _deny("STATIC_CLEARANCE_CONTRACT_VIOLATION", receipt.digest)
-    if abs(receipt.actual_start - planned.planned_start) > time_tolerance:
-        return _deny("START_TIME_MISMATCH", receipt.digest, planned.digest)
-    if abs(receipt.actual_end - planned.planned_end) > time_tolerance:
-        return _deny("END_TIME_MISMATCH", receipt.digest, planned.digest)
+        return _deny("STATIC_CLEARANCE_CONTRACT_VIOLATION", outcome.digest)
+    if early_outcomes.get("inter_agent_separation_violation", 0.0) > 0.0:
+        return _deny("INTER_AGENT_SEPARATION_VIOLATION", outcome.digest)
+    if abs(outcome.actual_start - planned.planned_start) > time_tolerance:
+        return _deny("START_TIME_MISMATCH", outcome.digest, planned.digest)
+    if abs(outcome.actual_end - planned.planned_end) > time_tolerance:
+        return _deny("END_TIME_MISMATCH", outcome.digest, planned.digest)
     if (
-        abs(applied.planned_start - receipt.actual_start) > time_tolerance
-        or abs(applied.planned_end - receipt.actual_end) > time_tolerance
+        abs(applied.planned_start - outcome.actual_start) > time_tolerance
+        or abs(applied.planned_end - outcome.actual_end) > time_tolerance
     ):
-        return _deny("APPLIED_TIME_MISMATCH", receipt.digest, applied.digest)
+        return _deny("APPLIED_TIME_MISMATCH", outcome.digest, applied.digest)
     if not _path_close(planned.path, applied.path, path_tolerance):
         return _deny("APPLIED_PATH_MISMATCH", planned.digest, applied.digest)
     if planned.pose_mode != applied.pose_mode or planned.context_bucket != applied.context_bucket:
@@ -268,30 +270,30 @@ def evaluate_provenance(
 
     fragment_type = planned.type_signature.fragment_type
     if fragment_type == "observation":
-        if receipt.source_observation_id is None:
-            return _deny("MISSING_SOURCE_OBSERVATION_ID", receipt.digest)
+        if outcome.source_observation_id is None:
+            return _deny("MISSING_SOURCE_OBSERVATION_ID", outcome.digest)
         if (
-            receipt.source_observation_episode_id != receipt.episode_id
-            or receipt.source_observation_agent_id != receipt.agent_id
+            outcome.source_observation_episode_id != outcome.episode_id
+            or outcome.source_observation_agent_id != outcome.agent_id
         ):
-            return _deny("SOURCE_OBSERVATION_IDENTITY_MISMATCH", receipt.digest)
-        if applied.source_observation_id != receipt.source_observation_id:
-            return _deny("SOURCE_OBSERVATION_MISMATCH", receipt.digest, applied.digest)
+            return _deny("SOURCE_OBSERVATION_IDENTITY_MISMATCH", outcome.digest)
+        if applied.source_observation_id != outcome.source_observation_id:
+            return _deny("SOURCE_OBSERVATION_MISMATCH", outcome.digest, applied.digest)
         evidence = (
-            receipt.range_ok,
-            receipt.fov_ok,
-            receipt.los_ok,
-            receipt.orientation_ok,
-            receipt.dwell_ok,
+            outcome.range_ok,
+            outcome.fov_ok,
+            outcome.los_ok,
+            outcome.orientation_ok,
+            outcome.dwell_ok,
         )
         if any(value is not True for value in evidence):
-            return _deny("OBSERVATION_EVIDENCE_INCOMPLETE", receipt.digest)
-    elif receipt.source_observation_id is not None:
-        return _deny("UNEXPECTED_SOURCE_OBSERVATION", receipt.digest)
+            return _deny("OBSERVATION_EVIDENCE_INCOMPLETE", outcome.digest)
+    elif outcome.source_observation_id is not None:
+        return _deny("UNEXPECTED_SOURCE_OBSERVATION", outcome.digest)
 
     if fragment_type == "communication":
-        if receipt.link_window_ok is not True:
-            return _deny("COMMUNICATION_LINK_UNVERIFIED", receipt.digest)
+        if outcome.link_window_ok is not True:
+            return _deny("COMMUNICATION_LINK_UNVERIFIED", outcome.digest)
         if (
             applied.sender_id != planned.sender_id
             or applied.receiver_id != planned.receiver_id
@@ -299,13 +301,13 @@ def evaluate_provenance(
         ):
             return _deny("COMMUNICATION_PROVENANCE_MISMATCH", planned.digest, applied.digest)
 
-    if not receipt.outcome_fields:
-        return _deny("MISSING_ADDITIVE_OUTCOME", receipt.digest)
+    if not outcome.outcome_fields:
+        return _deny("MISSING_ADDITIVE_OUTCOME", outcome.digest)
     evidence_hash = canonical_sha256(
         {
             "planned": planned.to_dict(),
             "applied": applied.to_dict(),
-            "receipt": receipt.to_dict(),
+            "outcome": outcome.to_dict(),
             "token": token.to_dict(),
             "manifest_hash": manifest.manifest_hash,
         }
@@ -313,9 +315,9 @@ def evaluate_provenance(
     return ProvenanceDecision(True, "ALLOW", evidence_hash)
 
 
-def receipt_to_replay(
+def outcome_to_replay(
     planned: FragmentInstance,
-    receipt: FragmentReceipt,
+    outcome: FragmentOutcome,
     token: ActionToken,
     manifest: CandidateFragmentManifest,
     *,
@@ -324,7 +326,7 @@ def receipt_to_replay(
 ) -> tuple[ProvenanceDecision, FragmentReplayRecord | None]:
     decision = evaluate_provenance(
         planned,
-        receipt,
+        outcome,
         token,
         manifest,
         time_tolerance=time_tolerance,
@@ -337,9 +339,9 @@ def receipt_to_replay(
         FragmentReplayRecord(
             instance_fragment_id=planned.instance_fragment_id,
             fragment_type_hash=planned.type_signature.digest,
-            receipt_hash=receipt.digest,
+            outcome_hash=outcome.digest,
             context_hash=manifest.context_hash,
-            labels=receipt.outcome_fields,
-            costs=receipt.cost_fields,
+            labels=outcome.outcome_fields,
+            costs=outcome.cost_fields,
         ),
     )
