@@ -183,11 +183,15 @@ def _validated_worker_summary(run: CollectionRun) -> dict[str, Any]:
     # policy is fixed-altitude. It is not a formal HM3D learning strategy, so
     # its legacy transition family must never enter a production collection
     # manifest beside the active single-RL or MARL-IPP transition contracts.
-    if "marvel_training_transitions" in payload:
-        raise ValueError(
-            "persistent-collection rejects retired marvel_training_transitions; "
-            "use marl_ipp_training_transitions for the external learning transfer"
-        )
+    for retired_key in (
+        "marvel_training_transitions",
+        "marvel_supplementary_reference_training_transitions",
+    ):
+        if retired_key in payload:
+            raise ValueError(
+                f"persistent-collection rejects retired MARVEL transition family ({retired_key}); "
+                "use marl_ipp_training_transitions for the external learning transfer"
+            )
     # The manifest is allowed to summarize engineering-only workers, but it
     # must never index a transition whose public-task schema differs from its
     # executed decision.  Full feature/hash validation remains the job of the

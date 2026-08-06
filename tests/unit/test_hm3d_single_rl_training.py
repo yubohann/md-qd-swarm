@@ -7,6 +7,11 @@ import pytest
 
 from aerocity_method.contracts.io import canonical_sha256
 from aerocity_method.contracts.hm3d_public_schema import public_schema_fields
+from aerocity_method.adapters.hm3d_marvel import (
+    MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY,
+    MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY,
+    MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_SCHEMA_VERSION,
+)
 from aerocity_method.evaluation.hm3d_communication_contract import (
     HM3DCommunicationContract,
 )
@@ -584,7 +589,7 @@ def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[
         next_decision = decisions[min(index + 1, len(decisions) - 1)]
         assert isinstance(next_decision, dict)
         transition: dict[str, object] = {
-            "schema_version": "hm3d-marvel-author-sac-transition-v5",
+            "schema_version": MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_SCHEMA_VERSION,
             "author_model_commit": "318c2a6016d0f2d1dbb0dd08b3f8f8224b361e4c",
             "scene_id": payload["scene_id"],
             "decision_id": raw_decision["decision_id"],
@@ -624,10 +629,19 @@ def _with_marvel_transition(payload: dict[str, object], *, action: int) -> dict[
         }
         transition["transition_sha256"] = canonical_sha256(transition)
         transitions.append(transition)
-    payload["marvel_training_transitions"] = transitions
+    payload[MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY] = transitions
     payload["runtime_record_sha256"] = canonical_sha256(
         {key: value for key, value in payload.items() if key != "runtime_record_sha256"}
     )
+    return payload
+
+
+def _with_legacy_marvel_transition(payload: dict[str, object], *, action: int) -> dict[str, object]:
+    payload = _with_marvel_transition(payload, action=action)
+    payload[MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY] = payload.pop(
+        MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY
+    )
+    _rewrite_record_hash(payload)
     return payload
 
 
@@ -804,6 +818,7 @@ def test_training_ingestion_rejects_transition_schema_drift() -> None:
     ("builder", "reader"),
     [
         (_with_marvel_transition, sample_marvel_training_record),
+        (_with_legacy_marvel_transition, sample_marvel_training_record),
         (_with_marl_ipp_transition, sample_marl_ipp_training_record),
     ],
 )
@@ -822,13 +837,34 @@ def test_external_learning_ports_bind_the_first_real_four_agent_decision(
     assert samples[-1].done is True
 
 
+def test_marvel_supplementary_reference_rejects_current_and_legacy_transition_keys_together() -> None:
+    manifest = _split_manifest()
+    payload = _with_marvel_transition(_raw(), action=0)
+    payload[MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY] = payload[
+        MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY
+    ]
+    _rewrite_record_hash(payload)
+
+    with pytest.raises(ValueError, match="both current and legacy transition keys"):
+        sample_marvel_training_record(
+            payload,
+            allowed_train_scene_ids=training_scene_ids_from_split_manifest(manifest),
+        )
+
+
 @pytest.mark.parametrize(
     ("builder", "reader", "transition_key", "error"),
     [
         (
             _with_marvel_transition,
             sample_marvel_training_record,
-            "marvel_training_transitions",
+            MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY,
+            "actual decision contribution",
+        ),
+        (
+            _with_legacy_marvel_transition,
+            sample_marvel_training_record,
+            MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY,
             "actual decision contribution",
         ),
         (

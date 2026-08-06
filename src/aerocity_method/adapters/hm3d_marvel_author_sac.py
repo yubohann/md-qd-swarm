@@ -109,7 +109,7 @@ def public_marvel_candidate_features(
 
 
 @dataclass(frozen=True, slots=True)
-class MarvelPortConfig:
+class MarvelSupplementaryReferenceConfig:
     context_dim: int = CONTEXT_DIM
     agent_dim: int = AGENT_DIM
     candidate_dim: int = CANDIDATE_DIM
@@ -398,7 +398,7 @@ def public_marvel_graph_observation(
 
 
 @dataclass(frozen=True, slots=True)
-class MarvelPortTrainingRow:
+class MarvelSupplementaryReferenceTrainingRow:
     observation: MarvelGraphObservation
     next_observation: MarvelGraphObservation
     action: int
@@ -425,10 +425,10 @@ class MarvelPortTrainingRow:
         object.__setattr__(self, "duration_s", duration)
 
 
-class MarvelPortPolicy:
+class MarvelSupplementaryReferencePolicy:
     """Author PolicyNet/QNet trained with the author's discrete SAC structure."""
 
-    def __init__(self, config: MarvelPortConfig, *, seed: int = 0) -> None:
+    def __init__(self, config: MarvelSupplementaryReferenceConfig, *, seed: int = 0) -> None:
         if torch is None or nn is None:
             raise RuntimeError("MARVEL baseline requires PyTorch")
         self.config = config
@@ -556,7 +556,7 @@ class MarvelPortPolicy:
             raise FloatingPointError("MARVEL author policy produced invalid probabilities")
         return result
 
-    def update(self, rows: Sequence[MarvelPortTrainingRow]) -> dict[str, float]:
+    def update(self, rows: Sequence[MarvelSupplementaryReferenceTrainingRow]) -> dict[str, float]:
         if not rows:
             raise ValueError("MARVEL update requires real training rows")
         state = self._batch(tuple(row.observation for row in rows))
@@ -673,7 +673,7 @@ class MarvelPortPolicy:
             raise ValueError("MARVEL state is incomplete")
         if payload.get("author_model_commit") != MARVEL_AUTHOR_MODEL_COMMIT:
             raise ValueError("MARVEL checkpoint uses an unapproved author model source")
-        if MarvelPortConfig(**dict(config)) != self.config:
+        if MarvelSupplementaryReferenceConfig(**dict(config)) != self.config:
             raise ValueError("MARVEL checkpoint config differs from instantiated model")
         self.policy.load_state_dict(dict(payload["policy_model"]))
         self.q1.load_state_dict(dict(payload["q_net1_model"]))
@@ -696,9 +696,9 @@ __all__ = [
     "CONTEXT_DIM",
     "MARVEL_AUTHOR_MODEL_COMMIT",
     "MarvelGraphObservation",
-    "MarvelPortConfig",
-    "MarvelPortPolicy",
-    "MarvelPortTrainingRow",
+    "MarvelSupplementaryReferenceConfig",
+    "MarvelSupplementaryReferencePolicy",
+    "MarvelSupplementaryReferenceTrainingRow",
     "marvel_graph_observation_from_dict",
     "public_marvel_adjacency",
     "public_marvel_agent_features",

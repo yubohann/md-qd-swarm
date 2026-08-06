@@ -9,11 +9,13 @@ from typing import Any
 
 from aerocity_method.adapters.hm3d_marvel import (
     MARVEL_AUTHOR_MODEL_COMMIT,
-    MARVEL_PORT_FEATURE_SCHEMA_VERSION,
-    MARVEL_PORT_TRAINING_TRANSITION_SCHEMA_VERSION,
-    MarvelPortConfig,
-    MarvelPortPolicy,
-    MarvelPortTrainingRow,
+    MARVEL_SUPPLEMENTARY_REFERENCE_FEATURE_SCHEMA_VERSION,
+    MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY,
+    MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY,
+    MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_SCHEMA_VERSION,
+    MarvelSupplementaryReferenceConfig,
+    MarvelSupplementaryReferencePolicy,
+    MarvelSupplementaryReferenceTrainingRow,
     build_marvel_checkpoint_payload,
 )
 from aerocity_method.adapters.hm3d_marvel_author_sac import (
@@ -29,7 +31,7 @@ from aerocity_method.evaluation.hm3d_evidence_classification import (
 )
 from aerocity_method.evaluation.hm3d_p07_matrix import P07ProbeRecord
 
-MARVEL_PORT_TRAINING_PROVENANCE_SCHEMA_VERSION = "hm3d-marvel-author-sac-training-v3"
+MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_PROVENANCE_SCHEMA_VERSION = "hm3d-marvel-author-sac-training-v3"
 
 
 def _mapping(value: Any, name: str) -> Mapping[str, Any]:
@@ -75,7 +77,7 @@ def _candidates(value: Any) -> tuple[tuple[float, ...], ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class MarvelPortTrainingSample:
+class MarvelSupplementaryReferenceTrainingSample:
     raw_record_sha256: str
     scene_id: str
     public_episode_id: str
@@ -83,7 +85,7 @@ class MarvelPortTrainingSample:
     transition_sha256: str
     done: bool
     duration_s: float
-    row: MarvelPortTrainingRow
+    row: MarvelSupplementaryReferenceTrainingRow
 
     def __post_init__(self) -> None:
         _sha(self.raw_record_sha256, "raw_record_sha256")
@@ -92,9 +94,9 @@ class MarvelPortTrainingSample:
         require_identifier(self.decision_id, "decision_id")
         _sha(self.transition_sha256, "transition_sha256")
         if not isinstance(self.done, bool) or finite_number(self.duration_s, "duration_s") <= 0.0:
-            raise ValueError("MARVEL-port sample terminal flag or duration is invalid")
-        if not isinstance(self.row, MarvelPortTrainingRow):
-            raise TypeError("row must be a MarvelPortTrainingRow")
+            raise ValueError("MARVEL supplementary reference sample terminal flag or duration is invalid")
+        if not isinstance(self.row, MarvelSupplementaryReferenceTrainingRow):
+            raise TypeError("row must be a MarvelSupplementaryReferenceTrainingRow")
 
 
 def training_scene_ids_from_split_manifest(payload: Mapping[str, Any]) -> tuple[str, ...]:
@@ -126,89 +128,102 @@ def training_scene_ids_from_split_manifest(payload: Mapping[str, Any]) -> tuple[
 
 def sample_from_p07_training_record(
     payload: Mapping[str, Any], *, allowed_train_scene_ids: Sequence[str]
-) -> tuple[MarvelPortTrainingSample, ...]:
+) -> tuple[MarvelSupplementaryReferenceTrainingSample, ...]:
     require_trainable_p07_outcome(payload)
     require_current_public_schema(payload, context="MARVEL P07 worker record")
     strategy = str(payload.get("strategy"))
     probe = P07ProbeRecord.from_raw(strategy, payload)
     if probe.partition != "train" or probe.scene_id not in set(allowed_train_scene_ids):
-        raise ValueError("MARVEL-port training accepts only frozen train scenes")
+        raise ValueError("MARVEL supplementary reference training accepts only frozen train scenes")
     decisions = payload.get("decisions")
     if not isinstance(decisions, list) or not decisions:
-        raise ValueError("MARVEL-port training record has no executed decision")
-    emitted_rows = payload.get("marvel_training_transitions")
+        raise ValueError("MARVEL supplementary reference training record has no executed decision")
+    if (
+        MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY in payload
+        and MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY in payload
+    ):
+        raise ValueError(
+            "MARVEL supplementary reference record must not contain both current and legacy transition keys"
+        )
+    emitted_key = MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_KEY
+    emitted_rows = payload.get(emitted_key)
+    if emitted_rows is None:
+        emitted_key = MARVEL_SUPPLEMENTARY_REFERENCE_LEGACY_TRAINING_TRANSITION_KEY
+        emitted_rows = payload.get(emitted_key)
     if not isinstance(emitted_rows, list) or len(emitted_rows) != len(decisions):
-        raise ValueError("MARVEL-port transition count must equal executed decisions")
-    samples: list[MarvelPortTrainingSample] = []
+        raise ValueError(
+            f"MARVEL supplementary reference {emitted_key} count must equal executed decisions"
+        )
+    samples: list[MarvelSupplementaryReferenceTrainingSample] = []
     reward_sum = 0.0
     for index, (raw_emitted, raw_decision) in enumerate(
         zip(emitted_rows, decisions, strict=True)
     ):
-        emitted = _mapping(raw_emitted, f"marvel_training_transitions[{index}]")
+        emitted = _mapping(raw_emitted, f"{emitted_key}[{index}]")
         decision = _mapping(raw_decision, f"decisions[{index}]")
         require_current_public_schema(decision, context=f"decisions[{index}]")
         require_current_public_schema(
-            emitted, context=f"marvel_training_transitions[{index}]"
+            emitted, context=f"{emitted_key}[{index}]"
         )
-        if emitted.get("schema_version") != MARVEL_PORT_TRAINING_TRANSITION_SCHEMA_VERSION:
-            raise ValueError("MARVEL-port transition schema mismatch")
+        if emitted.get("schema_version") != MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_TRANSITION_SCHEMA_VERSION:
+            raise ValueError("MARVEL supplementary reference transition schema mismatch")
         if emitted.get("author_model_commit") != MARVEL_AUTHOR_MODEL_COMMIT:
-            raise ValueError("MARVEL-port transition author source mismatch")
+            raise ValueError("MARVEL supplementary reference transition author source mismatch")
         supplied_hash = _sha(emitted.get("transition_sha256"), "transition_sha256")
         unsigned = dict(emitted)
         unsigned.pop("transition_sha256", None)
         if canonical_sha256(unsigned) != supplied_hash:
-            raise ValueError("MARVEL-port transition hash mismatch")
+            raise ValueError("MARVEL supplementary reference transition hash mismatch")
         decision_id = require_identifier(decision.get("decision_id"), "decision_id")
         if emitted.get("decision_id") != decision_id or emitted.get("scene_id") != probe.scene_id:
-            raise ValueError("MARVEL-port decision or scene binding differs")
+            raise ValueError("MARVEL supplementary reference decision or scene binding differs")
         context_hash = _sha(emitted.get("public_context_hash"), "public_context_hash")
         pool_hash = _sha(emitted.get("public_candidate_pool_hash"), "candidate pool hash")
         if context_hash != decision.get("public_context_hash") or pool_hash != decision.get(
             "public_candidate_pool_hash"
         ):
-            raise ValueError("MARVEL-port public state differs from executed decision")
+            raise ValueError("MARVEL supplementary reference public state differs from executed decision")
         for field, expected in public_schema_fields().items():
             if emitted.get(field) != decision.get(field) or emitted.get(field) != expected:
-                raise ValueError("MARVEL-port public-task schema differs from execution")
+                raise ValueError("MARVEL supplementary reference public-task schema differs from execution")
         # The episode anchor precedes bootstrap sensing.  The learning state is the
         # source-bound decisions[0] state, which is checked above.
         selection = _mapping(decision.get("selection"), "decision selection")
         execution = _mapping(decision.get("execution"), "decision execution")
         if emitted.get("selected_candidate_id") != selection.get("selected_candidate_id"):
-            raise ValueError("MARVEL-port candidate differs from executed decision")
+            raise ValueError("MARVEL supplementary reference candidate differs from executed decision")
         if emitted.get("selected_manifest_hash") != selection.get("selected_manifest_hash"):
-            raise ValueError("MARVEL-port manifest differs from executed decision")
+            raise ValueError("MARVEL supplementary reference manifest differs from executed decision")
         outcome_hashes = execution.get("outcome_hashes")
         if not isinstance(outcome_hashes, list) or not outcome_hashes:
-            raise ValueError("MARVEL-port transition has no execution outcome hashes")
+            raise ValueError("MARVEL supplementary reference transition has no execution outcome hashes")
         expected_outcome = canonical_sha256(
             {"manifest_hash": execution.get("manifest_hash"), "outcome_hashes": outcome_hashes}
         )
         if emitted.get("outcome_hash") != expected_outcome:
-            raise ValueError("MARVEL-port outcome identity differs from execution")
+            raise ValueError("MARVEL supplementary reference outcome identity differs from execution")
         candidates = _candidates(emitted.get("candidate_features"))
         legal = tuple(emitted.get("legal_mask", ()))
         if len(legal) != len(candidates) or not any(legal):
-            raise ValueError("MARVEL-port transition legal mask is malformed")
+            raise ValueError("MARVEL supplementary reference transition legal mask is malformed")
         action = emitted.get("selected_action_index")
         if not isinstance(action, int) or isinstance(action, bool) or not 0 <= action < len(legal):
-            raise ValueError("MARVEL-port selected action is outside the candidate pool")
+            raise ValueError("MARVEL supplementary reference selected action is outside the candidate pool")
         if not legal[action]:
-            raise ValueError("MARVEL-port selected action is illegal")
+            raise ValueError("MARVEL supplementary reference selected action is illegal")
         reward = finite_number(
             emitted.get("reward_explored_free_flight_volume_auc_time_contribution"),
-            "MARVEL-port AUC contribution",
+            "MARVEL supplementary reference AUC contribution",
         )
         if reward != finite_number(
             decision.get("reward_explored_free_flight_volume_auc_time_contribution"),
             "decision AUC contribution",
         ):
-            raise ValueError("MARVEL-port reward differs from actual decision contribution")
+            raise ValueError("MARVEL supplementary reference reward differs from actual decision contribution")
         reward_sum += reward
-        duration = finite_number(emitted.get("duration_s"), "MARVEL-port duration")
+        duration = finite_number(emitted.get("duration_s"), "MARVEL supplementary reference duration")
         if duration != finite_number(decision.get("duration_s"), "decision duration"):
-            raise ValueError("MARVEL-port duration differs from actual decision")
+            raise ValueError("MARVEL supplementary reference duration differs from actual decision")
         is_final = index == len(decisions) - 1
         expected_terminated = (
             is_final and probe.terminal_outcome == "executed_terminal_safety_failure"
@@ -217,7 +232,7 @@ def sample_from_p07_training_record(
         terminated = emitted.get("terminated")
         truncated = emitted.get("truncated")
         if terminated is not expected_terminated or truncated is not expected_truncated:
-            raise ValueError("MARVEL-port terminal cause differs from P07 outcome")
+            raise ValueError("MARVEL supplementary reference terminal cause differs from P07 outcome")
         done = terminated or truncated
         if not done:
             next_emitted = _mapping(emitted_rows[index + 1], "next MARVEL transition")
@@ -226,7 +241,7 @@ def sample_from_p07_training_record(
             ) or emitted.get("next_public_candidate_pool_hash") != next_emitted.get(
                 "public_candidate_pool_hash"
             ):
-                raise ValueError("MARVEL-port next state is not the next real decision")
+                raise ValueError("MARVEL supplementary reference next state is not the next real decision")
         agent_features = _agents(emitted.get("agent_features"))
         _adjacency(emitted.get("communication_adjacency"), len(agent_features))
         _candidates(emitted.get("candidate_features"))
@@ -242,7 +257,7 @@ def sample_from_p07_training_record(
         if graph.legal_mask != legal:
             raise ValueError("MARVEL graph action mask differs from the executed candidate pool")
         samples.append(
-            MarvelPortTrainingSample(
+            MarvelSupplementaryReferenceTrainingSample(
                 raw_record_sha256=probe.raw_record_sha256,
                 scene_id=probe.scene_id,
                 public_episode_id=probe.public_episode_id,
@@ -250,7 +265,7 @@ def sample_from_p07_training_record(
                 transition_sha256=supplied_hash,
                 done=done,
                 duration_s=duration,
-                row=MarvelPortTrainingRow(
+                row=MarvelSupplementaryReferenceTrainingRow(
                     observation=graph,
                     next_observation=next_graph,
                     action=action,
@@ -261,12 +276,12 @@ def sample_from_p07_training_record(
             )
         )
     if abs(reward_sum - probe.explored_free_flight_volume_auc_time) > 1.0e-9:
-        raise ValueError("MARVEL-port decision rewards do not reproduce episode AUC")
+        raise ValueError("MARVEL supplementary reference decision rewards do not reproduce episode AUC")
     return tuple(samples)
 
 
-def train_marvel_port_baseline(
-    samples: Sequence[MarvelPortTrainingSample],
+def train_marvel_supplementary_reference_baseline(
+    samples: Sequence[MarvelSupplementaryReferenceTrainingSample],
     *,
     split_manifest_sha256: str,
     updates: int,
@@ -277,16 +292,16 @@ def train_marvel_port_baseline(
     batch_size: int = 256,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     if updates < 1 or minimum_transitions < 1 or minimum_scenes < 1 or batch_size < 1:
-        raise ValueError("MARVEL-port training counts must be positive")
+        raise ValueError("MARVEL supplementary reference training counts must be positive")
     ordered = tuple(sorted(samples, key=lambda row: row.transition_sha256))
     if len(ordered) < minimum_transitions:
-        raise ValueError("not enough real decision transitions for MARVEL-port training")
+        raise ValueError("not enough real decision transitions for MARVEL supplementary reference training")
     if len({row.transition_sha256 for row in ordered}) != len(ordered):
-        raise ValueError("duplicate MARVEL-port decision transition")
+        raise ValueError("duplicate MARVEL supplementary reference decision transition")
     scenes = tuple(sorted({row.scene_id for row in ordered}))
     if len(scenes) < minimum_scenes:
-        raise ValueError("MARVEL-port training needs the requested number of scenes")
-    model = MarvelPortPolicy(MarvelPortConfig(hidden_dim=hidden_dim), seed=seed)
+        raise ValueError("MARVEL supplementary reference training needs the requested number of scenes")
+    model = MarvelSupplementaryReferencePolicy(MarvelSupplementaryReferenceConfig(hidden_dim=hidden_dim), seed=seed)
     diagnostics: dict[str, float] = {}
     rows = tuple(sample.row for sample in ordered)
     sampler = random.Random(seed)
@@ -298,7 +313,7 @@ def train_marvel_port_baseline(
         )
         diagnostics = model.update(batch)
     provenance: dict[str, Any] = {
-        "schema_version": MARVEL_PORT_TRAINING_PROVENANCE_SCHEMA_VERSION,
+        "schema_version": MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_PROVENANCE_SCHEMA_VERSION,
         "claim_limit": (
             "Train-only MARVEL author PolicyNet/QNet and discrete SAC migration. All model "
             "inputs are public sparse-range candidate graphs and all rewards are actual "
@@ -306,7 +321,7 @@ def train_marvel_port_baseline(
         ),
         "training_partition": "train",
         "split_manifest_sha256": _sha(split_manifest_sha256, "split_manifest_sha256"),
-        "feature_schema_version": MARVEL_PORT_FEATURE_SCHEMA_VERSION,
+        "feature_schema_version": MARVEL_SUPPLEMENTARY_REFERENCE_FEATURE_SCHEMA_VERSION,
         **public_schema_fields(),
         "training_scene_ids": list(scenes),
         "episode_count": len({(row.scene_id, row.public_episode_id) for row in ordered}),
@@ -340,9 +355,9 @@ def train_marvel_port_baseline(
 
 
 __all__ = [
-    "MARVEL_PORT_TRAINING_PROVENANCE_SCHEMA_VERSION",
-    "MarvelPortTrainingSample",
+    "MARVEL_SUPPLEMENTARY_REFERENCE_TRAINING_PROVENANCE_SCHEMA_VERSION",
+    "MarvelSupplementaryReferenceTrainingSample",
     "sample_from_p07_training_record",
-    "train_marvel_port_baseline",
+    "train_marvel_supplementary_reference_baseline",
     "training_scene_ids_from_split_manifest",
 ]

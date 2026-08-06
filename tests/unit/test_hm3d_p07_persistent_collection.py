@@ -295,7 +295,16 @@ def test_coverage_audit_counts_scenes_separately_from_repeated_episodes() -> Non
     assert audit["scene_strategy_episode_counts"]["scene-a::auction"] == 1
 
 
-def test_persistent_collection_rejects_retired_marvel_transition_family(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "transition_key",
+    [
+        "marvel_training_transitions",
+        "marvel_supplementary_reference_training_transitions",
+    ],
+)
+def test_persistent_collection_rejects_retired_marvel_transition_family(
+    tmp_path: Path, transition_key: str
+) -> None:
     module = _module()
     output = tmp_path / "legacy-marvel.json"
     output.write_text(
@@ -306,7 +315,7 @@ def test_persistent_collection_rejects_retired_marvel_transition_family(tmp_path
                 "task_reservation": {
                     "schema_version": module.PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
                 },
-                "marvel_training_transitions": [],
+                transition_key: [],
             }
         ),
         encoding="utf-8",
@@ -316,5 +325,5 @@ def test_persistent_collection_rejects_retired_marvel_transition_family(tmp_path
     module.require_current_public_schema = lambda _payload, **_kwargs: None
     run = module.CollectionRun("legacy-marvel", (), output)
 
-    with pytest.raises(ValueError, match="rejects retired marvel_training_transitions"):
+    with pytest.raises(ValueError, match="rejects retired MARVEL transition family"):
         module._validated_worker_summary(run)
