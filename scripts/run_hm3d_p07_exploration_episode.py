@@ -5533,15 +5533,30 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     observe_dwell_s=observation_dwell_s,
                 )
                 break
+            tail_duration_grid_s = (
+                math.floor(decision_duration_s / args.physics_dt_s)
+                * args.physics_dt_s
+            )
+            if tail_duration_grid_s < observation_dwell_s + args.physics_dt_s:
+                terminal_budget_tail = {
+                    "manifest_hash": None,
+                    "elapsed_physics_s": 0.0,
+                    "unexecuted_remainder_s": decision_duration_s,
+                    "scheduled_completion_mode": (
+                        "unexecuted_budget_remainder_not_on_physics_grid"
+                    ),
+                    "execution": None,
+                }
+                break
             tail_context = replace(
                 root_context,
                 decision_id=f"budget_tail{decision_index}",
-                budget=(("time_remaining_s", decision_duration_s),),
+                budget=(("time_remaining_s", tail_duration_grid_s),),
             )
             tail_manifest = _budget_tail_manifest(
                 tail_context,
                 current_positions,
-                duration_s=decision_duration_s,
+                duration_s=tail_duration_grid_s,
                 observe_dwell_s=observation_dwell_s,
             )
             tail_token = authorize_manifest(
@@ -5551,7 +5566,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 0,
                 token_id=f"p07-online-budget-tail-token-{uuid.uuid4().hex}",
                 issued_at=0.0,
-                duration=decision_duration_s,
+                duration=tail_duration_grid_s,
             )
             tail_backend = new_backend(event_driven_action_completion=False)
             tail_ledger = execute_hm3d_manifest(
@@ -5587,9 +5602,19 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 or tail_ledger.inter_agent_separation_violation_count
                 or tail_ledger.out_of_bounds_count
                 or tail_ledger.static_clearance_contract_violation_count
-                or not math.isclose(tail_elapsed_s, decision_duration_s, abs_tol=args.physics_dt_s)
+                or not math.isclose(
+                    tail_elapsed_s, tail_duration_grid_s, abs_tol=args.physics_dt_s
+                )
             ):
-                raise RuntimeError("shared physical budget tail did not complete safely")
+                raise RuntimeError(
+                    "shared physical budget tail did not complete safely: "
+                    f"duration_s={tail_duration_grid_s}, elapsed_s={tail_elapsed_s}, "
+                    f"failed_fragments={tail_ledger.failed_fragment_count}, "
+                    f"collision={tail_ledger.collision_count}, "
+                    f"separation_violations={tail_ledger.inter_agent_separation_violation_count}, "
+                    f"out_of_bounds={tail_ledger.out_of_bounds_count}, "
+                    f"clearance_violations={tail_ledger.static_clearance_contract_violation_count}"
+                )
             elapsed_s += tail_elapsed_s
             samples.append(
                 _metric_sample(
@@ -5616,6 +5641,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             terminal_budget_tail = {
                 "manifest_hash": tail_manifest.manifest_hash,
                 "elapsed_physics_s": tail_elapsed_s,
+                "unexecuted_remainder_s": (
+                    decision_duration_s - tail_duration_grid_s
+                ),
                 "executed_from_episode_s": elapsed_s - tail_elapsed_s,
                 "scheduled_completion_mode": "planned_boundary_for_unrouteable_budget_tail",
                 "execution": tail_ledger.to_public_dict(),
@@ -6206,7 +6234,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                             "reason": "collision_avoidance_recovery_not_required",
                         }
                     )
-                    return "collision_avoidance_recovery_not_required"
+                    return None
                 if not recovery_assessment.admitted:
                     records.append(
                         {
@@ -6551,7 +6579,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 record
                 for record in reversed(joint_guard_records)
                 if record.get("candidate_manifest_sha256") == selected.manifest_hash
-                and record.get("reason") is None
+                and record.get("reason")
+                in (None, "collision_avoidance_recovery_not_required")
             ),
             None,
         )
@@ -6919,6 +6948,19 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             if role == "backtrack":
                 selected_backtrack_agent_ids.append(agent_id)
                 recovery = receipt_backtrack_routes.get((agent_id, tuple(fragment.path[-1])))
+                if recovery is None and selected_is_collision_avoidance_recovery:
+                    backtrack_outcomes.append(
+                        {
+                            "agent_id": agent_id,
+                            "route_id": None,
+                            "source_decision_id": None,
+                            "selected": True,
+                            "completed_safely": transit_safe_and_complete,
+                            "consumed": False,
+                            "authority": "collision_avoidance_geometric_recovery",
+                        }
+                    )
+                    continue
                 if recovery is None:
                     raise RuntimeError("selected receipt backtrack omits its route authority")
                 source_route, _ = recovery
