@@ -1,29 +1,30 @@
-# 00803 XY Trajectory Investigation
+# Eliminated hypotheses
 
-## H3 eliminated: trace stitching or coordinate-frame corruption
+No hypotheses eliminated yet.
 
-The exact source record was reassembled from bootstrap, all six decision traces,
-and the terminal tail.  At every boundary, the largest three-dimensional pose
-jump was `0.002439 m` (`decision1 -> decision2`, UAV3); all others were smaller.
-The trace is continuous and cannot create metre-scale hooks, crosses, or
-backtracking by stitching separate coordinate frames together.
+## H-11 eliminated: public component flood was not unbounded in the failing run
 
-## H4 eliminated as the primary source of global path geometry
+The incomplete `00626` route-extreme progress record reports only three
+component floods and `component_cache_free_voxel_count=324` after decision 0.
+The completed route-progress control record reaches only `2125` and `2360`
+cached FREE voxels at decisions 1 and 2.  This is a finite sparse belief and
+does not support an unbounded coordinate-region explanation for the native
+access violation.  The component cache remains a performance concern, but it
+is not the confirmed crash cause for this reproduction.
 
-For the 24 commanded transit routes, actual motion generally followed the
-time-indexed reference direction while that reference was moving, and every
-route completed with final reference error at most `0.032 m`.  The controller
-does overshoot short routes and extends their arc length, but it did not invent
-the repeated 90--180 degree inter-decision changes: those changes already exist
-in the commanded endpoint sequence.
+## H-8: audit counted disconnected proposals as route supply
 
-## H5 eliminated: the video source is not a different flight
+Eliminated as an active code defect after the status-classification test. The
+receipt field is overloaded diagnostically, but the audit now restricts its
+connected-route metric to statuses that certify a public FREE route. The
+underlying planner issue remains under H-4/H-7; this item was only an accounting
+error.
 
-The visualization source has a different top-level `runtime_record_sha256` than
-the corresponding compact result because it includes a 10 Hz
-`physics_visualization_trace` and derived visualization fields.  Its scene,
-controller, seed, reset eligibility hash, candidate-pool sequence, six selected
-manifests, six action durations, and mobility metrics match.  More importantly,
-all 24 canonical `(decision, UAV)` `controller_tracking_samples` hashes match
-exactly.  The frame-by-frame tracking evidence therefore describes the flight
-rendered in the MP4 rather than a similarly configured separate run.
+## H-12 as the primary native-crash cause
+
+The route-extreme branch was not shown to be the sole native trigger. After the
+public frontier generation and per-decision path search were bounded, both
+`00626` and `00803` completed fresh 40-second PhysX episodes without access
+violation. The remaining route-length concern is a candidate-quality issue, not
+the crash root cause. H-12 is eliminated as the primary explanation for the
+observed native access violation.

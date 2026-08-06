@@ -40,6 +40,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     PUBLIC_TASK_RESERVATION_MIN_NORMAL_ALIGNMENT,
     PUBLIC_TASK_RESERVATION_SCHEMA_VERSION,
     PUBLIC_TASK_RESERVATION_SWITCH_MARGIN_GAIN,
+    PUBLIC_VERTICAL_OPPORTUNITY_THRESHOLD_M,
     ConservativeTransitTimingModel,
     GuardedPath,
     PublicAgentPose,
@@ -127,7 +128,11 @@ from aerocity_method.runtime.hm3d_realised_qd import (
     realised_descriptor_from_public_receipts,
     receipt_qd_feature_vector_from_public_receipts,
 )
-from aerocity_method.runtime.hm3d_start_resets import P07_START_RESET_SCHEMA_VERSION
+from aerocity_method.runtime.hm3d_start_resets import (
+    P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+    P07_START_RESET_ROUTE_SAMPLE_SELECTION_RULE,
+    P07_START_RESET_SCHEMA_VERSION,
+)
 from aerocity_method.runtime.hm3d_team_collaboration import (
     audit_translation_invariant_team_trajectories,
 )
@@ -145,7 +150,7 @@ class CandidateRouteGuardError(RuntimeError):
         self.diagnostics = diagnostics
 
 
-VERTICAL_OPPORTUNITY_THRESHOLD_M = 0.50
+VERTICAL_OPPORTUNITY_THRESHOLD_M = PUBLIC_VERTICAL_OPPORTUNITY_THRESHOLD_M
 MOBILITY_HEIGHT_BAND_M = 1.0
 # FUEL samples observation poses 1.5--2.5 m around a frontier instead of
 # commanding the vehicle centre to the free/unknown boundary itself.  These
@@ -173,6 +178,10 @@ PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH = 2
 # later rejected by the common static guard, while leaving room for frontier
 # observation poses shared by the whole team.
 PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
+PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
+PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
+PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
+PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 384
 # Route prefixes and the common candidate authority use the same two-voxel
 # movement threshold.  A route that cannot clear this distance is a sensing
 # hold, never an exploration action.
@@ -181,7 +190,7 @@ PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M = MINIMUM_MEANINGFUL_EXPLORATION_PATH_M
 # set must leave enough spatial alternatives after the shared static guard
 # rejects wall-adjacent poses. The selector still receives at most eight legal
 # team candidates.
-PUBLIC_FRONTIER_VIEWPOINTS_PER_AGENT = 16
+PUBLIC_FRONTIER_VIEWPOINTS_PER_AGENT = 8
 # A target that produced no new *public* free voxels is not immediately
 # retried from the same received-free neighbourhood.  The one-decision TTL is
 # deliberately short: it prevents a micro-motion/dwell loop without declaring
@@ -784,37 +793,125 @@ def _vertical_opportunity_summary(
     frontiers: Sequence[PublicFrontier],
     positions: Sequence[tuple[float, float, float]],
     execution_calibration: dict[str, object],
+    candidate_route_catalog: dict[str, object],
     *,
     threshold_m: float = VERTICAL_OPPORTUNITY_THRESHOLD_M,
 ) -> dict[str, object]:
-    """Report whether vertical choices existed, were selected and were completed."""
+    """Report vertical access from raw public exposure through real completion.
+
+    A high frontier anchor alone is not a vertical opportunity: the observation
+    endpoint must first be connected through received FREE space, then pass the
+    static guard, then appear in a team-feasible candidate.  Keep these stages
+    separate so the engineering smoke cannot claim vertical capability from an
+    unreachable endpoint or from a cluster centroid behind a wall.
+    """
 
     starts = {f"uav{index}": tuple(position) for index, position in enumerate(positions)}
-    frontier_deltas: list[float] = []
-    direct_distances: list[float] = []
+    raw_frontier_deltas: list[float] = []
     for frontier in frontiers:
         if frontier.task_kind != "explore":
             continue
         if frontier.source_agent_id is None or frontier.source_agent_id not in starts:
             continue
         start = starts[frontier.source_agent_id]
-        frontier_deltas.append(frontier.position_m[2] - start[2])
-        direct_distances.append(math.dist(start, frontier.position_m))
+        # Deliberately use the candidate endpoint, never task_anchor_m. The
+        # latter is a frontier-cluster descriptor and may be far outside the
+        # currently reachable public FREE component.
+        raw_frontier_deltas.append(frontier.position_m[2] - start[2])
+
+    catalog_agents = candidate_route_catalog.get("agents")
+    if not isinstance(catalog_agents, list):
+        raise RuntimeError("candidate route catalog omits per-agent vertical diagnostics")
+
+    stage_deltas: dict[str, list[float]] = {
+        "public_free_path_reachable": [],
+        "static_guard_admitted": [],
+        "team_feasible": [],
+        "selected": [],
+    }
+    selected_vertical_deltas_by_agent: dict[str, float] = {}
+    for agent_row in catalog_agents:
+        if not isinstance(agent_row, dict):
+            raise RuntimeError("candidate route catalog agent row is malformed")
+        agent_id = agent_row.get("agent_id")
+        if not isinstance(agent_id, str) or agent_id not in starts:
+            raise RuntimeError("candidate route catalog has an unknown agent")
+        edge_rows = agent_row.get("frontier_edges")
+        if not isinstance(edge_rows, list):
+            raise RuntimeError("candidate route catalog omits frontier edges")
+        for edge in edge_rows:
+            if not isinstance(edge, dict) or edge.get("task_kind") != "explore":
+                continue
+            endpoint = edge.get("endpoint_m")
+            if not isinstance(endpoint, (list, tuple)) or len(endpoint) != 3:
+                raise RuntimeError("candidate route catalog edge omits a valid endpoint")
+            delta = float(endpoint[2]) - starts[agent_id][2]
+            if abs(delta) + 1.0e-9 < threshold_m:
+                continue
+            route_status = edge.get("public_route_status")
+            public_free_path = route_status in {
+                "admitted",
+                "revalidated_public_access_plan",
+            }
+            # This is deliberately stricter than a bare static clearance verdict:
+            # the route must also be non-alias and fit in the current physical
+            # decision window before it is a usable individual exploration edge.
+            static_guard_admitted = (
+                edge.get("individual_exploration_edge_admitted") is True
+            )
+            team_feasible = edge.get("appears_in_feasible_team_candidate") is True
+            selected = edge.get("selected") is True
+            if selected and not team_feasible:
+                raise RuntimeError("selected vertical edge is absent from every feasible team candidate")
+            if team_feasible and not static_guard_admitted:
+                raise RuntimeError("team-feasible vertical edge lacks static-guard admission")
+            if static_guard_admitted and not public_free_path:
+                raise RuntimeError("static-guard-admitted vertical edge lacks public FREE path")
+            if public_free_path:
+                stage_deltas["public_free_path_reachable"].append(delta)
+            if static_guard_admitted:
+                stage_deltas["static_guard_admitted"].append(delta)
+            if team_feasible:
+                stage_deltas["team_feasible"].append(delta)
+            if selected:
+                stage_deltas["selected"].append(delta)
+                prior_delta = selected_vertical_deltas_by_agent.get(agent_id)
+                if prior_delta is not None:
+                    raise RuntimeError(
+                        "one agent has multiple selected vertical exploration edges"
+                    )
+                selected_vertical_deltas_by_agent[agent_id] = delta
 
     agents = execution_calibration.get("agents")
     if not isinstance(agents, list):
         raise RuntimeError("execution calibration omits agents for vertical audit")
-    selected_deltas: list[float] = []
     realised_deltas: list[float] = []
-    completed_vertical_count = 0
+    completed_upward_count = 0
+    completed_downward_count = 0
+    executed_selected_vertical_agents: set[str] = set()
     for agent in agents:
         if not isinstance(agent, dict):
             raise RuntimeError("execution calibration agent is malformed")
+        agent_id = agent.get("agent_id")
+        if not isinstance(agent_id, str):
+            raise RuntimeError("execution calibration agent omits its ID")
+        selected_delta = selected_vertical_deltas_by_agent.get(agent_id)
+        # The executor may contain a recovery, backtrack, or hold transit.  It
+        # is physically meaningful, but it is not evidence that the selected
+        # exploration policy reached a vertical frontier.
+        if selected_delta is None:
+            continue
+        executed_selected_vertical_agents.add(agent_id)
         path = agent.get("command_path_m")
         if not isinstance(path, (list, tuple)) or len(path) < 2:
             raise RuntimeError("execution calibration agent omits command path")
         delta = float(path[-1][2]) - float(path[0][2])
-        selected_deltas.append(delta)
+        if (selected_delta >= threshold_m and delta < threshold_m) or (
+            selected_delta <= -threshold_m and delta > -threshold_m
+        ):
+            raise RuntimeError(
+                "selected vertical exploration edge has an inconsistent execution path"
+            )
         samples = agent.get("controller_tracking_samples")
         if not isinstance(samples, list) or not samples:
             raise RuntimeError("execution calibration agent omits realised tracking samples")
@@ -830,20 +927,60 @@ def _vertical_opportunity_summary(
             delta >= threshold_m and realised_delta >= threshold_m
         ) or (delta <= -threshold_m and realised_delta <= -threshold_m)
         if completed_in_commanded_direction and agent.get("transit_completed") is True:
-            completed_vertical_count += 1
+            if delta >= threshold_m:
+                completed_upward_count += 1
+            else:
+                completed_downward_count += 1
 
+    missing_execution_agents = set(selected_vertical_deltas_by_agent) - executed_selected_vertical_agents
+    if missing_execution_agents:
+        raise RuntimeError(
+            "selected vertical exploration edge is missing execution telemetry: "
+            + ", ".join(sorted(missing_execution_agents))
+        )
+
+    def stage_counts(deltas: Sequence[float]) -> dict[str, int]:
+        return {
+            "upward": sum(delta >= threshold_m for delta in deltas),
+            "downward": sum(delta <= -threshold_m for delta in deltas),
+        }
+
+    raw_counts = stage_counts(raw_frontier_deltas)
+    public_free_counts = stage_counts(stage_deltas["public_free_path_reachable"])
+    static_guard_counts = stage_counts(stage_deltas["static_guard_admitted"])
+    team_feasible_counts = stage_counts(stage_deltas["team_feasible"])
+    selected_counts = stage_counts(stage_deltas["selected"])
+    # Keep directional extrema independent. A completed descending transit is
+    # evidence of downward access, not a negative "upward maximum".
+    raw_upward_deltas = [delta for delta in raw_frontier_deltas if delta > 0.0]
+    raw_downward_deltas = [delta for delta in raw_frontier_deltas if delta < 0.0]
+    realised_upward_deltas = [delta for delta in realised_deltas if delta > 0.0]
+    realised_downward_deltas = [delta for delta in realised_deltas if delta < 0.0]
     return {
+        "schema_version": "hm3d-p07-vertical-opportunity-v2",
         "vertical_displacement_threshold_m": threshold_m,
-        "exposed_upward_frontier_count": sum(delta >= threshold_m for delta in frontier_deltas),
-        "exposed_downward_frontier_count": sum(delta <= -threshold_m for delta in frontier_deltas),
-        "maximum_exposed_upward_displacement_m": max(frontier_deltas, default=0.0),
-        "maximum_exposed_downward_displacement_m": min(frontier_deltas, default=0.0),
-        "maximum_exposed_direct_distance_m": max(direct_distances, default=0.0),
-        "selected_upward_agent_count": sum(delta >= threshold_m for delta in selected_deltas),
-        "selected_downward_agent_count": sum(delta <= -threshold_m for delta in selected_deltas),
-        "completed_vertical_agent_count": completed_vertical_count,
-        "maximum_realised_upward_displacement_m": max(realised_deltas, default=0.0),
-        "maximum_realised_downward_displacement_m": min(realised_deltas, default=0.0),
+        "raw_exposed_upward_frontier_count": raw_counts["upward"],
+        "raw_exposed_downward_frontier_count": raw_counts["downward"],
+        "maximum_raw_exposed_upward_endpoint_delta_m": max(raw_upward_deltas, default=0.0),
+        "maximum_raw_exposed_downward_endpoint_delta_m": min(raw_downward_deltas, default=0.0),
+        "public_free_path_reachable_upward_edge_count": public_free_counts["upward"],
+        "public_free_path_reachable_downward_edge_count": public_free_counts["downward"],
+        "static_guard_admitted_upward_edge_count": static_guard_counts["upward"],
+        "static_guard_admitted_downward_edge_count": static_guard_counts["downward"],
+        "team_feasible_upward_edge_count": team_feasible_counts["upward"],
+        "team_feasible_downward_edge_count": team_feasible_counts["downward"],
+        "selected_upward_edge_count": selected_counts["upward"],
+        "selected_downward_edge_count": selected_counts["downward"],
+        "selected_vertical_explore_agent_count": len(selected_vertical_deltas_by_agent),
+        "completed_upward_explore_agent_count": completed_upward_count,
+        "completed_downward_explore_agent_count": completed_downward_count,
+        "completed_vertical_agent_count": completed_upward_count + completed_downward_count,
+        "maximum_realised_upward_displacement_m": max(realised_upward_deltas, default=0.0),
+        "maximum_realised_downward_displacement_m": min(realised_downward_deltas, default=0.0),
+        "claim_limit": (
+            "Raw exposure is a public-frontier endpoint count only. Vertical execution "
+            "requires a selected team-feasible edge and a realised completed transit."
+        ),
     }
 
 
@@ -1257,9 +1394,8 @@ def _candidate_route_opportunity_catalog(
             ):
                 records_by_agent[agent_id][frontier.frontier_id] = record
 
-    team_feasible_endpoints: dict[str, set[tuple[float, float, float]]] = {
-        agent.agent_id: set() for agent in state.agents
-    }
+    team_feasible_candidate_ids: dict[tuple[str, str], set[str]] = {}
+    team_feasible_manifest_hashes: dict[tuple[str, str], set[str]] = {}
     for manifest in pool:
         if not manifest.feasible:
             continue
@@ -1269,14 +1405,29 @@ def _candidate_route_opportunity_catalog(
             features = dict(fragment.type_signature.public_features)
             if features.get("assignment_role") != "explore" or len(fragment.path) < 2:
                 continue
-            if fragment.agent_id in team_feasible_endpoints:
-                team_feasible_endpoints[fragment.agent_id].add(tuple(fragment.path[-1]))
+            frontier_id = features.get("frontier_id")
+            if not isinstance(frontier_id, str) or frontier_id not in frontier_by_id:
+                raise RuntimeError(
+                    "feasible exploration transit omits a current public frontier ID"
+                )
+            key = (fragment.agent_id, frontier_id)
+            team_feasible_candidate_ids.setdefault(key, set()).add(manifest.candidate_id)
+            team_feasible_manifest_hashes.setdefault(key, set()).add(manifest.manifest_hash)
 
-    selected_paths = {
-        fragment.agent_id: tuple(tuple(point) for point in fragment.path)
-        for fragment in (() if selected is None else selected.fragments)
-        if fragment.type_signature.fragment_type == "transit"
-    }
+    selected_frontier_ids: dict[str, str] = {}
+    if selected is not None:
+        for fragment in selected.fragments:
+            if fragment.type_signature.fragment_type != "transit":
+                continue
+            features = dict(fragment.type_signature.public_features)
+            if features.get("assignment_role") != "explore":
+                continue
+            frontier_id = features.get("frontier_id")
+            if not isinstance(frontier_id, str) or frontier_id not in frontier_by_id:
+                raise RuntimeError(
+                    "selected exploration transit omits a current public frontier ID"
+                )
+            selected_frontier_ids[fragment.agent_id] = frontier_id
     deadline_s = state.decision_start_s + state.decision_duration_s
     agent_rows: list[dict[str, object]] = []
 
@@ -1390,14 +1541,40 @@ def _candidate_route_opportunity_catalog(
                 )
             )
             static_guard_legal = record is not None and record.get("legal") is True
+            raw_rejection_stages = (
+                {} if record is None else record.get("clearance_rejection_stage_counts", {})
+            )
+            if not isinstance(raw_rejection_stages, dict):
+                raw_rejection_stages = {}
+            static_guard_rejection_stage_counts = {
+                str(stage): int(count)
+                for stage, count in raw_rejection_stages.items()
+                if isinstance(stage, str)
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count > 0
+            }
             exploration_edge_admitted = (
                 frontier.task_kind == "explore"
                 and static_guard_legal
                 and bool(within_window)
                 and bool(non_alias)
             )
-            selected_path = selected_paths.get(agent.agent_id)
-            selected_here = guarded_path is not None and selected_path == guarded_path
+            selected_here = selected_frontier_ids.get(agent.agent_id) == frontier.frontier_id
+            candidate_key = (agent.agent_id, frontier.frontier_id)
+            feasible_candidate_ids = tuple(
+                sorted(team_feasible_candidate_ids.get(candidate_key, ()))
+            )
+            feasible_manifest_hashes = tuple(
+                sorted(team_feasible_manifest_hashes.get(candidate_key, ()))
+            )
+            selected_candidate_contains_edge = (
+                selected is not None and selected.candidate_id in feasible_candidate_ids
+            )
+            if selected_here != selected_candidate_contains_edge:
+                raise RuntimeError(
+                    "selected route catalog membership disagrees with public frontier provenance"
+                )
             rows.append(
                 {
                     "frontier_id": frontier.frontier_id,
@@ -1418,6 +1595,7 @@ def _candidate_route_opportunity_catalog(
                     ),
                     "static_guard_legal": static_guard_legal,
                     "static_guard_reason": None if record is None else record.get("reason"),
+                    "static_guard_rejection_stage_counts": static_guard_rejection_stage_counts,
                     "public_route_status": (
                         None if record is None else record.get("public_route_status")
                     ),
@@ -1436,11 +1614,10 @@ def _candidate_route_opportunity_catalog(
                     "task_reservation_normal_alignment": task_reservation_normal_alignment,
                     "task_reservation_heading_alignment": task_reservation_heading_alignment,
                     "task_reservation_direction": task_reservation_direction,
-                    "appears_in_feasible_team_candidate": (
-                        guarded_path is not None
-                        and tuple(guarded_path[-1])
-                        in team_feasible_endpoints[agent.agent_id]
-                    ),
+                    "appears_in_feasible_team_candidate": bool(feasible_candidate_ids),
+                    "feasible_team_candidate_ids": list(feasible_candidate_ids),
+                    "feasible_team_manifest_hashes": list(feasible_manifest_hashes),
+                    "selected_candidate_contains_edge": selected_candidate_contains_edge,
                     "selected": selected_here,
                 }
             )
@@ -1461,6 +1638,21 @@ def _candidate_route_opportunity_catalog(
             if row["task_reservation_matched"] is True
         ]
         selected_row = next((row for row in rows if row["selected"] is True), None)
+        static_guard_rejected = [
+            row
+            for row in rows
+            if row["route_guard_queried"] is True and row["static_guard_legal"] is False
+        ]
+        static_guard_reason_counts = Counter(
+            str(row["static_guard_reason"] or "unspecified_static_guard_rejection")
+            for row in static_guard_rejected
+        )
+        static_guard_rejection_stage_counts = Counter(
+            stage
+            for row in static_guard_rejected
+            for stage, count in dict(row["static_guard_rejection_stage_counts"]).items()
+            for _ in range(int(count))
+        )
         agent_rows.append(
             {
                 "agent_id": agent.agent_id,
@@ -1478,8 +1670,19 @@ def _candidate_route_opportunity_catalog(
                     "individual_exploration_edge_count": len(eligible),
                     "individual_reserved_task_edge_count": len(reserved_task_edges),
                     "team_feasible_exploration_edge_count": len(team_feasible),
+                    "team_matching_lost_exploration_edge_count": len(eligible) - len(team_feasible),
                     "team_feasible_reserved_task_edge_count": len(
                         team_feasible_reserved_task_edges
+                    ),
+                    "static_guard_rejected_frontier_edge_count": len(static_guard_rejected),
+                    "static_guard_rejection_reason_counts": dict(
+                        sorted(static_guard_reason_counts.items())
+                    ),
+                    "static_guard_rejection_stage_counts": dict(
+                        sorted(static_guard_rejection_stage_counts.items())
+                    ),
+                    "unqueried_frontier_edge_count": sum(
+                        row["route_guard_queried"] is False for row in rows
                     ),
                     "longest_individual_exploration_edge": route_summary(longest(eligible)),
                     "longest_individual_reserved_task_edge": route_summary(
@@ -1494,13 +1697,14 @@ def _candidate_route_opportunity_catalog(
             }
         )
     payload = {
-        "schema_version": "hm3d-candidate-route-opportunity-catalog-v2",
+        "schema_version": "hm3d-candidate-route-opportunity-catalog-v3",
         "claim_limit": (
             "Engineering diagnosis only. This catalog reads the current public frontier "
             "graph, individual static-guard outcomes, and already admitted team manifests; "
             "it does not alter candidate construction, ranking, safety, execution, rewards, "
-            "training, QD, or RFG. A team-feasible endpoint only proves membership in at "
-            "least one jointly admitted candidate, not that the current selector chose it."
+            "training, QD, or RFG. Each team-feasible edge records the admitted public "
+            "candidate IDs and manifest hashes that contain it, so membership is distinct "
+            "from selection."
         ),
         "decision_id": state.context.decision_id,
         "decision_duration_s": state.decision_duration_s,
@@ -1546,7 +1750,10 @@ def _episode_mobility_summary(
     planned_path_length_m = 0.0
     attempted_count = 0
     completed_count = 0
-    exposed_vertical_count = 0
+    raw_exposed_vertical_count = 0
+    public_free_path_reachable_vertical_count = 0
+    static_guard_admitted_vertical_count = 0
+    team_feasible_vertical_count = 0
     selected_vertical_count = 0
     completed_vertical_count = 0
     for decision in decisions:
@@ -1556,10 +1763,21 @@ def _episode_mobility_summary(
         opportunity = reachability.get("vertical_opportunity")
         if not isinstance(opportunity, dict):
             raise RuntimeError("decision omits vertical opportunity diagnostics")
-        exposed_vertical_count += int(opportunity["exposed_upward_frontier_count"])
-        exposed_vertical_count += int(opportunity["exposed_downward_frontier_count"])
-        selected_vertical_count += int(opportunity["selected_upward_agent_count"])
-        selected_vertical_count += int(opportunity["selected_downward_agent_count"])
+        if opportunity.get("schema_version") != "hm3d-p07-vertical-opportunity-v2":
+            raise RuntimeError("decision uses a stale vertical opportunity schema")
+        raw_exposed_vertical_count += int(opportunity["raw_exposed_upward_frontier_count"])
+        raw_exposed_vertical_count += int(opportunity["raw_exposed_downward_frontier_count"])
+        public_free_path_reachable_vertical_count += int(
+            opportunity["public_free_path_reachable_upward_edge_count"]
+        ) + int(opportunity["public_free_path_reachable_downward_edge_count"])
+        static_guard_admitted_vertical_count += int(
+            opportunity["static_guard_admitted_upward_edge_count"]
+        ) + int(opportunity["static_guard_admitted_downward_edge_count"])
+        team_feasible_vertical_count += int(
+            opportunity["team_feasible_upward_edge_count"]
+        ) + int(opportunity["team_feasible_downward_edge_count"])
+        selected_vertical_count += int(opportunity["selected_upward_edge_count"])
+        selected_vertical_count += int(opportunity["selected_downward_edge_count"])
         completed_vertical_count += int(opportunity["completed_vertical_agent_count"])
 
         calibration = decision.get("execution_calibration")
@@ -1618,7 +1836,7 @@ def _episode_mobility_summary(
         )
     realised_path_length_m = sum(float(row["realised_path_length_m"]) for row in agent_rows)
     return {
-        "schema_version": "hm3d-p07-mobility-summary-v1",
+        "schema_version": "hm3d-p07-mobility-summary-v2",
         "height_band_m": height_band_m,
         "planned_fleet_path_length_m": planned_path_length_m,
         "realised_fleet_path_length_m": realised_path_length_m,
@@ -1630,8 +1848,11 @@ def _episode_mobility_summary(
         "transit_attempt_count": attempted_count,
         "transit_completed_count": completed_count,
         "transit_completion_fraction": completed_count / max(attempted_count, 1),
-        "exposed_vertical_frontier_count": exposed_vertical_count,
-        "selected_vertical_agent_count": selected_vertical_count,
+        "raw_exposed_vertical_frontier_count": raw_exposed_vertical_count,
+        "public_free_path_reachable_vertical_edge_count": public_free_path_reachable_vertical_count,
+        "static_guard_admitted_vertical_edge_count": static_guard_admitted_vertical_count,
+        "team_feasible_vertical_edge_count": team_feasible_vertical_count,
+        "selected_vertical_edge_count": selected_vertical_count,
         "completed_vertical_agent_count": completed_vertical_count,
         "cross_height_band_agent_count": sum(
             int(row["visited_relative_height_band_count"]) > 1 for row in agent_rows
@@ -2282,6 +2503,285 @@ def _initial_position_candidates(
     return tuple(points)
 
 
+def _p0_departure_envelope_audit(source: dict[str, Any]) -> dict[str, object]:
+    """Validate the reset-generation contract required by a P0 route audit.
+
+    A point that only meets the physical hold threshold can be safe to
+    initialise yet have no admissible first movement sample. P0 proves a
+    usable four-agent exploration action, so it requires candidates generated
+    at the already-frozen interior route-sample clearance. Legacy reset
+    manifests remain loadable for engineering diagnosis, but cannot close
+    M4/M5.
+    """
+
+    declared_clearance = source.get("start_mobility_clearance_m")
+    if (
+        not isinstance(declared_clearance, (int, float))
+        or isinstance(declared_clearance, bool)
+        or not math.isfinite(float(declared_clearance))
+    ):
+        raise ValueError("P0 start-reset manifest lacks a finite mobility-clearance contract")
+    required_clearance = cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M
+    if float(declared_clearance) + 1.0e-9 < required_clearance:
+        raise ValueError(
+            "P0 start-reset manifest admits only terminal clearance; "
+            "regenerate it with the route-sample clearance contract"
+        )
+    if source.get("selection_rule") != P07_START_RESET_ROUTE_SAMPLE_SELECTION_RULE:
+        raise ValueError(
+            "P0 start-reset manifest uses a legacy selection rule; "
+            "regenerate it with the route-sample clearance contract"
+        )
+    contract = source.get("departure_witness_contract")
+    if not isinstance(contract, dict):
+        raise ValueError("P0 start-reset manifest lacks a departure-witness contract")
+    if contract.get("schema_version") != P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION:
+        raise ValueError("P0 start-reset departure-witness schema is invalid")
+    if contract.get("selection_rule") != "six-neighbour-grid-tube+exact-static-samples-v1":
+        raise ValueError("P0 start-reset departure-witness selection rule is invalid")
+    required_route_sample_clearance = cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M
+    if (
+        not isinstance(contract.get("required_internal_sample_clearance_m"), (int, float))
+        or float(contract["required_internal_sample_clearance_m"]) + 1.0e-9
+        < required_route_sample_clearance
+    ):
+        raise ValueError("P0 departure-witness contract weakens the route-sample clearance")
+    candidates = source.get("candidates")
+    if not isinstance(candidates, list) or source.get("candidate_count") != len(candidates):
+        raise ValueError("P0 departure-witness candidates are malformed")
+    witness_count = 0
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise ValueError("P0 departure-witness candidate is malformed")
+        witnesses = candidate.get("static_departure_witnesses")
+        if not isinstance(witnesses, list) or not witnesses:
+            raise ValueError("P0 reset candidate lacks a static departure witness")
+        admitted_witnesses = [
+            witness
+            for witness in witnesses
+            if isinstance(witness, dict)
+            and witness.get("schema_version") == P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION
+            and witness.get("offline_exact_admitted") is True
+        ]
+        if not admitted_witnesses:
+            raise ValueError("P0 reset candidate has no exact-mesh-admitted departure witness")
+        for witness in admitted_witnesses:
+            path = witness.get("path_m")
+            if (
+                not isinstance(path, list)
+                or len(path) != 2
+                or any(not isinstance(point, list) or len(point) != 3 for point in path)
+            ):
+                raise ValueError("P0 departure witness path is malformed")
+            if math.dist(tuple(float(value) for value in path[0]), tuple(float(value) for value in path[1])) <= 1.0e-6:
+                raise ValueError("P0 departure witness must be nonzero")
+            witness_count += 1
+    return {
+        "selection_rule": P07_START_RESET_ROUTE_SAMPLE_SELECTION_RULE,
+        "declared_start_mobility_clearance_m": float(declared_clearance),
+        "required_route_sample_clearance_m": required_clearance,
+        "departure_witness_schema_version": P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION,
+        "departure_witness_count": witness_count,
+        "departure_witness_contract_sha256": canonical_sha256(contract),
+        "admitted": True,
+    }
+
+
+def _p0_static_departure_witness_paths(
+    source: dict[str, Any],
+    *,
+    selected_candidate_ids: Sequence[str],
+    selected_positions: Sequence[tuple[float, float, float]],
+) -> tuple[dict[str, object], ...]:
+    """Resolve immutable reset probes without exposing their geometry to policy code.
+
+    The reset manifest pre-registers short, nonzero departure paths.  This
+    helper only validates and resolves them for the P0 evidence path.  The
+    live worker still runs every path through the shared PhysX guard, and none
+    of these endpoints may enter the public belief, candidate pool, reward,
+    QD archive, or replay.
+    """
+
+    candidates = source.get("candidates")
+    if not isinstance(candidates, list):
+        raise ValueError("P0 reset manifest candidates are missing")
+    candidate_by_id = {
+        row.get("candidate_id"): row
+        for row in candidates
+        if isinstance(row, dict) and isinstance(row.get("candidate_id"), str)
+    }
+    if len(candidate_by_id) != len(candidates):
+        raise ValueError("P0 reset manifest candidate IDs are malformed")
+    if len(selected_candidate_ids) != len(selected_positions):
+        raise ValueError("P0 departure witness IDs and positions are misaligned")
+
+    resolved: list[dict[str, object]] = []
+    for candidate_id, selected_position in zip(
+        selected_candidate_ids, selected_positions, strict=True
+    ):
+        row = candidate_by_id.get(candidate_id)
+        if row is None:
+            raise ValueError(f"P0 departure witness names unknown candidate: {candidate_id}")
+        declared_position = _point(row.get("position_w_m"), "P0 reset candidate position_w_m")
+        if math.dist(declared_position, selected_position) > 1.0e-9:
+            raise ValueError(f"P0 selected position differs from reset candidate: {candidate_id}")
+        raw_witnesses = row.get("static_departure_witnesses")
+        if not isinstance(raw_witnesses, list) or not raw_witnesses:
+            raise ValueError(f"P0 reset candidate has no departure witnesses: {candidate_id}")
+        witness_ids: set[str] = set()
+        witnesses: list[dict[str, object]] = []
+        for raw_witness in raw_witnesses:
+            if not isinstance(raw_witness, dict):
+                raise ValueError(f"P0 departure witness is malformed: {candidate_id}")
+            witness_id = raw_witness.get("witness_id")
+            if not isinstance(witness_id, str) or not witness_id or witness_id in witness_ids:
+                raise ValueError(f"P0 departure witness IDs are malformed: {candidate_id}")
+            witness_ids.add(witness_id)
+            if raw_witness.get("schema_version") != P07_START_RESET_DEPARTURE_WITNESS_SCHEMA_VERSION:
+                raise ValueError(f"P0 departure witness schema is invalid: {candidate_id}")
+            if raw_witness.get("offline_exact_admitted") is not True:
+                raise ValueError(f"P0 departure witness was not admitted offline: {candidate_id}")
+            raw_path = raw_witness.get("path_m")
+            if not isinstance(raw_path, list) or len(raw_path) < 2:
+                raise ValueError(f"P0 departure witness path is too short: {candidate_id}")
+            path = tuple(
+                _point(point, "P0 departure witness path point") for point in raw_path
+            )
+            if math.dist(path[0], declared_position) > 1.0e-9:
+                raise ValueError(f"P0 departure witness does not start at candidate: {candidate_id}")
+            if _path_length_m(path) <= 1.0e-6:
+                raise ValueError(f"P0 departure witness is zero-length: {candidate_id}")
+            witnesses.append(
+                {
+                    "witness_id": witness_id,
+                    "path_m": path,
+                    "path_sha256": canonical_sha256(path),
+                }
+            )
+        resolved.append({"candidate_id": candidate_id, "witnesses": tuple(witnesses)})
+    return tuple(resolved)
+
+
+def _p0_live_departure_qualification(
+    source: dict[str, Any],
+    *,
+    selected_candidate_ids: Sequence[str],
+    selected_positions: Sequence[tuple[float, float, float]],
+    observed_positions: Sequence[tuple[float, float, float]],
+    scene_query: Any,
+    clearance_oracle: Any,
+    bounds_min: tuple[float, float, float],
+    bounds_max: tuple[float, float, float],
+    collision_usd_sha256: str,
+    start_reset_manifest_sha256: str,
+) -> dict[str, object]:
+    """Certify a nonzero live departure under the exact runtime guard.
+
+    This path is called only for P0 audit/full-evidence runs after Isaac has
+    created the scene query and clearance oracle.  It is reset qualification,
+    not an exploration action: the record retains IDs, hashes and verdicts,
+    never the witness geometry itself.
+    """
+
+    if len(selected_positions) != len(observed_positions):
+        raise ValueError("P0 selected and observed reset positions are misaligned")
+    resolved = _p0_static_departure_witness_paths(
+        source,
+        selected_candidate_ids=selected_candidate_ids,
+        selected_positions=selected_positions,
+    )
+    departure_contract = source.get("departure_witness_contract")
+    if not isinstance(departure_contract, dict):
+        raise ValueError("P0 reset manifest lacks departure-witness contract")
+    guard_contract = {
+        "guard_entrypoint": "aerocity_method.runtime.hm3d_cf2x_execution._routed_guard",
+        "allow_public_reroute": False,
+        "public_waypoints": "empty",
+        "required_route_sample_clearance_m": cf2x.REQUIRED_ROUTE_SAMPLE_CLEARANCE_M,
+        "required_terminal_clearance_m": cf2x.REQUIRED_TERMINAL_CLEARANCE_M,
+        "flight_clearance_m": cf2x.FLIGHT_CLEARANCE_M,
+        "bounds_sha256": canonical_sha256(
+            {"bounds_min_m": bounds_min, "bounds_max_m": bounds_max}
+        ),
+        "collision_usd_sha256": collision_usd_sha256,
+        "start_reset_manifest_sha256": start_reset_manifest_sha256,
+        "departure_witness_contract_sha256": canonical_sha256(departure_contract),
+    }
+    guard_contract_sha256 = canonical_sha256(guard_contract)
+    candidate_results: list[dict[str, object]] = []
+    for resolved_row, observed_position in zip(resolved, observed_positions, strict=True):
+        candidate_id = str(resolved_row["candidate_id"])
+        raw_witnesses = resolved_row["witnesses"]
+        if not isinstance(raw_witnesses, tuple):
+            raise RuntimeError("P0 departure witness resolver returned an invalid witness list")
+        witness_results: list[dict[str, object]] = []
+        for witness in raw_witnesses:
+            if not isinstance(witness, dict):
+                raise RuntimeError("P0 departure witness resolver returned an invalid witness")
+            witness_id = str(witness["witness_id"])
+            raw_path = witness["path_m"]
+            if not isinstance(raw_path, tuple):
+                raise RuntimeError("P0 departure witness resolver returned an invalid path")
+            path = raw_path
+            live_path = (tuple(observed_position), *path[1:])
+            nonzero = _path_length_m(live_path) > 1.0e-6
+            guarded = None
+            if nonzero:
+                guarded = cf2x._routed_guard(
+                    scene_query,
+                    clearance_oracle,
+                    (),
+                    f"p0-start-{candidate_id}",
+                    live_path,
+                    bounds_min,
+                    bounds_max,
+                    None,
+                    allow_public_reroute=False,
+                )
+            legal = bool(nonzero and guarded is not None and guarded.legal)
+            witness_results.append(
+                {
+                    "candidate_id": candidate_id,
+                    "witness_id": witness_id,
+                    "static_path_sha256": str(witness["path_sha256"]),
+                    "live_path_sha256": canonical_sha256(live_path),
+                    "guarded_path_sha256": (
+                        None if guarded is None else canonical_sha256(tuple(guarded.path_m))
+                    ),
+                    "nonzero_first_hop": nonzero,
+                    "legal": legal,
+                    "reason": (
+                        "zero_length_live_path"
+                        if guarded is None
+                        else ("admitted" if guarded.legal else str(guarded.reason or "rejected"))
+                    ),
+                }
+            )
+        live_legal_witness_count = sum(bool(row["legal"]) for row in witness_results)
+        candidate_results.append(
+            {
+                "candidate_id": candidate_id,
+                "witness_count": len(witness_results),
+                "live_legal_witness_count": live_legal_witness_count,
+                "passed": live_legal_witness_count > 0,
+                "witnesses": witness_results,
+            }
+        )
+    unsigned = {
+        "schema_version": "hm3d-p07-live-start-departure-qualification-v1",
+        "guard_contract": guard_contract,
+        "guard_contract_sha256": guard_contract_sha256,
+        "selected_candidate_ids": list(selected_candidate_ids),
+        "candidates": candidate_results,
+        "passed": all(bool(row["passed"]) for row in candidate_results),
+        "claim_limit": (
+            "P0 reset qualification only. It does not create public map/free-space evidence, "
+            "a candidate action, reward, QD entry or replay transition."
+        ),
+    }
+    return {**unsigned, "qualification_sha256": canonical_sha256(unsigned)}
+
+
 def _select_connected_initial_positions(
     candidates: tuple[tuple[float, float, float], ...],
     graph_for_positions: Any,
@@ -2385,6 +2885,7 @@ def _validated_p0_start_eligibility_evidence(
     start_reset_manifest_sha256: str,
     controller_id: str,
     transit_time_model_sha256: str,
+    p0_eligibility_contract: dict[str, object],
     requested_candidate_ids: Sequence[str],
 ) -> tuple[str, ...]:
     """Validate that a P0 full episode reuses an all-active audited reset."""
@@ -2404,6 +2905,8 @@ def _validated_p0_start_eligibility_evidence(
         raise ValueError("P0 start eligibility evidence controller differs from the episode")
     if payload.get("transit_time_model_sha256") != transit_time_model_sha256:
         raise ValueError("P0 start eligibility evidence timing profile differs from the episode")
+    if payload.get("p0_eligibility_contract") != p0_eligibility_contract:
+        raise ValueError("P0 start eligibility evidence execution contract differs from the episode")
     if payload.get("start_reset_manifest_sha256") != start_reset_manifest_sha256:
         raise ValueError("P0 start eligibility evidence reset manifest differs from the episode")
     initial = payload.get("initial_start_reset")
@@ -2415,6 +2918,15 @@ def _validated_p0_start_eligibility_evidence(
         raise ValueError("P0 start eligibility evidence has invalid candidate IDs")
     if tuple(audited_ids) != tuple(requested_candidate_ids):
         raise ValueError("P0 episode start candidate IDs differ from eligibility evidence")
+    live_departure = initial.get("p0_live_departure_qualification")
+    if not isinstance(live_departure, dict):
+        raise ValueError("P0 start eligibility evidence lacks live departure qualification")
+    if live_departure.get("schema_version") != "hm3d-p07-live-start-departure-qualification-v1":
+        raise ValueError("P0 start eligibility evidence has an invalid live departure schema")
+    if tuple(live_departure.get("selected_candidate_ids", ())) != tuple(requested_candidate_ids):
+        raise ValueError("P0 live departure candidate IDs differ from eligibility evidence")
+    if live_departure.get("passed") is not True:
+        raise ValueError("P0 start eligibility evidence lacks a live departure for every agent")
     if first_pool.get("all_agents_active_candidate_exists") is not True:
         raise ValueError("P0 start eligibility evidence lacks an all-active candidate")
     return tuple(audited_ids)
@@ -2695,6 +3207,10 @@ def _has_received_free_interior_support(
 class _PublicFreePathResult(NamedTuple):
     path_m: tuple[tuple[float, float, float], ...] | None
     status: str
+    # The exact public FREE voxel chain used by the bounded BFS.  Keeping this
+    # private evidence lets route-progress candidates reuse a verified prefix
+    # instead of running a second BFS to the same route's intermediate point.
+    voxel_keys: tuple[tuple[int, int, int], ...] = ()
 
 
 class _PublicFreeReachabilityCache:
@@ -2715,10 +3231,24 @@ class _PublicFreeReachabilityCache:
         self._next_component_id = 0
         self._component_flood_count = 0
         self._cached_disconnected_rejection_count = 0
+        self._bounded_path_search_count = 0
+        self._bounded_path_expanded_node_count = 0
+        self._route_prefix_reuse_count = 0
+        self._route_prefix_fallback_count = 0
 
     def _require_same_belief(self, belief: SparseVoxelBelief) -> None:
         if belief is not self._belief:
             raise ValueError("public FREE reachability cache belongs to a different belief")
+
+    def record_route_prefix_reuse(self) -> None:
+        """Record a route-progress prefix obtained from an existing BFS chain."""
+
+        self._route_prefix_reuse_count += 1
+
+    def record_route_prefix_fallback(self) -> None:
+        """Record a conservative fallback search for a non-chain prefix point."""
+
+        self._route_prefix_fallback_count += 1
 
     def source_and_goal_share_component(
         self,
@@ -2756,9 +3286,15 @@ class _PublicFreeReachabilityCache:
             "component_flood_count": self._component_flood_count,
             "component_cache_free_voxel_count": len(self._component_ids),
             "component_cached_disconnected_rejections": self._cached_disconnected_rejection_count,
+            "bounded_path_search_count": self._bounded_path_search_count,
+            "bounded_path_expanded_node_count": self._bounded_path_expanded_node_count,
+            "route_prefix_reuse_count": self._route_prefix_reuse_count,
+            "route_prefix_fallback_count": self._route_prefix_fallback_count,
             "claim_limit": (
                 "Decision-scoped public FREE connectivity diagnostic cache. It does not "
-                "alter bounded route search, candidate ranking, safety, reward, or execution."
+                "alter bounded route search, candidate ranking, safety, reward, or execution. "
+                "A reused route-progress prefix is a prefix of an already admitted public "
+                "FREE voxel chain; fallback searches retain the previous path authority."
             ),
         }
 
@@ -2918,6 +3454,7 @@ def _public_free_space_path_result(
         raise ValueError("minimum received-free support must be finite and non-negative")
     if reachability_cache is not None:
         reachability_cache._require_same_belief(belief)
+        reachability_cache._bounded_path_search_count += 1
 
     start_key = _nearest_public_free_key(
         belief,
@@ -2939,6 +3476,8 @@ def _public_free_space_path_result(
     depth: dict[tuple[int, int, int], int] = {start_key: 0}
     while queue:
         current = queue.popleft()
+        if reachability_cache is not None:
+            reachability_cache._bounded_path_expanded_node_count += 1
         if current == goal_key:
             break
         if depth[current] >= maximum_steps:
@@ -3000,7 +3539,7 @@ def _public_free_space_path_result(
     )
     if route_length > maximum_path_length_m + 1.0e-9:
         return _PublicFreePathResult(None, "path_exceeds_step_budget")
-    return _PublicFreePathResult(route, "admitted")
+    return _PublicFreePathResult(route, "admitted", tuple(keys))
 
 
 def _public_free_space_path(
@@ -3026,6 +3565,61 @@ def _public_free_space_path(
     ).path_m
 
 
+def _public_route_prefix_from_voxel_chain(
+    belief: SparseVoxelBelief,
+    *,
+    voxel_keys: Sequence[tuple[int, int, int]],
+    start_m: tuple[float, float, float],
+    progress_point_m: tuple[float, float, float],
+    minimum_received_free_support_m: float,
+    received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+) -> tuple[tuple[float, float, float], ...] | None:
+    """Reuse a verified public route prefix when its snapped voxel is on-chain.
+
+    ``_public_route_progress_points`` snaps each proposal to a public FREE
+    voxel.  If that voxel belongs to the already searched observation route,
+    every interior voxel up to it has already passed the public support check;
+    rebuilding the prefix is therefore equivalent to truncating the same
+    receipt-backed route.  A point that is not on the chain returns ``None``
+    and the caller retains the original conservative BFS fallback.
+    """
+
+    if len(voxel_keys) < 2:
+        return None
+    progress_key = _nearest_public_free_key(
+        belief,
+        progress_point_m,
+        maximum_distance_m=belief.resolution_m * 0.75,
+    )
+    if progress_key is None:
+        return None
+    try:
+        progress_index = tuple(voxel_keys).index(progress_key)
+    except ValueError:
+        return None
+    if progress_index < 1:
+        return None
+    prefix_keys = tuple(voxel_keys[: progress_index + 1])
+    if any(
+        not _has_received_free_interior_support(
+            belief,
+            key,
+            radius_m=minimum_received_free_support_m,
+            cache=received_free_support_cache,
+        )
+        for key in prefix_keys[1:]
+    ):
+        # This should not occur for a prefix of an admitted route, but fail
+        # closed if a future caller supplies a chain with weaker evidence.
+        return None
+    return _compress_public_voxel_path(
+        belief,
+        prefix_keys,
+        start_m=start_m,
+        goal_m=progress_point_m,
+    )
+
+
 def _known_free_observation_points(
     belief: SparseVoxelBelief,
     *,
@@ -3033,6 +3627,7 @@ def _known_free_observation_points(
     outward_normal: tuple[float, float, float],
     minimum_received_free_support_m: float = 0.0,
     received_free_support_cache: _ReceivedFreeSupportCache | None = None,
+    maximum_points: int = PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT,
 ) -> tuple[tuple[float, float, float], ...]:
     """Return public-supported interior viewpoints across a sensing standoff range.
 
@@ -3043,6 +3638,12 @@ def _known_free_observation_points(
     authority.
     """
 
+    if (
+        not isinstance(maximum_points, int)
+        or isinstance(maximum_points, bool)
+        or maximum_points < 1
+    ):
+        raise ValueError("maximum_points must be a positive integer")
     normal_length = math.sqrt(sum(value * value for value in outward_normal))
     unit = (
         (0.0, 0.0, 0.0)
@@ -3120,9 +3721,9 @@ def _known_free_observation_points(
     for row in sorted(rows):
         if row[-1] not in selected:
             selected.append(row[-1])
-        if len(selected) >= PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT:
+        if len(selected) >= maximum_points:
             break
-    return tuple(selected[:PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT])
+    return tuple(selected[:maximum_points])
 
 
 def _public_route_progress_points(
@@ -3259,12 +3860,18 @@ def _public_frontiers_from_belief(
         belief,
         config=FrontierExtractionConfig(
             min_cluster_voxels=1,
-            max_viewpoints_per_cluster=maximum_frontiers_per_agent,
+            max_viewpoints_per_cluster=min(
+                maximum_frontiers_per_agent,
+                PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER,
+            ),
             height_band_m=1.0,
         ),
     )
     if not clusters:
         raise ValueError("public sparse belief exposes no free/unknown frontier cluster")
+    clusters = tuple(
+        sorted(clusters, key=lambda cluster: (-cluster.expected_gain_m3, cluster.frontier_id))
+    )[:PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET]
 
     maximum_gain_m3 = max(cluster.expected_gain_m3 for cluster in clusters)
     candidates: dict[tuple[int, int, int], _PublicFrontierViewpoint] = {}
@@ -3274,6 +3881,12 @@ def _public_frontiers_from_belief(
     received_free_support_cache: _ReceivedFreeSupportCache = {}
     public_reachability_cache = reachability_cache or _PublicFreeReachabilityCache(belief)
     public_reachability_cache._require_same_belief(belief)
+
+    def path_search_budget_exhausted() -> bool:
+        return (
+            public_reachability_cache._bounded_path_search_count
+            >= PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+        )
 
     def consider_viewpoint(
         *,
@@ -3339,18 +3952,25 @@ def _public_frontiers_from_belief(
             candidates[endpoint_key] = row
 
     for cluster in clusters:
+        if path_search_budget_exhausted():
+            break
         gain = cluster.expected_gain_m3 / maximum_gain_m3
         risk = 0.12 if abs(cluster.outward_normal[2]) > 0.5 else 0.08
         for frontier_viewpoint in cluster.viewpoint_candidates_m:
+            if path_search_budget_exhausted():
+                break
             for observation_point in _known_free_observation_points(
                 belief,
                 frontier_point_m=frontier_viewpoint,
                 outward_normal=cluster.outward_normal,
                 minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
                 received_free_support_cache=received_free_support_cache,
+                maximum_points=PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT,
             ):
-                path_rows = tuple(
-                    _public_free_space_path(
+                if path_search_budget_exhausted():
+                    break
+                path_results = tuple(
+                    _public_free_space_path_result(
                         belief,
                         position,
                         observation_point,
@@ -3361,6 +3981,7 @@ def _public_frontiers_from_belief(
                     )
                     for position in positions
                 )
+                path_rows = tuple(result.path_m for result in path_results)
                 route_lengths = tuple(
                     None
                     if path is None or len(path) < 2
@@ -3382,7 +4003,8 @@ def _public_frontiers_from_belief(
                     task_normal_unit=cluster.outward_normal,
                     observation_standoff_m=math.dist(observation_point, frontier_viewpoint),
                 )
-                for agent_index, path in enumerate(path_rows):
+                for agent_index, path_result in enumerate(path_results):
+                    path = path_result.path_m
                     if path is None:
                         continue
                     path_length = route_lengths[agent_index]
@@ -3395,15 +4017,33 @@ def _public_frontiers_from_belief(
                         received_free_support_cache=received_free_support_cache,
                     ):
                         progress_length = _polyline_prefix_distance_m(path, progress_point)
-                        progress_path = _public_free_space_path(
+                        progress_path = _public_route_prefix_from_voxel_chain(
                             belief,
-                            positions[agent_index],
-                            progress_point,
-                            maximum_path_length_m=maximum_step_m,
+                            voxel_keys=path_result.voxel_keys,
+                            start_m=positions[agent_index],
+                            progress_point_m=progress_point,
                             minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
                             received_free_support_cache=received_free_support_cache,
-                            reachability_cache=public_reachability_cache,
                         )
+                        if progress_path is not None:
+                            public_reachability_cache.record_route_prefix_reuse()
+                        else:
+                            if path_search_budget_exhausted():
+                                continue
+                            # A snapped prefix point can fall just outside the
+                            # exact BFS chain (for example after a diagonal
+                            # compression). Preserve the old conservative
+                            # route authority for that rare case.
+                            public_reachability_cache.record_route_prefix_fallback()
+                            progress_path = _public_free_space_path(
+                                belief,
+                                positions[agent_index],
+                                progress_point,
+                                maximum_path_length_m=maximum_step_m,
+                                minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                                received_free_support_cache=received_free_support_cache,
+                                reachability_cache=public_reachability_cache,
+                            )
                         if progress_path is None:
                             continue
                         progress_length = sum(
@@ -3448,10 +4088,10 @@ def _public_frontiers_from_belief(
         raise RuntimeError("public frontier generator emitted an unknown viewpoint kind")
     selected: list[tuple[tuple[int, int, int], _PublicFrontierViewpoint]] = []
     maximum_count = maximum_frontiers_per_agent * len(positions)
-    # Full interior observation poses are the primary action authority. Keep a
-    # small, source-balanced reserve of route prefixes only because static
-    # guarding can reject a complete view after public mapping has found it.
-    # Later matching still gives observations lexicographic priority.
+    # Keep a small, source-balanced reserve of route prefixes alongside the
+    # complete observation poses. Both are public exploration views; the common
+    # matcher now gives them the same exploration priority so a continuous
+    # corridor route is not discarded merely because short views also exist.
     route_progress_reservation = min(
         PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE,
         max(1, maximum_frontiers_per_agent // 2),
@@ -3553,8 +4193,9 @@ def _public_frontiers_from_belief(
             ),
         )
 
-    # First exhaust the primary viewpoint budget with complete observation
-    # points. This replaces the former per-vehicle prefix-first reservation.
+    # Fill the primary viewpoint budget with complete observations first for
+    # stable spatial coverage. Route prefixes remain in the same public
+    # exploration tier once the shared matcher constructs assignments.
     while observation_remaining and len(selected) < observation_capacity:
         chosen = take_next(observation_remaining)
         selected.append(chosen)
@@ -3985,6 +4626,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--candidate-limit", type=int, default=8)
     parser.add_argument(
+        "--disable-route-extreme",
+        action="store_true",
+        help=(
+            "Engineering-only differential switch that restores the pre-route-extreme "
+            "shared candidate pool. It is not used for formal training, QD, or holdout runs."
+        ),
+    )
+    parser.add_argument(
         "--max-decision-count",
         type=int,
         default=128,
@@ -4220,11 +4869,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     source = _read_object(paths["start_resets"])
     if source.get("scene_id") != args.scene_id:
         raise ValueError("P07 start-reset evidence scene mismatch")
+    p0_live_departure_required = bool(
+        args.p0_start_eligibility_audit or args.p0_start_eligibility_evidence is not None
+    )
     start_candidates = _initial_position_candidates(
         source,
         p03_row=p03_row,
         collision_usd_sha256=_sha256(paths["collision"]),
     )
+    p0_departure_envelope: dict[str, object] | None = None
+    if args.p0_start_eligibility_audit or args.p0_start_eligibility_evidence is not None:
+        p0_departure_envelope = _p0_departure_envelope_audit(source)
     bounds_min = _point(flight_space.get("free_bounds_min_m"), "free_bounds_min_m")
     bounds_max = _point(flight_space.get("free_bounds_max_m"), "free_bounds_max_m")
     communication_contract = HM3DCommunicationContract.from_path(paths["communication"])
@@ -4241,6 +4896,16 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         paths["timing"],
         expected_execution_profile=execution_profile,
     )
+    p0_eligibility_contract = {
+        "schema_version": "hm3d-p07-start-eligibility-contract-v1",
+        "strategy": args.strategy,
+        "candidate_limit": args.candidate_limit,
+        "action_budget_s": args.action_budget_s,
+        "physics_dt_s": args.physics_dt_s,
+        "arrival_tolerance_m": args.arrival_tolerance_m,
+        "receipt_time_tolerance_s": args.receipt_time_tolerance_s,
+        "random_key": args.random_key,
+    }
 
     mesh, arrays, rebuilt, clearance = _static_scene_artifacts(str(paths["collision"]))
     if rebuilt["flight_space_manifest_hash"] != flight_space.get("flight_space_manifest_hash"):
@@ -4346,6 +5011,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 start_reset_manifest_sha256=_sha256(paths["start_resets"]),
                 controller_id=args.controller_id,
                 transit_time_model_sha256=_sha256(paths["timing"]),
+                p0_eligibility_contract=p0_eligibility_contract,
                 requested_candidate_ids=selected_start_candidate_ids,
             )
             eligibility_evidence_sha256 = _sha256(evidence_path)
@@ -4415,6 +5081,27 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise RuntimeError("P07 CF2X reset does not match the pre-registered shared start poses")
     if max(observed_start_speeds, default=math.inf) > 1.0e-5:
         raise RuntimeError("P07 CF2X reset has non-zero initial linear velocity")
+    p0_live_departure_qualification: dict[str, object] | None = None
+    if p0_live_departure_required:
+        p0_live_departure_qualification = _p0_live_departure_qualification(
+            source,
+            selected_candidate_ids=selected_start_candidate_ids,
+            selected_positions=starts,
+            observed_positions=observed_start_positions,
+            scene_query=scene_query,
+            clearance_oracle=clearance_oracle,
+            bounds_min=bounds_min,
+            bounds_max=bounds_max,
+            collision_usd_sha256=_sha256(paths["collision"]),
+            start_reset_manifest_sha256=_sha256(paths["start_resets"]),
+        )
+        if (
+            args.p0_start_eligibility_evidence is not None
+            and p0_live_departure_qualification.get("passed") is not True
+        ):
+            raise RuntimeError(
+                "P0 full qualification failed live departure revalidation for the selected reset"
+            )
     reachable_mask, evaluation_denominator = reachable_component_mask(
         arrays,
         start_positions_m=observed_start_positions,
@@ -4433,6 +5120,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     denominator_volume_m3 = float(evaluation_denominator["reachable_volume_m3"])
     initial_start_reset_witness = {
         "start_reset_manifest_sha256": _sha256(paths["start_resets"]),
+        "reset_schema_version": source.get("schema_version"),
+        "reset_selection_rule": source.get("selection_rule"),
+        "declared_start_mobility_clearance_m": source.get("start_mobility_clearance_m"),
+        "p0_departure_envelope": p0_departure_envelope,
+        "p0_live_departure_qualification": p0_live_departure_qualification,
         "selected_start_candidate_ids": list(selected_start_candidate_ids),
         "selection_mode": start_selection_mode,
         "eligibility_evidence_sha256": eligibility_evidence_sha256,
@@ -5647,6 +6339,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     candidate_limit=args.candidate_limit,
                     joint_guard=joint_guard,
                     minimum_feasible_candidates=(cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
+                    include_route_extreme=not args.disable_route_extreme,
                 )
             )
         except ValueError as error:
@@ -5747,6 +6440,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "controller_id": args.controller_id,
                 "action_budget_s": args.action_budget_s,
                 "candidate_limit": args.candidate_limit,
+                "p0_eligibility_contract": p0_eligibility_contract,
                 **public_schema_fields(),
                 "initial_start_reset": initial_start_reset_witness,
                 "bootstrap": {
@@ -6624,6 +7318,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                         state.frontiers,
                         current_positions,
                         execution_calibration,
+                        candidate_route_catalog,
                     ),
                     "empty_observation_cooldown": cooldown_audit,
                 },
