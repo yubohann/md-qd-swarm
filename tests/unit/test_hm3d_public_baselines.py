@@ -16,6 +16,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     PublicTaskReservation,
     PublicSearchState,
     _collision_avoidance_geometric_recovery_candidates,
+    _has_meaningful_multi_agent_routes,
     _manifest_for_assignment,
     _nonconverging_recovery_path,
     _traffic_reservation_variants,
@@ -1881,6 +1882,94 @@ def test_common_pool_preserves_a_jointly_legal_long_route_extreme() -> None:
     assert total_length == pytest.approx(248.0)
 
 
+def test_common_pool_prefers_separated_long_route_extreme_over_closer_winner() -> None:
+    """Route-extreme enumeration must not spend slots on jointly illegal endpoints.
+
+    The longest individual matching can place all four endpoints close together
+    and therefore fail the endpoint separation contract.  The bounded enumerator
+    should still expose a slightly shorter long-route matching whose endpoints
+    are separated.
+    """
+
+    agent_count = 4
+    context = PublicMethodContext(
+        context_id="separated-long-route-extreme",
+        episode_id="separated-long-route-extreme-episode",
+        decision_id="separated-long-route-extreme-decision",
+        agent_features=tuple((f"uav{index}", (0.0,)) for index in range(agent_count)),
+        public_features=(("map_coverage", 0.1),),
+        budget=(("time_remaining_s", 100.0),),
+    )
+    state = PublicSearchState(
+        context=context,
+        agents=tuple(
+            PublicAgentPose(f"uav{index}", (2.0 * index, 0.0, 1.0), 1.0, 1)
+            for index in range(agent_count)
+        ),
+        frontiers=tuple(
+            PublicFrontier(f"close-{index}", (30.0, 0.0, 1.0), 0.001, 0.0)
+            for index in range(agent_count)
+        )
+        + tuple(
+            PublicFrontier(
+                f"separated-{index}",
+                (20.0 + 4.0 * index, 0.0, 1.0),
+                0.001,
+                0.0,
+            )
+            for index in range(agent_count)
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=100.0,
+        transit_timing_model=ConservativeTransitTimingModel(
+            "separated-long-route-extreme", 2.0, 2.0, 0.0
+        ),
+        observe_dwell_s=0.5,
+    )
+
+    def endpoint_guard(manifest: CandidateFragmentManifest) -> str | None:
+        endpoints = [
+            tuple(fragment.path[-1])
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        ]
+        if any(
+            math.dist(left, right) < 0.95 - 1.0e-9
+            for left_index, left in enumerate(endpoints)
+            for right in endpoints[left_index + 1 :]
+        ):
+            return "planned_endpoint_separation_margin"
+        return None
+
+    pool = build_public_candidate_pool(
+        state,
+        lambda _agent_id, path: GuardedPath(True, path),
+        candidate_limit=4,
+        joint_guard=endpoint_guard,
+        minimum_feasible_candidates=1,
+        minimum_multi_agent_route_candidates=1,
+    )
+
+    long_feasible = []
+    for manifest in pool:
+        if not manifest.feasible:
+            continue
+        lengths = [
+            sum(
+                math.dist(left, right)
+                for fragment in manifest.fragments
+                if fragment.type_signature.fragment_type == "transit"
+                for left, right in zip(
+                    fragment.path, fragment.path[1:], strict=False
+                )
+            )
+        ]
+        if sum(lengths) >= 4.0:
+            long_feasible.append(manifest)
+
+    assert long_feasible
+
+
 def test_pool_repairs_joint_conflict_into_a_feasible_multi_agent_long_route() -> None:
     """Numeric feasibility must not hide a one-long-route degenerate pool."""
 
@@ -2064,3 +2153,147 @@ def test_common_pool_route_extreme_can_be_disabled_for_differential_audit() -> N
     ]
     assert len(pool) == 2
     assert all(length < 20.0 for length in transit_lengths)
+
+
+def test_partial_active_route_extreme_recovers_when_all_agent_routes_jointly_illegal() -> None:
+    """All-agent routes can be jointly unsafe while two/three long routes are safe.
+
+    The pool must keep maximal-participation rows first, then explicitly add
+    partial-active long-route rows labelled as waiting for team completion.
+    It must not silently downgrade to three short collision-avoidance holds.
+    """
+
+    agent_count = 4
+    context = PublicMethodContext(
+        context_id="partial-route-extreme",
+        episode_id="partial-route-extreme-episode",
+        decision_id="partial-route-extreme-decision",
+        agent_features=tuple((f"uav{index}", (0.0,)) for index in range(agent_count)),
+        public_features=(("map_coverage", 0.1),),
+        budget=((("time_remaining_s", 100.0),)),
+    )
+    state = PublicSearchState(
+        context=context,
+        agents=tuple(
+            PublicAgentPose(f"uav{index}", (2.0 * index, 0.0, 1.0), 1.0, 1)
+            for index in range(agent_count)
+        ),
+        frontiers=tuple(
+            PublicFrontier(f"close-{index}", (30.0, 0.0, 1.0), 0.001, 0.0)
+            for index in range(agent_count)
+        )
+        + tuple(
+            PublicFrontier(
+                f"separated-{index}",
+                (20.0 + 4.0 * index, 0.0, 1.0),
+                0.001,
+                0.0,
+            )
+            for index in range(agent_count)
+        ),
+        decision_start_s=0.0,
+        decision_duration_s=100.0,
+        transit_timing_model=ConservativeTransitTimingModel(
+            "partial-route-extreme", 2.0, 2.0, 0.0
+        ),
+        observe_dwell_s=0.5,
+    )
+
+    def joint_guard(manifest: CandidateFragmentManifest) -> str | None:
+        roles = [
+            dict(fragment.type_signature.public_features)["assignment_role"]
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        ]
+        if all(role == "explore" for role in roles):
+            return "synchronized_fleet_separation"
+        return None
+
+    pool = build_public_candidate_pool(
+        state,
+        identity_path_guard,
+        candidate_limit=8,
+        joint_guard=joint_guard,
+        minimum_feasible_candidates=2,
+        minimum_multi_agent_route_candidates=1,
+    )
+
+    recovered = [
+        manifest
+        for manifest in pool
+        if manifest.feasible
+        and _has_meaningful_multi_agent_routes(manifest)
+        and any(
+            dict(fragment.type_signature.public_features).get("hold_reason")
+            == "waiting_for_team_completion"
+            for fragment in manifest.fragments
+            if fragment.type_signature.fragment_type == "transit"
+        )
+    ]
+    assert recovered
+
+def test_frontier_3d_prefers_region_access_over_slightly_higher_local_gain() -> None:
+    from aerocity_method.contracts.models import FragmentInstance, FragmentTypeSignature
+    state = _state()
+
+    def make_manifest(
+        candidate_id: str,
+        kind: str,
+        gain: float,
+        path: tuple[tuple[float, float, float], ...],
+    ) -> CandidateFragmentManifest:
+        features = (
+            ('frontier_rank', 0),
+            ('frontier_id', 'f'),
+            ('viewpoint_kind', kind),
+            ('assignment_role', 'explore'),
+            ('task_kind', 'explore'),
+            ('frontier_cluster_id', 'c'),
+            ('expected_public_gain_proxy', gain),
+            ('task_reservation_switch_cost', 0.0),
+            ('vertical_delta_m', 0.0),
+        )
+        transit = FragmentInstance(
+            instance_fragment_id=f'{candidate_id}-transit',
+            type_signature=FragmentTypeSignature('transit', features),
+            episode_id=state.context.episode_id,
+            decision_id=state.context.decision_id,
+            agent_id='uav0',
+            planned_start=0.0,
+            planned_end=1.0,
+            path=path,
+            pose_mode='guarded_waypoint',
+            context_bucket='hm3d-public-frontier',
+        )
+        observation = FragmentInstance(
+            instance_fragment_id=f'{candidate_id}-observe',
+            type_signature=FragmentTypeSignature('observation', features),
+            episode_id=state.context.episode_id,
+            decision_id=state.context.decision_id,
+            agent_id='uav0',
+            planned_start=1.0,
+            planned_end=1.5,
+            path=(path[-1],),
+            pose_mode='dwell',
+            context_bucket='hm3d-public-frontier',
+        )
+        return CandidateFragmentManifest(
+            candidate_id=candidate_id,
+            context_hash=state.context.digest,
+            fragments=(transit, observation),
+            planned_descriptor=(0.0, 1.0, 0.0),
+            feasible=True,
+            quality_hint=gain,
+            cost_hint=1.0,
+            source='unit',
+        )
+
+    local = make_manifest(
+        'local', 'observation', 0.3, ((0.0, 0.0, 1.0), (0.5, 0.0, 1.0))
+    )
+    access = make_manifest(
+        'access', 'region_access', 0.1, ((0.0, 0.0, 1.0), (3.0, 0.0, 1.0))
+    )
+    selected, selection = select_public_baseline('frontier_3d', (local, access))
+    assert selected.candidate_id == 'access'
+    assert dict(selection.scores)['access'] > dict(selection.scores)['local']

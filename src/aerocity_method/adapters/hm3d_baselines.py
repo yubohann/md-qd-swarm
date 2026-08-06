@@ -13,6 +13,7 @@ real execution outcome or exploration score can exist.
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 from collections.abc import Callable, Mapping, Sequence
@@ -50,6 +51,12 @@ PUBLIC_CANDIDATE_POOL_SOURCE = PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION
 PUBLIC_ROUTE_CONTINUITY_BONUS_MIN_M = 2.0
 PUBLIC_ROUTE_CONTINUITY_BONUS_RAMP_M = 5.0
 PUBLIC_ROUTE_CONTINUITY_BONUS_MAX = 0.10
+# A region-access view is a committed public-route prefix into an under-explored
+# region, not a local observation.  The frontier selector uses a bounded
+# progression credit so a legal 3 m+ access route is not always erased by a
+# slightly higher-gain micro-observation that stops immediately.
+PUBLIC_REGION_ACCESS_CREDIT_REFERENCE_M = 3.0
+PUBLIC_REGION_ACCESS_CREDIT_MAX = 0.50
 
 
 def _point3(values: Sequence[float], name: str) -> Point3:
@@ -679,6 +686,11 @@ _TRAFFIC_RESERVATION_CHAIN_VARIANTS_PER_ASSIGNMENT = 4
 PUBLIC_TEAM_LONG_ROUTE_MIN_AGENT_PATH_M = 1.0
 PUBLIC_TEAM_LONG_ROUTE_MIN_ACTIVE_AGENTS = 2
 PUBLIC_TEAM_LONG_ROUTE_MIN_TEAM_PATH_M = 4.0
+# Route-extreme ranking preference only. The runtime joint guard remains the
+# admission authority; this value mirrors the frozen 0.95 m endpoint margin so
+# the bounded enumerator does not spend its slots on four long routes that can
+# never pass the endpoint separation contract.
+_PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M = 0.95
 
 
 def _initial_path_heading(path_m: Sequence[Point3]) -> Point3 | None:
@@ -1172,6 +1184,7 @@ def _manifest_for_assignment(
                 "no_reachable_viewpoint",
                 "collision_avoidance",
                 "collision_avoidance_recovery",
+                "waiting_for_team_completion",
             }:
                 raise ValueError(f"unsupported public hold reason: {hold_reason}")
         frontier = None if holding else state.frontiers[frontier_index]
@@ -1885,12 +1898,50 @@ def _has_meaningful_multi_agent_routes(
     )
 
 
+def _waiting_hold_overrides_for_partial_route(
+    state: PublicSearchState,
+    guard: PathGuard,
+    assignment: tuple[int, ...],
+) -> dict[str, str] | None:
+    """Return team-completion hold labels for a jointly useful partial route.
+
+    A partial-active route is a deliberate resource allocation, not a missing
+    viewpoint.  This helper labels the held agents only when the moving agents
+    already form a meaningful multi-agent route.
+    """
+
+    if _HOLD_ASSIGNMENT not in assignment:
+        return None
+    lengths: list[float] = []
+    for agent, frontier_index in zip(state.agents, assignment, strict=True):
+        if frontier_index == _HOLD_ASSIGNMENT:
+            continue
+        frontier = state.frontiers[frontier_index]
+        guarded, _ = _guarded_public_path(state, guard, agent, frontier)
+        lengths.append(_path_length(guarded.path_m))
+    if (
+        len(lengths) < PUBLIC_TEAM_LONG_ROUTE_MIN_ACTIVE_AGENTS
+        or any(
+            length < PUBLIC_TEAM_LONG_ROUTE_MIN_AGENT_PATH_M - 1.0e-9
+            for length in lengths
+        )
+        or sum(lengths) < PUBLIC_TEAM_LONG_ROUTE_MIN_TEAM_PATH_M - 1.0e-9
+    ):
+        return None
+    return {
+        state.agents[agent_index].agent_id: "waiting_for_team_completion"
+        for agent_index, frontier_index in enumerate(assignment)
+        if frontier_index == _HOLD_ASSIGNMENT
+    }
+
+
 def _feasibility_first_assignments(
     state: PublicSearchState,
     guard: PathGuard,
     *,
     candidate_limit: int,
     include_route_extreme: bool = True,
+    include_partial_route_extreme: bool = False,
 ) -> tuple[tuple[tuple[int, ...], ...], tuple[tuple[int, ...], ...]]:
     """Build a bounded, diverse set of assignments from individually legal edges.
 
@@ -2133,8 +2184,8 @@ def _feasibility_first_assignments(
         for agent_index, legal_choices in enumerate(choices)
     )
 
-    # Reserve one bounded-search slot for a route-length extreme.  Without
-    # this reservation, the gain-density-first DFS can consume the entire
+    # Reserve bounded-search slots for route-length extremes.  Without this
+    # reservation, the gain-density-first DFS can consume the entire
     # deterministic budget before it reaches a legal long-route matching.
     normal_assignment_limit = max(
         1, assignment_limit - (1 if include_route_extreme else 0)
@@ -2165,93 +2216,201 @@ def _feasibility_first_assignments(
     if not assignments:
         raise ValueError("public feasible-edge graph has no non-trivial team matching")
 
+    route_extreme_assignments: list[tuple[int, ...]] = []
+    longest_route_assignment: tuple[int, ...] | None = None
+    partial_route_extreme_assignments: list[tuple[int, ...]] = []
     if include_route_extreme:
-        # Search the same individually guarded edge graph with the opposite
-        # deterministic ordering.  This is deliberately bounded and uses no
-        # evaluator truth: it merely prevents a public long-route Pareto
-        # extreme from disappearing behind the gain-density DFS prefix.
-        longest_route_assignment: tuple[int, ...] | None = None
-        longest_route_score: tuple[float, ...] | None = None
-        route_search_nodes = 0
-        route_search_budget = max(assignment_limit * 4, 256)
-        route_ordered_choices = tuple(
-            tuple(
-                sorted(
-                    legal_choices,
-                    key=lambda frontier: (
-                        frontier == _HOLD_ASSIGNMENT,
-                        0.0
-                        if frontier == _HOLD_ASSIGNMENT
-                        else -edge_distance(agent_index, frontier),
-                        0.0
-                        if frontier == _HOLD_ASSIGNMENT
-                        else -observation_priority(frontier),
-                        frontier,
-                    ),
-                )
-            )
-            for agent_index, legal_choices in enumerate(choices)
-        )
-
-        def route_extreme_score(assignment: tuple[int, ...]) -> tuple[float, ...]:
-            lengths = tuple(
-                0.0
-                if frontier_index == _HOLD_ASSIGNMENT
-                else edge_distance(agent_index, frontier_index)
-                for agent_index, frontier_index in enumerate(assignment)
-            )
-            active_count = sum(
-                length > PUBLIC_ENDPOINT_ALIAS_TOLERANCE_M for length in lengths
-            )
-            observation_count = sum(
-                observation_priority(frontier_index)
-                for frontier_index in assignment
+        # Search the same individually guarded edge graph with a bounded
+        # per-agent K-choice product.  This is deliberately independent of any
+        # selector score or evaluator truth.  It prevents a public long-route
+        # Pareto extreme from disappearing behind the gain-density DFS prefix
+        # and, unlike an unbounded DFS, can compare endpoint separation before
+        # a route reaches the joint guard.
+        route_extreme_per_agent_k = 6
+        route_extreme_pool_count = max(4, candidate_limit * 2)
+        route_choices_by_agent: list[tuple[int, ...]] = []
+        for agent_index, legal_choices in enumerate(choices):
+            non_hold = tuple(
+                frontier_index
+                for frontier_index in legal_choices
                 if frontier_index != _HOLD_ASSIGNMENT
             )
-            # Maximise geometric progress first; active/observation counts and a
-            # stable assignment tie-break keep the result deterministic without
-            # turning route length into a safety or selector preference.
-            return (
-                sum(lengths),
-                float(active_count),
-                float(observation_count),
-                *tuple(-float(index) for index in assignment),
-            )
+            deduplicated: list[int] = []
+            seen_clusters: set[str] = set()
+            for frontier_index in sorted(
+                non_hold,
+                key=lambda frontier_index: (
+                    edge_distance(agent_index, frontier_index),
+                    observation_priority(frontier_index),
+                    -frontier_index,
+                ),
+                reverse=True,
+            ):
+                cluster_key = _frontier_cluster_key(state.frontiers[frontier_index])
+                if cluster_key:
+                    if cluster_key in seen_clusters:
+                        continue
+                    seen_clusters.add(cluster_key)
+                deduplicated.append(frontier_index)
+                if len(deduplicated) >= route_extreme_per_agent_k:
+                    break
+            route_choices_by_agent.append(tuple(deduplicated) + (_HOLD_ASSIGNMENT,))
 
-        def search_route_extreme(
-            prefix: tuple[int, ...],
-            used_frontiers: frozenset[int],
-        ) -> None:
-            nonlocal longest_route_assignment, longest_route_score, route_search_nodes
-            if route_search_nodes >= route_search_budget:
-                return
-            route_search_nodes += 1
-            agent_index = len(prefix)
-            if agent_index == len(state.agents):
-                if all(frontier_index == _HOLD_ASSIGNMENT for frontier_index in prefix):
-                    return
-                score = route_extreme_score(prefix)
-                if longest_route_score is None or score > longest_route_score:
-                    longest_route_assignment = prefix
-                    longest_route_score = score
-                return
-            for frontier_index in route_ordered_choices[agent_index]:
-                if frontier_index != _HOLD_ASSIGNMENT and frontier_index in used_frontiers:
-                    continue
-                search_route_extreme(
-                    prefix + (frontier_index,),
-                    (
-                        used_frontiers
-                        if frontier_index == _HOLD_ASSIGNMENT
-                        else used_frontiers | {frontier_index}
-                    ),
+        if all(route_choices_by_agent):
+            route_combos: list[tuple[tuple[float, ...], tuple[int, ...]]] = []
+            for assignment in itertools.product(*route_choices_by_agent):
+                explored = tuple(
+                    frontier_index
+                    for frontier_index in assignment
+                    if frontier_index != _HOLD_ASSIGNMENT
                 )
-                if route_search_nodes >= route_search_budget:
-                    return
-
-        search_route_extreme((), frozenset())
-        if longest_route_assignment is not None:
-            append_if_legal(longest_route_assignment, limit=assignment_limit)
+                if not explored or len(explored) != len(set(explored)):
+                    continue
+                lengths = tuple(
+                    0.0
+                    if frontier_index == _HOLD_ASSIGNMENT
+                    else edge_distance(agent_index, frontier_index)
+                    for agent_index, frontier_index in enumerate(assignment)
+                )
+                active_count = sum(
+                    frontier_index != _HOLD_ASSIGNMENT
+                    for frontier_index in assignment
+                )
+                endpoints = tuple(
+                    (
+                        guarded_edges[(agent_index, _HOLD_ASSIGNMENT)].path_m[-1]
+                        if frontier_index == _HOLD_ASSIGNMENT
+                        else guarded_edges[(agent_index, frontier_index)].path_m[-1]
+                    )
+                    for agent_index, frontier_index in enumerate(assignment)
+                )
+                minimum_endpoint_separation = (
+                    min(
+                        math.dist(left, right)
+                        for left_index, left in enumerate(endpoints)
+                        for right in endpoints[left_index + 1 :]
+                    )
+                    if active_count >= 2
+                    else 0.0
+                )
+                cluster_count = len(
+                    {
+                        cluster_key
+                        for frontier_index in explored
+                        for cluster_key in (_frontier_cluster_key(state.frontiers[frontier_index]),)
+                        if cluster_key
+                    }
+                )
+                observation_count = sum(
+                    observation_priority(frontier_index)
+                    for frontier_index in explored
+                )
+                route_combos.append(
+                    (
+                        (
+                            sum(lengths),
+                            float(active_count),
+                            minimum_endpoint_separation,
+                            float(cluster_count),
+                            float(observation_count),
+                            *tuple(-float(index) for index in assignment),
+                        ),
+                        assignment,
+                    )
+                )
+            separated_combos = tuple(
+                row
+                for row in route_combos
+                if (
+                    row[0][2]
+                    >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
+                )
+            )
+            route_extreme_candidates = separated_combos or route_combos
+            for score, assignment in sorted(
+                route_extreme_candidates,
+                key=lambda row: row[0],
+                reverse=True,
+            )[:route_extreme_pool_count]:
+                route_extreme_assignments.append(assignment)
+                if assignment not in seen:
+                    seen.add(assignment)
+                    assignments.append(assignment)
+            if include_partial_route_extreme:
+                partial_active_quotas = {2: 4, 3: 4}
+                partial_route_candidates: list[
+                    tuple[tuple[float, ...], tuple[int, ...]]
+                ] = []
+                for active_count, quota in sorted(
+                    partial_active_quotas.items(), reverse=True
+                ):
+                    if active_count >= len(state.agents):
+                        continue
+                    bucket_rows = tuple(
+                        row
+                        for row in route_combos
+                        if int(row[0][1]) == active_count
+                        and row[0][2]
+                        >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
+                    )
+                    window_rows: list[
+                        tuple[tuple[float, ...], tuple[int, ...]]
+                    ] = []
+                    for score, assignment in bucket_rows:
+                        lengths = tuple(
+                            0.0
+                            if frontier_index == _HOLD_ASSIGNMENT
+                            else edge_distance(agent_index, frontier_index)
+                            for agent_index, frontier_index in enumerate(assignment)
+                        )
+                        if not all(
+                            length
+                            >= PUBLIC_TEAM_LONG_ROUTE_MIN_AGENT_PATH_M - 1.0e-9
+                            for length in lengths
+                            if length > 0.0
+                        ):
+                            continue
+                        durations = tuple(
+                            0.0
+                            if frontier_index == _HOLD_ASSIGNMENT
+                            else _duration_for_path(
+                                guarded_edges[(agent_index, frontier_index)].path_m,
+                                state.transit_timing_model,
+                            )
+                            for agent_index, frontier_index in enumerate(assignment)
+                        )
+                        if (
+                            max(durations) + state.observe_dwell_s
+                            > state.decision_duration_s + 1.0e-9
+                        ):
+                            continue
+                        window_rows.append((score, assignment))
+                    for score, assignment in sorted(
+                        window_rows,
+                        key=lambda row: (
+                            row[0][2],
+                            row[0][0],
+                            row[0][3],
+                            row[0][4],
+                            row[0][5:],
+                        ),
+                        reverse=True,
+                    )[:quota]:
+                        partial_route_candidates.append((score, assignment))
+                for score, assignment in partial_route_candidates:
+                    if assignment in seen:
+                        continue
+                    seen.add(assignment)
+                    assignments.append(assignment)
+                    partial_route_extreme_assignments.append(assignment)
+                    route_extreme_assignments.insert(0, assignment)
+            route_extreme_assignments = [
+                assignment
+                for assignment in route_extreme_assignments
+                if assignment in assignments
+            ]
+            if route_extreme_assignments:
+                longest_route_assignment = route_extreme_assignments[0]
 
     def assignment_metrics(assignment: tuple[int, ...]) -> tuple[float, ...]:
         paths = tuple(
@@ -2353,20 +2512,24 @@ def _feasibility_first_assignments(
         append_once(assignment)
     primary_set = frozenset(primary_assignments)
     primary_ordered_list = [assignment for assignment in ordered if assignment in primary_set]
-    # The route extreme is a common action-authority row, not a frontier_3d or
-    # RL hint.  Insert it after the existing primary row so candidate_limit=1
+    # Route extremes are common action-authority rows, not frontier_3d or RL
+    # hints.  Insert them after the existing primary row so candidate_limit=1
     # retains legacy single-row behavior, while every normal comparison pool
-    # (limit >= 2) receives the same long-route option before admission is
+    # (limit >= 2) receives the same long-route options before admission is
     # filled by short gain-density rows.
-    if include_route_extreme and longest_route_assignment is not None:
-        if longest_route_assignment in primary_ordered_list:
-            primary_ordered_list.remove(longest_route_assignment)
+    if include_route_extreme and route_extreme_assignments:
         insertion_index = 1 if primary_ordered_list else 0
-        primary_ordered_list.insert(insertion_index, longest_route_assignment)
+        for route_assignment in route_extreme_assignments[
+            : max(1, candidate_limit - 1)
+        ]:
+            if route_assignment in primary_ordered_list:
+                primary_ordered_list.remove(route_assignment)
+            primary_ordered_list.insert(insertion_index, route_assignment)
+            insertion_index += 1
     primary_ordered = tuple(primary_ordered_list)
     if not primary_ordered:
         raise RuntimeError("public matching omitted its primary exploration tier")
-    return tuple(ordered), primary_ordered
+    return tuple(ordered), primary_ordered, tuple(partial_route_extreme_assignments)
 
 
 def build_public_candidate_pool(
@@ -2406,7 +2569,7 @@ def build_public_candidate_pool(
         raise ValueError(
             "minimum_multi_agent_route_candidates must be a non-negative integer"
         )
-    assignments, primary_assignments = _feasibility_first_assignments(
+    assignments, primary_assignments, _ = _feasibility_first_assignments(
         state,
         guard,
         candidate_limit=candidate_limit,
@@ -2414,6 +2577,7 @@ def build_public_candidate_pool(
     )
     admitted: list[CandidateFragmentManifest] = []
     rejected: list[CandidateFragmentManifest] = []
+    admitted_by_assignment: dict[tuple[int, ...], CandidateFragmentManifest] = {}
     long_route_assignments: set[tuple[int, ...]] = set()
     evaluated_variants: set[
         tuple[
@@ -2443,6 +2607,7 @@ def build_public_candidate_pool(
             delays,
             predecessors,
             collision_avoidance_recovery_agent_id or "",
+            tuple(sorted((hold_reason_overrides or {}).items())),
         )
         if variant_key in evaluated_variants:
             return
@@ -2471,6 +2636,10 @@ def build_public_candidate_pool(
             )
             return
         if manifest.feasible:
+            stale = admitted_by_assignment.get(assignment)
+            if stale is not None and stale in admitted:
+                admitted.remove(stale)
+            admitted_by_assignment[assignment] = manifest
             admitted.append(manifest)
         else:
             rejected.append(manifest)
@@ -2480,9 +2649,54 @@ def build_public_candidate_pool(
     # exploration actions. Keep the maximal-participation tier first, then use
     # other public variants only when it cannot provide strategy headroom.
     for assignment in primary_assignments:
-        evaluate(assignment, candidate_index=assignment_indices[assignment])
+        evaluate(
+            assignment,
+            candidate_index=assignment_indices[assignment],
+            hold_reason_overrides=_waiting_hold_overrides_for_partial_route(
+                state,
+                guard,
+                assignment,
+            ),
+        )
         if len(admitted) >= candidate_limit:
             break
+
+    if (
+        joint_guard is not None
+        and minimum_multi_agent_route_candidates > 0
+        and sum(
+            _has_meaningful_multi_agent_routes(manifest) for manifest in admitted
+        )
+        < minimum_multi_agent_route_candidates
+    ):
+        _, _, partial_route_assignments = _feasibility_first_assignments(
+            state,
+            guard,
+            candidate_limit=candidate_limit,
+            include_route_extreme=True,
+            include_partial_route_extreme=True,
+        )
+        partial_index = len(assignments) + candidate_limit * 6
+        for assignment in partial_route_assignments:
+            hold_reason_overrides = {
+                state.agents[agent_index].agent_id: "waiting_for_team_completion"
+                for agent_index, frontier_index in enumerate(assignment)
+                if frontier_index == _HOLD_ASSIGNMENT
+            }
+            evaluate(
+                assignment,
+                candidate_index=partial_index,
+                hold_reason_overrides=hold_reason_overrides,
+            )
+            partial_index += 1
+            if (
+                sum(
+                    _has_meaningful_multi_agent_routes(manifest)
+                    for manifest in admitted
+                )
+                >= minimum_multi_agent_route_candidates
+            ):
+                break
 
     # Numeric feasibility can be satisfied without any candidate that gives two
     # vehicles meaningful routes. When that happens, bounded delayed-departure
@@ -2733,9 +2947,9 @@ def _frontier_3d_score(manifest: CandidateFragmentManifest) -> float:
     by its own makespan therefore creates a myopic incentive to stop, observe,
     and select another nearby frontier instead of completing a valid public
     access route.  The fixed-horizon episode metric accounts for physical time;
-    this high-level selector ranks expected public information and subtracts
-    only the outcome-grounded cost of abandoning a still-revalidated public
-    task.
+    this high-level selector ranks expected public information, adds a bounded
+    region-access progression credit, and subtracts only the outcome-grounded
+    cost of abandoning a still-revalidated public task.
     """
 
     observations = tuple(
@@ -2755,7 +2969,35 @@ def _frontier_3d_score(manifest: CandidateFragmentManifest) -> float:
         float(features.get("task_reservation_switch_cost", 0.0))
         for features in transit_features
     )
-    return expected_gain_proxy - switch_cost
+    return expected_gain_proxy - switch_cost + _frontier_3d_region_access_credit(manifest)
+
+
+def _frontier_3d_region_access_credit(manifest: CandidateFragmentManifest) -> float:
+    """Credit legal region-access progress without changing safety or quality.
+
+    Only ``region_access`` transit fragments receive this score term.  The
+    credit ramps from zero to its bound over the frozen reference distance, so
+    an accidental 3 mm prefix cannot masquerade as a region access route.
+    """
+
+    longest_access_m = 0.0
+    for fragment in manifest.fragments:
+        if fragment.type_signature.fragment_type != "transit":
+            continue
+        features = dict(fragment.type_signature.public_features)
+        if features.get("viewpoint_kind") != "region_access":
+            continue
+        if len(fragment.path) < 2:
+            continue
+        longest_access_m = max(longest_access_m, _path_length_m(fragment.path))
+    if longest_access_m <= 0.0:
+        return 0.0
+    return min(
+        PUBLIC_REGION_ACCESS_CREDIT_MAX,
+        PUBLIC_REGION_ACCESS_CREDIT_MAX
+        * longest_access_m
+        / PUBLIC_REGION_ACCESS_CREDIT_REFERENCE_M,
+    )
 
 
 def _candidate_semantic_hash(manifest: CandidateFragmentManifest) -> str:

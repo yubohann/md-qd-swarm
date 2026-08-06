@@ -58,6 +58,34 @@ def _p0_departure_reset_source(runner):
     }
 
 
+def test_p0_eligibility_contract_normalizes_receipt_tolerance() -> None:
+    runner = _load_runner_module()
+
+    normalized = runner._normalized_p0_eligibility_contract(
+        {
+            "schema_version": "hm3d-p07-start-eligibility-contract-v1",
+            "strategy": "frontier_3d",
+            "candidate_limit": 8,
+            "action_budget_s": 40.0,
+            "physics_dt_s": 1.0 / 120.0,
+            "arrival_tolerance_m": 0.1,
+            "receipt_time_tolerance_s": 0.25,
+            "random_key": 20260806,
+        }
+    )
+
+    assert normalized == {
+        "schema_version": "hm3d-p07-start-eligibility-contract-v1",
+        "strategy": "frontier_3d",
+        "candidate_limit": 8,
+        "action_budget_s": 40.0,
+        "physics_dt_s": 1.0 / 120.0,
+        "arrival_tolerance_m": 0.1,
+        "outcome_time_tolerance_s": 0.25,
+        "random_key": 20260806,
+    }
+
+
 def test_online_p07_loads_only_passed_transit_timing_calibration(tmp_path: Path) -> None:
     runner = _load_runner_module()
     path = tmp_path / "timing.json"
@@ -532,7 +560,7 @@ def test_episode_mobility_summary_reports_realised_speed_distance_and_height_ban
         {
             "candidate_reachability": {
                 "vertical_opportunity": {
-                    "schema_version": "hm3d-p07-vertical-opportunity-v2",
+                    "schema_version": "hm3d-p07-vertical-opportunity-v3",
                     "raw_exposed_upward_frontier_count": 2,
                     "raw_exposed_downward_frontier_count": 1,
                     "public_free_path_reachable_upward_edge_count": 2,
@@ -853,6 +881,49 @@ def test_vertical_completion_keeps_directional_extrema_separate() -> None:
     assert summary["maximum_realised_downward_displacement_m"] == pytest.approx(-0.7)
 
 
+def test_vertical_summary_reports_inconsistent_execution_path_without_raising() -> None:
+    runner = _load_runner_module()
+    frontier = runner.PublicFrontier("frontier-up", (0.0, 0.0, 1.0), 1.0, 0.0, "uav0")
+    catalog = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "frontier_edges": [
+                    {
+                        "task_kind": "explore",
+                        "endpoint_m": [0.0, 0.0, 1.0],
+                        "public_route_status": "admitted",
+                        "individual_exploration_edge_admitted": True,
+                        "appears_in_feasible_team_candidate": True,
+                        "selected": True,
+                    }
+                ],
+            }
+        ]
+    }
+    execution = {
+        "agents": [
+            {
+                "agent_id": "uav0",
+                "command_path_m": [[0.0, 0.0, 0.0], [0.0, 0.0, 0.2]],
+                "controller_tracking_samples": [
+                    {"post_step_position_m": [0.0, 0.0, 0.0]},
+                    {"post_step_position_m": [0.0, 0.0, 0.15]},
+                ],
+                "transit_completed": True,
+            }
+        ]
+    }
+
+    summary = runner._vertical_opportunity_summary(
+        [frontier], [(0.0, 0.0, 0.0)], execution, catalog
+    )
+
+    assert summary["execution_path_inconsistent_agent_ids"] == ["uav0"]
+    assert summary["selected_vertical_explore_agent_count"] == 1
+    assert summary["completed_vertical_agent_count"] == 0
+
+
 def test_candidate_role_summary_exposes_holds_in_the_shared_pool() -> None:
     runner = _load_runner_module()
     fragments = tuple(
@@ -1088,6 +1159,71 @@ def test_online_p07_rejects_a_timing_model_from_a_different_execution_profile(
 
     with pytest.raises(ValueError, match="fleet_size"):
         runner._load_transit_timing_contract(path, expected_execution_profile=expected)
+
+
+def test_online_p07_accepts_legacy_receipt_tolerance_alias(tmp_path: Path) -> None:
+    runner = _load_runner_module()
+    cf2x_path = tmp_path / "cf2x.usd"
+    cf2x_path.write_text("unit-cf2x", encoding="utf-8")
+    expected = runner._current_transit_execution_profile(
+        cf2x_usd_path=cf2x_path,
+        fleet_size=4,
+        physics_dt_s=1.0 / 120.0,
+        arrival_tolerance_m=0.1,
+        outcome_time_tolerance_s=0.25,
+    )
+    calibrated = {
+        key: value
+        for key, value in expected.items()
+        if key != "outcome_time_tolerance_s"
+    }
+    calibrated["receipt_time_tolerance_s"] = 0.25
+
+    def write_contract(tolerance_s: float) -> Path:
+        path = tmp_path / f"timing-{tolerance_s}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "hm3d-cf2x-transit-timing-calibration-v4",
+                    "status": "CALIBRATION_PASS",
+                    "time_model": {
+                        "schema_version": "hm3d-kinematic-transit-timing-v4",
+                        "calibration_id": "unit-alias",
+                        "cruise_speed_mps": 0.5,
+                        "max_accel_mps2": 0.4,
+                        "terminal_tracking_margin_s": 0.2,
+                        "intermediate_waypoint_settle_margin_s": 0.1,
+                        "calibrated_max_segment_count": 2,
+                        "uncovered_segment_reserve_s": 1.0,
+                    },
+                    "calibrated_max_segment_count": 2,
+                    "uncovered_segment_reserve_s": 1.0,
+                    "observation_dwell_s": 1.0,
+                    "execution_profile": {
+                        **calibrated,
+                        "receipt_time_tolerance_s": tolerance_s,
+                    },
+                    "execution_profile_sha256": runner.canonical_sha256(
+                        {
+                            **calibrated,
+                            "receipt_time_tolerance_s": tolerance_s,
+                        }
+                    ),
+                }
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    runner._load_transit_timing_contract(
+        write_contract(0.25),
+        expected_execution_profile=expected,
+    )
+    with pytest.raises(ValueError, match="outcome_time_tolerance_s"):
+        runner._load_transit_timing_contract(
+            write_contract(0.3),
+            expected_execution_profile=expected,
+        )
 
 
 def test_online_p07_matches_calibration_abi_but_rejects_a_different_controller(
@@ -1987,18 +2123,19 @@ def test_terminal_clearance_pullback_keeps_farthest_safe_public_prefix(
     clearance_oracle = SimpleNamespace(admits_many=admits_many)
 
     def fake_routed_guard(
-        scene_query,
-        clearance_oracle,
-        public_waypoints,
-        agent_id,
-        path_m,
-        bounds_min,
-        bounds_max,
-        diagnostic_sink=None,
-        *,
-        allow_public_reroute=True,
-    ):
-        return runner.GuardedPath(legal=True, path_m=path_m)
+            scene_query,
+            clearance_oracle,
+            public_waypoints,
+            agent_id,
+            path_m,
+            bounds_min,
+            bounds_max,
+            diagnostic_sink=None,
+            *,
+            allow_public_reroute=True,
+            segment_cache=None,
+        ):
+            return runner.GuardedPath(legal=True, path_m=path_m)
 
     monkeypatch.setattr(runner.cf2x, "_routed_guard", fake_routed_guard)
     guarded, audit = runner._terminal_clearance_pullback_guarded_path(
@@ -2078,6 +2215,7 @@ def test_terminal_clearance_pullback_uses_public_voxel_chain_prefix(
         diagnostic_sink=None,
         *,
         allow_public_reroute=True,
+        segment_cache=None,
     ):
         endpoint = path_m[-1]
         return runner.GuardedPath(
@@ -2126,6 +2264,7 @@ def test_terminal_clearance_pullback_uses_exact_grid_rescue_when_public_prefix_f
         diagnostic_sink=None,
         *,
         allow_public_reroute=True,
+        segment_cache=None,
     ):
         return runner.GuardedPath(
             legal=False,
@@ -2142,6 +2281,7 @@ def test_terminal_clearance_pullback_uses_exact_grid_rescue_when_public_prefix_f
         bounds_min,
         bounds_max,
         diagnostic_sink=None,
+        segment_cache=None,
     ):
         assert math.dist(start, end) >= 2.0
         return (start, end)

@@ -8,7 +8,10 @@ import numpy as np
 import pytest
 import torch
 
-from aerocity_method.evaluation.hm3d_safety import ConservativeVoxelClearance
+from aerocity_method.evaluation.hm3d_safety import (
+    ClearanceAssessment,
+    ConservativeVoxelClearance,
+)
 from aerocity_method.runtime.hm3d_cf2x_execution import (
     CF2X_MAX_FEEDBACK_ACCELERATION_MPS2,
     CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
@@ -74,6 +77,106 @@ def test_exact_clearance_serializes_shared_native_rtree_queries() -> None:
     assert all(result == pytest.approx(results[0]) for result in results[1:])
     assert oracle.exact_batch_call_count == 1
     assert len(oracle._exact_cache_m) == len(points)
+
+
+class _DeepRejectedClearanceField:
+    def __init__(self, sampled_distance_m: float) -> None:
+        self.sampled_distance_m = float(sampled_distance_m)
+        self.discretization_margin_m = math.sqrt(3.0) * 0.25
+
+    def assess(self, point):
+        del point
+        sampled = self.sampled_distance_m
+        return ClearanceAssessment(
+            in_field_bounds=True,
+            sampled_distance_m=sampled,
+            conservative_distance_m=max(0.0, sampled - self.discretization_margin_m),
+            discretization_margin_m=self.discretization_margin_m,
+        )
+
+
+def test_clearance_skips_exact_when_esdf_upper_bound_cannot_meet_requirement() -> None:
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.icosphere(subdivisions=3)
+    oracle = _EvaluatorStaticClearance(
+        field=_DeepRejectedClearanceField(0.0),
+        collision_mesh=mesh,
+    )
+
+    admitted = oracle.admits_many(((0.0, 0.0, 0.0),), PLANNED_CONTINUOUS_CLEARANCE_M)
+
+    assert admitted == (False,)
+    assert oracle.exact_fallback_count == 0
+    assert oracle.esdf_upper_bound_skip_count == 1
+    assert oracle.exact_rejection_count == 1
+    assert oracle._exact_cache_m == {}
+
+
+def test_clearance_still_uses_exact_when_esdf_upper_bound_could_meet_requirement() -> None:
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.icosphere(subdivisions=3)
+    oracle = _EvaluatorStaticClearance(
+        field=_DeepRejectedClearanceField(0.2),
+        collision_mesh=mesh,
+    )
+
+    admitted = oracle.admits_many(((0.0, 0.0, 0.0),), PLANNED_CONTINUOUS_CLEARANCE_M)
+
+    assert oracle.exact_fallback_count == 1
+    assert oracle.esdf_upper_bound_skip_count == 0
+    assert isinstance(admitted[0], bool)
+
+
+def test_batched_required_clearances_use_one_exact_fallback_path() -> None:
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.icosphere(subdivisions=3)
+    oracle = _EvaluatorStaticClearance(
+        field=_DeepRejectedClearanceField(0.2),
+        collision_mesh=mesh,
+    )
+
+    admitted = oracle.admits_many_with_required_clearances(
+        ((0.0, 0.0, 0.0), (0.1, 0.0, 0.0)),
+        (PLANNED_CONTINUOUS_CLEARANCE_M, PLANNED_CONTINUOUS_CLEARANCE_M),
+    )
+
+    assert len(admitted) == 2
+    assert oracle.exact_fallback_count == 2
+    assert oracle.esdf_upper_bound_skip_count == 0
+
+
+def test_cell_index_exact_distances_match_reference_within_query_margin() -> None:
+    trimesh = pytest.importorskip("trimesh")
+    mesh = trimesh.creation.box(extents=(2.0, 2.0, 2.0))
+    oracle = _EvaluatorStaticClearance(
+        field=ConservativeVoxelClearance(
+            collision_distance_m=np.ones((1, 1, 1), dtype=np.float64),
+            origin_center_m=(0.0, 0.0, 0.0),
+            resolution_m=0.25,
+        ),
+        collision_mesh=mesh,
+    )
+    points = np.asarray(
+        [
+            [0.0, 0.0, 0.0],
+            [1.2, 0.0, 0.0],
+            [0.1, 0.1, 1.1],
+            [1.0, 0.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
+    custom = oracle._exact_distances_with_cell_index(points)
+    reference = trimesh.proximity.closest_point(mesh, points)[1]
+
+    for point, custom_distance, reference_distance in zip(
+        points, custom, reference, strict=True
+    ):
+        if reference_distance <= oracle._LOCAL_MESH_MARGIN_M:
+            assert custom_distance == pytest.approx(reference_distance, abs=1.0e-6)
+        else:
+            assert custom_distance == pytest.approx(oracle._LOCAL_MESH_MARGIN_M)
+    assert oracle._face_cell_index_build_wall_s >= 0.0
+    assert oracle._face_cell_index_query_count == len(points)
 
 
 def test_observation_uses_absolute_decision_boundary_after_early_arrival() -> None:

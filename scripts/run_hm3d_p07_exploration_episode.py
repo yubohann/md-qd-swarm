@@ -308,6 +308,17 @@ def _exact_clearance_grid_rescue_path(
     attempt_budget: dict[str, int] | None = None,
     requested_route_length_m: float | None = None,
     corridor_path_m: Sequence[tuple[float, float, float]] | None = None,
+    segment_cache: (
+        dict[
+            tuple[
+                str,
+                tuple[float, float, float],
+                tuple[float, float, float],
+            ],
+            Any,
+        ]
+        | None
+    ) = None,
 ) -> tuple[GuardedPath | None, dict[str, object]]:
     """Route a public exploration endpoint through the exact clearance grid.
 
@@ -345,6 +356,7 @@ def _exact_clearance_grid_rescue_path(
             bounds_min,
             bounds_max,
             diagnostic_sink,
+            segment_cache=segment_cache,
         )
         grid_rescue_kind = "coarse_clearance_grid"
         fine_grid_route_audit = None
@@ -359,6 +371,7 @@ def _exact_clearance_grid_rescue_path(
                 bounds_max,
                 diagnostic_sink,
                 requested_path_m=corridor_path_m or (start_m, point),
+                segment_cache=segment_cache,
             )
             if fine_result is not None:
                 grid_route, fine_grid_route_audit = fine_result
@@ -427,6 +440,17 @@ def _terminal_clearance_pullback_guarded_path(
     received_free_support_cache: _ReceivedFreeSupportCache | None = None,
     exact_clearance_grid_rescue_budget: dict[str, int] | None = None,
     diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    segment_cache: (
+        dict[
+            tuple[
+                str,
+                tuple[float, float, float],
+                tuple[float, float, float],
+            ],
+            Any,
+        ]
+        | None
+    ) = None,
 ) -> tuple[GuardedPath | None, dict[str, object]]:
     """Pull a wall-adjacent observation endpoint back along the same public route.
 
@@ -544,6 +568,7 @@ def _terminal_clearance_pullback_guarded_path(
             bounds_min,
             bounds_max,
             allow_public_reroute=False,
+            segment_cache=segment_cache,
         )
         if guarded.legal and is_non_alias_exploration_path(guarded.path_m):
             return guarded, {
@@ -579,6 +604,7 @@ def _terminal_clearance_pullback_guarded_path(
             attempt_budget=exact_clearance_grid_rescue_budget,
             requested_route_length_m=total_length_m,
             corridor_path_m=requested_path_m,
+            segment_cache=segment_cache,
         )
         exact_clearance_grid_rescue_audit = grid_audit
         if grid_guarded is not None:
@@ -1214,6 +1240,8 @@ def _vertical_opportunity_summary(
         "selected": [],
     }
     selected_vertical_deltas_by_agent: dict[str, float] = {}
+    selected_edge_contract_issues: list[dict[str, object]] = []
+    duplicate_selected_vertical_agent_ids: list[str] = []
     for agent_row in catalog_agents:
         if not isinstance(agent_row, dict):
             raise RuntimeError("candidate route catalog agent row is malformed")
@@ -1251,26 +1279,34 @@ def _vertical_opportunity_summary(
             )
             team_feasible = edge.get("appears_in_feasible_team_candidate") is True
             selected = edge.get("selected") is True
+            contract_issue = None
             if selected and not team_feasible:
-                raise RuntimeError("selected vertical edge is absent from every feasible team candidate")
-            if team_feasible and not static_guard_admitted:
-                raise RuntimeError("team-feasible vertical edge lacks static-guard admission")
-            if static_guard_admitted and not public_free_path:
-                raise RuntimeError("static-guard-admitted vertical edge lacks public FREE path")
+                contract_issue = "selected_vertical_edge_absent_from_team_feasible"
+            elif team_feasible and not static_guard_admitted:
+                contract_issue = "team_feasible_vertical_edge_lacks_static_guard_admission"
+            elif static_guard_admitted and not public_free_path:
+                contract_issue = "static_guard_admitted_vertical_edge_lacks_public_free_path"
+            if contract_issue is not None:
+                selected_edge_contract_issues.append(
+                    {
+                        "agent_id": agent_id,
+                        "frontier_id": edge.get("frontier_id"),
+                        "issue": contract_issue,
+                    }
+                )
             if public_free_path:
                 stage_deltas["public_free_path_reachable"].append(delta)
             if static_guard_admitted:
                 stage_deltas["static_guard_admitted"].append(delta)
             if team_feasible:
                 stage_deltas["team_feasible"].append(delta)
-            if selected:
-                stage_deltas["selected"].append(delta)
+            if selected and contract_issue is None:
                 prior_delta = selected_vertical_deltas_by_agent.get(agent_id)
                 if prior_delta is not None:
-                    raise RuntimeError(
-                        "one agent has multiple selected vertical exploration edges"
-                    )
-                selected_vertical_deltas_by_agent[agent_id] = delta
+                    duplicate_selected_vertical_agent_ids.append(agent_id)
+                else:
+                    stage_deltas["selected"].append(delta)
+                    selected_vertical_deltas_by_agent[agent_id] = delta
 
     agents = execution_calibration.get("agents")
     if not isinstance(agents, list):
@@ -1279,6 +1315,8 @@ def _vertical_opportunity_summary(
     completed_upward_count = 0
     completed_downward_count = 0
     executed_selected_vertical_agents: set[str] = set()
+    execution_path_inconsistent_agent_ids: list[str] = []
+    execution_telemetry_issues: list[dict[str, object]] = []
     for agent in agents:
         if not isinstance(agent, dict):
             raise RuntimeError("execution calibration agent is malformed")
@@ -1294,23 +1332,34 @@ def _vertical_opportunity_summary(
         executed_selected_vertical_agents.add(agent_id)
         path = agent.get("command_path_m")
         if not isinstance(path, (list, tuple)) or len(path) < 2:
-            raise RuntimeError("execution calibration agent omits command path")
+            execution_telemetry_issues.append(
+                {"agent_id": agent_id, "issue": "missing_command_path"}
+            )
+            continue
         delta = float(path[-1][2]) - float(path[0][2])
         if (selected_delta >= threshold_m and delta < threshold_m) or (
             selected_delta <= -threshold_m and delta > -threshold_m
         ):
-            raise RuntimeError(
-                "selected vertical exploration edge has an inconsistent execution path"
-            )
+            execution_path_inconsistent_agent_ids.append(agent_id)
+            continue
         samples = agent.get("controller_tracking_samples")
         if not isinstance(samples, list) or not samples:
-            raise RuntimeError("execution calibration agent omits realised tracking samples")
+            execution_telemetry_issues.append(
+                {"agent_id": agent_id, "issue": "missing_realised_tracking_samples"}
+            )
+            continue
         final_sample = samples[-1]
         if not isinstance(final_sample, dict):
-            raise RuntimeError("execution calibration tracking sample is malformed")
+            execution_telemetry_issues.append(
+                {"agent_id": agent_id, "issue": "malformed_tracking_sample"}
+            )
+            continue
         realised_position = final_sample.get("post_step_position_m")
         if not isinstance(realised_position, (list, tuple)) or len(realised_position) != 3:
-            raise RuntimeError("execution calibration tracking sample omits realised position")
+            execution_telemetry_issues.append(
+                {"agent_id": agent_id, "issue": "missing_realised_position"}
+            )
+            continue
         realised_delta = float(realised_position[2]) - float(path[0][2])
         realised_deltas.append(realised_delta)
         completed_in_commanded_direction = (
@@ -1324,9 +1373,12 @@ def _vertical_opportunity_summary(
 
     missing_execution_agents = set(selected_vertical_deltas_by_agent) - executed_selected_vertical_agents
     if missing_execution_agents:
-        raise RuntimeError(
-            "selected vertical exploration edge is missing execution telemetry: "
-            + ", ".join(sorted(missing_execution_agents))
+        execution_telemetry_issues.extend(
+            {
+                "agent_id": agent_id,
+                "issue": "selected_vertical_edge_missing_execution_telemetry",
+            }
+            for agent_id in sorted(missing_execution_agents)
         )
 
     def stage_counts(deltas: Sequence[float]) -> dict[str, int]:
@@ -1347,7 +1399,7 @@ def _vertical_opportunity_summary(
     realised_upward_deltas = [delta for delta in realised_deltas if delta > 0.0]
     realised_downward_deltas = [delta for delta in realised_deltas if delta < 0.0]
     return {
-        "schema_version": "hm3d-p07-vertical-opportunity-v2",
+        "schema_version": "hm3d-p07-vertical-opportunity-v3",
         "vertical_displacement_threshold_m": threshold_m,
         "raw_exposed_upward_frontier_count": raw_counts["upward"],
         "raw_exposed_downward_frontier_count": raw_counts["downward"],
@@ -1367,6 +1419,10 @@ def _vertical_opportunity_summary(
         "completed_vertical_agent_count": completed_upward_count + completed_downward_count,
         "maximum_realised_upward_displacement_m": max(realised_upward_deltas, default=0.0),
         "maximum_realised_downward_displacement_m": min(realised_downward_deltas, default=0.0),
+        "selected_edge_contract_issues": selected_edge_contract_issues,
+        "duplicate_selected_vertical_agent_ids": duplicate_selected_vertical_agent_ids,
+        "execution_path_inconsistent_agent_ids": execution_path_inconsistent_agent_ids,
+        "execution_telemetry_issues": execution_telemetry_issues,
         "claim_limit": (
             "Raw exposure is a public-frontier endpoint count only. Vertical execution "
             "requires a selected team-feasible edge and a realised completed transit."
@@ -2169,7 +2225,7 @@ def _episode_mobility_summary(
         opportunity = reachability.get("vertical_opportunity")
         if not isinstance(opportunity, dict):
             raise RuntimeError("decision omits vertical opportunity diagnostics")
-        if opportunity.get("schema_version") != "hm3d-p07-vertical-opportunity-v2":
+        if opportunity.get("schema_version") != "hm3d-p07-vertical-opportunity-v3":
             raise RuntimeError("decision uses a stale vertical opportunity schema")
         raw_exposed_vertical_count += int(opportunity["raw_exposed_upward_frontier_count"])
         raw_exposed_vertical_count += int(opportunity["raw_exposed_downward_frontier_count"])
@@ -2639,11 +2695,16 @@ def _load_transit_timing_contract(
             raise ValueError("transit calibration omits its execution profile")
         if execution_profile_sha256 != canonical_sha256(execution_profile):
             raise ValueError("transit calibration execution-profile hash is invalid")
-        if execution_profile != expected_execution_profile:
+        normalized_execution_profile = _normalized_transit_execution_profile(
+            execution_profile
+        )
+        if normalized_execution_profile != expected_execution_profile:
             mismatches = sorted(
                 key
-                for key in set(execution_profile) | set(expected_execution_profile)
-                if execution_profile.get(key) != expected_execution_profile.get(key)
+                for key in set(normalized_execution_profile)
+                | set(expected_execution_profile)
+                if normalized_execution_profile.get(key)
+                != expected_execution_profile.get(key)
             )
             raise ValueError(
                 "transit calibration execution profile does not match the current P07 "
@@ -2656,9 +2717,34 @@ def _load_transit_timing_contract(
 
 
 def _load_transit_timing_model(path: Path) -> ConservativeTransitTimingModel:
-    """Compatibility helper for callers that only inspect the fitted model."""
-
+    # Compatibility helper for callers that only inspect the fitted model.
     return _load_transit_timing_contract(path)[0]
+
+
+def _normalized_transit_execution_profile(
+    execution_profile: dict[str, object],
+) -> dict[str, object]:
+    # Normalize the frozen receipt-era timing ABI to the active outcome ABI.
+    normalized = dict(execution_profile)
+    if "receipt_time_tolerance_s" in normalized:
+        normalized.setdefault(
+            "outcome_time_tolerance_s", normalized["receipt_time_tolerance_s"]
+        )
+        normalized.pop("receipt_time_tolerance_s", None)
+    return normalized
+
+
+def _normalized_p0_eligibility_contract(
+    contract: dict[str, object],
+) -> dict[str, object]:
+    # Normalize the receipt-era eligibility ABI to the active outcome ABI.
+    normalized = dict(contract)
+    if "receipt_time_tolerance_s" in normalized:
+        normalized.setdefault(
+            "outcome_time_tolerance_s", normalized["receipt_time_tolerance_s"]
+        )
+        normalized.pop("receipt_time_tolerance_s", None)
+    return normalized
 
 
 def _current_transit_execution_profile(
@@ -3319,7 +3405,11 @@ def _validated_p0_start_eligibility_evidence(
         raise ValueError("P0 start eligibility evidence controller differs from the episode")
     if payload.get("transit_time_model_sha256") != transit_time_model_sha256:
         raise ValueError("P0 start eligibility evidence timing profile differs from the episode")
-    if payload.get("p0_eligibility_contract") != p0_eligibility_contract:
+    evidence_contract = payload.get("p0_eligibility_contract")
+    if not isinstance(evidence_contract, dict) or (
+        _normalized_p0_eligibility_contract(evidence_contract)
+        != _normalized_p0_eligibility_contract(p0_eligibility_contract)
+    ):
         raise ValueError("P0 start eligibility evidence execution contract differs from the episode")
     if payload.get("start_reset_manifest_sha256") != start_reset_manifest_sha256:
         raise ValueError("P0 start eligibility evidence reset manifest differs from the episode")
@@ -6429,11 +6519,23 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             tuple[str, tuple[tuple[float, float, float], ...]],
             tuple[Any, dict[str, object]],
         ] = {}
+        segment_guard_cache: dict[
+            tuple[
+                str,
+                tuple[float, float, float],
+                tuple[float, float, float],
+            ],
+            Any,
+        ] = {}
         exact_clearance_grid_rescue_budget = {
             "remaining": EXACT_CLEARANCE_GRID_RESCUE_MAX_PATHS_PER_DECISION
         }
         route_guard_records: list[dict[str, object]] = []
-        route_guard_timing = {"unique_wall_s": 0.0, "unique_query_count": 0}
+        route_guard_timing = {
+            "unique_wall_s": 0.0,
+            "unique_query_count": 0,
+            "wall_s_by_status": {},
+        }
         joint_guard_timing = {"wall_s": 0.0, "call_count": 0}
         joint_guard_records: list[dict[str, object]] = []
         public_route_nodes = tuple(frontier.position_m for frontier in state.frontiers)
@@ -6466,12 +6568,21 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             access_path_authority: dict[
                 tuple[str, tuple[tuple[float, float, float], ...]], str
             ] = public_access_path_authority,
+            segment_cache: dict[
+                tuple[
+                    str,
+                    tuple[float, float, float],
+                    tuple[float, float, float],
+                ],
+                Any,
+            ] = segment_guard_cache,
         ) -> Any:
             cache_key = (agent_id, path)
             cached = cached_paths.get(cache_key)
             if cached is None:
                 hit_events: list[dict[str, object]] = []
                 query_wall_started = time.perf_counter()
+                query_wall_s = 0.0
                 public_route_status: str | None = None
                 public_access_frontier_id: str | None = None
                 recovery_audit: dict[str, object] = {}
@@ -6569,6 +6680,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                     bounds_max,
                                     hit_events.append,
                                     allow_public_reroute=False,
+                                    segment_cache=segment_cache,
                                 )
                             else:
                                 public_path_result = _public_free_space_path_result(
@@ -6599,6 +6711,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                         bounds_max,
                                         hit_events.append,
                                         allow_public_reroute=False,
+                                        segment_cache=segment_cache,
                                     )
                     else:
                         guarded = cf2x._routed_guard(
@@ -6611,6 +6724,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                             bounds_max,
                             hit_events.append,
                             allow_public_reroute=False,
+                            segment_cache=segment_cache,
                         )
                     if (
                         not guarded.legal
@@ -6635,6 +6749,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                 ),
                                 exact_clearance_grid_rescue_budget=exact_clearance_grid_rescue_budget,
                                 diagnostic_sink=hit_events.append,
+                                segment_cache=segment_cache,
                             )
                         )
                         if pullback_guarded is not None:
@@ -6647,8 +6762,17 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                                 else "terminal_clearance_pullback"
                             )
                 finally:
-                    timing["unique_wall_s"] += time.perf_counter() - query_wall_started
+                    query_wall_s = time.perf_counter() - query_wall_started
+                    timing["unique_wall_s"] += query_wall_s
                     timing["unique_query_count"] += 1
+                    status_rows = timing.setdefault("wall_s_by_status", {})
+                    status_key = str(public_route_status)
+                    status_row = status_rows.setdefault(
+                        status_key,
+                        {"count": 0, "wall_s": 0.0},
+                    )
+                    status_row["count"] += 1
+                    status_row["wall_s"] += query_wall_s
                 base_record = _route_guard_record(
                     agent_id=agent_id,
                     requested_path_m=requested_path,
@@ -6659,6 +6783,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 )
                 base_record.update(recovery_audit)
                 base_record["public_access_frontier_id"] = public_access_frontier_id
+                base_record["route_guard_unique_wall_s"] = query_wall_s
                 cached_paths[cache_key] = (guarded, base_record)
                 cache_hit = False
             else:
@@ -7249,6 +7374,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "effective_frontier_step_m": effective_frontier_step_m,
                     "public_frontier_count": len(public_frontiers),
                     "public_candidate_pool_hash": pool_digest,
+                    "clearance_oracle": clearance_oracle.to_public_dict(),
                     "wall_timing": {
                         "initial_communication_graph_wall_s": initial_graph_wall_s,
                         "frontier_extraction_wall_s": frontier_wall_s,

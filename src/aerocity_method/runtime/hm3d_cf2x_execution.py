@@ -10,13 +10,14 @@ import json
 import math
 import os
 import sys
+import time
 import threading
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, Sequence
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
@@ -640,7 +641,7 @@ def _build_conservative_clearance_field(
     mesh = _load_collision_triangle_mesh(collision_usd)
     arrays, report = build_enclosed_esdf(
         mesh,
-        resolution_m=0.25,
+        resolution_m=0.1,
         vehicle_clearance_m=0.125,
     )
     field = ConservativeVoxelClearance(
@@ -688,15 +689,33 @@ class _EvaluatorStaticClearance:
     _exact_query_lock: Any = field(default_factory=threading.RLock, init=False, repr=False)
     esdf_admission_count: int = 0
     exact_fallback_count: int = 0
+    esdf_upper_bound_skip_count: int = 0
     exact_rejection_count: int = 0
     exact_batch_call_count: int = 0
+    _exact_query_wall_s: float = 0.0
+    _exact_query_point_count: int = 0
+    _local_mesh_cache: dict[tuple[int, int, int, int, int, int], Any] = field(default_factory=dict)
+    _face_min_m: Any = None
+    _face_max_m: Any = None
+    _local_mesh_cache_hit_count: int = 0
+    _local_mesh_construction_count: int = 0
+    _local_mesh_construction_wall_s: float = 0.0
+    _local_mesh_max_selected_face_count: int = 0
+    _face_triangles_m: Any = None
+    _face_cell_index: dict[tuple[int, int, int], list[int]] | None = field(
+        default=None, init=False, repr=False
+    )
+    _face_cell_index_build_wall_s: float = 0.0
+    _face_cell_index_query_count: int = 0
 
     # ``trimesh.proximity.closest_point`` has a substantial per-call overhead for
     # HM3D meshes.  Execution traces are already materialized in memory, so use a
     # larger bounded batch while retaining a cap to avoid an unbounded temporary
     # array on unusually long episodes.  This changes only query batching, not
     # which trace poses are checked or the distance/caching semantics.
-    _EXACT_QUERY_CHUNK_SIZE: ClassVar[int] = 2048
+    _EXACT_QUERY_CHUNK_SIZE: ClassVar[int] = 512
+    _LOCAL_MESH_MARGIN_M: ClassVar[float] = 0.7
+    _LOCAL_MESH_CELL_M: ClassVar[float] = 0.25
 
     def _exact_distance_m(self, point: tuple[float, float, float]) -> float:
         return self._exact_distances_m((point,))[0]
@@ -717,9 +736,12 @@ class _EvaluatorStaticClearance:
             # evaluator-side grid points and cap chunks so a dense HM3D room cannot spike memory.
             for offset in range(0, len(missing), self._EXACT_QUERY_CHUNK_SIZE):
                 chunk = missing[offset : offset + self._EXACT_QUERY_CHUNK_SIZE]
-                _, distances, _ = trimesh.proximity.closest_point(
-                    self.collision_mesh, np.asarray(chunk, dtype=np.float64)
+                query_started = time.perf_counter()
+                distances = self._exact_distances_with_cell_index(
+                    np.asarray(chunk, dtype=np.float64)
                 )
+                self._exact_query_wall_s += time.perf_counter() - query_started
+                self._exact_query_point_count += len(chunk)
                 self.exact_batch_call_count += 1
                 for key, distance in zip(chunk, distances, strict=True):
                     result = float(distance)
@@ -727,6 +749,180 @@ class _EvaluatorStaticClearance:
                         raise RuntimeError("exact collision-mesh clearance query was non-finite")
                     self._exact_cache_m[key] = result
             return tuple(self._exact_cache_m[key] for key in keys)
+
+    def _local_mesh_for_missing(
+        self, missing: tuple[tuple[float, float, float], ...]
+    ) -> Any:
+        import numpy as np
+        import trimesh
+
+        points = np.asarray(missing, dtype=np.float64)
+        margin = float(self._LOCAL_MESH_MARGIN_M)
+        query_min = points.min(axis=0) - margin
+        query_max = points.max(axis=0) + margin
+        cell_m = float(self._LOCAL_MESH_CELL_M)
+        cell_min = tuple(int(math.floor(float(value) / cell_m)) for value in query_min)
+        cell_max = tuple(int(math.floor(float(value) / cell_m)) for value in query_max)
+        key = tuple(
+            int(value) for value in (*cell_min, *cell_max)
+        )
+        cached = self._local_mesh_cache.get(key)
+        if cached is not None:
+            self._local_mesh_cache_hit_count += 1
+            return cached
+        mesh_min = tuple(cell_min[index] * cell_m - margin for index in range(3))
+        mesh_max = tuple((cell_max[index] + 1) * cell_m + margin for index in range(3))
+        if self._face_min_m is None or self._face_max_m is None:
+            face_vertices = self.collision_mesh.vertices[self.collision_mesh.faces]
+            self._face_min_m = face_vertices.min(axis=1)
+            self._face_max_m = face_vertices.max(axis=1)
+        face_min = self._face_min_m
+        face_max = self._face_max_m
+        selected = np.all((face_min <= mesh_max) & (face_max >= mesh_min), axis=1)
+        selected_face_count = int(np.count_nonzero(selected))
+        self._local_mesh_max_selected_face_count = max(
+            self._local_mesh_max_selected_face_count, selected_face_count
+        )
+        constructed_started = time.perf_counter()
+        if not np.any(selected):
+            local_mesh = self.collision_mesh
+        else:
+            local_mesh = trimesh.Trimesh(
+                vertices=self.collision_mesh.vertices,
+                faces=self.collision_mesh.faces[selected],
+                process=False,
+            )
+        self._local_mesh_construction_wall_s += time.perf_counter() - constructed_started
+        self._local_mesh_construction_count += 1
+        query_tree = local_mesh.triangles_tree
+        self._local_mesh_cache[key] = (local_mesh, query_tree)
+        return local_mesh, query_tree
+
+    @staticmethod
+    def _exact_distances_on_local_mesh(
+        local_mesh: Any,
+        query_tree: Any,
+        points: Any,
+    ) -> tuple[float, ...]:
+        import numpy as np
+        import trimesh
+
+        triangles = local_mesh.triangles.view(np.ndarray)
+        margin = float(_EvaluatorStaticClearance._LOCAL_MESH_MARGIN_M)
+        face_counts: list[int] = []
+        face_ids: list[int] = []
+        for point in points:
+            bounds = (
+                *(float(value - margin) for value in point),
+                *(float(value + margin) for value in point),
+            )
+            candidates = tuple(int(value) for value in query_tree.intersection(bounds))
+            face_counts.append(len(candidates))
+            face_ids.extend(candidates)
+            expanded_points.extend(tuple(point) for _ in candidates)
+        if not face_ids:
+            return tuple(margin for _ in points)
+        candidate_triangles = triangles[np.asarray(face_ids, dtype=np.int64)]
+        candidate_points = np.asarray(expanded_points, dtype=np.float64)
+        closest = trimesh.triangles.closest_point(
+            candidate_triangles, candidate_points
+        )
+        squared = ((closest - candidate_points) ** 2).sum(axis=1)
+        distances: list[float] = []
+        cursor = 0
+        for count in face_counts:
+            if count == 0:
+                distances.append(margin)
+                continue
+            distances.append(float(np.sqrt(squared[cursor : cursor + count].min())))
+            cursor += count
+        return tuple(distances)
+
+    def _face_cell_index_or_build(self) -> dict[tuple[int, int, int], list[int]]:
+        import numpy as np
+
+        if self._face_cell_index is not None:
+            return self._face_cell_index
+        if self._face_min_m is None or self._face_max_m is None:
+            face_vertices = self.collision_mesh.vertices[self.collision_mesh.faces]
+            self._face_triangles_m = face_vertices
+            self._face_min_m = face_vertices.min(axis=1)
+            self._face_max_m = face_vertices.max(axis=1)
+        cell_m = float(self._LOCAL_MESH_CELL_M)
+        min_cells = np.floor(self._face_min_m / cell_m).astype(np.int64)
+        max_cells = np.floor(self._face_max_m / cell_m).astype(np.int64)
+        started = time.perf_counter()
+        index: dict[tuple[int, int, int], list[int]] = {}
+        for face_id, (face_min, face_max) in enumerate(
+            zip(min_cells, max_cells, strict=True)
+        ):
+            for ix in range(int(face_min[0]), int(face_max[0]) + 1):
+                for iy in range(int(face_min[1]), int(face_max[1]) + 1):
+                    for iz in range(int(face_min[2]), int(face_max[2]) + 1):
+                        index.setdefault((ix, iy, iz), []).append(face_id)
+        self._face_cell_index_build_wall_s += time.perf_counter() - started
+        self._face_cell_index = index
+        return index
+
+    def _exact_distances_with_cell_index(
+        self, points: Any
+    ) -> tuple[float, ...]:
+        import numpy as np
+        import trimesh
+
+        index = self._face_cell_index_or_build()
+        triangles = self._face_triangles_m.view(np.ndarray)
+        cell_m = float(self._LOCAL_MESH_CELL_M)
+        margin = float(self._LOCAL_MESH_MARGIN_M)
+        offsets = tuple(
+            (dx, dy, dz)
+            for dx in (-2, -1, 0, 1, 2)
+            for dy in (-2, -1, 0, 1, 2)
+            for dz in (-2, -1, 0, 1, 2)
+        )
+        face_counts: list[int] = []
+        face_ids: list[int] = []
+        expanded_points: list[tuple[float, float, float]] = []
+        for point in points:
+            point_cell = tuple(
+                int(math.floor(float(value) / cell_m)) for value in point
+            )
+            point_face_ids: list[int] = []
+            for dx, dy, dz in offsets:
+                cell_ids = index.get(
+                    (
+                        point_cell[0] + dx,
+                        point_cell[1] + dy,
+                        point_cell[2] + dz,
+                    )
+                )
+                if cell_ids:
+                    point_face_ids.extend(cell_ids)
+            self._face_cell_index_query_count += 1
+            unique_ids = tuple(dict.fromkeys(point_face_ids))
+            face_counts.append(len(unique_ids))
+            face_ids.extend(unique_ids)
+        if not face_ids:
+            return tuple(margin for _ in points)
+        candidate_triangles = triangles[np.asarray(face_ids, dtype=np.int64)]
+        candidate_points = np.repeat(
+            np.asarray(points, dtype=np.float64),
+            np.asarray(face_counts, dtype=np.int64),
+            axis=0,
+        )
+        closest = trimesh.triangles.closest_point(
+            candidate_triangles, candidate_points
+        )
+        squared = ((closest - candidate_points) ** 2).sum(axis=1)
+        distances: list[float] = []
+        cursor = 0
+        for count in face_counts:
+            if count == 0:
+                distances.append(margin)
+                continue
+            distances.append(float(np.sqrt(squared[cursor : cursor + count].min())))
+            cursor += count
+        return tuple(distances)
 
     def exact_static_distances_m(
         self, points: tuple[tuple[float, float, float], ...]
@@ -741,11 +937,31 @@ class _EvaluatorStaticClearance:
 
         return self._exact_distances_m(points)
 
+    def _exact_cannot_meet_clearance(
+        self,
+        assessment: Any,
+        required_clearance_m: float,
+    ) -> bool:
+        sampled = assessment.sampled_distance_m
+        margin = assessment.discretization_margin_m
+        if sampled is None or margin is None:
+            return False
+        if not math.isfinite(float(sampled)) or not math.isfinite(float(margin)):
+            return False
+        # ESDF sampled distance is to an occupied voxel centre. The exact mesh
+        # distance is at most one voxel diagonal farther, so it cannot meet a
+        # stricter requirement when this upper bound is already too small.
+        return float(sampled) + float(margin) + 1.0e-12 < float(required_clearance_m)
+
     def admits(self, point: tuple[float, float, float], required_clearance_m: float) -> bool:
         assessment = self.field.assess(point)
         if assessment.admits(required_clearance_m):
             self.esdf_admission_count += 1
             return True
+        if self._exact_cannot_meet_clearance(assessment, required_clearance_m):
+            self.esdf_upper_bound_skip_count += 1
+            self.exact_rejection_count += 1
+            return False
         self.exact_fallback_count += 1
         admitted = self._exact_distance_m(point) + 1.0e-12 >= required_clearance_m
         if not admitted:
@@ -763,11 +979,60 @@ class _EvaluatorStaticClearance:
         accepted = [assessment.admits(required_clearance_m) for assessment in assessments]
         self.esdf_admission_count += sum(accepted)
         fallback_indices = tuple(index for index, value in enumerate(accepted) if not value)
-        if fallback_indices:
-            distances = self._exact_distances_m(tuple(points[index] for index in fallback_indices))
-            self.exact_fallback_count += len(fallback_indices)
-            for index, distance in zip(fallback_indices, distances, strict=True):
+        exact_required_indices: list[int] = []
+        for index in fallback_indices:
+            if self._exact_cannot_meet_clearance(
+                assessments[index], required_clearance_m
+            ):
+                self.esdf_upper_bound_skip_count += 1
+                self.exact_rejection_count += 1
+            else:
+                exact_required_indices.append(index)
+        if exact_required_indices:
+            distances = self._exact_distances_m(
+                tuple(points[index] for index in exact_required_indices)
+            )
+            self.exact_fallback_count += len(exact_required_indices)
+            for index, distance in zip(
+                exact_required_indices, distances, strict=True
+            ):
                 accepted[index] = distance + 1.0e-12 >= required_clearance_m
+                if not accepted[index]:
+                    self.exact_rejection_count += 1
+        return tuple(accepted)
+
+    def admits_many_with_required_clearances(
+        self,
+        points: tuple[tuple[float, float, float], ...],
+        required_clearances_m: Sequence[float],
+    ) -> tuple[bool, ...]:
+        assessments = tuple(self.field.assess(point) for point in points)
+        accepted = [False] * len(points)
+        exact_required_indices: list[int] = []
+        for index, (assessment, required_clearance_m) in enumerate(
+            zip(assessments, required_clearances_m, strict=True)
+        ):
+            if assessment.admits(required_clearance_m):
+                self.esdf_admission_count += 1
+                accepted[index] = True
+            elif self._exact_cannot_meet_clearance(
+                assessment, required_clearance_m
+            ):
+                self.esdf_upper_bound_skip_count += 1
+                self.exact_rejection_count += 1
+            else:
+                exact_required_indices.append(index)
+        if exact_required_indices:
+            distances = self._exact_distances_m(
+                tuple(points[index] for index in exact_required_indices)
+            )
+            self.exact_fallback_count += len(exact_required_indices)
+            for index, distance in zip(
+                exact_required_indices, distances, strict=True
+            ):
+                accepted[index] = (
+                    distance + 1.0e-12 >= required_clearances_m[index]
+                )
                 if not accepted[index]:
                     self.exact_rejection_count += 1
         return tuple(accepted)
@@ -783,10 +1048,25 @@ class _EvaluatorStaticClearance:
             "maximum_sample_spacing_m": ROUTE_CLEARANCE_SAMPLE_STEP_M,
             "required_internal_sample_clearance_m": REQUIRED_ROUTE_SAMPLE_CLEARANCE_M,
             "esdf_admission_count": self.esdf_admission_count,
+            "esdf_upper_bound_skip_count": self.esdf_upper_bound_skip_count,
             "exact_fallback_count": self.exact_fallback_count,
             "exact_rejection_count": self.exact_rejection_count,
             "exact_batch_call_count": self.exact_batch_call_count,
+            "exact_query_wall_s": self._exact_query_wall_s,
+            "exact_query_point_count": self._exact_query_point_count,
             "exact_cached_point_count": len(self._exact_cache_m),
+            "local_mesh_cache_hit_count": self._local_mesh_cache_hit_count,
+            "local_mesh_construction_count": self._local_mesh_construction_count,
+            "local_mesh_construction_wall_s": self._local_mesh_construction_wall_s,
+            "local_mesh_max_selected_face_count": self._local_mesh_max_selected_face_count,
+            "local_mesh_cache_size": len(self._local_mesh_cache),
+            "face_cell_index_build_wall_s": self._face_cell_index_build_wall_s,
+            "face_cell_index_query_count": self._face_cell_index_query_count,
+            "face_cell_index_cell_count": (
+                len(self._face_cell_index)
+                if self._face_cell_index is not None
+                else 0
+            ),
         }
 
 
@@ -2631,7 +2911,42 @@ def _line_guard(
     # The first point is measured state, not a newly commanded waypoint. It
     # must remain physically safe at FLIGHT_CLEARANCE_M. The new endpoint and
     # internal samples retain the stricter planning/tracking reserve.
-    if not all(clearance_oracle.admits_many((start,), FLIGHT_CLEARANCE_M)):
+    interior_samples = tuple(
+        tuple(start[axis] + sample_index / sample_count * delta[axis] for axis in range(3))
+        for sample_index in range(1, sample_count)
+    )
+    batch_admissions = getattr(
+        clearance_oracle, "admits_many_with_required_clearances", None
+    )
+    if callable(batch_admissions):
+        admissions = batch_admissions(
+            (start, end, *interior_samples),
+            (
+                FLIGHT_CLEARANCE_M,
+                REQUIRED_TERMINAL_CLEARANCE_M,
+                *((internal_sample_clearance_m,) * len(interior_samples)),
+            ),
+        )
+    else:
+        admissions = (
+            all(
+                clearance_oracle.admits_many((start,), FLIGHT_CLEARANCE_M)
+            ),
+            all(
+                clearance_oracle.admits_many(
+                    (end,), REQUIRED_TERMINAL_CLEARANCE_M
+                )
+            ),
+            *tuple(
+                all(
+                    clearance_oracle.admits_many(
+                        (point,), internal_sample_clearance_m
+                    )
+                )
+                for point in interior_samples
+            ),
+        )
+    if not admissions[0]:
         if diagnostic_sink is not None:
             diagnostic_sink(
                 _clearance_guard_diagnostic(
@@ -2647,7 +2962,7 @@ def _line_guard(
             path_m=path_m,
             reason="insufficient_continuous_collision_clearance",
         )
-    if not all(clearance_oracle.admits_many((end,), REQUIRED_TERMINAL_CLEARANCE_M)):
+    if not admissions[1]:
         if diagnostic_sink is not None:
             diagnostic_sink(
                 _clearance_guard_diagnostic(
@@ -2663,13 +2978,7 @@ def _line_guard(
             path_m=path_m,
             reason="insufficient_continuous_collision_clearance",
         )
-    interior_samples = tuple(
-        tuple(start[axis] + sample_index / sample_count * delta[axis] for axis in range(3))
-        for sample_index in range(1, sample_count)
-    )
-    if interior_samples and not all(
-        clearance_oracle.admits_many(interior_samples, internal_sample_clearance_m)
-    ):
+    if not all(admissions[2:]):
         if diagnostic_sink is not None:
             diagnostic_sink(
                 _clearance_guard_diagnostic(
@@ -2688,6 +2997,38 @@ def _line_guard(
     return GuardedPath(legal=True, path_m=path_m)
 
 
+def _line_guard_with_segment_cache(
+    scene_query: Any,
+    clearance_oracle: _EvaluatorStaticClearance,
+    agent_id: str,
+    start: tuple[float, float, float],
+    end: tuple[float, float, float],
+    diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    segment_cache: (
+        dict[
+            tuple[str, tuple[float, float, float], tuple[float, float, float]],
+            GuardedPath,
+        ]
+        | None
+    ) = None,
+) -> GuardedPath:
+    if segment_cache is not None:
+        segment_key = (agent_id, tuple(start), tuple(end))
+        cached = segment_cache.get(segment_key)
+        if cached is not None:
+            return cached
+    guarded = _line_guard(
+        scene_query,
+        clearance_oracle,
+        agent_id,
+        (start, end),
+        diagnostic_sink,
+    )
+    if segment_cache is not None:
+        segment_cache[(agent_id, tuple(start), tuple(end))] = guarded
+    return guarded
+
+
 def _routed_guard(
     scene_query: Any,
     clearance_oracle: _EvaluatorStaticClearance,
@@ -2699,6 +3040,13 @@ def _routed_guard(
     diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
     *,
     allow_public_reroute: bool = True,
+    segment_cache: (
+        dict[
+            tuple[str, tuple[float, float, float], tuple[float, float, float]],
+            GuardedPath,
+        ]
+        | None
+    ) = None,
 ) -> GuardedPath:
     """Guard every supplied path segment, then a bounded public-receiver polyline.
 
@@ -2718,14 +3066,23 @@ def _routed_guard(
     supplied_polyline_legal = True
     failed_reason = ""
     last_segment: GuardedPath | None = None
-    for segment_start, segment_end in zip(path_m[:-1], path_m[1:], strict=True):
-        segment = _line_guard(
+
+    def line_guard(
+        start: tuple[float, float, float],
+        end: tuple[float, float, float],
+    ) -> GuardedPath:
+        return _line_guard_with_segment_cache(
             scene_query,
             clearance_oracle,
             agent_id,
-            (segment_start, segment_end),
+            start,
+            end,
             diagnostic_sink,
+            segment_cache,
         )
+
+    for segment_start, segment_end in zip(path_m[:-1], path_m[1:], strict=True):
+        segment = line_guard(segment_start, segment_end)
         last_segment = segment
         if not segment.legal:
             supplied_polyline_legal = False
@@ -2747,20 +3104,8 @@ def _routed_guard(
     start, end = path_m[0], path_m[-1]
     candidates = tuple(point for point in public_waypoints if point != start and point != end)
     for midpoint in candidates:
-        first = _line_guard(
-            scene_query,
-            clearance_oracle,
-            agent_id,
-            (start, midpoint),
-            diagnostic_sink,
-        )
-        second = _line_guard(
-            scene_query,
-            clearance_oracle,
-            agent_id,
-            (midpoint, end),
-            diagnostic_sink,
-        )
+        first = line_guard(start, midpoint)
+        second = line_guard(midpoint, end)
         if first.legal and second.legal:
             return _admit_trackable_path(
                 GuardedPath(
@@ -2773,27 +3118,9 @@ def _routed_guard(
                 bounds_max,
             )
     for first_midpoint, second_midpoint in itertools.permutations(candidates, 2):
-        first = _line_guard(
-            scene_query,
-            clearance_oracle,
-            agent_id,
-            (start, first_midpoint),
-            diagnostic_sink,
-        )
-        middle = _line_guard(
-            scene_query,
-            clearance_oracle,
-            agent_id,
-            (first_midpoint, second_midpoint),
-            diagnostic_sink,
-        )
-        last = _line_guard(
-            scene_query,
-            clearance_oracle,
-            agent_id,
-            (second_midpoint, end),
-            diagnostic_sink,
-        )
+        first = line_guard(start, first_midpoint)
+        middle = line_guard(first_midpoint, second_midpoint)
+        last = line_guard(second_midpoint, end)
         if first.legal and middle.legal and last.legal:
             return _admit_trackable_path(
                 GuardedPath(
@@ -2816,6 +3143,7 @@ def _routed_guard(
             bounds_min,
             bounds_max,
             diagnostic_sink,
+            segment_cache=segment_cache,
         )
         if grid_route is None:
             fine_result = _fine_clearance_grid_route(
@@ -2828,6 +3156,7 @@ def _routed_guard(
                 bounds_max,
                 diagnostic_sink,
                 requested_path_m=path_m,
+                segment_cache=segment_cache,
             )
             if fine_result is not None:
                 grid_route, _fine_audit = fine_result
@@ -2872,6 +3201,13 @@ def _shortcut_guarded_polyline(
     agent_id: str,
     path_m: tuple[tuple[float, float, float], ...],
     diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    segment_cache: (
+        dict[
+            tuple[str, tuple[float, float, float], tuple[float, float, float]],
+            GuardedPath,
+        ]
+        | None
+    ) = None,
 ) -> tuple[tuple[float, float, float], ...]:
     """Remove grid turns only when the existing full clearance guard approves.
 
@@ -2890,12 +3226,14 @@ def _shortcut_guarded_polyline(
     while current_index < len(path_m) - 1:
         next_index = current_index + 1
         for candidate_index in range(len(path_m) - 1, current_index + 1, -1):
-            candidate = _line_guard(
+            candidate = _line_guard_with_segment_cache(
                 scene_query,
                 clearance_oracle,
                 agent_id,
-                (path_m[current_index], path_m[candidate_index]),
+                path_m[current_index],
+                path_m[candidate_index],
                 diagnostic_sink,
+                segment_cache,
             )
             if candidate.legal:
                 next_index = candidate_index
@@ -3009,6 +3347,13 @@ def _grid_route(
     bounds_min: tuple[float, float, float],
     bounds_max: tuple[float, float, float],
     diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    segment_cache: (
+        dict[
+            tuple[str, tuple[float, float, float], tuple[float, float, float]],
+            GuardedPath,
+        ]
+        | None
+    ) = None,
 ) -> tuple[tuple[float, float, float], ...] | None:
     """Find a short collision-checked route on a public coarse flight grid."""
 
@@ -3038,12 +3383,14 @@ def _grid_route(
         return None
 
     def visible(left: tuple[float, float, float], right: tuple[float, float, float]) -> bool:
-        return _line_guard(
+        return _line_guard_with_segment_cache(
             scene_query,
             clearance_oracle,
             agent_id,
-            (left, right),
+            left,
+            right,
             diagnostic_sink,
+            segment_cache,
         ).legal
 
     start_candidates = sorted(
@@ -3104,6 +3451,7 @@ def _grid_route(
         agent_id,
         dense_route,
         diagnostic_sink,
+        segment_cache,
     )
 
 
@@ -3119,6 +3467,13 @@ def _fine_clearance_grid_route(
     *,
     requested_path_m: Sequence[tuple[float, float, float]] | None = None,
     resolution_m: float = FINE_CLEARANCE_ROUTE_RESOLUTION_M,
+    segment_cache: (
+        dict[
+            tuple[str, tuple[float, float, float], tuple[float, float, float]],
+            GuardedPath,
+        ]
+        | None
+    ) = None,
 ) -> tuple[tuple[tuple[float, float, float], ...], dict[str, object]] | None:
     """Find a local collision-checked route on a fine exact-clearance lattice.
 
@@ -3162,12 +3517,14 @@ def _fine_clearance_grid_route(
         return None, {"reason": "no_admitted_grid_points"}
 
     def visible(left: tuple[float, float, float], right: tuple[float, float, float]) -> bool:
-        return _line_guard(
+        return _line_guard_with_segment_cache(
             scene_query,
             clearance_oracle,
             agent_id,
-            (left, right),
+            left,
+            right,
             diagnostic_sink,
+            segment_cache,
         ).legal
 
     start_candidates = sorted(
@@ -3259,6 +3616,7 @@ def _fine_clearance_grid_route(
         agent_id,
         dense_route,
         diagnostic_sink,
+        segment_cache,
     )
     return compact, {
         "reason": "admitted",
