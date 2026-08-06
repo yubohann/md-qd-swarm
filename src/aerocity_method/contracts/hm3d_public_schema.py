@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION = "hm3d-public-candidate-pool-v6"
+PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION = "hm3d-public-candidate-pool-v7"
 PUBLIC_TASK_RESERVATION_SCHEMA_VERSION = "hm3d-public-task-reservation-v1"
 
 

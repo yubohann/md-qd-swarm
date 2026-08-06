@@ -175,7 +175,13 @@ PUBLIC_ROUTE_SUPPORT_MIN_FREE_VOXELS = 3
 # clearance guard.
 PUBLIC_ROUTE_PROGRESS_MIN_BALANCED_AXES = 2
 PUBLIC_OBSERVATION_POINTS_PER_FRONTIER_VIEWPOINT = 6
-PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH = 2
+PUBLIC_ROUTE_PROGRESS_VARIANTS_PER_PATH = 4
+# Route-level access alternatives commit to a farther received-free point in
+# the same connected component instead of only sampling a 2.5 m observation
+# standoff. This is a public-map action proposal; the shared static guard
+# remains the physical admission authority.
+PUBLIC_REGION_ACCESS_MIN_ADVANCE_M = 3.0
+PUBLIC_REGION_ACCESS_MAX_PER_CLUSTER = 1
 # Keep several route-prefix alternatives for each originating vehicle.  The
 # count is intentionally smaller than the total public-frontier budget: this
 # protects a long, spatially distinct route when the most efficient prefix is
@@ -1398,6 +1404,7 @@ def _candidate_role_summary(
             if viewpoint_kind not in {
                 "observation",
                 "route_progress",
+                "region_access",
                 "outcome_backtrack",
                 "collision_avoidance_recovery",
                 "hold",
@@ -3741,12 +3748,12 @@ def _retain_route_progress_viewpoints(
 ) -> tuple[tuple[tuple[int, int, int], _PublicFrontierViewpoint], ...]:
     """Keep efficient, long, and spatially distinct public route prefixes.
 
-    A route-progress point is only a public-map proposal; the common static
-    guard remains its physical admission authority.  Retaining a single
-    pre-guard proposal per source caused one rejected endpoint to erase other
-    supported prefixes from the bounded action authority.  This helper keeps
-    a small deterministic hedge without assigning a target to that source
-    vehicle or increasing the final frontier budget.
+    A route-progress or region-access point is only a public-map proposal; the
+    common static guard remains its physical admission authority. Retaining a
+    single pre-guard proposal per source caused one rejected endpoint to erase
+    other supported prefixes from the bounded action authority. This helper
+    keeps a small deterministic hedge without assigning a target to that
+    source vehicle or increasing the final frontier budget.
     """
 
     if maximum_count < 1:
@@ -3774,10 +3781,12 @@ def _retain_route_progress_viewpoints(
             retained.append(chosen)
             remaining.remove(chosen)
 
-    # The first prefix retains gain-efficient local progress; it is allowed to
-    # be short, because the next two selections protect non-local alternatives.
+    # The first row prefers a committed region-access route when one exists;
+    # otherwise it retains gain-efficient local progress. The next selections
+    # protect non-local route alternatives without hiding short views entirely.
     take_best(
         lambda item: (
+            item[1].viewpoint_kind == "region_access",
             item[1].information_gain / max(route_length(item), resolution_m),
             item[1].information_gain,
             route_length(item),
@@ -4246,10 +4255,10 @@ def _public_route_progress_points(
     """Return robust, public-map-only intermediate stops on a known-free route.
 
     A full frontier observation pose can be physically inadmissible even when
-    an earlier part of its received-free route is safe.  Retaining one or two
+    an earlier part of its received-free route is safe. Retaining several
     supported prefixes lets the next sparse sensing pass extend the map from a
     legal progress point instead of turning the agent into an unexplained
-    hold.  The shared static guard must still admit the recomputed route.
+    hold. The shared static guard must still admit the recomputed route.
     """
 
     path = tuple(tuple(point) for point in path_m)
@@ -4263,7 +4272,7 @@ def _public_route_progress_points(
         return ()
 
     rows: list[tuple[float, tuple[float, float, float]]] = []
-    for fraction in (0.45, 0.70):
+    for fraction in (0.45, 0.70, 0.85, 0.95):
         target_distance_m = total_length_m * fraction
         if (
             target_distance_m < PUBLIC_ROUTE_PROGRESS_MIN_ADVANCE_M
@@ -4459,7 +4468,9 @@ def _public_frontiers_from_belief(
             traversal_risk=traversal_risk,
             position_m=position_m,
             source_agent_index=(
-                source_agent_index if viewpoint_kind == "route_progress" else source_index
+                source_agent_index
+                if viewpoint_kind in {"route_progress", "region_access"}
+                else source_index
             ),
             route_lengths_m=route_lengths_m,
             route_paths_m=route_paths_m,
@@ -4475,13 +4486,13 @@ def _public_frontiers_from_belief(
             -row.traversal_risk,
             sum(length is not None for length in row.route_lengths_m),
             -min(length for length in row.route_lengths_m if length is not None),
-            row.viewpoint_kind == "observation",
+            row.viewpoint_kind in {"observation", "region_access"},
         ) > (
             previous.information_gain,
             -previous.traversal_risk,
             sum(length is not None for length in previous.route_lengths_m),
             -min(length for length in previous.route_lengths_m if length is not None),
-            previous.viewpoint_kind == "observation",
+            previous.viewpoint_kind in {"observation", "region_access"},
         ):
             candidates[endpoint_key] = row
 
@@ -4656,6 +4667,70 @@ def _public_frontiers_from_belief(
                             task_normal_unit=cluster.outward_normal,
                             observation_standoff_m=None,
                         )
+        # Route-level access alternatives commit to a farther received-free
+        # point in the current component that moves toward this frontier
+        # region. Observation standoff points stay within 2.5 m of a frontier,
+        # so they can collapse into short micro-routes even when the public map
+        # already exposes a longer corridor. The shared static guard remains
+        # the physical admission authority for these proposals.
+        region_access_generated = 0
+        for agent_index in range(len(positions)):
+            if (
+                path_search_budget_exhausted()
+                or region_access_generated >= PUBLIC_REGION_ACCESS_MAX_PER_CLUSTER
+            ):
+                break
+            public_reachability_cache._bounded_path_search_count += 1
+            region_path_result = _public_component_progress_path_result(
+                belief,
+                positions[agent_index],
+                cluster.centroid_m,
+                maximum_path_length_m=maximum_step_m,
+                minimum_advance_m=PUBLIC_REGION_ACCESS_MIN_ADVANCE_M,
+            )
+            region_path = region_path_result.path_m
+            if region_path is None:
+                continue
+            if region_path_result.voxel_keys is not None and any(
+                not _has_received_free_interior_support(
+                    belief,
+                    key,
+                    radius_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                    cache=received_free_support_cache,
+                )
+                for key in region_path_result.voxel_keys[1:]
+            ):
+                continue
+            region_length = sum(
+                math.dist(left, right)
+                for left, right in zip(region_path, region_path[1:], strict=False)
+            )
+            if region_length + 1.0e-9 < PUBLIC_REGION_ACCESS_MIN_ADVANCE_M:
+                continue
+            consider_viewpoint(
+                position_m=region_path[-1],
+                information_gain=_public_route_progress_gain(
+                    cluster_gain=gain,
+                    progress_length_m=region_length,
+                    route_length_m=region_length,
+                ),
+                traversal_risk=risk,
+                route_lengths_m=tuple(
+                    region_length if index == agent_index else None
+                    for index in range(len(positions))
+                ),
+                route_paths_m=tuple(
+                    region_path if index == agent_index else None
+                    for index in range(len(positions))
+                ),
+                source_agent_index=agent_index,
+                viewpoint_kind="region_access",
+                frontier_cluster_id=cluster.frontier_id,
+                task_anchor_m=cluster.centroid_m,
+                task_normal_unit=cluster.outward_normal,
+                observation_standoff_m=None,
+            )
+            region_access_generated += 1
     if len(candidates) < len(positions):
         raise ValueError(
             "public sparse belief exposes too few reachable interior observation viewpoints: "
@@ -4669,7 +4744,7 @@ def _public_frontiers_from_belief(
     route_progress_remaining = {
         key: row
         for key, row in candidates.items()
-        if row.viewpoint_kind == "route_progress"
+        if row.viewpoint_kind in {"route_progress", "region_access"}
     }
     if len(observation_remaining) + len(route_progress_remaining) != len(candidates):
         raise RuntimeError("public frontier generator emitted an unknown viewpoint kind")
@@ -7562,7 +7637,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 execution_complete
                 and not selected_is_collision_avoidance_recovery
                 and role == "explore"
-                and viewpoint_kind in {"observation", "route_progress"}
+                and viewpoint_kind in {
+                    "observation",
+                    "route_progress",
+                    "region_access",
+                }
                 and transit_safe_and_complete
                 and transit_outcome is not None
             ):
@@ -7989,6 +8068,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "public_route_progress_fallback_count": sum(
                         frontier.task_kind == "explore"
                         and frontier.viewpoint_kind == "route_progress"
+                        for frontier in state.frontiers
+                    ),
+                    "public_region_access_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "region_access"
                         for frontier in state.frontiers
                     ),
                     "outcome_backtrack_offers": outcome_backtrack_offers,

@@ -9,6 +9,7 @@ import pytest
 from aerocity_method.adapters.hm3d_baselines import (
     ConservativeTransitTimingModel,
     GuardedPath,
+    PUBLIC_ROUTE_CONTINUITY_BONUS_MAX,
     PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M,
     PublicAgentPose,
     PublicFrontier,
@@ -23,6 +24,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     fixed_altitude_frontiers,
     identity_path_guard,
     is_non_alias_exploration_path,
+    _public_gain_proxy,
     public_candidate_pool_hash,
     outcome_calibrated_path_length_budget_m,
     select_public_baseline,
@@ -30,6 +32,26 @@ from aerocity_method.adapters.hm3d_baselines import (
 )
 from aerocity_method.contracts.models import CandidateFragmentManifest, PublicMethodContext
 from aerocity_method.runtime.hm3d_realised_qd import audit_public_candidate_intent_richness
+
+
+def test_public_route_access_credit_is_bounded() -> None:
+    short = PublicFrontier(
+        "short",
+        (2.0, 0.0, 1.0),
+        1.0,
+        0.0,
+        access_paths_m=(("uav0", ((0.0, 0.0, 1.0), (2.0, 0.0, 1.0))),),
+    )
+    long = PublicFrontier(
+        "long",
+        (8.0, 0.0, 1.0),
+        1.0,
+        0.0,
+        access_paths_m=(("uav0", ((0.0, 0.0, 1.0), (8.0, 0.0, 1.0))),),
+    )
+
+    assert _public_gain_proxy(short) == 1.0
+    assert 1.0 < _public_gain_proxy(long) <= 1.0 + PUBLIC_ROUTE_CONTINUITY_BONUS_MAX
 
 
 def _state(

@@ -45,6 +45,11 @@ Point3 = tuple[float, float, float]
 BASELINE_STRATEGIES = frozenset({"random", "frontier_3d", "auction"})
 TRANSIT_TIMING_SCHEMA_VERSION = "hm3d-kinematic-transit-timing-v4"
 PUBLIC_CANDIDATE_POOL_SOURCE = PUBLIC_CANDIDATE_POOL_SCHEMA_VERSION
+# Route-access quality credit for the shared candidate authority. It is bounded
+# so a long route is preferred only when its public gain is otherwise close.
+PUBLIC_ROUTE_CONTINUITY_BONUS_MIN_M = 2.0
+PUBLIC_ROUTE_CONTINUITY_BONUS_RAMP_M = 5.0
+PUBLIC_ROUTE_CONTINUITY_BONUS_MAX = 0.10
 
 
 def _point3(values: Sequence[float], name: str) -> Point3:
@@ -257,9 +262,9 @@ class PublicFrontier:
     # selector receives the same safe way to leave a locally unsupported pose.
     task_kind: str = "explore"
     exclusive_agent_id: str | None = None
-    # Observation poses are the primary frontier actions. Route-progress rows
-    # are public, guarded fallbacks for an incomplete interior route, not an
-    # equally preferred exploration objective.
+    # Observation poses are the primary frontier actions. Route-progress and
+    # region-access rows are public, guarded alternatives that keep a corridor
+    # or vertical access route when the endpoint-only observation is short.
     viewpoint_kind: str = "observation"
     # A full route produced from the current shared sparse belief, keyed by
     # public agent ID.  This is an action proposal rather than a static-map
@@ -304,6 +309,7 @@ class PublicFrontier:
         if self.task_kind == "explore" and viewpoint_kind not in {
             "observation",
             "route_progress",
+            "region_access",
         }:
             raise ValueError("ordinary exploration frontier has an invalid viewpoint kind")
         if self.task_kind == "backtrack" and viewpoint_kind not in {
@@ -414,7 +420,11 @@ class PublicTaskReservation:
             "task reservation source transit outcome hash",
         )
         require_sha256(self.source_public_path_sha256, "task reservation source public path hash")
-        if self.source_viewpoint_kind not in {"observation", "route_progress"}:
+        if self.source_viewpoint_kind not in {
+            "observation",
+            "route_progress",
+            "region_access",
+        }:
             raise ValueError("task reservation must originate from a public exploration route")
         completed_position = _point3(
             self.completed_position_m,
@@ -757,7 +767,28 @@ def _guarded_public_path(
 def _public_gain_proxy(frontier: PublicFrontier | None) -> float:
     if frontier is None or frontier.task_kind != "explore":
         return 0.0
-    return frontier.information_gain * (1.0 - frontier.traversal_risk)
+    gain = frontier.information_gain * (1.0 - frontier.traversal_risk)
+    # A bounded route-access credit prevents equal-gain micro-observation views
+    # from erasing a committed corridor/vertical route. It is a common candidate
+    # quality hint, not a safety authority or a selector-only bonus.
+    longest_access_m = 0.0
+    for _agent_id, path in frontier.access_paths_m:
+        if len(path) < 2:
+            continue
+        length_m = sum(
+            math.dist(left, right)
+            for left, right in zip(path, path[1:], strict=False)
+        )
+        longest_access_m = max(longest_access_m, length_m)
+    if longest_access_m >= PUBLIC_ROUTE_CONTINUITY_BONUS_MIN_M:
+        bonus = min(
+            PUBLIC_ROUTE_CONTINUITY_BONUS_MAX,
+            PUBLIC_ROUTE_CONTINUITY_BONUS_MAX
+            * (longest_access_m - PUBLIC_ROUTE_CONTINUITY_BONUS_MIN_M)
+            / PUBLIC_ROUTE_CONTINUITY_BONUS_RAMP_M,
+        )
+        return gain * (1.0 + bonus)
+    return gain
 
 
 def _frontier_cluster_key(frontier: PublicFrontier | None) -> str:
@@ -1995,12 +2026,13 @@ def _feasibility_first_assignments(
     def observation_priority(frontier_index: int) -> int:
         """Keep every continuously supported exploration view in one tier.
 
-        ``route_progress`` is a public-map path prefix, not a synthetic
-        recovery action.  Treating it as a fallback after complete
-        observations made the matcher discard the only continuous route
-        through a corridor whenever four short observation poses existed.
-        Both view kinds therefore participate in the same exploration tier;
-        the route guard and joint guard still decide physical admissibility.
+        ``route_progress`` and ``region_access`` are public-map route
+        alternatives, not synthetic recovery actions. Treating them as a
+        fallback after complete observations made the matcher discard the only
+        continuous route through a corridor whenever four short observation
+        poses existed. All three view kinds therefore participate in the same
+        exploration tier; the route guard and joint guard still decide physical
+        admissibility.
         """
 
         if frontier_index == _HOLD_ASSIGNMENT:
@@ -2008,7 +2040,11 @@ def _feasibility_first_assignments(
         frontier = state.frontiers[frontier_index]
         return int(
             frontier.task_kind == "explore"
-            and frontier.viewpoint_kind in {"observation", "route_progress"}
+            and frontier.viewpoint_kind in {
+                "observation",
+                "route_progress",
+                "region_access",
+            }
         )
 
     def vertical_delta(agent_index: int, frontier_index: int) -> float:

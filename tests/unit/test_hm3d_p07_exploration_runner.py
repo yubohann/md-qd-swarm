@@ -1239,6 +1239,38 @@ def test_public_frontier_deduplication_never_rounds_past_the_time_budget() -> No
     )
 
 
+def test_public_frontiers_include_route_level_region_access() -> None:
+    runner = _load_runner_module()
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    # A free volume that extends far beyond the 2.5 m frontier standoff is the
+    # minimal case where the old near-frontier viewpoints collapse into
+    # micro-routes even though a connected access route exists.
+    for x_index in range(-2, 34):
+        for y_index in range(-2, 8):
+            for z_index in range(-10, 11):
+                belief.set_state((x_index, y_index, z_index), FREE)
+
+    rows = runner._public_frontiers_from_belief(
+        ((0.125, 0.125, 0.125), (2.125, 0.125, 0.125)),
+        belief,
+        decision_index=0,
+        maximum_step_m=20.0,
+        maximum_frontiers_per_agent=3,
+    )
+
+    region_rows = [row for row in rows if row.viewpoint_kind == "region_access"]
+    assert region_rows
+    assert any(
+        sum(
+            math.dist(left, right)
+            for left, right in zip(path, path[1:], strict=False)
+        )
+        >= runner.PUBLIC_REGION_ACCESS_MIN_ADVANCE_M
+        for row in region_rows
+        for _agent_id, path in row.access_paths_m
+    )
+
+
 def test_per_agent_edge_diagnostics_distinguish_time_path_and_anchor_failures() -> None:
     runner = _load_runner_module()
     context = runner.PublicMethodContext(
