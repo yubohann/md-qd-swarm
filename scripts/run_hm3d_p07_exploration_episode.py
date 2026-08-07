@@ -3500,6 +3500,16 @@ def _bootstrap_manifest(
     )
 
 
+def _min_executable_budget_tail_s(
+    *,
+    observation_dwell_s: float,
+    terminal_tracking_margin_s: float,
+    physics_dt_s: float,
+) -> float:
+    """Return the shortest tail window that can contain dwell plus settle margin."""
+    return observation_dwell_s + terminal_tracking_margin_s + physics_dt_s
+
+
 def _budget_tail_manifest(
     context: PublicMethodContext,
     positions: tuple[tuple[float, float, float], ...],
@@ -3507,6 +3517,7 @@ def _budget_tail_manifest(
     duration_s: float,
     observe_dwell_s: float,
 ) -> CandidateFragmentManifest:
+
     """Spend an unrouteable final budget remainder with a shared physical hold.
 
     Event-driven execution may leave enough time for a valid observation but
@@ -6305,6 +6316,20 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "scheduled_completion_mode": (
                         "unexecuted_budget_remainder_not_on_physics_grid"
                     ),
+                    "execution": None,
+                }
+                break
+            min_executable_tail_s = _min_executable_budget_tail_s(
+                observation_dwell_s=observation_dwell_s,
+                terminal_tracking_margin_s=transit_timing.terminal_tracking_margin_s,
+                physics_dt_s=args.physics_dt_s,
+            )
+            if tail_duration_grid_s < min_executable_tail_s:
+                terminal_budget_tail = {
+                    "manifest_hash": None,
+                    "elapsed_physics_s": 0.0,
+                    "unexecuted_remainder_s": decision_duration_s,
+                    "scheduled_completion_mode": "unexecuted_budget_remainder_below_observation_dwell",
                     "execution": None,
                 }
                 break
