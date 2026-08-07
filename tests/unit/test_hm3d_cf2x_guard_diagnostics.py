@@ -26,12 +26,15 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _EvaluatorStaticClearance,
     _first_static_scene_hit,
     _line_guard,
+    _line_profile_state,
     _minimum_observation_dwell_completed,
     _minimum_time_line_reference,
+    _minimum_time_line_reference_with_boundary_speeds,
     _observation_failure_reason,
     _observation_source_identity,
     _raycast_guard_diagnostic,
     _routed_guard,
+    _route_corner_speed_mps,
     _scheduled_observation_completed,
     _so3_attitude_error,
     _sparse_range_sampling_phase,
@@ -310,10 +313,63 @@ def test_long_line_reference_contains_a_speed_limited_cruise_phase() -> None:
         _minimum_time_line_reference((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), -0.1)
 
 
+def test_route_corner_speed_is_bounded_by_the_shortest_segment() -> None:
+    assert _route_corner_speed_mps(
+        ((0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (1.0, 0.0, 0.0))
+    ) == pytest.approx(0.35)
+    short_route_speed = _route_corner_speed_mps(
+        ((0.0, 0.0, 0.0), (0.01, 0.0, 0.0), (0.02, 0.0, 0.0))
+    )
+    assert 0.0 < short_route_speed < 0.35
+
+
+def test_route_corner_speed_accepts_explicit_hold_and_rejects_mixed_zero_segment() -> None:
+    position = (1.0, 2.0, 1.2)
+
+    assert _route_corner_speed_mps((position, position)) == 0.0
+    with pytest.raises(ValueError, match="zero-length"):
+        _route_corner_speed_mps(
+            ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        )
+
+
+def test_pass_through_line_reference_keeps_intermediate_speed() -> None:
+    start = (0.0, 0.0, 0.0)
+    end = (1.0, 0.0, 0.0)
+    intermediate = _minimum_time_line_reference_with_boundary_speeds(
+        start,
+        end,
+        0.5,
+        initial_speed_mps=0.35,
+        terminal_speed_mps=0.35,
+    )
+    finished = _minimum_time_line_reference_with_boundary_speeds(
+        start,
+        end,
+        intermediate.duration_s,
+        initial_speed_mps=0.35,
+        terminal_speed_mps=0.35,
+    )
+    assert intermediate.velocity_mps[0] == pytest.approx(0.35)
+    assert finished.position_m == pytest.approx(end)
+    assert finished.velocity_mps[0] == pytest.approx(0.35)
+
+    stopped = _minimum_time_line_reference_with_boundary_speeds(
+        start,
+        end,
+        10.0,
+        initial_speed_mps=0.35,
+        terminal_speed_mps=0.0,
+    )
+    assert stopped.position_m == pytest.approx(end)
+    assert stopped.velocity_mps == pytest.approx((0.0, 0.0, 0.0))
+
+
 def test_controller_profile_records_racer_scale_speed_and_acceleration() -> None:
     profile = _controller_tracking_profile()
     assert profile["speed_profile"] == "time-parameterized-trapezoid-so3-guarded-v8"
-    assert profile["intermediate_waypoint_requires_settle"] is True
+    assert profile["intermediate_waypoint_requires_settle"] is False
+    assert profile["waypoint_pass_through_speed_mps"] == pytest.approx(0.35)
     assert profile["waypoint_settle_position_tolerance_m"] == pytest.approx(0.03)
     assert profile["attitude_control"] == "force-rate-limited-yaw-so3-v2"
     assert profile["maximum_yaw_rate_deg_s"] == 10.0
@@ -764,6 +820,80 @@ def test_routed_guard_checks_each_supplied_public_polyline_segment() -> None:
     assert guarded.legal is False
     assert guarded.path_m == (start, unsafe_waypoint, end)
     assert guarded.reason == "insufficient_continuous_collision_clearance"
+
+
+def test_routed_guard_shortened_polyline_keeps_the_original_first_point() -> None:
+    class _Query:
+        @staticmethod
+        def raycast_closest(origin, direction, distance):
+            del origin, direction, distance
+            return {"hit": False}
+
+    start = (0.0, 0.0, 0.0)
+    intermediate = (1.0, 1.0, 0.0)
+    end = (2.0, 2.0, 0.0)
+
+    guarded = _routed_guard(
+        _Query(),
+        _Clearance(),
+        (),
+        "uav0",
+        (start, intermediate, end),
+        allow_public_reroute=False,
+    )
+
+    # The shortcut collapses the three-point polyline onto the legal direct
+    # leg, but the admitted command must still begin at the vehicle pose.
+    # Regressing to the final leg's GuardedPath would start the command at
+    # ``intermediate`` and send the vehicle across an unguarded gap.
+    assert guarded.legal is True
+    assert guarded.path_m[0] == start
+    assert guarded.path_m[-1] == end
+    assert all(math.dist(a, b) <= 1.0e-9 for a, b in ((guarded.path_m[0], start), (guarded.path_m[-1], end)))
+
+
+def test_line_profile_pass_through_to_rest_terminates_at_arrival() -> None:
+    """A corner pass-through leg must end with zero reference acceleration.
+
+    The pass-through boundary-speed profile (initial speed above zero) used to
+    keep returning the braking acceleration forever after arrival, which
+    pushed the vehicle away from the terminal waypoint and made it impossible
+    to satisfy the settle contract.  After ``duration_s`` the reference must
+    be stationary with zero acceleration.
+    """
+
+    _, _, _, duration_s = _line_profile_state(
+        distance_m=1.43,
+        elapsed_s=1.0,
+        initial_speed_mps=0.35,
+        terminal_speed_mps=0.0,
+        cruise_speed_mps=CF2X_MAX_REFERENCE_SPEED_MPS,
+        max_accel_mps2=CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
+    )
+    braking_travelled_m, braking_speed_mps, braking_acceleration_mps2, _ = (
+        _line_profile_state(
+            distance_m=1.43,
+            elapsed_s=duration_s - 0.1,
+            initial_speed_mps=0.35,
+            terminal_speed_mps=0.0,
+            cruise_speed_mps=CF2X_MAX_REFERENCE_SPEED_MPS,
+            max_accel_mps2=CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
+        )
+    )
+    assert braking_acceleration_mps2 < 0.0
+    assert braking_speed_mps < 0.35
+    travelled_m, speed_mps, acceleration_mps2, ended_duration_s = _line_profile_state(
+        distance_m=1.43,
+        elapsed_s=duration_s + 5.0,
+        initial_speed_mps=0.35,
+        terminal_speed_mps=0.0,
+        cruise_speed_mps=CF2X_MAX_REFERENCE_SPEED_MPS,
+        max_accel_mps2=CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
+    )
+    assert ended_duration_s == duration_s
+    assert abs(travelled_m - 1.43) < 1.0e-9
+    assert abs(speed_mps) < 1.0e-9
+    assert abs(acceleration_mps2) < 1.0e-9
 
 
 def test_measured_start_outside_tightened_margin_can_hold_or_move_inward() -> None:

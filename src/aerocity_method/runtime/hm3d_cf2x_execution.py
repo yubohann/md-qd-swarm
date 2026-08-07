@@ -192,6 +192,13 @@ WAYPOINT_SETTLE_POSITION_TOLERANCE_M = 0.03
 # overshoot every 0.54 m route because the tracker could not correct lag.
 CF2X_MAX_REFERENCE_SPEED_MPS = 1.0
 CF2X_MAX_REFERENCE_ACCELERATION_MPS2 = 0.8
+# marker2
+# marker
+# Mature waypoint explorers replan from non-static states and keep a route
+# alive while an agent passes an intermediate viewpoint. This is not a
+# terminal tracking relaxation: the final waypoint still requires the
+# calibrated settle condition, and the static/fleet guards remain unchanged.
+CF2X_WAYPOINT_PASS_THROUGH_SPEED_MPS = 0.35
 # The reference profile supplies the planned acceleration.  The feedback loop
 # uses a critically damped position/velocity pair (kp=4, kd=4) and has its own
 # authority; it must be able to remove a 0.1 m terminal error inside a 2 s
@@ -262,6 +269,225 @@ def _waypoint_reached(
     if error_m > allowed_error_m:
         return False
     return not requires_settle or speed_mps <= WAYPOINT_SETTLE_SPEED_MPS
+
+
+def _route_corner_speed_mps(path_m: Sequence[tuple[float, float, float]]) -> float:
+    """Return a conservative pass-through speed for a guarded polyline."""
+
+    if len(path_m) < 2:
+        raise ValueError("pass-through route requires at least two points")
+    segment_lengths = [
+        math.dist(left, right)
+        for left, right in zip(path_m, path_m[1:], strict=False)
+    ]
+    shortest_segment_m = min(segment_lengths)
+    if shortest_segment_m <= 0.0:
+        if all(length <= 0.0 for length in segment_lengths):
+            # Explicit cold-start hold: no traversed segment, so the corner
+            # pass-through speed is zero and only terminal settling applies.
+            return 0.0
+        raise ValueError("pass-through route contains a zero-length segment")
+    geometry_bounded_speed_mps = math.sqrt(
+        2.0 * CF2X_MAX_REFERENCE_ACCELERATION_MPS2 * shortest_segment_m
+    )
+    return min(CF2X_WAYPOINT_PASS_THROUGH_SPEED_MPS, geometry_bounded_speed_mps)
+
+
+def _line_profile_state(
+    *,
+    distance_m: float,
+    elapsed_s: float,
+    initial_speed_mps: float,
+    terminal_speed_mps: float,
+    cruise_speed_mps: float,
+    max_accel_mps2: float,
+) -> tuple[float, float, float, float]:
+    """Return (travelled_m, speed_mps, acceleration_mps2, duration_s)."""
+
+    if distance_m <= 1.0e-9:
+        return 0.0, 0.0, 0.0, 0.0
+    initial_speed = min(max(0.0, initial_speed_mps), cruise_speed_mps)
+    terminal_speed = min(max(0.0, terminal_speed_mps), cruise_speed_mps)
+    if initial_speed == terminal_speed:
+        if initial_speed <= 1.0e-12:
+            duration_s = minimum_rest_to_rest_duration_s(
+                distance_m,
+                cruise_speed_mps=cruise_speed_mps,
+                max_accel_mps2=max_accel_mps2,
+            )
+            peak_speed_mps = min(
+                cruise_speed_mps,
+                math.sqrt(max_accel_mps2 * distance_m),
+            )
+            acceleration_time_s = peak_speed_mps / max_accel_mps2
+            if elapsed_s < acceleration_time_s:
+                speed_mps = max_accel_mps2 * elapsed_s
+                travelled_m = 0.5 * max_accel_mps2 * elapsed_s**2
+                acceleration_mps2 = max_accel_mps2
+            elif elapsed_s < duration_s - acceleration_time_s:
+                speed_mps = peak_speed_mps
+                travelled_m = (
+                    0.5 * max_accel_mps2 * acceleration_time_s**2
+                    + peak_speed_mps * (elapsed_s - acceleration_time_s)
+                )
+                acceleration_mps2 = 0.0
+            elif elapsed_s < duration_s:
+                braking_time_s = elapsed_s - duration_s + acceleration_time_s
+                speed_mps = max(0.0, peak_speed_mps - max_accel_mps2 * braking_time_s)
+                travelled_m = distance_m - 0.5 * max_accel_mps2 * (
+                    duration_s - elapsed_s
+                ) ** 2
+                acceleration_mps2 = -max_accel_mps2
+            else:
+                speed_mps = 0.0
+                travelled_m = distance_m
+                acceleration_mps2 = 0.0
+            return travelled_m, speed_mps, acceleration_mps2, duration_s
+        duration_s = distance_m / initial_speed
+        clamped_elapsed_s = min(elapsed_s, duration_s)
+        return (
+            initial_speed * clamped_elapsed_s,
+            initial_speed,
+            0.0,
+            duration_s,
+        )
+
+    if initial_speed < terminal_speed:
+        acceleration_distance_m = (
+            terminal_speed**2 - initial_speed**2
+        ) / (2.0 * max_accel_mps2)
+        if distance_m < acceleration_distance_m:
+            peak_speed_mps = math.sqrt(
+                initial_speed**2 + 2.0 * max_accel_mps2 * distance_m
+            )
+            duration_s = (peak_speed_mps - initial_speed) / max_accel_mps2
+            clamped_elapsed_s = min(elapsed_s, duration_s)
+            speed_mps = initial_speed + max_accel_mps2 * clamped_elapsed_s
+            travelled_m = (
+                initial_speed * clamped_elapsed_s
+                + 0.5 * max_accel_mps2 * clamped_elapsed_s**2
+            )
+            acceleration_mps2 = (
+                max_accel_mps2 if clamped_elapsed_s < duration_s else 0.0
+            )
+            return travelled_m, speed_mps, acceleration_mps2, duration_s
+        acceleration_time_s = (terminal_speed - initial_speed) / max_accel_mps2
+        cruise_distance_m = distance_m - acceleration_distance_m
+        duration_s = acceleration_time_s + cruise_distance_m / terminal_speed
+        clamped_elapsed_s = min(elapsed_s, duration_s)
+        if clamped_elapsed_s < acceleration_time_s:
+            speed_mps = initial_speed + max_accel_mps2 * clamped_elapsed_s
+            travelled_m = (
+                initial_speed * clamped_elapsed_s
+                + 0.5 * max_accel_mps2 * clamped_elapsed_s**2
+            )
+            acceleration_mps2 = max_accel_mps2
+        else:
+            speed_mps = terminal_speed
+            travelled_m = (
+                acceleration_distance_m
+                + terminal_speed * (clamped_elapsed_s - acceleration_time_s)
+            )
+            acceleration_mps2 = 0.0
+        return travelled_m, speed_mps, acceleration_mps2, duration_s
+
+    deceleration_distance_m = (
+        initial_speed**2 - terminal_speed**2
+    ) / (2.0 * max_accel_mps2)
+    if distance_m < deceleration_distance_m:
+        duration_s = minimum_rest_to_rest_duration_s(
+            distance_m,
+            cruise_speed_mps=cruise_speed_mps,
+            max_accel_mps2=max_accel_mps2,
+        )
+        peak_speed_mps = min(
+            cruise_speed_mps,
+            math.sqrt(max_accel_mps2 * distance_m),
+        )
+        acceleration_time_s = peak_speed_mps / max_accel_mps2
+        if elapsed_s < acceleration_time_s:
+            speed_mps = max_accel_mps2 * elapsed_s
+            travelled_m = 0.5 * max_accel_mps2 * elapsed_s**2
+            acceleration_mps2 = max_accel_mps2
+        elif elapsed_s < duration_s - acceleration_time_s:
+            speed_mps = peak_speed_mps
+            travelled_m = (
+                0.5 * max_accel_mps2 * acceleration_time_s**2
+                + peak_speed_mps * (elapsed_s - acceleration_time_s)
+            )
+            acceleration_mps2 = 0.0
+        elif elapsed_s < duration_s:
+            braking_time_s = elapsed_s - duration_s + acceleration_time_s
+            speed_mps = max(0.0, peak_speed_mps - max_accel_mps2 * braking_time_s)
+            travelled_m = distance_m - 0.5 * max_accel_mps2 * (
+                duration_s - elapsed_s
+            ) ** 2
+            acceleration_mps2 = -max_accel_mps2
+        else:
+            speed_mps = 0.0
+            travelled_m = distance_m
+            acceleration_mps2 = 0.0
+        return travelled_m, speed_mps, acceleration_mps2, duration_s
+    cruise_distance_m = distance_m - deceleration_distance_m
+    cruise_time_s = cruise_distance_m / initial_speed
+    deceleration_time_s = (initial_speed - terminal_speed) / max_accel_mps2
+    duration_s = cruise_time_s + deceleration_time_s
+    clamped_elapsed_s = min(elapsed_s, duration_s)
+    if clamped_elapsed_s < cruise_time_s:
+        speed_mps = initial_speed
+        travelled_m = initial_speed * clamped_elapsed_s
+        acceleration_mps2 = 0.0
+    elif clamped_elapsed_s >= duration_s:
+        speed_mps = terminal_speed
+        travelled_m = distance_m
+        acceleration_mps2 = 0.0
+    else:
+        braking_time_s = clamped_elapsed_s - cruise_time_s
+        speed_mps = max(terminal_speed, initial_speed - max_accel_mps2 * braking_time_s)
+        travelled_m = (
+            cruise_distance_m
+            + initial_speed * braking_time_s
+            - 0.5 * max_accel_mps2 * braking_time_s**2
+        )
+        acceleration_mps2 = -max_accel_mps2
+    return travelled_m, speed_mps, acceleration_mps2, duration_s
+
+
+def _minimum_time_line_reference_with_boundary_speeds(
+    start_m: tuple[float, float, float],
+    end_m: tuple[float, float, float],
+    elapsed_s: float,
+    *,
+    initial_speed_mps: float,
+    terminal_speed_mps: float,
+) -> LineTrajectoryReference:
+    """Evaluate one line segment without forcing an intermediate stop."""
+
+    if len(start_m) != 3 or len(end_m) != 3:
+        raise ValueError("line trajectory endpoints must be three-dimensional")
+    if not math.isfinite(elapsed_s) or elapsed_s < 0.0:
+        raise ValueError("trajectory elapsed time must be finite and non-negative")
+    delta = tuple(end_m[axis] - start_m[axis] for axis in range(3))
+    distance_m = math.sqrt(sum(value * value for value in delta))
+    if distance_m <= 1.0e-9:
+        return LineTrajectoryReference(tuple(end_m), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0)
+    travelled_m, speed_mps, acceleration_mps2, duration_s = _line_profile_state(
+        distance_m=distance_m,
+        elapsed_s=elapsed_s,
+        initial_speed_mps=initial_speed_mps,
+        terminal_speed_mps=terminal_speed_mps,
+        cruise_speed_mps=CF2X_MAX_REFERENCE_SPEED_MPS,
+        max_accel_mps2=CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
+    )
+    direction = tuple(value / distance_m for value in delta)
+    return LineTrajectoryReference(
+        position_m=tuple(
+            start_m[axis] + direction[axis] * travelled_m for axis in range(3)
+        ),
+        velocity_mps=tuple(direction[axis] * speed_mps for axis in range(3)),
+        acceleration_mps2=tuple(direction[axis] * acceleration_mps2 for axis in range(3)),
+        duration_s=duration_s,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -369,9 +595,10 @@ def _controller_tracking_profile(
         "maximum_yaw_rate_deg_s": CF2X_MAX_YAW_RATE_DEG_S,
         "maximum_reference_speed_mps": CF2X_MAX_REFERENCE_SPEED_MPS,
         "maximum_reference_acceleration_mps2": CF2X_MAX_REFERENCE_ACCELERATION_MPS2,
+        "waypoint_pass_through_speed_mps": CF2X_WAYPOINT_PASS_THROUGH_SPEED_MPS,
         "waypoint_settle_speed_mps": WAYPOINT_SETTLE_SPEED_MPS,
         "waypoint_settle_position_tolerance_m": WAYPOINT_SETTLE_POSITION_TOLERANCE_M,
-        "intermediate_waypoint_requires_settle": True,
+        "intermediate_waypoint_requires_settle": False,
         "terminal_waypoint_requires_settle": True,
         "tracking_clearance_margin_m": TRACKING_CLEARANCE_MARGIN_M,
         "rotor_allocation_id": CF2X_ROTOR_ALLOCATION_ID,
@@ -1672,6 +1899,9 @@ class IsaacCF2XExecutionBackend:
                     "P07 execution smoke supports one transit plus one observation per UAV"
                 )
             routes.append((fragments[0], fragments[1]))
+        route_corner_speed_mps = [
+            _route_corner_speed_mps(transit.path) for transit, _ in routes
+        ]
         agent_index_by_id = {agent_id: index for index, agent_id in enumerate(self.agent_order)}
         traffic_predecessor_index: list[int | None] = []
         traffic_reservation_delay_s: list[float] = []
@@ -1731,6 +1961,7 @@ class IsaacCF2XExecutionBackend:
         transit_waypoint_index = [1 for _ in routes]
         segment_start_s = [0.0 for _ in routes]
         segment_start_m = [tuple(fragment.path[0]) for fragment, _ in routes]
+        segment_initial_speed_mps = [0.0 for _ in routes]
         transit_release_s: list[float | None] = [None for _ in routes]
         reservation_wait_steps = [0 for _ in routes]
         reservation_max_prestart_displacement_m = [0.0 for _ in routes]
@@ -1923,10 +2154,19 @@ class IsaacCF2XExecutionBackend:
                         transit_release_s[index] = control_timestamp_s
                         segment_start_s[index] = control_timestamp_s
                         segment_start_m[index] = tuple(transit_traces[index][-1])
-                    reference = _minimum_time_line_reference(
+                        segment_initial_speed_mps[index] = 0.0
+                    terminal_segment = (
+                        transit_waypoint_index[index] + 1 >= len(transit.path)
+                    )
+                    terminal_speed_mps = (
+                        0.0 if terminal_segment else route_corner_speed_mps[index]
+                    )
+                    reference = _minimum_time_line_reference_with_boundary_speeds(
                         segment_start_m[index],
                         tuple(destination),
                         max(0.0, control_timestamp_s - segment_start_s[index]),
+                        initial_speed_mps=segment_initial_speed_mps[index],
+                        terminal_speed_mps=terminal_speed_mps,
                     )
                     reference_positions.append(reference.position_m)
                     reference_velocities.append(reference.velocity_mps)
@@ -2141,10 +2381,14 @@ class IsaacCF2XExecutionBackend:
                     waypoint = routes[index][0].path[transit_waypoint_index[index]]
                     error = math.dist(position, waypoint)
                     speed_mps = float(linear_speeds[index].item())
-                    # Candidate timing sums rest-to-rest segment durations. The executor
-                    # must not switch at an intermediate corner while retaining inbound
-                    # speed, or a physically rounded turn can leave the admitted centreline.
-                    waypoint_requires_settle = True
+                    # The route-level plan keeps moving through intermediate
+                    # corners at a geometry-bounded pass-through speed. Only the
+                    # terminal waypoint requires the calibrated settle condition.
+                    terminal_segment = (
+                        transit_waypoint_index[index] + 1
+                        >= len(routes[index][0].path)
+                    )
+                    waypoint_requires_settle = terminal_segment
                     if _waypoint_reached(
                         error_m=error,
                         speed_mps=speed_mps,
@@ -2166,10 +2410,14 @@ class IsaacCF2XExecutionBackend:
                                 ),
                             }
                         )
-                        if transit_waypoint_index[index] + 1 < len(routes[index][0].path):
+                        if not terminal_segment:
                             transit_waypoint_index[index] += 1
                             segment_start_s[index] = timestamp
                             segment_start_m[index] = position
+                            segment_initial_speed_mps[index] = min(
+                                max(speed_mps, 0.0),
+                                route_corner_speed_mps[index],
+                            )
                         else:
                             transit_end[index] = timestamp
                             observation_start[index] = timestamp
@@ -3089,13 +3337,30 @@ def _routed_guard(
             failed_reason = segment.reason or "segment_blocked"
             break
     if supplied_polyline_legal:
+        if len(path_m) > 2:
+            path_m = _shortcut_guarded_polyline(
+                scene_query,
+                clearance_oracle,
+                agent_id,
+                path_m,
+                diagnostic_sink,
+                segment_cache=segment_cache,
+            )
         # Preserve a one-leg guard's useful audit reason, notably
-        # ``stationary_hold`` for a measured safe recovery pose.
-        admitted_path = (
-            last_segment
-            if len(path_m) == 2 and last_segment is not None
-            else GuardedPath(legal=True, path_m=path_m)
-        )
+        # ``stationary_hold`` for a measured safe recovery pose.  The
+        # admitted path must remain the guarded polyline: substituting
+        # ``last_segment`` here replaces a whole shortened route with only
+        # its final leg, which would start the command far from the actual
+        # vehicle pose.  Keep the polyline and inherit the reason only.
+        if len(path_m) == 2 and last_segment is not None:
+            admitted_path = GuardedPath(
+                legal=True,
+                path_m=path_m,
+                rewritten=last_segment.rewritten,
+                reason=last_segment.reason,
+            )
+        else:
+            admitted_path = GuardedPath(legal=True, path_m=path_m)
         return _admit_trackable_path(
             admitted_path, bounds_min, bounds_max
         )
