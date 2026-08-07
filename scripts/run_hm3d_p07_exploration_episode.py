@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from aerocity_method.adapters.hm3d_baselines import (
+    _manifest_route_tube_separation_m,
     MINIMUM_MEANINGFUL_EXPLORATION_PATH_M,
     PUBLIC_ENDPOINT_ALIAS_TOLERANCE_M,
     PUBLIC_TASK_RESERVATION_ASSOCIATION_RADIUS_M,
@@ -195,7 +196,12 @@ PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M = 2.0
 PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
 PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
 PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
-PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 384
+PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 512
+# Region access routes are the long-horizon action authority. Reserve a fixed
+# slice of the path-search budget before observation standoff routes consume it,
+# so a dense near-frontier viewpoint set cannot silently erase every corridor
+# access proposal.
+PUBLIC_REGION_ACCESS_PATH_SEARCH_RESERVE_PER_DECISION = 64
 # Route prefixes and the common candidate authority use the same two-voxel
 # movement threshold.  A route that cannot clear this distance is a sensing
 # hold, never an exploration action.
@@ -1502,6 +1508,9 @@ def _candidate_role_summary(
                 "candidate_id": candidate.candidate_id,
                 "feasible": candidate.feasible,
                 "selected": candidate.manifest_hash == selected_manifest_hash,
+                "minimum_route_tube_separation_m": (
+                    _manifest_route_tube_separation_m(candidate)
+                ),
                 "moving_explorer_count": sum(role == "explore" for role in roles.values()),
                 "backtrack_count": sum(role == "backtrack" for role in roles.values()),
                 "backtrack_agent_ids": sorted(
@@ -1540,6 +1549,19 @@ def _candidate_role_summary(
             }
         )
     return rows
+
+
+def _feasible_all_active_candidate_count(
+    candidate_roles: Sequence[Mapping[str, object]],
+    *,
+    fleet_size: int,
+) -> int:
+    """Count candidates that command every agent and survive the joint guard."""
+
+    return sum(
+        bool(row.get("feasible") is True and row.get("moving_explorer_count") == fleet_size)
+        for row in candidate_roles
+    )
 
 
 def _per_agent_candidate_edge_diagnostics(
@@ -2650,10 +2672,14 @@ def _load_transit_timing_contract(
     payload = _read_object(path)
     if (
         payload.get("schema_version") != "hm3d-cf2x-transit-timing-calibration-v4"
-        or payload.get("status") != "CALIBRATION_PASS"
+        or payload.get("status")
+        not in {"CALIBRATION_PASS", "PASS_THROUGH_ANALYTICAL"}
         or not isinstance(payload.get("time_model"), dict)
     ):
-        raise ValueError("transit time-model evidence is not a passed calibration artifact")
+        raise ValueError(
+            "transit time-model evidence is not a passed calibration or "
+            "analytical pass-through artifact"
+        )
     observation_dwell_s = payload.get("observation_dwell_s")
     if (
         not isinstance(observation_dwell_s, (int, float))
@@ -2671,6 +2697,8 @@ def _load_transit_timing_contract(
     required_timing_fields = (
         "calibrated_max_segment_count",
         "uncovered_segment_reserve_s",
+        "intermediate_waypoint_requires_settle",
+        "continuous_waypoint_speed_mps",
     )
     missing_model_fields = [
         field for field in required_timing_fields if field not in timing_model_payload
@@ -2744,6 +2772,11 @@ def _normalized_p0_eligibility_contract(
             "outcome_time_tolerance_s", normalized["receipt_time_tolerance_s"]
         )
         normalized.pop("receipt_time_tolerance_s", None)
+    # The eligibility certificate authorizes the frozen reset poses and the
+    # shared candidate pool.  The selector that will rank that pool is not
+    # part of the execution contract, so the evidence recorded under the
+    # transparent frontier_3d qualification may be reused by QD strategies.
+    normalized.pop("strategy", None)
     return normalized
 
 
@@ -3749,6 +3782,9 @@ class _PublicFreeReachabilityCache:
         self._bounded_path_expanded_node_count = 0
         self._route_prefix_reuse_count = 0
         self._route_prefix_fallback_count = 0
+        self._region_access_attempt_count = 0
+        self._region_access_generated_count = 0
+        self._region_access_failure_reason_counts: Counter[str] = Counter()
 
     def _require_same_belief(self, belief: SparseVoxelBelief) -> None:
         if belief is not self._belief:
@@ -3763,6 +3799,18 @@ class _PublicFreeReachabilityCache:
         """Record a conservative fallback search for a non-chain prefix point."""
 
         self._route_prefix_fallback_count += 1
+
+    def record_region_access_generation(self) -> None:
+        """Record one emitted region-access viewpoint proposal."""
+
+        self._region_access_generated_count += 1
+
+    def record_region_access_failure(self, reason: str) -> None:
+        """Record why a long region-access attempt did not emit a viewpoint."""
+
+        if not reason:
+            raise ValueError("region-access failure reason cannot be empty")
+        self._region_access_failure_reason_counts[str(reason)] += 1
 
     def source_and_goal_share_component(
         self,
@@ -3804,11 +3852,18 @@ class _PublicFreeReachabilityCache:
             "bounded_path_expanded_node_count": self._bounded_path_expanded_node_count,
             "route_prefix_reuse_count": self._route_prefix_reuse_count,
             "route_prefix_fallback_count": self._route_prefix_fallback_count,
+            "region_access_attempt_count": self._region_access_attempt_count,
+            "region_access_generated_count": self._region_access_generated_count,
+            "region_access_failure_reason_counts": dict(
+                sorted(self._region_access_failure_reason_counts.items())
+            ),
             "claim_limit": (
                 "Decision-scoped public FREE connectivity diagnostic cache. It does not "
                 "alter bounded route search, candidate ranking, safety, reward, or execution. "
                 "A reused route-progress prefix is a prefix of an already admitted public "
-                "FREE voxel chain; fallback searches retain the previous path authority."
+                "FREE voxel chain; fallback searches retain the previous path authority. "
+                "Region-access counts are generation diagnostics only and do not admit "
+                "safety or performance claims."
             ),
         }
 
@@ -4525,11 +4580,16 @@ def _public_frontiers_from_belief(
     public_reachability_cache = reachability_cache or _PublicFreeReachabilityCache(belief)
     public_reachability_cache._require_same_belief(belief)
 
-    def path_search_budget_exhausted() -> bool:
-        return (
-            public_reachability_cache._bounded_path_search_count
-            >= PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+    def path_search_budget_exhausted(*, region_access: bool = False) -> bool:
+        # Observation standoff and route-prefix searches stop before the full
+        # decision budget so the reserved region-access search still runs.
+        limit = (
+            PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+            if region_access
+            else PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+            - PUBLIC_REGION_ACCESS_PATH_SEARCH_RESERVE_PER_DECISION
         )
+        return public_reachability_cache._bounded_path_search_count >= limit
 
     def consider_viewpoint(
         *,
@@ -4597,10 +4657,89 @@ def _public_frontiers_from_belief(
             candidates[endpoint_key] = row
 
     for cluster in clusters:
-        if path_search_budget_exhausted():
+        if path_search_budget_exhausted(region_access=True):
             break
         gain = cluster.expected_gain_m3 / maximum_gain_m3
         risk = 0.12 if abs(cluster.outward_normal[2]) > 0.5 else 0.08
+        # Route-level access alternatives commit to a farther received-free
+        # point in the current component that moves toward this frontier
+        # region. They are generated before observation standoff routes so a
+        # dense near-frontier viewpoint set cannot consume the search budget
+        # and erase every corridor access proposal. The shared static guard
+        # remains the physical admission authority for these proposals.
+        region_access_generated = 0
+        for agent_index in range(len(positions)):
+            if (
+                path_search_budget_exhausted(region_access=True)
+                or region_access_generated >= PUBLIC_REGION_ACCESS_MAX_PER_CLUSTER
+            ):
+                break
+            public_reachability_cache._bounded_path_search_count += 1
+            public_reachability_cache._region_access_attempt_count += 1
+            region_path_result = _public_component_progress_path_result(
+                belief,
+                positions[agent_index],
+                cluster.centroid_m,
+                maximum_path_length_m=maximum_step_m,
+                minimum_advance_m=PUBLIC_REGION_ACCESS_MIN_ADVANCE_M,
+            )
+            region_path = region_path_result.path_m
+            if region_path is None:
+                public_reachability_cache.record_region_access_failure(
+                    str(region_path_result.status)
+                )
+                continue
+            if region_path_result.voxel_keys is not None and any(
+                not _has_received_free_interior_support(
+                    belief,
+                    key,
+                    radius_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                    cache=received_free_support_cache,
+                )
+                for key in region_path_result.voxel_keys[1:]
+            ):
+                public_reachability_cache.record_region_access_failure(
+                    "public_free_interior_support_missing"
+                )
+                continue
+            region_length = sum(
+                math.dist(left, right)
+                for left, right in zip(region_path, region_path[1:], strict=False)
+            )
+            if region_length + 1.0e-9 < PUBLIC_REGION_ACCESS_MIN_ADVANCE_M:
+                public_reachability_cache.record_region_access_failure(
+                    "no_public_component_progress"
+                )
+                continue
+            consider_viewpoint(
+                position_m=region_path[-1],
+                information_gain=_public_route_progress_gain(
+                    cluster_gain=gain,
+                    progress_length_m=region_length,
+                    route_length_m=region_length,
+                ),
+                traversal_risk=risk,
+                route_lengths_m=tuple(
+                    region_length if index == agent_index else None
+                    for index in range(len(positions))
+                ),
+                route_paths_m=tuple(
+                    region_path if index == agent_index else None
+                    for index in range(len(positions))
+                ),
+                source_agent_index=agent_index,
+                viewpoint_kind="region_access",
+                frontier_cluster_id=cluster.frontier_id,
+                task_anchor_m=cluster.centroid_m,
+                task_normal_unit=cluster.outward_normal,
+                observation_standoff_m=None,
+            )
+            region_access_generated += 1
+            public_reachability_cache.record_region_access_generation()
+        if path_search_budget_exhausted():
+            # The observation standoff budget is exhausted, but the region-access
+            # reserve may still contain enough searches for later clusters.
+            continue
         for frontier_viewpoint in cluster.viewpoint_candidates_m:
             if path_search_budget_exhausted():
                 break
@@ -4767,70 +4906,6 @@ def _public_frontiers_from_belief(
                             task_normal_unit=cluster.outward_normal,
                             observation_standoff_m=None,
                         )
-        # Route-level access alternatives commit to a farther received-free
-        # point in the current component that moves toward this frontier
-        # region. Observation standoff points stay within 2.5 m of a frontier,
-        # so they can collapse into short micro-routes even when the public map
-        # already exposes a longer corridor. The shared static guard remains
-        # the physical admission authority for these proposals.
-        region_access_generated = 0
-        for agent_index in range(len(positions)):
-            if (
-                path_search_budget_exhausted()
-                or region_access_generated >= PUBLIC_REGION_ACCESS_MAX_PER_CLUSTER
-            ):
-                break
-            public_reachability_cache._bounded_path_search_count += 1
-            region_path_result = _public_component_progress_path_result(
-                belief,
-                positions[agent_index],
-                cluster.centroid_m,
-                maximum_path_length_m=maximum_step_m,
-                minimum_advance_m=PUBLIC_REGION_ACCESS_MIN_ADVANCE_M,
-            )
-            region_path = region_path_result.path_m
-            if region_path is None:
-                continue
-            if region_path_result.voxel_keys is not None and any(
-                not _has_received_free_interior_support(
-                    belief,
-                    key,
-                    radius_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
-                    cache=received_free_support_cache,
-                )
-                for key in region_path_result.voxel_keys[1:]
-            ):
-                continue
-            region_length = sum(
-                math.dist(left, right)
-                for left, right in zip(region_path, region_path[1:], strict=False)
-            )
-            if region_length + 1.0e-9 < PUBLIC_REGION_ACCESS_MIN_ADVANCE_M:
-                continue
-            consider_viewpoint(
-                position_m=region_path[-1],
-                information_gain=_public_route_progress_gain(
-                    cluster_gain=gain,
-                    progress_length_m=region_length,
-                    route_length_m=region_length,
-                ),
-                traversal_risk=risk,
-                route_lengths_m=tuple(
-                    region_length if index == agent_index else None
-                    for index in range(len(positions))
-                ),
-                route_paths_m=tuple(
-                    region_path if index == agent_index else None
-                    for index in range(len(positions))
-                ),
-                source_agent_index=agent_index,
-                viewpoint_kind="region_access",
-                frontier_cluster_id=cluster.frontier_id,
-                task_anchor_m=cluster.centroid_m,
-                task_normal_unit=cluster.outward_normal,
-                observation_standoff_m=None,
-            )
-            region_access_generated += 1
     if len(candidates) < len(positions):
         raise ValueError(
             "public sparse belief exposes too few reachable interior observation viewpoints: "
@@ -5979,13 +6054,20 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             raise ValueError(
                 "P0 eligibility evidence requires a full qualification with explicit start IDs"
             )
-        if args.strategy != "frontier_3d":
-            raise ValueError("P0 eligibility evidence is limited to transparent frontier_3d")
-        if qd_strategy or qd_calibration or timeout_probe:
-            raise ValueError("P0 eligibility evidence cannot enable QD or timeout probes")
-        if args.record_purpose != "engineering_smoke":
+        # The eligibility evidence certifies the frozen reset poses and the
+        # shared candidate pool, not the selector.  Restricting it to
+        # frontier_3d made QD strategies (whose intent-richness audit needs
+        # the same well-spread all-active reset) unable to use the verified
+        # starts, so they fell back to auto-selected poses that produced too
+        # few feasible candidates.  Allow the same evidence for QD calibration
+        # and engineering qualification; training collection still uses
+        # auto-selected starts for pose diversity.
+        if timeout_probe:
+            raise ValueError("P0 eligibility evidence cannot enable timeout probes")
+        if args.record_purpose not in {"engineering_smoke", "qd_calibration"}:
             raise ValueError(
-                "P0 eligibility evidence authorizes engineering qualification only, not training"
+                "P0 eligibility evidence authorizes engineering qualification or QD "
+                "calibration only, not training"
             )
     if args.p0_start_connectivity_audit:
         if (
@@ -7744,6 +7826,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     minimum_feasible_candidates=(cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
                     minimum_multi_agent_route_candidates=2,
                     include_route_extreme=not args.disable_route_extreme,
+                    require_joint_prefilter=bool(
+                        args.p0_start_eligibility_audit
+                        or args.p0_start_eligibility_evidence is not None
+                    ),
                 )
             )
         except ValueError as error:
@@ -7823,8 +7909,20 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         )
         if args.p0_start_eligibility_audit:
             candidate_roles = _candidate_role_summary(pool, selected_manifest_hash="")
+            all_agents_active_candidate_count = sum(
+                row["moving_explorer_count"] == fleet_size
+                for row in candidate_roles
+            )
+            feasible_all_agents_active_candidate_count = (
+                _feasible_all_active_candidate_count(
+                    candidate_roles,
+                    fleet_size=fleet_size,
+                )
+            )
             all_agents_active_candidate_exists = any(
-                row["moving_explorer_count"] == fleet_size for row in candidate_roles
+                row["feasible"] is True
+                and row["moving_explorer_count"] == fleet_size
+                for row in candidate_roles
             )
             audit_payload = {
                 "schema_version": "hm3d-p07-start-eligibility-audit-v1",
@@ -7858,6 +7956,21 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "decision_duration_s": decision_duration_s,
                     "effective_frontier_step_m": effective_frontier_step_m,
                     "public_frontier_count": len(public_frontiers),
+                    "public_observation_viewpoint_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "observation"
+                        for frontier in public_frontiers
+                    ),
+                    "public_route_progress_fallback_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "route_progress"
+                        for frontier in public_frontiers
+                    ),
+                    "public_region_access_count": sum(
+                        frontier.task_kind == "explore"
+                        and frontier.viewpoint_kind == "region_access"
+                        for frontier in public_frontiers
+                    ),
                     "public_candidate_pool_hash": pool_digest,
                     "clearance_oracle": clearance_oracle.to_public_dict(),
                     "wall_timing": {
@@ -7876,6 +7989,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     ),
                     "candidate_route_opportunity_catalog": candidate_route_catalog,
                     "candidate_roles": candidate_roles,
+                    "all_agents_active_candidate_count": all_agents_active_candidate_count,
+                    "feasible_all_agents_active_candidate_count": (
+                        feasible_all_agents_active_candidate_count
+                    ),
                     "all_agents_active_candidate_exists": all_agents_active_candidate_exists,
                     "joint_guard_reason_counts": dict(
                         sorted(
@@ -8706,7 +8823,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     ),
                     "candidate_route_opportunity_catalog": candidate_route_catalog,
                     "all_agents_active_candidate_exists": any(
-                        sum(
+                        candidate.feasible
+                        and sum(
                             dict(fragment.type_signature.public_features).get("assignment_role")
                             == "explore"
                             for fragment in candidate.fragments

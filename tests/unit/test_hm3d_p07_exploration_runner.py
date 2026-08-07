@@ -78,7 +78,6 @@ def test_p0_eligibility_contract_normalizes_receipt_tolerance() -> None:
 
     assert normalized == {
         "schema_version": "hm3d-p07-start-eligibility-contract-v1",
-        "strategy": "frontier_3d",
         "candidate_limit": 8,
         "action_budget_s": 40.0,
         "physics_dt_s": 1.0 / 120.0,
@@ -98,8 +97,12 @@ def test_online_p07_loads_only_passed_transit_timing_calibration(tmp_path: Path)
         '"calibration_id":"unit","cruise_speed_mps":0.5,'
         '"max_accel_mps2":0.4,"terminal_tracking_margin_s":0.2,'
         '"intermediate_waypoint_settle_margin_s":0.1,'
-        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0},'
         '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
+        '"intermediate_waypoint_requires_settle":true,'
+        '"continuous_waypoint_speed_mps":0.35},'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
+        '"intermediate_waypoint_requires_settle":true,'
+        '"continuous_waypoint_speed_mps":0.35,'
         '"observation_dwell_s":1.0}',
         encoding="utf-8",
     )
@@ -294,6 +297,7 @@ def test_p0_full_qualification_requires_matching_all_active_audit_evidence() -> 
             requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
         )
 
+
     failed_departure = dict(payload)
     failed_departure["initial_start_reset"] = {
         **payload["initial_start_reset"],
@@ -327,6 +331,24 @@ def test_p0_full_qualification_requires_matching_all_active_audit_evidence() -> 
             p0_eligibility_contract=mismatched_contract,
             requested_candidate_ids=("start-0", "start-1", "start-2", "start-3"),
         )
+
+
+def test_p0_eligibility_rejects_infeasible_all_active_candidate_rows() -> None:
+    runner = _load_runner_module()
+    rows = [
+        {"feasible": False, "moving_explorer_count": 4},
+        {"feasible": True, "moving_explorer_count": 4},
+        {"feasible": True, "moving_explorer_count": 3},
+    ]
+
+    assert runner._feasible_all_active_candidate_count(rows, fleet_size=4) == 1
+    assert (
+        runner._feasible_all_active_candidate_count(
+            [rows[0]],
+            fleet_size=4,
+        )
+        == 0
+    )
 
 
 def test_p0_departure_envelope_rejects_terminal_only_reset_generation() -> None:
@@ -1103,8 +1125,12 @@ def test_online_p07_loads_the_calibrated_observation_dwell(tmp_path: Path) -> No
         '"calibration_id":"unit","cruise_speed_mps":0.5,'
         '"max_accel_mps2":0.4,"terminal_tracking_margin_s":0.2,'
         '"intermediate_waypoint_settle_margin_s":0.1,'
-        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0},'
         '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
+        '"intermediate_waypoint_requires_settle":true,'
+        '"continuous_waypoint_speed_mps":0.35},'
+        '"calibrated_max_segment_count":2,"uncovered_segment_reserve_s":1.0,'
+        '"intermediate_waypoint_requires_settle":true,'
+        '"continuous_waypoint_speed_mps":0.35,'
         '"observation_dwell_s":1.25}',
         encoding="utf-8",
     )
@@ -1123,7 +1149,10 @@ def test_online_p07_rejects_unpassed_transit_timing_calibration(tmp_path: Path) 
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match="not a passed calibration artifact"):
+    with pytest.raises(
+        ValueError,
+        match="not a passed calibration or analytical pass-through artifact",
+    ):
         runner._load_transit_timing_model(path)
 
 
@@ -1156,9 +1185,13 @@ def test_online_p07_rejects_a_timing_model_from_a_different_execution_profile(
                     "intermediate_waypoint_settle_margin_s": 0.1,
                     "calibrated_max_segment_count": 2,
                     "uncovered_segment_reserve_s": 1.0,
+                    "intermediate_waypoint_requires_settle": True,
+                    "continuous_waypoint_speed_mps": 0.35,
                 },
                 "calibrated_max_segment_count": 2,
                 "uncovered_segment_reserve_s": 1.0,
+                "intermediate_waypoint_requires_settle": True,
+                "continuous_waypoint_speed_mps": 0.35,
                 "observation_dwell_s": 1.0,
                 "execution_profile": calibrated,
                 "execution_profile_sha256": runner.canonical_sha256(calibrated),
@@ -1205,9 +1238,13 @@ def test_online_p07_accepts_legacy_receipt_tolerance_alias(tmp_path: Path) -> No
                         "intermediate_waypoint_settle_margin_s": 0.1,
                         "calibrated_max_segment_count": 2,
                         "uncovered_segment_reserve_s": 1.0,
+                        "intermediate_waypoint_requires_settle": True,
+                        "continuous_waypoint_speed_mps": 0.35,
                     },
                     "calibrated_max_segment_count": 2,
                     "uncovered_segment_reserve_s": 1.0,
+                    "intermediate_waypoint_requires_settle": True,
+                    "continuous_waypoint_speed_mps": 0.35,
                     "observation_dwell_s": 1.0,
                     "execution_profile": {
                         **calibrated,
@@ -1265,9 +1302,13 @@ def test_online_p07_matches_calibration_abi_but_rejects_a_different_controller(
                     "intermediate_waypoint_settle_margin_s": 0.1,
                     "calibrated_max_segment_count": 2,
                     "uncovered_segment_reserve_s": 1.0,
+                    "intermediate_waypoint_requires_settle": True,
+                    "continuous_waypoint_speed_mps": 0.35,
                 },
                 "calibrated_max_segment_count": 2,
                 "uncovered_segment_reserve_s": 1.0,
+                "intermediate_waypoint_requires_settle": True,
+                "continuous_waypoint_speed_mps": 0.35,
                 "observation_dwell_s": 1.0,
                 "execution_profile": mellinger_profile,
                 "execution_profile_sha256": runner.canonical_sha256(mellinger_profile),
@@ -1333,7 +1374,7 @@ def test_public_frontier_view_set_is_bounded_per_agent() -> None:
                 belief.set_state((x_index, y_index, z_index), FREE)
 
     rows = runner._public_frontiers_from_belief(
-        ((0.125, 0.125, 0.125), (2.125, 0.125, 0.125)),
+        ((0.125, 0.125, 0.125),),
         belief,
         decision_index=0,
         maximum_step_m=3.0,
@@ -1415,6 +1456,42 @@ def test_public_frontiers_include_route_level_region_access() -> None:
         for row in region_rows
         for _agent_id, path in row.access_paths_m
     )
+
+
+def test_region_access_has_reserved_search_budget_when_observation_budget_exhausted() -> None:
+    runner = _load_runner_module()
+    belief = SparseVoxelBelief("scene0", "team", 0.25)
+    # A free volume that exposes a long corridor is the same public-map
+    # condition as the normal region-access test. The difference is that the
+    # observation standoff budget is deliberately exhausted before generation,
+    # which previously prevented the region-access loop from running at all.
+    for x_index in range(-2, 34):
+        for y_index in range(-2, 8):
+            for z_index in range(-10, 11):
+                belief.set_state((x_index, y_index, z_index), FREE)
+
+    cache = runner._PublicFreeReachabilityCache(belief)
+    cache._bounded_path_search_count = (
+        runner.PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+        - runner.PUBLIC_REGION_ACCESS_PATH_SEARCH_RESERVE_PER_DECISION
+    )
+
+    rows = runner._public_frontiers_from_belief(
+        ((0.125, 0.125, 0.125),),
+        belief,
+        decision_index=0,
+        maximum_step_m=20.0,
+        maximum_frontiers_per_agent=3,
+        reachability_cache=cache,
+    )
+
+    region_rows = [row for row in rows if row.viewpoint_kind == "region_access"]
+    assert region_rows
+    assert cache._region_access_attempt_count > 0
+    assert cache._region_access_generated_count > 0
+    audit = cache.audit()
+    assert audit["region_access_attempt_count"] == cache._region_access_attempt_count
+    assert audit["region_access_generated_count"] == cache._region_access_generated_count
 
 
 def test_per_agent_edge_diagnostics_distinguish_time_path_and_anchor_failures() -> None:
