@@ -249,6 +249,11 @@ def parse_args() -> argparse.Namespace:
         help="reuse immutable completed worker outputs and continue remaining atomic runs",
     )
     parser.add_argument(
+        "--fresh-process",
+        action="store_true",
+        help="run every worker in a fresh Isaac subprocess",
+    )
+    parser.add_argument(
         "--allow-cross-scene-process",
         action="store_true",
         help=(
@@ -305,6 +310,7 @@ def _build_manifest(
     started: float,
     final: bool,
     allow_cross_scene_process: bool,
+    isaac_process_count: int = 1,
 ) -> dict[str, Any]:
     if failed < 0:
         raise ValueError("collection failure count cannot be negative")
@@ -339,7 +345,7 @@ def _build_manifest(
             "interactions; every indexed transition remains bound to its original CF2X outcome."
         ),
         "plan_sha256": plan_sha256,
-        "isaac_process_count": 1,
+        "isaac_process_count": isaac_process_count,
         "planned_scene_ids": planned_scene_ids,
         "cross_scene_process_allowed": allow_cross_scene_process,
         "process_boundary_policy": (
@@ -371,10 +377,25 @@ def _build_manifest(
     return manifest
 
 
-def main(args: argparse.Namespace, simulation_app: Any) -> int:
-    import torch
-    from isaacsim.core.api import SimulationContext
+def _run_worker_subprocess(run: CollectionRun, device: str) -> int:
+    import subprocess
 
+    command = [sys.executable, str(ROOT / "scripts" / "run_hm3d_p07_exploration_episode.py")]
+    command += ["--headless"]
+    if "--device" not in run.runner_arguments:
+        command += ["--device", device]
+    command += list(run.runner_arguments)
+    print(
+        json.dumps(
+            {"status": "FRESH_PROCESS_RUN_STARTED", "run_id": run.run_id}, sort_keys=True
+        ),
+        flush=True,
+    )
+    result = subprocess.run(command, cwd=ROOT, check=False)
+    return result.returncode
+
+
+def main(args: argparse.Namespace, simulation_app: Any) -> int:
     worker = _load_worker_module()
     plan_path = args.plan_json.expanduser().resolve()
     manifest_output = args.manifest_output.expanduser().resolve()
@@ -386,6 +407,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     started = time.perf_counter()
     rows: list[dict[str, Any]] = []
     failed = 0
+    process_count = 0
     for run in runs:
         if run.output_path.exists():
             if not args.resume:
@@ -398,6 +420,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             summary["resumed_existing"] = True
             rows.append(summary)
             failed += int(not completed)
+            process_count = len(rows)
             write_json_atomic(
                 manifest_output,
                 _build_manifest(
@@ -408,32 +431,45 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     started=started,
                     final=False,
                     allow_cross_scene_process=bool(args.allow_cross_scene_process),
+                    isaac_process_count=process_count if args.fresh_process else 1,
                 ),
             )
             continue
-        print(
-            json.dumps(
-                {"status": "COLLECTION_RUN_STARTED", "run_id": run.run_id}, sort_keys=True
-            ),
-            flush=True,
-        )
-        worker_args = worker.parse_args(run.runner_arguments)
-        worker_args.device = args.device
         worker_exception = False
-        try:
-            exit_code = worker.main(worker_args, simulation_app)
-        except BaseException as error:
-            worker_exception = True
-            failed += 1
-            exit_code = 2
-            worker._write_failure(worker_args, error)
-            traceback.print_exc()
-        finally:
-            SimulationContext.clear_instance()
-            simulation_app.update()
-            gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+        if args.fresh_process:
+            try:
+                exit_code = _run_worker_subprocess(run, args.device)
+            except BaseException as error:
+                worker_exception = True
+                failed += 1
+                exit_code = 2
+                traceback.print_exc()
+        else:
+            import torch
+            from isaacsim.core.api import SimulationContext
+
+            print(
+                json.dumps(
+                    {"status": "COLLECTION_RUN_STARTED", "run_id": run.run_id}, sort_keys=True
+                ),
+                flush=True,
+            )
+            worker_args = worker.parse_args(run.runner_arguments)
+            worker_args.device = args.device
+            try:
+                exit_code = worker.main(worker_args, simulation_app)
+            except BaseException as error:
+                worker_exception = True
+                failed += 1
+                exit_code = 2
+                worker._write_failure(worker_args, error)
+                traceback.print_exc()
+            finally:
+                SimulationContext.clear_instance()
+                simulation_app.update()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
         validation_failed = False
         try:
             summary = _validated_worker_summary(run)
@@ -452,6 +488,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         summary["exit_code"] = exit_code
         summary["resumed_existing"] = False
         rows.append(summary)
+        process_count = len(rows)
         print(
             json.dumps(
                 {
@@ -474,6 +511,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 started=started,
                 final=False,
                 allow_cross_scene_process=bool(args.allow_cross_scene_process),
+                isaac_process_count=process_count if args.fresh_process else 1,
             ),
         )
         if exit_code != 0:
@@ -489,6 +527,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         started=started,
         final=True,
         allow_cross_scene_process=bool(args.allow_cross_scene_process),
+        isaac_process_count=process_count if args.fresh_process else 1,
     )
     write_json_atomic(manifest_output, manifest)
     print(json.dumps({"status": manifest["status"], "manifest": str(manifest_output)}))
@@ -496,9 +535,18 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
 
 
 def _entrypoint() -> int:
+    args = parse_args()
+    if args.fresh_process:
+        try:
+            exit_code = main(args, None)
+        except BaseException:
+            traceback.print_exc()
+            return 2
+        sys.stdout.flush()
+        sys.stderr.flush()
+        return exit_code
     from isaaclab.app import AppLauncher
 
-    args = parse_args()
     app = AppLauncher(args)
     try:
         exit_code = main(args, app.app)
