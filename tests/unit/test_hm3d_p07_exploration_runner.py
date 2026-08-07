@@ -556,14 +556,13 @@ def test_sub_dwell_final_budget_is_recorded_without_a_fake_outcome() -> None:
         runner._unexecuted_budget_tail_record(duration_s=1.0, observe_dwell_s=1.0)
 
 
-def test_min_executable_budget_tail_includes_settle_margin() -> None:
+def test_min_stationary_budget_tail_does_not_require_transit_settle_margin() -> None:
     runner = _load_runner_module()
-    minimum = runner._min_executable_budget_tail_s(
+    minimum = runner._min_stationary_budget_tail_s(
         observation_dwell_s=1.0,
-        terminal_tracking_margin_s=2.514558106065601,
         physics_dt_s=1.0 / 120.0,
     )
-    assert minimum == pytest.approx(3.5228914393989344)
+    assert minimum == pytest.approx(1.0 + 1.0 / 120.0)
 
 def test_episode_mobility_summary_reports_realised_speed_distance_and_height_bands() -> None:
     runner = _load_runner_module()

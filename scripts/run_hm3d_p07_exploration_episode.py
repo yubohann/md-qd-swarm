@@ -3500,14 +3500,13 @@ def _bootstrap_manifest(
     )
 
 
-def _min_executable_budget_tail_s(
+def _min_stationary_budget_tail_s(
     *,
     observation_dwell_s: float,
-    terminal_tracking_margin_s: float,
     physics_dt_s: float,
 ) -> float:
-    """Return the shortest tail window that can contain dwell plus settle margin."""
-    return observation_dwell_s + terminal_tracking_margin_s + physics_dt_s
+    """Return the shortest shared stationary tail that can contain one dwell."""
+    return observation_dwell_s + physics_dt_s
 
 
 def _budget_tail_manifest(
@@ -5766,6 +5765,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "The physical action budget, not this value, ends a normal episode."
         ),
     )
+    parser.add_argument(
+        "--rolling-decision-window-s",
+        type=float,
+        default=None,
+        help=(
+            "Optional short physical horizon for each decision. The executor remains "
+            "event-driven, but the candidate authority plans only a bounded rolling "
+            "window so short legal routes replan frequently instead of waiting on a "
+            "single long team leg. If omitted, the remaining episode budget is used."
+        ),
+    )
     parser.add_argument("--action-budget-s", type=float, default=40.0)
     parser.add_argument("--outcome-time-tolerance-s", type=float, default=0.25)
     parser.add_argument("--arrival-tolerance-m", type=float, default=0.10)
@@ -5892,6 +5902,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         or args.action_budget_s <= 0.0
         or args.physics_dt_s <= 0.0
         or args.arrival_tolerance_m <= 0.0
+        or (
+            args.rolling_decision_window_s is not None
+            and args.rolling_decision_window_s <= 0.0
+        )
         or args.outcome_time_tolerance_s < 0.0
     ):
         raise ValueError("invalid P07 online exploration budget or controller argument")
@@ -6691,7 +6705,13 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         # The executor may finish early once every active route has reached its
         # observation dwell.  The remaining episode budget is only a hard
         # physical deadline, never a fixed idle window.
-        decision_duration_s = args.action_budget_s - elapsed_s
+        decision_remaining_s = args.action_budget_s - elapsed_s
+        decision_duration_s = decision_remaining_s
+        if args.rolling_decision_window_s is not None:
+            decision_duration_s = min(
+                decision_remaining_s,
+                float(args.rolling_decision_window_s),
+            )
         reachable_path_length_m = outcome_calibrated_path_length_budget_m(
             decision_duration_s=decision_duration_s,
             observe_dwell_s=observation_dwell_s,
@@ -6728,9 +6748,8 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     "execution": None,
                 }
                 break
-            min_executable_tail_s = _min_executable_budget_tail_s(
+            min_executable_tail_s = _min_stationary_budget_tail_s(
                 observation_dwell_s=observation_dwell_s,
-                terminal_tracking_margin_s=transit_timing.terminal_tracking_margin_s,
                 physics_dt_s=args.physics_dt_s,
             )
             if tail_duration_grid_s < min_executable_tail_s:
@@ -7723,7 +7742,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     candidate_limit=args.candidate_limit,
                     joint_guard=joint_guard,
                     minimum_feasible_candidates=(cf2x.P07_MINIMUM_EXECUTABLE_CANDIDATES),
-                    minimum_multi_agent_route_candidates=1,
+                    minimum_multi_agent_route_candidates=2,
                     include_route_extreme=not args.disable_route_extreme,
                 )
             )
