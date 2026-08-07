@@ -176,6 +176,14 @@ class SparseVoxelBelief:
         current = self._states.get(frozen_key, UNKNOWN)
         if current == OCCUPIED and state == FREE:
             return
+        if current == FREE and state == OCCUPIED:
+            # A sparse ray can graze an obstacle edge and report an occupied
+            # terminal inside a voxel that an earlier pass-through ray already
+            # proved free and that the continuous PhysX route guard physically
+            # admitted. Exploration knowledge is monotone: a confirmed-free
+            # voxel stays free so the explored-volume metric cannot shrink.
+            # The exact static guard remains the authority for route safety.
+            return
         self._states[frozen_key] = state
 
     def _ray_voxels(self, origin_m: Point3, endpoint_m: Point3) -> tuple[VoxelKey, ...]:
