@@ -37,9 +37,17 @@ from aerocity_method.contracts.models import (
     PublicMethodContext,
 )
 from aerocity_method.contracts.privacy import walk_public_payload
+from aerocity_method.evaluation.hm3d_safety import (
+    TimedPolyline,
+    TimedStationary,
+    assess_route_tube_separation,
+)
 from aerocity_method.runtime.hm3d_trajectory import (
     maximum_rest_to_rest_distance_m,
     minimum_rest_to_rest_duration_s,
+)
+from aerocity_method.runtime.hm3d_team_collaboration import (
+    audit_translation_invariant_team_trajectories,
 )
 
 Point3 = tuple[float, float, float]
@@ -76,6 +84,56 @@ def _path_length_m(path_m: Sequence[Point3]) -> float:
     return sum(_distance(start, end) for start, end in zip(path[:-1], path[1:], strict=True))
 
 
+def _segment_boundary_duration_s(
+    distance_m: float,
+    *,
+    start_speed_mps: float,
+    end_speed_mps: float,
+    cruise_speed_mps: float,
+    max_accel_mps2: float,
+) -> float:
+    """Return time for one line segment with bounded endpoint speeds."""
+
+    if distance_m <= 1.0e-9:
+        return 0.0
+    start_speed = min(max(0.0, start_speed_mps), cruise_speed_mps)
+    end_speed = min(max(0.0, end_speed_mps), cruise_speed_mps)
+    if start_speed == end_speed:
+        if start_speed <= 1.0e-12:
+            return minimum_rest_to_rest_duration_s(
+                distance_m,
+                cruise_speed_mps=cruise_speed_mps,
+                max_accel_mps2=max_accel_mps2,
+            )
+        return distance_m / start_speed
+    if start_speed < end_speed:
+        acceleration_distance_m = (
+            end_speed**2 - start_speed**2
+        ) / (2.0 * max_accel_mps2)
+        if distance_m <= acceleration_distance_m:
+            peak_speed_mps = math.sqrt(
+                start_speed**2 + 2.0 * max_accel_mps2 * distance_m
+            )
+            return (peak_speed_mps - start_speed) / max_accel_mps2
+        return (
+            (end_speed - start_speed) / max_accel_mps2
+            + (distance_m - acceleration_distance_m) / end_speed
+        )
+    deceleration_distance_m = (
+        start_speed**2 - end_speed**2
+    ) / (2.0 * max_accel_mps2)
+    if distance_m <= deceleration_distance_m:
+        return minimum_rest_to_rest_duration_s(
+            distance_m,
+            cruise_speed_mps=cruise_speed_mps,
+            max_accel_mps2=max_accel_mps2,
+        )
+    return (
+        (distance_m - deceleration_distance_m) / start_speed
+        + (start_speed - end_speed) / max_accel_mps2
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ConservativeTransitTimingModel:
     """Executor-aligned timing plus outcome-validated terminal and turn margins.
@@ -100,6 +158,8 @@ class ConservativeTransitTimingModel:
     # but their unobserved controller residual must be reserved explicitly.
     calibrated_max_segment_count: int = 2
     uncovered_segment_reserve_s: float = 0.0
+    intermediate_waypoint_requires_settle: bool = True
+    continuous_waypoint_speed_mps: float = 0.35
     schema_version: str = TRANSIT_TIMING_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -136,12 +196,28 @@ class ConservativeTransitTimingModel:
             raise ValueError("calibrated_max_segment_count must be positive")
         if uncovered_reserve < 0.0:
             raise ValueError("uncovered_segment_reserve_s must be non-negative")
+        if not isinstance(self.intermediate_waypoint_requires_settle, bool):
+            raise ValueError("intermediate_waypoint_requires_settle must be boolean")
+        continuous_speed = finite_number(
+            self.continuous_waypoint_speed_mps,
+            "continuous_waypoint_speed_mps",
+        )
+        if continuous_speed <= 0.0:
+            raise ValueError("continuous_waypoint_speed_mps must be positive")
+        if continuous_speed > speed + 1.0e-9:
+            raise ValueError("continuous_waypoint_speed_mps cannot exceed cruise_speed_mps")
         object.__setattr__(self, "cruise_speed_mps", speed)
         object.__setattr__(self, "max_accel_mps2", acceleration)
         object.__setattr__(self, "terminal_tracking_margin_s", terminal_margin)
         object.__setattr__(self, "intermediate_waypoint_settle_margin_s", intermediate_margin)
         object.__setattr__(self, "calibrated_max_segment_count", calibrated_max_segments)
         object.__setattr__(self, "uncovered_segment_reserve_s", uncovered_reserve)
+        object.__setattr__(
+            self,
+            "intermediate_waypoint_requires_settle",
+            self.intermediate_waypoint_requires_settle,
+        )
+        object.__setattr__(self, "continuous_waypoint_speed_mps", continuous_speed)
 
     def motion_seconds_for_distance(self, distance_m: float) -> float:
         return minimum_rest_to_rest_duration_s(
@@ -152,6 +228,14 @@ class ConservativeTransitTimingModel:
 
     def maximum_direct_path_length_m(self, transit_duration_s: float) -> float:
         duration = finite_number(transit_duration_s, "transit_duration_s")
+        if not self.intermediate_waypoint_requires_settle:
+            speed = self.continuous_waypoint_speed_mps
+            accel_time_s = speed / self.max_accel_mps2
+            motion_duration_s = max(
+                0.0,
+                duration - self.terminal_tracking_margin_s - 2.0 * accel_time_s,
+            )
+            return speed * motion_duration_s + speed**2 / self.max_accel_mps2
         return maximum_rest_to_rest_distance_m(
             max(0.0, duration - self.terminal_tracking_margin_s),
             cruise_speed_mps=self.cruise_speed_mps,
@@ -163,6 +247,15 @@ class ConservativeTransitTimingModel:
 
         path = tuple(path_m)
         _path_length_m(path)
+        if not self.intermediate_waypoint_requires_settle:
+            if all(
+                _distance(path[0], point) <= 1.0e-9
+                for point in path[1:]
+            ):
+                # An explicit hold has no traversed segment, but the executor
+                # still converges to the terminal waypoint before observing.
+                return self.terminal_tracking_margin_s
+            return self.continuous_polyline_seconds(path)
         segment_count = len(path) - 1
         intermediate_waypoint_count = len(path) - 2
         uncovered_segment_count = max(0, segment_count - self.calibrated_max_segment_count)
@@ -176,6 +269,49 @@ class ConservativeTransitTimingModel:
             + uncovered_segment_count * self.uncovered_segment_reserve_s
         )
 
+    def continuous_polyline_seconds(self, path_m: Sequence[Point3]) -> float:
+        """Return the planned time for a route flown through intermediate corners.
+
+        The first segment accelerates from rest to the pass-through speed, all
+        intermediate segments keep that speed, and the final segment decelerates
+        to the terminal settle condition. This is the timing counterpart of the
+        executor's waypoint pass-through contract.
+        """
+
+        path = tuple(path_m)
+        if len(path) < 2:
+            raise ValueError("transit path requires at least two points")
+        segment_lengths = tuple(
+            _distance(left, right) for left, right in zip(path[:-1], path[1:], strict=True)
+        )
+        if any(length <= 0.0 for length in segment_lengths):
+            raise ValueError("transit path contains a zero-length segment")
+        pass_speed_mps = min(
+            self.continuous_waypoint_speed_mps,
+            math.sqrt(2.0 * self.max_accel_mps2 * min(segment_lengths)),
+        )
+        total_s = 0.0
+        for index, segment_length_m in enumerate(segment_lengths):
+            first = index == 0
+            final = index == len(segment_lengths) - 1
+            start_speed_mps = 0.0 if first else pass_speed_mps
+            end_speed_mps = 0.0 if final else pass_speed_mps
+            total_s += _segment_boundary_duration_s(
+                segment_length_m,
+                start_speed_mps=start_speed_mps,
+                end_speed_mps=end_speed_mps,
+                cruise_speed_mps=self.cruise_speed_mps,
+                max_accel_mps2=self.max_accel_mps2,
+            )
+        uncovered_segment_count = max(
+            0, len(segment_lengths) - self.calibrated_max_segment_count
+        )
+        return (
+            total_s
+            + self.terminal_tracking_margin_s
+            + uncovered_segment_count * self.uncovered_segment_reserve_s
+        )
+
     def to_dict(self) -> dict[str, object]:
         return {
             "schema_version": self.schema_version,
@@ -186,17 +322,31 @@ class ConservativeTransitTimingModel:
             "intermediate_waypoint_settle_margin_s": self.intermediate_waypoint_settle_margin_s,
             "calibrated_max_segment_count": self.calibrated_max_segment_count,
             "uncovered_segment_reserve_s": self.uncovered_segment_reserve_s,
+            "intermediate_waypoint_requires_settle": (
+                self.intermediate_waypoint_requires_settle
+            ),
+            "continuous_waypoint_speed_mps": self.continuous_waypoint_speed_mps,
             "formula": (
-                "sum(rest_to_rest_triangular_or_trapezoidal_segment_time) + "
-                "terminal_tracking_margin_s + intermediate_waypoint_count * "
-                "intermediate_waypoint_settle_margin_s + "
-                "max(0, segment_count - calibrated_max_segment_count) * "
-                "uncovered_segment_reserve_s"
+                (
+                    "sum(rest_to_rest_triangular_or_trapezoidal_segment_time) + "
+                    "terminal_tracking_margin_s + intermediate_waypoint_count * "
+                    "intermediate_waypoint_settle_margin_s + "
+                    "max(0, segment_count - calibrated_max_segment_count) * "
+                    "uncovered_segment_reserve_s"
+                )
+                if self.intermediate_waypoint_requires_settle
+                else (
+                    "first_acceleration + intermediate_constant_speed_segments + "
+                    "final_deceleration + terminal_tracking_margin_s + "
+                    "max(0, segment_count - calibrated_max_segment_count) * "
+                    "uncovered_segment_reserve_s"
+                )
             ),
             "executor_alignment": (
                 "shared_reference_speed_and_acceleration_limits; "
                 "uncovered-route-segment reserve is an admission margin, not a "
-                "controller command"
+                "controller command; intermediate waypoints use pass-through "
+                "speed and only the terminal waypoint settles"
             ),
         }
 
@@ -219,6 +369,12 @@ class ConservativeTransitTimingModel:
             intermediate_waypoint_settle_margin_s=payload["intermediate_waypoint_settle_margin_s"],
             calibrated_max_segment_count=payload["calibrated_max_segment_count"],
             uncovered_segment_reserve_s=payload["uncovered_segment_reserve_s"],
+            intermediate_waypoint_requires_settle=payload.get(
+                "intermediate_waypoint_requires_settle", True
+            ),
+            continuous_waypoint_speed_mps=payload.get(
+                "continuous_waypoint_speed_mps", 0.35
+            ),
             schema_version=payload.get("schema_version", ""),
         )
 
@@ -646,6 +802,134 @@ class GuardedPath:
 PathGuard = Callable[[str, tuple[Point3, ...]], GuardedPath]
 JointManifestGuard = Callable[[CandidateFragmentManifest], str | None]
 _HOLD_ASSIGNMENT = -1
+# Candidate generation must not feed a joint guard routes that are already
+# known to occupy the same physical tube. The runtime guard remains the
+# admission authority; this pre-filter only avoids spending the whole bounded
+# pool on obvious simultaneous-route collisions. It matches the physical
+# CF2X minimum separation in hm3d_cf2x_execution.
+_PUBLIC_ROUTE_TUBE_SEPARATION_M = 0.50
+
+
+def _assignment_route_tube_separation_m(
+    guarded_edges: Mapping[tuple[int, int], Any],
+    assignment: tuple[int, ...],
+    agents: Sequence[Any],
+) -> float:
+    """Return the minimum spatial tube separation of one team assignment."""
+
+    routes: list[TimedPolyline | TimedStationary] = []
+    for agent_index, frontier_index in enumerate(assignment):
+        agent = agents[agent_index]
+        path = tuple(guarded_edges[(agent_index, frontier_index)].path_m)
+        if frontier_index == _HOLD_ASSIGNMENT or len(path) < 2 or _path_length_m(path) <= 1.0e-9:
+            routes.append(
+                TimedStationary(agent.agent_id, path[0], 0.0, 1.0)
+            )
+        else:
+            routes.append(
+                TimedPolyline(agent.agent_id, path, 0.0, 1.0)
+            )
+    if len(routes) < 2:
+        return 0.0
+    return float(
+        assess_route_tube_separation(
+            routes,
+            minimum_separation_m=_PUBLIC_ROUTE_TUBE_SEPARATION_M,
+        ).minimum_route_separation_m
+    )
+
+
+def _manifest_route_tube_separation_m(
+    manifest: CandidateFragmentManifest,
+) -> float:
+    """Return the same pre-filter separation evidence from a built manifest."""
+
+    routes: list[TimedPolyline | TimedStationary] = []
+    for fragment in manifest.fragments:
+        if fragment.type_signature.fragment_type != "transit":
+            continue
+        features = dict(fragment.type_signature.public_features)
+        path = tuple(fragment.path)
+        if (
+            features.get("assignment_role") == "hold"
+            or len(path) < 2
+            or _path_length_m(path) <= 1.0e-9
+        ):
+            routes.append(TimedStationary(fragment.agent_id, path[0], 0.0, 1.0))
+        else:
+            routes.append(TimedPolyline(fragment.agent_id, path, 0.0, 1.0))
+    if len(routes) < 2:
+        return 0.0
+    return float(
+        assess_route_tube_separation(
+            routes,
+            minimum_separation_m=_PUBLIC_ROUTE_TUBE_SEPARATION_M,
+        ).minimum_route_separation_m
+    )
+
+
+def _assignment_joint_prefilter(
+    guarded_edges: Mapping[tuple[int, int], Any],
+    assignment: tuple[int, ...],
+    agents: Sequence[Any],
+) -> tuple[str | None, float, float]:
+    """Return the shared joint-guard reason that would reject this assignment.
+
+    The runtime joint guard remains the admission authority.  This pre-filter
+    only mirrors its frozen route-tube, endpoint and translated-trajectory
+    contracts so the bounded public pool does not fill its slots with
+    assignments that can never be admitted.
+    """
+
+    routes: list[TimedPolyline | TimedStationary] = []
+    paths_by_agent: dict[str, tuple[Point3, ...]] = {}
+    roles_by_agent: dict[str, str] = {}
+    endpoints: list[Point3] = []
+    active_count = 0
+    for agent_index, frontier_index in enumerate(assignment):
+        agent = agents[agent_index]
+        path = tuple(guarded_edges[(agent_index, frontier_index)].path_m)
+        hold = frontier_index == _HOLD_ASSIGNMENT or _path_length_m(path) <= 1.0e-9
+        if hold:
+            routes.append(TimedStationary(agent.agent_id, path[0], 0.0, 1.0))
+            roles_by_agent[agent.agent_id] = "hold"
+            paths_by_agent[agent.agent_id] = (path[0], path[0])
+        else:
+            active_count += 1
+            routes.append(TimedPolyline(agent.agent_id, path, 0.0, 1.0))
+            roles_by_agent[agent.agent_id] = "explore"
+            paths_by_agent[agent.agent_id] = path
+        endpoints.append(path[-1])
+    if active_count < 2:
+        return None, 0.0, 0.0
+    tube_separation = float(
+        assess_route_tube_separation(
+            routes,
+            minimum_separation_m=_PUBLIC_ROUTE_TUBE_SEPARATION_M,
+        ).minimum_route_separation_m
+    )
+    endpoint_separation = min(
+        math.dist(left, right)
+        for left_index, left in enumerate(endpoints)
+        for right in endpoints[left_index + 1 :]
+    )
+    if tube_separation + 1.0e-9 < _PUBLIC_ROUTE_TUBE_SEPARATION_M:
+        return "route_tube_separation", tube_separation, endpoint_separation
+    if (
+        endpoint_separation + 1.0e-9
+        < _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M
+    ):
+        return "planned_endpoint_separation_margin", tube_separation, endpoint_separation
+    diversity = audit_translation_invariant_team_trajectories(
+        paths_by_agent,
+        roles_by_agent=roles_by_agent,
+        scope="candidate_pool_joint_prefilter",
+    )
+    if diversity.has_translated_duplicate:
+        return "translated_explorer_trajectory_copy", tube_separation, endpoint_separation
+    return None, tube_separation, endpoint_separation
+
+
 # This remains the outcome-backed recovery and route-prefix floor. It is not
 # an eligibility threshold for ordinary observation frontiers: a short, legal
 # doorway or vertical observation can carry genuine public information gain.
@@ -1942,6 +2226,7 @@ def _feasibility_first_assignments(
     candidate_limit: int,
     include_route_extreme: bool = True,
     include_partial_route_extreme: bool = False,
+    require_joint_prefilter: bool = False,
 ) -> tuple[tuple[tuple[int, ...], ...], tuple[tuple[int, ...], ...]]:
     """Build a bounded, diverse set of assignments from individually legal edges.
 
@@ -2044,6 +2329,14 @@ def _feasibility_first_assignments(
             return
         if any(index not in choices[agent] for agent, index in enumerate(assignment)):
             return
+        if require_joint_prefilter:
+            prefilter_reason, _, _ = _assignment_joint_prefilter(
+                guarded_edges,
+                assignment,
+                state.agents,
+            )
+            if prefilter_reason is not None:
+                return
         seen.add(assignment)
         assignments.append(assignment)
 
@@ -2214,6 +2507,32 @@ def _feasibility_first_assignments(
 
     extend((), frozenset())
     if not assignments:
+        # A long receding-horizon episode can reach a decision where no
+        # non-trivial team matching survives the joint guard (e.g. agents
+        # dispersed into separate rooms with tube-conflicting routes).  A
+        # crash here would terminate the whole episode and discard every
+        # collected receipt.  Fall back to the weakest legal team action:
+        # one explorer per best legal edge with the rest holding, then a
+        # shared stationary hold.  These rows are still ranked and joint
+        # guarded like any other candidate.
+        fallback_assignments: list[tuple[int, ...]] = []
+        for agent_index, ordered in enumerate(ordered_choices):
+            non_hold = tuple(
+                index for index in ordered if index != _HOLD_ASSIGNMENT
+            )
+            if not non_hold:
+                continue
+            best = non_hold[0]
+            fallback = tuple(
+                best if index == agent_index else _HOLD_ASSIGNMENT
+                for index in range(len(state.agents))
+            )
+            if fallback not in fallback_assignments:
+                fallback_assignments.append(fallback)
+        assignments.extend(fallback_assignments[:2])
+        if not assignments:
+            assignments.append(tuple(_HOLD_ASSIGNMENT for _ in state.agents))
+    if not assignments:
         raise ValueError("public feasible-edge graph has no non-trivial team matching")
 
     route_extreme_assignments: list[tuple[int, ...]] = []
@@ -2258,6 +2577,12 @@ def _feasibility_first_assignments(
 
         if all(route_choices_by_agent):
             route_combos: list[tuple[tuple[float, ...], tuple[int, ...]]] = []
+            route_tube_separation_by_assignment: dict[
+                tuple[int, ...], float
+            ] = {}
+            joint_prefilter_reason_by_assignment: dict[
+                tuple[int, ...], str | None
+            ] = {}
             for assignment in itertools.product(*route_choices_by_agent):
                 explored = tuple(
                     frontier_index
@@ -2284,14 +2609,20 @@ def _feasibility_first_assignments(
                     )
                     for agent_index, frontier_index in enumerate(assignment)
                 )
-                minimum_endpoint_separation = (
-                    min(
-                        math.dist(left, right)
-                        for left_index, left in enumerate(endpoints)
-                        for right in endpoints[left_index + 1 :]
+                prefilter_reason, minimum_route_tube_separation, minimum_endpoint_separation = (
+                    _assignment_joint_prefilter(
+                        guarded_edges,
+                        assignment,
+                        state.agents,
                     )
                     if active_count >= 2
-                    else 0.0
+                    else (None, 0.0, 0.0)
+                )
+                route_tube_separation_by_assignment[assignment] = (
+                    minimum_route_tube_separation
+                )
+                joint_prefilter_reason_by_assignment[assignment] = (
+                    prefilter_reason
                 )
                 cluster_count = len(
                     {
@@ -2318,15 +2649,22 @@ def _feasibility_first_assignments(
                         assignment,
                     )
                 )
-            separated_combos = tuple(
+            endpoint_separated_combos = tuple(
                 row
                 for row in route_combos
-                if (
-                    row[0][2]
-                    >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
-                )
+                if row[0][2]
+                >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
             )
-            route_extreme_candidates = separated_combos or route_combos
+            joint_prefilter_separated_combos = tuple(
+                row
+                for row in route_combos
+                if joint_prefilter_reason_by_assignment[row[1]] is None
+            )
+            route_extreme_candidates = (
+                joint_prefilter_separated_combos
+                if require_joint_prefilter
+                else (endpoint_separated_combos or route_combos)
+            )
             for score, assignment in sorted(
                 route_extreme_candidates,
                 key=lambda row: row[0],
@@ -2346,13 +2684,21 @@ def _feasibility_first_assignments(
                 ):
                     if active_count >= len(state.agents):
                         continue
-                    bucket_rows = tuple(
-                        row
-                        for row in route_combos
-                        if int(row[0][1]) == active_count
-                        and row[0][2]
-                        >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
-                    )
+                    if require_joint_prefilter:
+                        bucket_rows = tuple(
+                            row
+                            for row in route_combos
+                            if int(row[0][1]) == active_count
+                            and joint_prefilter_reason_by_assignment[row[1]] is None
+                        )
+                    else:
+                        bucket_rows = tuple(
+                            row
+                            for row in route_combos
+                            if int(row[0][1]) == active_count
+                            and row[0][2]
+                            >= _PUBLIC_ROUTE_EXTREME_ENDPOINT_SEPARATION_M - 1.0e-9
+                        )
                     window_rows: list[
                         tuple[tuple[float, ...], tuple[int, ...]]
                     ] = []
@@ -2541,6 +2887,7 @@ def build_public_candidate_pool(
     minimum_feasible_candidates: int = 1,
     minimum_multi_agent_route_candidates: int = 0,
     include_route_extreme: bool = True,
+    require_joint_prefilter: bool = False,
 ) -> tuple[CandidateFragmentManifest, ...]:
     """Build the shared P07 action authority before any baseline ranks it.
 
@@ -2574,6 +2921,7 @@ def build_public_candidate_pool(
         guard,
         candidate_limit=candidate_limit,
         include_route_extreme=include_route_extreme,
+        require_joint_prefilter=require_joint_prefilter,
     )
     admitted: list[CandidateFragmentManifest] = []
     rejected: list[CandidateFragmentManifest] = []
@@ -2675,6 +3023,7 @@ def build_public_candidate_pool(
             candidate_limit=candidate_limit,
             include_route_extreme=True,
             include_partial_route_extreme=True,
+            require_joint_prefilter=require_joint_prefilter,
         )
         partial_index = len(assignments) + candidate_limit * 6
         for assignment in partial_route_assignments:
