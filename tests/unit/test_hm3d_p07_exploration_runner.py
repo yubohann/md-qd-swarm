@@ -22,10 +22,12 @@ RUNNER = Path(__file__).resolve().parents[2] / "scripts" / "run_hm3d_p07_explora
 
 def _load_runner_module():
     import importlib.util
+    import sys
 
     spec = importlib.util.spec_from_file_location("hm3d_p07_runner_test", RUNNER)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[module.__name__] = module
     spec.loader.exec_module(module)
     return module
 
@@ -2679,3 +2681,166 @@ def test_qd_archive_uses_only_publicly_new_voxels_not_a_repeat_scan() -> None:
     assert '"public_revised_free_voxel_count"' in source
     assert '"NO_NEW_PUBLIC_FREE_VOXELS"' in source
     assert '"executed": execution_complete' in source
+
+
+def test_periodic_supervision_records_ten_second_boundaries_and_cumulative_auc() -> None:
+    runner = _load_runner_module()
+    start = (
+        (0.0, 0.0, 1.0),
+        (1.0, 0.0, 1.0),
+        (2.0, 0.0, 1.0),
+        (3.0, 0.0, 1.0),
+    )
+    ledger = runner._PeriodicSupervisionLedger(
+        interval_s=10.0,
+        agent_ids=("uav0", "uav1", "uav2", "uav3"),
+        start_positions_m=start,
+        next_timestamp_s=10.0,
+    )
+    samples_10 = [
+        ExplorationMetricSample(
+            timestamp_s=0.0,
+            explored_free_volume_m3=0.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=0.0,
+        ),
+        ExplorationMetricSample(
+            timestamp_s=5.0,
+            explored_free_volume_m3=20.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=20.0,
+        ),
+        ExplorationMetricSample(
+            timestamp_s=10.0,
+            explored_free_volume_m3=30.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=30.0,
+        ),
+    ]
+    positions_10 = [(0.2, 0.0, 1.0), (1.5, 0.0, 1.0), (2.5, 0.0, 1.0), (3.5, 0.0, 1.0)]
+    ledger.emit_until(
+        elapsed_s=10.0,
+        positions_m=positions_10,
+        linear_speeds_mps=(0.1, 0.2, 0.3, 0.4),
+        samples=samples_10,
+        horizon_s=20.0,
+        total_energy_j=3.0,
+        collision_count=0,
+        separation_violation_count=0,
+        out_of_bounds_count=0,
+        static_clearance_violation_count=0,
+        executed_fragment_count=8,
+        failed_fragment_count=0,
+        decision_count=2,
+    )
+    assert [row["timestamp_s"] for row in ledger.samples] == [10.0]
+    assert math.isclose(
+        ledger.samples[-1]["explored_free_flight_volume_auc_time"], 0.0875
+    )
+    assert ledger.samples[-1]["moving_agent_count"] == 4
+
+    samples_20 = samples_10 + [
+        ExplorationMetricSample(
+            timestamp_s=20.0,
+            explored_free_volume_m3=50.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=50.0,
+        )
+    ]
+    positions_20 = [(0.2, 0.0, 1.0), (1.8, 0.0, 1.0), (2.8, 0.0, 1.0), (3.8, 0.0, 1.0)]
+    ledger.emit_until(
+        elapsed_s=20.0,
+        positions_m=positions_20,
+        linear_speeds_mps=(0.05, 0.15, 0.25, 0.35),
+        samples=samples_20,
+        horizon_s=20.0,
+        total_energy_j=6.0,
+        collision_count=0,
+        separation_violation_count=0,
+        out_of_bounds_count=0,
+        static_clearance_violation_count=0,
+        executed_fragment_count=16,
+        failed_fragment_count=0,
+        decision_count=3,
+    )
+    assert [row["timestamp_s"] for row in ledger.samples] == [10.0, 20.0]
+    assert math.isclose(
+        ledger.samples[-1]["explored_free_flight_volume_auc_time"], 0.2875
+    )
+    assert ledger.samples[-1]["decision_count_so_far"] == 3
+
+
+def test_periodic_supervision_prefers_physics_visualization_trace_timestamps() -> None:
+    runner = _load_runner_module()
+    start = (
+        (0.0, 0.0, 1.0),
+        (1.0, 0.0, 1.0),
+        (2.0, 0.0, 1.0),
+        (3.0, 0.0, 1.0),
+    )
+    ledger = runner._PeriodicSupervisionLedger(
+        interval_s=10.0,
+        agent_ids=("uav0", "uav1", "uav2", "uav3"),
+        start_positions_m=start,
+        next_timestamp_s=10.0,
+    )
+    ledger.accumulate_trace(
+        {
+            "samples": [
+                {
+                    "physics_timestamp_s": 0.0,
+                    "minimum_inter_agent_distance_m": 1.0,
+                    "agents": [
+                        {"agent_id": f"uav{index}", "position_m": list(start[index]), "linear_speed_mps": 0.0}
+                        for index in range(4)
+                    ],
+                },
+                {
+                    "physics_timestamp_s": 10.0,
+                    "minimum_inter_agent_distance_m": 1.0,
+                    "agents": [
+                        {
+                            "agent_id": f"uav{index}",
+                            "position_m": [float(index) + 0.5, 0.0, 1.5],
+                            "linear_speed_mps": 0.4 + float(index) * 0.1,
+                        }
+                        for index in range(4)
+                    ],
+                },
+            ]
+        },
+        start_s=0.0,
+    )
+    samples_10 = [
+        ExplorationMetricSample(
+            timestamp_s=0.0,
+            explored_free_volume_m3=0.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=0.0,
+        ),
+        ExplorationMetricSample(
+            timestamp_s=10.0,
+            explored_free_volume_m3=30.0,
+            true_free_volume_m3=100.0,
+            predicted_free_volume_m3=30.0,
+        ),
+    ]
+    ledger.emit_until(
+        elapsed_s=10.0,
+        positions_m=[(9.0, 9.0, 9.0) for _ in range(4)],
+        linear_speeds_mps=(0.0, 0.0, 0.0, 0.0),
+        samples=samples_10,
+        horizon_s=20.0,
+        total_energy_j=0.0,
+        collision_count=0,
+        separation_violation_count=0,
+        out_of_bounds_count=0,
+        static_clearance_violation_count=0,
+        executed_fragment_count=0,
+        failed_fragment_count=0,
+        decision_count=1,
+    )
+    row = ledger.samples[-1]
+    assert row["position_source"] == "physics_visualization_trace"
+    assert row["agents"][0]["position_m"] == [0.5, 0.0, 1.5]
+    assert math.isclose(row["agents"][3]["linear_speed_mps"], 0.7)

@@ -25,7 +25,7 @@ import traceback
 import uuid
 from collections import Counter, deque
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -5208,6 +5208,367 @@ def _metric_sample(
     )
 
 
+PERIODIC_SUPERVISION_SCHEMA_VERSION = "hm3d-p07-periodic-supervision-v2"
+
+
+@dataclass
+class _PeriodicSupervisionLedger:
+    interval_s: float
+    agent_ids: tuple[str, ...]
+    start_positions_m: tuple[tuple[float, float, float], ...]
+    next_timestamp_s: float
+    samples: list[dict[str, object]] = field(default_factory=list)
+    realised_path_by_agent: dict[str, float] = field(default_factory=dict)
+    planned_path_by_agent: dict[str, float] = field(default_factory=dict)
+    min_height_by_agent: dict[str, float] = field(default_factory=dict)
+    max_height_by_agent: dict[str, float] = field(default_factory=dict)
+    last_positions_by_agent: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    trace_samples_by_agent: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    delivered_message_count: int = 0
+    expected_message_count: int = 0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.interval_s) or self.interval_s <= 0.0:
+            raise ValueError("periodic supervision interval must be finite and positive")
+        if len(self.agent_ids) != len(self.start_positions_m):
+            raise ValueError("periodic supervision agent ids and start positions must match")
+        for agent_id, position in zip(self.agent_ids, self.start_positions_m, strict=True):
+            if len(position) != 3 or not all(math.isfinite(value) for value in position):
+                raise ValueError("periodic supervision start position must be finite 3D")
+            self.realised_path_by_agent[agent_id] = 0.0
+            self.planned_path_by_agent[agent_id] = 0.0
+            self.min_height_by_agent[agent_id] = float(position[2])
+            self.max_height_by_agent[agent_id] = float(position[2])
+            self.last_positions_by_agent[agent_id] = position
+
+    def accumulate_delivery(self, delivery: dict[str, object]) -> None:
+        counts = delivery.get("outcome_counts_after_close")
+        if isinstance(counts, dict):
+            self.delivered_message_count += int(counts.get("DELIVERED", 0))
+        self.expected_message_count += int(delivery.get("expected_recipient_outcomes", 0))
+
+    def accumulate_calibration(self, execution_calibration: dict[str, object]) -> None:
+        agents = execution_calibration.get("agents")
+        if not isinstance(agents, list):
+            raise RuntimeError("periodic supervision requires execution calibration agents")
+        for agent in agents:
+            if not isinstance(agent, dict):
+                raise RuntimeError("periodic supervision agent row is malformed")
+            agent_id = str(agent["agent_id"])
+            if agent_id not in self.realised_path_by_agent:
+                raise RuntimeError(f"periodic supervision saw unexpected agent {agent_id}")
+            self.realised_path_by_agent[agent_id] += float(agent["realized_transit_path_length_m"])
+            geometry = agent.get("route_geometry")
+            if not isinstance(geometry, dict):
+                raise RuntimeError("periodic supervision agent omits route geometry")
+            self.planned_path_by_agent[agent_id] += float(geometry["command_path_length_m"])
+            tracking = agent.get("controller_tracking_samples")
+            if not isinstance(tracking, list):
+                raise RuntimeError("periodic supervision agent omits controller tracking samples")
+            for sample in tracking:
+                if not isinstance(sample, dict):
+                    continue
+                position = sample.get("post_step_position_m")
+                if isinstance(position, (list, tuple)) and len(position) >= 3:
+                    height = float(position[2])
+                    if math.isfinite(height):
+                        self.min_height_by_agent[agent_id] = min(
+                            self.min_height_by_agent[agent_id], height
+                        )
+                        self.max_height_by_agent[agent_id] = max(
+                            self.max_height_by_agent[agent_id], height
+                        )
+
+    def accumulate_trace(
+        self,
+        trace: object,
+        *,
+        start_s: float,
+    ) -> None:
+        """Merge audit-only PhysX telemetry using episode-local timestamps."""
+
+        if not isinstance(trace, dict):
+            return
+        trace_samples = trace.get("samples")
+        if not isinstance(trace_samples, list):
+            return
+        for row in trace_samples:
+            if not isinstance(row, dict):
+                continue
+            local_timestamp_s = row.get("physics_timestamp_s")
+            agent_rows = row.get("agents")
+            if (
+                not isinstance(local_timestamp_s, (int, float))
+                or isinstance(local_timestamp_s, bool)
+                or not isinstance(agent_rows, list)
+            ):
+                continue
+            episode_timestamp_s = float(local_timestamp_s) + float(start_s)
+            minimum_separation = row.get("minimum_inter_agent_distance_m")
+            for agent_row in agent_rows:
+                if not isinstance(agent_row, dict):
+                    continue
+                agent_id = agent_row.get("agent_id")
+                position = agent_row.get("position_m")
+                if (
+                    not isinstance(agent_id, str)
+                    or agent_id not in self.realised_path_by_agent
+                    or not isinstance(position, (list, tuple))
+                    or len(position) < 3
+                ):
+                    continue
+                speed = agent_row.get("linear_speed_mps")
+                self.trace_samples_by_agent.setdefault(agent_id, []).append(
+                    {
+                        "episode_timestamp_s": episode_timestamp_s,
+                        "local_timestamp_s": float(local_timestamp_s),
+                        "position_m": [float(value) for value in position[:3]],
+                        "linear_speed_mps": (
+                            float(speed)
+                            if isinstance(speed, (int, float)) and not isinstance(speed, bool)
+                            else None
+                        ),
+                        "minimum_inter_agent_distance_m": (
+                            float(minimum_separation)
+                            if isinstance(minimum_separation, (int, float))
+                            and not isinstance(minimum_separation, bool)
+                            else None
+                        ),
+                        "reservation_waiting": bool(agent_row.get("reservation_waiting", False)),
+                        "transit_completed": bool(agent_row.get("transit_completed", False)),
+                        "failed": bool(agent_row.get("failed", False)),
+                    }
+                )
+
+    def _trace_state_at(
+        self,
+        agent_id: str,
+        timestamp_s: float,
+    ) -> dict[str, object] | None:
+        series = self.trace_samples_by_agent.get(agent_id)
+        if not series:
+            return None
+        before: dict[str, object] | None = None
+        after: dict[str, object] | None = None
+        for sample in series:
+            sample_time = float(sample["episode_timestamp_s"])
+            if sample_time <= timestamp_s + 1.0e-9:
+                before = sample
+            elif after is None:
+                after = sample
+            if after is not None and sample_time > timestamp_s:
+                break
+        if before is None:
+            before = series[0]
+        if before is None:
+            return None
+        if after is None or after is before:
+            return {
+                **before,
+                "source": "physics_visualization_trace",
+                "sample_timestamp_error_s": abs(float(before["episode_timestamp_s"]) - timestamp_s),
+            }
+        before_time = float(before["episode_timestamp_s"])
+        after_time = float(after["episode_timestamp_s"])
+        fraction = (timestamp_s - before_time) / max(after_time - before_time, 1.0e-9)
+        before_position = tuple(before["position_m"])
+        after_position = tuple(after["position_m"])
+        interpolated_position = tuple(
+            before_value + fraction * (after_value - before_value)
+            for before_value, after_value in zip(before_position, after_position, strict=True)
+        )
+        before_speed = before.get("linear_speed_mps")
+        after_speed = after.get("linear_speed_mps")
+        interpolated_speed = None
+        if isinstance(before_speed, (int, float)) and isinstance(after_speed, (int, float)):
+            interpolated_speed = float(before_speed) + fraction * (float(after_speed) - float(before_speed))
+        return {
+            **before,
+            "position_m": list(interpolated_position),
+            "linear_speed_mps": interpolated_speed,
+            "source": "physics_visualization_trace_interpolated",
+            "sample_timestamp_error_s": min(
+                abs(before_time - timestamp_s),
+                abs(after_time - timestamp_s),
+            ),
+        }
+
+    def emit_until(
+        self,
+        *,
+        elapsed_s: float,
+        positions_m: Sequence[tuple[float, float, float]],
+        linear_speeds_mps: Sequence[float],
+        samples: Sequence[ExplorationMetricSample],
+        horizon_s: float,
+        total_energy_j: float,
+        collision_count: int,
+        separation_violation_count: int,
+        out_of_bounds_count: int,
+        static_clearance_violation_count: int,
+        executed_fragment_count: int,
+        failed_fragment_count: int,
+        decision_count: int,
+    ) -> None:
+        if len(positions_m) != len(self.agent_ids) or len(linear_speeds_mps) != len(self.agent_ids):
+            raise RuntimeError("periodic supervision agent telemetry shape mismatch")
+        while self.next_timestamp_s <= elapsed_s + 1.0e-9:
+            timestamp_s = self.next_timestamp_s
+            if timestamp_s > horizon_s + 1.0e-9:
+                self.next_timestamp_s = horizon_s + self.interval_s
+                break
+            coverage, explored_volume = _interpolated_metric_at_s(samples, timestamp_s)
+            auc = _periodic_supervision_auc_at_s(samples, timestamp_s, horizon_s)
+            snapshot_positions = positions_m
+            snapshot_speeds = linear_speeds_mps
+            position_source = "decision_boundary"
+            max_trace_error_s = 0.0
+            trace_states: list[dict[str, object]] = []
+            trace_available = True
+            for agent_id in self.agent_ids:
+                state = self._trace_state_at(agent_id, timestamp_s)
+                if state is None:
+                    trace_available = False
+                    break
+                trace_states.append(state)
+                max_trace_error_s = max(
+                    max_trace_error_s,
+                    float(state.get("sample_timestamp_error_s", 0.0)),
+                )
+            if trace_available and trace_states:
+                snapshot_positions = tuple(
+                    tuple(float(value) for value in state["position_m"])
+                    for state in trace_states
+                )
+                snapshot_speeds = tuple(
+                    float(state["linear_speed_mps"])
+                    if isinstance(state.get("linear_speed_mps"), (int, float))
+                    else float(linear_speeds_mps[index])
+                    for index, state in enumerate(trace_states)
+                )
+                position_source = str(trace_states[0]["source"])
+            moving_agent_count = 0
+            agents: list[dict[str, object]] = []
+            for index, agent_id in enumerate(self.agent_ids):
+                position = snapshot_positions[index]
+                previous = self.last_positions_by_agent[agent_id]
+                displacement_m = math.dist(position, previous)
+                moving = displacement_m > 0.1
+                moving_agent_count += int(moving)
+                start = self.start_positions_m[index]
+                agents.append(
+                    {
+                        "agent_id": agent_id,
+                        "position_m": list(position),
+                        "linear_speed_mps": float(snapshot_speeds[index]),
+                        "realised_path_length_m": self.realised_path_by_agent[agent_id],
+                        "planned_path_length_m": self.planned_path_by_agent[agent_id],
+                        "displacement_since_last_snapshot_m": displacement_m,
+                        "displacement_since_start_m": math.dist(position, start),
+                        "vertical_displacement_since_start_m": float(position[2]) - float(start[2]),
+                        "min_height_m": self.min_height_by_agent[agent_id],
+                        "max_height_m": self.max_height_by_agent[agent_id],
+                        "moving_since_last_snapshot": moving,
+                        "position_source": position_source,
+                    }
+                )
+                self.last_positions_by_agent[agent_id] = tuple(position)
+            minimum_separation_m = min(
+                (
+                    math.dist(snapshot_positions[left], snapshot_positions[right])
+                    for left in range(len(snapshot_positions))
+                    for right in range(left + 1, len(snapshot_positions))
+                ),
+                default=math.inf,
+            )
+            expected = max(self.expected_message_count, 0)
+            self.samples.append(
+                {
+                    "timestamp_s": timestamp_s,
+                    "position_source": position_source,
+                    "max_position_sample_timestamp_error_s": max_trace_error_s,
+                    "coverage_fraction": coverage,
+                    "explored_free_volume_m3": explored_volume,
+                    "explored_free_flight_volume_auc_time": auc,
+                    "planned_fleet_path_length_m": sum(self.planned_path_by_agent.values()),
+                    "realised_fleet_path_length_m": sum(self.realised_path_by_agent.values()),
+                    "moving_agent_count": moving_agent_count,
+                    "minimum_inter_agent_distance_m": minimum_separation_m,
+                    "total_energy_used_j": total_energy_j,
+                    "collision_count": collision_count,
+                    "separation_violation_count": separation_violation_count,
+                    "out_of_bounds_count": out_of_bounds_count,
+                    "static_clearance_contract_violation_count": static_clearance_violation_count,
+                    "executed_fragment_count": executed_fragment_count,
+                    "failed_fragment_count": failed_fragment_count,
+                    "communication_delivery_fraction": (
+                        self.delivered_message_count / expected if expected else 0.0
+                    ),
+                    "decision_count_so_far": decision_count,
+                    "agents": agents,
+                }
+            )
+            self.next_timestamp_s += self.interval_s
+
+
+def _interpolated_metric_at_s(
+    samples: Sequence[ExplorationMetricSample],
+    timestamp_s: float,
+) -> tuple[float, float]:
+    if not samples:
+        raise RuntimeError("periodic supervision requires metric samples")
+    if timestamp_s <= samples[0].timestamp_s:
+        return samples[0].coverage_fraction, samples[0].explored_free_volume_m3
+    previous = samples[0]
+    for current in samples[1:]:
+        if current.timestamp_s >= timestamp_s:
+            if current.timestamp_s <= previous.timestamp_s:
+                raise RuntimeError("periodic supervision metric timestamps must increase")
+            fraction = (timestamp_s - previous.timestamp_s) / (
+                current.timestamp_s - previous.timestamp_s
+            )
+            coverage = previous.coverage_fraction + fraction * (
+                current.coverage_fraction - previous.coverage_fraction
+            )
+            volume = previous.explored_free_volume_m3 + fraction * (
+                current.explored_free_volume_m3 - previous.explored_free_volume_m3
+            )
+            return coverage, volume
+        previous = current
+    return previous.coverage_fraction, previous.explored_free_volume_m3
+
+
+def _periodic_supervision_auc_at_s(
+    samples: Sequence[ExplorationMetricSample],
+    timestamp_s: float,
+    horizon_s: float,
+) -> float:
+    if not samples:
+        raise RuntimeError("periodic supervision requires metric samples")
+    if samples[0].timestamp_s != 0.0:
+        raise RuntimeError("periodic supervision metric curve must start at zero")
+    area = 0.0
+    previous = samples[0]
+    for current in samples[1:]:
+        if current.timestamp_s <= previous.timestamp_s:
+            raise RuntimeError("periodic supervision metric timestamps must increase")
+        if previous.timestamp_s >= timestamp_s:
+            break
+        right = min(current.timestamp_s, timestamp_s)
+        if right > previous.timestamp_s:
+            fraction = (right - previous.timestamp_s) / (current.timestamp_s - previous.timestamp_s)
+            interpolated = previous.coverage_fraction + fraction * (
+                current.coverage_fraction - previous.coverage_fraction
+            )
+            area += 0.5 * (right - previous.timestamp_s) * (
+                previous.coverage_fraction + interpolated
+            )
+        previous = current
+    if previous.timestamp_s < timestamp_s:
+        area += (timestamp_s - previous.timestamp_s) * previous.coverage_fraction
+    return min(1.0, area / horizon_s)
+
+
 def _select(
     strategy: str,
     state: PublicSearchState,
@@ -5441,6 +5802,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "enters the controller, candidate generator, belief, safety, or reward path."
         ),
     )
+    parser.add_argument(
+        "--supervision-interval-s",
+        type=float,
+        default=None,
+        help=(
+            "Optional audit-only periodic supervision interval. Every interval records "
+            "coverage, AUC, path length, energy, safety and per-agent telemetry without "
+            "entering the controller, candidate, belief, safety, reward, QD or replay path."
+        ),
+    )
     parser.add_argument("--random-key", type=int, default=20260802)
     parser.add_argument(
         "--p0-start-candidate-ids",
@@ -5542,6 +5913,11 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         raise ValueError("visualization trace frequency must be finite and positive")
     if visualization_trace_enabled and args.record_purpose != "engineering_smoke":
         raise ValueError("visualization trace is restricted to engineering_smoke records")
+    supervision_enabled = args.supervision_interval_s is not None
+    if supervision_enabled and (
+        not math.isfinite(args.supervision_interval_s) or args.supervision_interval_s <= 0.0
+    ):
+        raise ValueError("periodic supervision interval must be finite and positive")
     if timeout_probe and (
         args.split != "train"
         or args.strategy not in {"random", "frontier_3d", "auction", "gvp_mrep_port"}
@@ -5994,6 +6370,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
     total_collision_count = 0
     total_inter_agent_separation_violation_count = 0
     total_oob_count = 0
+    total_static_clearance_contract_violation_count = 0
     total_failed_fragments = 0
     total_executed_fragments = 0
     outcome_hashes: list[str] = []
@@ -6205,6 +6582,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         bootstrap_ledger.inter_agent_separation_violation_count
     )
     total_oob_count += bootstrap_ledger.out_of_bounds_count
+    total_static_clearance_contract_violation_count += (
+        bootstrap_ledger.static_clearance_contract_violation_count
+    )
     total_failed_fragments += bootstrap_ledger.failed_fragment_count
     total_executed_fragments += bootstrap_ledger.executed_fragment_count
     outcome_hashes.extend(outcome.digest for outcome in bootstrap_ledger.outcomes)
@@ -6218,6 +6598,31 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             team_belief=team_belief,
         )
     )
+    periodic_supervision: _PeriodicSupervisionLedger | None = None
+    if supervision_enabled:
+        assert args.supervision_interval_s is not None
+        periodic_supervision = _PeriodicSupervisionLedger(
+            interval_s=float(args.supervision_interval_s),
+            agent_ids=tuple(f"uav{index}" for index in range(fleet_size)),
+            start_positions_m=tuple(tuple(float(value) for value in point) for point in starts),
+            next_timestamp_s=float(args.supervision_interval_s),
+        )
+        periodic_supervision.accumulate_delivery(bootstrap_delivery)
+        periodic_supervision.emit_until(
+            elapsed_s=elapsed_s,
+            positions_m=current_positions,
+            linear_speeds_mps=current_boundary_linear_speeds_mps,
+            samples=samples,
+            horizon_s=args.action_budget_s,
+            total_energy_j=total_energy_j,
+            collision_count=total_collision_count,
+            separation_violation_count=total_inter_agent_separation_violation_count,
+            out_of_bounds_count=total_oob_count,
+            static_clearance_violation_count=total_static_clearance_contract_violation_count,
+            executed_fragment_count=total_executed_fragments,
+            failed_fragment_count=total_failed_fragments,
+            decision_count=0,
+        )
     bootstrap = {
         "manifest_hash": bootstrap_manifest.manifest_hash,
         "public_observation_frame_count": len(bootstrap_backend.public_range_frames),
@@ -6230,6 +6635,10 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         if not isinstance(bootstrap_trace, dict):
             raise RuntimeError("CF2X bootstrap omitted the requested visualization trace")
         bootstrap["physics_visualization_trace"] = bootstrap_trace
+    else:
+        bootstrap_trace = None
+    if periodic_supervision is not None:
+        periodic_supervision.accumulate_trace(bootstrap_trace, start_s=0.0)
     bootstrap_wall_s = time.perf_counter() - bootstrap_wall_started
     bootstrap_auc_contribution = 0.0
     for previous, current in zip(samples, samples[1:], strict=False):
@@ -6420,9 +6829,42 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 tail_ledger.inter_agent_separation_violation_count
             )
             total_oob_count += tail_ledger.out_of_bounds_count
+            total_static_clearance_contract_violation_count += (
+                tail_ledger.static_clearance_contract_violation_count
+            )
             total_failed_fragments += tail_ledger.failed_fragment_count
             total_executed_fragments += tail_ledger.executed_fragment_count
             outcome_hashes.extend(outcome.digest for outcome in tail_ledger.outcomes)
+            tail_trace = tail_backend.engineering_diagnostics.get("physics_visualization_trace")
+            if periodic_supervision is not None:
+                if len(tail_backend.final_root_positions_m) == fleet_size:
+                    tail_positions = tail_backend.final_root_positions_m
+                    tail_speeds = _final_boundary_linear_speeds(
+                        tail_backend, stage_id="budget_tail"
+                    )
+                else:
+                    tail_positions = current_positions
+                    tail_speeds = current_boundary_linear_speeds_mps
+                periodic_supervision.accumulate_delivery(tail_delivery)
+                periodic_supervision.accumulate_trace(
+                    tail_trace,
+                    start_s=elapsed_s - tail_elapsed_s,
+                )
+                periodic_supervision.emit_until(
+                    elapsed_s=elapsed_s,
+                    positions_m=tail_positions,
+                    linear_speeds_mps=tail_speeds,
+                    samples=samples,
+                    horizon_s=args.action_budget_s,
+                    total_energy_j=total_energy_j,
+                    collision_count=total_collision_count,
+                    separation_violation_count=total_inter_agent_separation_violation_count,
+                    out_of_bounds_count=total_oob_count,
+                    static_clearance_violation_count=total_static_clearance_contract_violation_count,
+                    executed_fragment_count=total_executed_fragments,
+                    failed_fragment_count=total_failed_fragments,
+                    decision_count=decision_index,
+                )
             terminal_budget_tail = {
                 "manifest_hash": tail_manifest.manifest_hash,
                 "elapsed_physics_s": tail_elapsed_s,
@@ -6434,7 +6876,6 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 "execution": tail_ledger.to_public_dict(),
             }
             if visualization_trace_enabled:
-                tail_trace = tail_backend.engineering_diagnostics.get("physics_visualization_trace")
                 if not isinstance(tail_trace, dict):
                     raise RuntimeError("CF2X budget tail omitted the requested visualization trace")
                 terminal_budget_tail["physics_visualization_trace"] = tail_trace
@@ -8352,6 +8793,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             ledger.inter_agent_separation_violation_count
         )
         total_oob_count += ledger.out_of_bounds_count
+        total_static_clearance_contract_violation_count += (
+            ledger.static_clearance_contract_violation_count
+        )
         total_failed_fragments += ledger.failed_fragment_count
         total_executed_fragments += ledger.executed_fragment_count
         outcome_hashes.extend(outcome.digest for outcome in ledger.outcomes)
@@ -8367,9 +8811,47 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             backend, stage_id=decision_context.decision_id
         )
         decision_index += 1
+        if periodic_supervision is not None:
+            periodic_supervision.accumulate_delivery(delivery)
+            periodic_supervision.accumulate_calibration(execution_calibration)
+            periodic_supervision.accumulate_trace(
+                execution_calibration.get("physics_visualization_trace"),
+                start_s=round_start_s,
+            )
+            periodic_supervision.emit_until(
+                elapsed_s=elapsed_s,
+                positions_m=current_positions,
+                linear_speeds_mps=current_boundary_linear_speeds_mps,
+                samples=samples,
+                horizon_s=args.action_budget_s,
+                total_energy_j=total_energy_j,
+                collision_count=total_collision_count,
+                separation_violation_count=total_inter_agent_separation_violation_count,
+                out_of_bounds_count=total_oob_count,
+                static_clearance_violation_count=total_static_clearance_contract_violation_count,
+                executed_fragment_count=total_executed_fragments,
+                failed_fragment_count=total_failed_fragments,
+                decision_count=decision_index,
+            )
 
     if terminal_outcome != "budget_exhausted" and not decisions:
         raise RuntimeError("P07 terminal outcome has no executed decision outcome")
+    if periodic_supervision is not None:
+        periodic_supervision.emit_until(
+            elapsed_s=elapsed_s,
+            positions_m=current_positions,
+            linear_speeds_mps=current_boundary_linear_speeds_mps,
+            samples=samples,
+            horizon_s=args.action_budget_s,
+            total_energy_j=total_energy_j,
+            collision_count=total_collision_count,
+            separation_violation_count=total_inter_agent_separation_violation_count,
+            out_of_bounds_count=total_oob_count,
+            static_clearance_violation_count=total_static_clearance_contract_violation_count,
+            executed_fragment_count=total_executed_fragments,
+            failed_fragment_count=total_failed_fragments,
+            decision_count=len(decisions),
+        )
     action_budget_utilization = elapsed_s / args.action_budget_s
     if (
         terminal_outcome == "budget_exhausted"
@@ -8629,6 +9111,21 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         "action_budget_s": args.action_budget_s,
         "elapsed_physics_s": elapsed_s,
         "action_budget_utilization": action_budget_utilization,
+        "periodic_supervision": (
+            {
+                "schema_version": PERIODIC_SUPERVISION_SCHEMA_VERSION,
+                "interval_s": args.supervision_interval_s,
+                "sample_count": len(periodic_supervision.samples),
+                "samples": periodic_supervision.samples,
+                "claim_limit": (
+                    "Audit-only periodic snapshots for route continuity and budget "
+                    "supervision. They never enter selection, control, belief, safety, "
+                    "rewards, QD, or replay."
+                ),
+            }
+            if periodic_supervision is not None
+            else None
+        ),
         "terminal_outcome": terminal_outcome,
         "bootstrap": bootstrap,
         "physics_dt_s": args.physics_dt_s,
