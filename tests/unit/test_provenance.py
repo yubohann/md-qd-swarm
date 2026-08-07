@@ -87,7 +87,9 @@ def test_guard_rewrite_denies_planned_fragment(manifests, outcomes, token):
     assert denied.reason_code == "GUARD_REWRITTEN"
 
 
-def test_path_and_time_mismatch_are_denied(manifests, outcomes, token):
+def test_path_mismatch_is_denied_and_event_driven_early_finish_is_allowed(
+    manifests, outcomes, token
+):
     applied = replace(outcomes[0].applied_fragment, path=((0, 0, 1), (99, 0, 1)))
     assert (
         evaluate_provenance(
@@ -98,11 +100,25 @@ def test_path_and_time_mismatch_are_denied(manifests, outcomes, token):
         ).reason_code
         == "APPLIED_PATH_MISMATCH"
     )
+    early_applied = replace(outcomes[0].applied_fragment, planned_end=0.6)
+    decision = evaluate_provenance(
+        manifests[0].fragments[0],
+        replace(outcomes[0], actual_end=0.6, applied_fragment=early_applied),
+        token,
+        manifests[0],
+    )
+    assert decision.allowed
+
+
+def test_outcome_outside_token_window_is_denied(manifests, outcomes, token):
     assert (
         evaluate_provenance(
-            manifests[0].fragments[0], replace(outcomes[0], actual_end=1.1), token, manifests[0]
+            manifests[0].fragments[0],
+            replace(outcomes[0], actual_end=token.duration + 0.5),
+            token,
+            manifests[0],
         ).reason_code
-        == "END_TIME_MISMATCH"
+        == "TOKEN_TIME_WINDOW_MISMATCH"
     )
 
 

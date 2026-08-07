@@ -254,10 +254,19 @@ def evaluate_provenance(
         return _deny("STATIC_CLEARANCE_CONTRACT_VIOLATION", outcome.digest)
     if early_outcomes.get("inter_agent_separation_violation", 0.0) > 0.0:
         return _deny("INTER_AGENT_SEPARATION_VIOLATION", outcome.digest)
-    if abs(outcome.actual_start - planned.planned_start) > time_tolerance:
-        return _deny("START_TIME_MISMATCH", outcome.digest, planned.digest)
-    if abs(outcome.actual_end - planned.planned_end) > time_tolerance:
-        return _deny("END_TIME_MISMATCH", outcome.digest, planned.digest)
+    # Planned start/end are timing-model predictions.  Event-driven execution
+    # records the real applied window and may finish early without changing the
+    # command path, so replay eligibility is bound to the authorized token
+    # window instead of requiring the controller to match a predicted schedule.
+    # Timing-model error remains auditable through the calibrated transit
+    # contract and the recorded planned/actual durations.
+    token_window_start = token.issued_at
+    token_window_end = token.issued_at + token.duration
+    if (
+        outcome.actual_start < token_window_start - time_tolerance
+        or outcome.actual_end > token_window_end + time_tolerance
+    ):
+        return _deny("TOKEN_TIME_WINDOW_MISMATCH", outcome.digest, token.digest)
     if (
         abs(applied.planned_start - outcome.actual_start) > time_tolerance
         or abs(applied.planned_end - outcome.actual_end) > time_tolerance
