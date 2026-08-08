@@ -1,7 +1,7 @@
-# Archived Material
+# 归档说明
 
-This directory preserves pre-2026-08-02 material for traceability only.
+本目录保存 2026-08-02 之前的研究材料，以便复核决策过程和历史证据。
 
-It is not part of the active HM3D experiment. In particular, the archived per-scene semantic search route, C2 material, confirmed-recall metrics, obsolete baselines, and historical debugging notes must not be used by an active entry point or cited as a result of the target-free exploration study.
+其中的自定义目标、目标机会、confirmed-recall、C2/AeroCityBench 讨论和旧实验结论均已退出 HM3D 主实验。它们不能被当前代码、训练、评测或论文主张引用。
 
-The active documentation is limited to `../../docs/README.md` and `../../docs/HM3D无目标三维协作探索执行说明_2026-08-02.md`.
+当前唯一有效的实验说明在 `../docs/HM3D无目标三维协作探索权威计划_2026-08-02.md`。

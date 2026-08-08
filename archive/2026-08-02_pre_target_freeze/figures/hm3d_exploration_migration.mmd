@@ -1,0 +1,43 @@
+flowchart LR
+    subgraph PRIVATE["评测私有边界"]
+        MESH["HM3D 完整网格与碰撞 USD"]
+        ESDF["真值可飞空间 / ESDF"]
+        DENOM["可探索体积分母与最终评分"]
+    end
+
+    subgraph PUBLIC["方法可见闭环"]
+        SENSOR["稀疏距离或深度帧<br/>frame id + pose + timestamp"]
+        LOCAL["每机局部三维 belief"]
+        MSG["实际送达的地图增量<br/>时间戳 / 字节 / 陈旧度"]
+        SHARED["共享 belief"]
+        FRONTIER["在线三维前沿与视点"]
+        CAND["团队候选<br/>探索 / 中继 / 会合 / 返航"]
+        SELECT["共同基线或 RL / QD 选择器"]
+        TRAJ["连续时间 CF2X 轨迹"]
+        PHYSX["Isaac / PhysX 执行"]
+        RECEIPT["执行回执<br/>实际轨迹 / 覆盖增量 / 失败"]
+        UPDATE["belief / realised archive / replay 更新"]
+    end
+
+    MESH --> PHYSX
+    ESDF -.->|仅碰撞与合法性| PHYSX
+    PHYSX --> SENSOR
+    SENSOR --> LOCAL
+    LOCAL --> MSG
+    MSG --> SHARED
+    LOCAL --> SHARED
+    SHARED --> FRONTIER
+    FRONTIER --> CAND
+    CAND --> SELECT
+    SELECT --> TRAJ
+    TRAJ --> PHYSX
+    PHYSX --> RECEIPT
+    RECEIPT --> UPDATE
+    UPDATE --> LOCAL
+    RECEIPT -.->|只供评分| DENOM
+    ESDF --> DENOM
+
+    classDef private fill:#f4d7d7,stroke:#8a3030,color:#111;
+    classDef public fill:#dcebdc,stroke:#2f6b3b,color:#111;
+    class MESH,ESDF,DENOM private;
+    class SENSOR,LOCAL,MSG,SHARED,FRONTIER,CAND,SELECT,TRAJ,PHYSX,RECEIPT,UPDATE public;

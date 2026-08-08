@@ -1,0 +1,11 @@
+flowchart LR
+  A["QD-RFG-SAC<br/>selects an ActionToken"]
+  B["Trajectory generator<br/>reference position velocity yaw"]
+  C["Low-level controller<br/>tracking and safety guard"]
+  D["Motor allocation<br/>four rotor commands"]
+  E["Quadrotor physics<br/>mass inertia thrust torque contact"]
+  F["Sensors and receipts<br/>pose velocity attitude force observations"]
+  G["Next high-level observation"]
+
+  A --> B --> C --> D --> E --> F --> G --> A
+  C -. rejects or modifies unsafe commands .-> F
