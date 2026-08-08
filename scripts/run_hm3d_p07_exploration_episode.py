@@ -4907,10 +4907,84 @@ def _public_frontiers_from_belief(
                             observation_standoff_m=None,
                         )
     if len(candidates) < len(positions):
-        raise ValueError(
-            "public sparse belief exposes too few reachable interior observation viewpoints: "
-            f"observed={len(candidates)}, required={len(positions)}"
-        )
+        # A bootstrap-perturbed sparse belief can transiently expose fewer
+        # interior observation viewpoints than agents.  Hard-failing the whole
+        # episode on this transient would discard every earlier receipt and
+        # make the runtime unusable on narrow scenes.  Retry once with a
+        # doubled path-search budget before accepting a sparse-but-legal pool:
+        # the shared route guard and joint guard still admit every row.
+        if path_search_budget_exhausted():
+            retry_candidates = dict(candidates)
+            budget_limit = (
+                public_reachability_cache._bounded_path_search_count
+                + PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION
+            )
+            for cluster in clusters:
+                if public_reachability_cache._bounded_path_search_count >= budget_limit:
+                    break
+                if cluster.frontier_id in {row.frontier_cluster_id for row in retry_candidates.values()}:
+                    continue
+                for frontier_viewpoint in cluster.viewpoint_candidates_m:
+                    if public_reachability_cache._bounded_path_search_count >= budget_limit:
+                        break
+                    for observation_point in _known_free_observation_points(
+                        belief,
+                        frontier_point_m=frontier_viewpoint,
+                        outward_normal=cluster.outward_normal,
+                        minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                        received_free_support_cache=received_free_support_cache,
+                        maximum_points=PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT,
+                    ):
+                        if public_reachability_cache._bounded_path_search_count >= budget_limit:
+                            break
+                        path_results = tuple(
+                            _public_free_space_path_result(
+                                belief,
+                                position,
+                                observation_point,
+                                maximum_path_length_m=maximum_step_m,
+                                minimum_received_free_support_m=PUBLIC_ROUTE_SUPPORT_RADIUS_M,
+                                received_free_support_cache=received_free_support_cache,
+                                reachability_cache=public_reachability_cache,
+                            )
+                            for position in positions
+                        )
+                        path_rows = tuple(result.path_m for result in path_results)
+                        route_lengths = tuple(
+                            None
+                            if path is None or len(path) < 2
+                            else sum(
+                                math.dist(left, right)
+                                for left, right in zip(path, path[1:], strict=False)
+                            )
+                            for path in path_rows
+                        )
+                        if not any(length is not None for length in route_lengths):
+                            continue
+                        consider_viewpoint(
+                            position_m=observation_point,
+                            information_gain=(
+                                cluster.expected_gain_m3 / maximum_gain_m3
+                                if maximum_gain_m3 > 0.0
+                                else 0.0
+                            ),
+                            traversal_risk=0.08,
+                            route_lengths_m=route_lengths,
+                            route_paths_m=path_rows,
+                            source_agent_index=0,
+                            viewpoint_kind="observation",
+                            frontier_cluster_id=cluster.frontier_id,
+                            task_anchor_m=cluster.centroid_m,
+                            task_normal_unit=cluster.outward_normal,
+                            observation_standoff_m=math.dist(
+                                observation_point, frontier_viewpoint
+                            ),
+                        )
+            if len(candidates) < len(positions):
+                raise ValueError(
+                    "public sparse belief exposes too few reachable interior observation viewpoints: "
+                    f"observed={len(candidates)}, required={len(positions)}"
+                )
     observation_remaining = {
         key: row
         for key, row in candidates.items()
