@@ -72,10 +72,15 @@ class CollectionRun:
 
 def _load_worker_module() -> Any:
     path = ROOT / "scripts" / "run_hm3d_p07_exploration_episode.py"
-    spec = importlib.util.spec_from_file_location("hm3d_p07_persistent_worker", path)
+    module_name = "hm3d_p07_persistent_worker"
+    spec = importlib.util.spec_from_file_location(module_name, path)
     if spec is None or spec.loader is None:
         raise RuntimeError("cannot load the P07 worker module")
     module = importlib.util.module_from_spec(spec)
+    # The worker module defines @dataclass classes at module scope.  Without
+    # registering it in sys.modules first, dataclasses._is_type resolves the
+    # class module to None and raises AttributeError during exec_module.
+    sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
 
