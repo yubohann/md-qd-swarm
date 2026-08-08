@@ -7141,9 +7141,108 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         if len(public_frontiers) < fleet_size:
             # The public belief is saturated: fewer legal frontiers remain
             # than agents, so a team candidate cannot be constructed.  Finish
-            # the episode here instead of failing; the final metric sample
-            # keeps the frozen denominator and the terminal outcome remains
-            # budget_exhausted (safety contracts untouched).
+            # the episode here instead of failing.  The remaining physical
+            # budget is consumed by an honest stationary sensing tail (the
+            # same contract as the loop-top budget tail): the fleet hovers
+            # and keeps sampling, the frozen denominator and the budget-
+            # exhausted terminal outcome are preserved, and no safety
+            # contract is touched.
+            if not samples or samples[-1].timestamp_s + 1.0e-9 < elapsed_s:
+                samples.append(
+                    _metric_sample(
+                        timestamp_s=elapsed_s,
+                        component=reachable_mask,
+                        grid_origin=grid_origin,
+                        resolution_m=0.25,
+                        denominator_volume_m3=denominator_volume_m3,
+                        team_belief=team_belief,
+                    )
+                )
+            saturation_remainder_s = args.action_budget_s - elapsed_s
+            tail_duration_grid_s = (
+                math.floor(saturation_remainder_s / args.physics_dt_s)
+                * args.physics_dt_s
+            )
+            min_executable_tail_s = _min_stationary_budget_tail_s(
+                observation_dwell_s=observation_dwell_s,
+                physics_dt_s=args.physics_dt_s,
+            )
+            if tail_duration_grid_s < min_executable_tail_s:
+                terminal_budget_tail = {
+                    "manifest_hash": None,
+                    "elapsed_physics_s": 0.0,
+                    "unexecuted_remainder_s": saturation_remainder_s,
+                    "scheduled_completion_mode": "saturated_unexecuted_budget_remainder",
+                    "execution": None,
+                }
+                elapsed_s = args.action_budget_s
+                terminal_outcome = "budget_exhausted"
+                break
+            tail_context = replace(
+                root_context,
+                decision_id=f"budget_tail{decision_index}",
+                budget=(("time_remaining_s", tail_duration_grid_s),),
+            )
+            tail_manifest = _budget_tail_manifest(
+                tail_context,
+                current_positions,
+                duration_s=tail_duration_grid_s,
+                observe_dwell_s=observation_dwell_s,
+            )
+            tail_token = authorize_manifest(
+                tail_context,
+                (tail_manifest,),
+                (True,),
+                0,
+                token_id=f"p07-online-saturation-tail-token-{uuid.uuid4().hex}",
+                issued_at=0.0,
+                duration=tail_duration_grid_s,
+            )
+            tail_backend = new_backend(event_driven_action_completion=False)
+            tail_ledger = execute_hm3d_manifest(
+                tail_manifest,
+                tail_token,
+                tail_backend,
+                time_tolerance_s=args.outcome_time_tolerance_s,
+                command_path_tolerance_m=0.25,
+            )
+            tail_communication = tail_backend.engineering_diagnostics["communication"]
+            tail_delivery = tail_backend.engineering_diagnostics["message_delivery"]
+            if not isinstance(tail_communication, dict) or not isinstance(tail_delivery, dict):
+                raise RuntimeError("CF2X saturation tail omitted communication denominators")
+            tail_communication_audit = communication_contract.audit_worker_evidence(
+                tail_communication, tail_delivery
+            )
+            if tail_communication_audit["passed"] is not True:
+                raise RuntimeError(
+                    "CF2X saturation tail violates the frozen communication contract"
+                )
+            absorb_outcomes(
+                tail_backend,
+                stage_id="saturation_tail",
+                timestamp_offset_s=elapsed_s,
+                communication_audit=tail_communication_audit,
+            )
+            tail_elapsed_s = max(
+                (outcome.actual_end for outcome in tail_ledger.outcomes if outcome.executed),
+                default=0.0,
+            )
+            if (
+                tail_ledger.failed_fragment_count
+                or tail_ledger.collision_count
+                or tail_ledger.inter_agent_separation_violation_count
+                or tail_ledger.out_of_bounds_count
+                or tail_ledger.static_clearance_contract_violation_count
+                or not math.isclose(
+                    tail_elapsed_s, tail_duration_grid_s, abs_tol=args.physics_dt_s
+                )
+            ):
+                raise RuntimeError(
+                    "saturation tail did not complete safely: "
+                    f"duration_s={tail_duration_grid_s}, elapsed_s={tail_elapsed_s}, "
+                    f"failed={tail_ledger.failed_fragment_count}"
+                )
+            elapsed_s += tail_elapsed_s
             samples.append(
                 _metric_sample(
                     timestamp_s=elapsed_s,
@@ -7154,6 +7253,62 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                     team_belief=team_belief,
                 )
             )
+            round_debug.append(
+                {"communication": tail_communication, "message_delivery": tail_delivery}
+            )
+            total_energy_j += tail_ledger.total_energy_used_j
+            total_collision_count += tail_ledger.collision_count
+            total_inter_agent_separation_violation_count += (
+                tail_ledger.inter_agent_separation_violation_count
+            )
+            total_oob_count += tail_ledger.out_of_bounds_count
+            total_static_clearance_contract_violation_count += (
+                tail_ledger.static_clearance_contract_violation_count
+            )
+            total_failed_fragments += tail_ledger.failed_fragment_count
+            total_executed_fragments += tail_ledger.executed_fragment_count
+            outcome_hashes.extend(outcome.digest for outcome in tail_ledger.outcomes)
+            tail_trace = tail_backend.engineering_diagnostics.get("physics_visualization_trace")
+            if periodic_supervision is not None:
+                if len(tail_backend.final_root_positions_m) == fleet_size:
+                    tail_positions = tail_backend.final_root_positions_m
+                    tail_speeds = _final_boundary_linear_speeds(
+                        tail_backend, stage_id="saturation_tail"
+                    )
+                else:
+                    tail_positions = current_positions
+                    tail_speeds = current_boundary_linear_speeds_mps
+                periodic_supervision.accumulate_delivery(tail_delivery)
+                periodic_supervision.accumulate_trace(
+                    tail_trace, start_s=elapsed_s - tail_elapsed_s
+                )
+                periodic_supervision.emit_until(
+                    elapsed_s=elapsed_s,
+                    positions_m=tail_positions,
+                    linear_speeds_mps=tail_speeds,
+                    samples=samples,
+                    horizon_s=args.action_budget_s,
+                    total_energy_j=total_energy_j,
+                    collision_count=total_collision_count,
+                    separation_violation_count=total_inter_agent_separation_violation_count,
+                    out_of_bounds_count=total_oob_count,
+                    static_clearance_violation_count=total_static_clearance_contract_violation_count,
+                    executed_fragment_count=total_executed_fragments,
+                    failed_fragment_count=total_failed_fragments,
+                    decision_count=decision_index,
+                )
+            terminal_budget_tail = {
+                "manifest_hash": tail_manifest.manifest_hash,
+                "elapsed_physics_s": tail_elapsed_s,
+                "unexecuted_remainder_s": saturation_remainder_s - tail_duration_grid_s,
+                "executed_from_episode_s": elapsed_s - tail_elapsed_s,
+                "scheduled_completion_mode": "saturated_stationary_sensing_tail",
+                "execution": tail_ledger.to_public_dict(),
+            }
+            if visualization_trace_enabled:
+                if not isinstance(tail_trace, dict):
+                    raise RuntimeError("CF2X saturation tail omitted the visualization trace")
+                terminal_budget_tail["physics_visualization_trace"] = tail_trace
             terminal_outcome = "budget_exhausted"
             break
         predecision_task_reservation_outcomes: list[dict[str, object]] = []
