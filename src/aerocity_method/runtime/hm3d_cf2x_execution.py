@@ -757,17 +757,23 @@ def _sparse_range_sampling_phase(
     observation_completed: bool,
     failed: bool,
     reservation_waiting: bool,
+    team_awaiting: bool = False,
 ) -> Literal["transit", "dwell"] | None:
     """Return the eligible physical sensing phase for one realised CF2X tick.
 
     Sparse range sensing is available while a vehicle moves and while it
     completes its required observation dwell. A traffic reservation is neither
     motion nor observation activity, so it cannot generate repeated evidence
-    while holding position.
+    while holding position.  While the team is still awaiting a slower
+    vehicle (the synchronous hold), a completed fast vehicle keeps sampling
+    in place: the waiting time produces information instead of being idle,
+    which is the same dwell sensing contract the H15 entitlement allows.
     """
 
-    if failed or observation_completed or reservation_waiting:
+    if failed or reservation_waiting:
         return None
+    if observation_completed:
+        return "dwell" if team_awaiting else None
     if transit_completed:
         return "dwell"
     return "transit"
@@ -2454,11 +2460,16 @@ class IsaacCF2XExecutionBackend:
             # payload is a public digest so this network layer never reads task
             # truth or evaluator geometry.
             for index, position in enumerate(positions):
+                team_awaiting = not all(
+                    failed[other] or observation_end[other] is not None
+                    for other in range(len(routes))
+                )
                 sampling_phase = _sparse_range_sampling_phase(
                     transit_completed=transit_end[index] is not None,
                     observation_completed=observation_end[index] is not None,
                     failed=failed[index],
                     reservation_waiting=reservation_waiting[index],
+                    team_awaiting=team_awaiting,
                 )
                 if sampling_phase is None:
                     continue

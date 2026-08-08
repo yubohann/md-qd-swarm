@@ -657,6 +657,11 @@ class IsaacCF2XVectorizedExecutionBackend:
                         observation_completed=runtime.observation_end_s[agent_index] is not None,
                         failed=runtime.failed[agent_index],
                         reservation_waiting=False,
+                        team_awaiting=not all(
+                            runtime.failed[other]
+                            or runtime.observation_end_s[other] is not None
+                            for other in range(len(local_rows))
+                        ),
                     )
                     if sampling_phase is None:
                         continue

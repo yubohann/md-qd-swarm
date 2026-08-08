@@ -201,6 +201,14 @@ PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
 # the shared static guard and producing real outcomes.
 PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M = 2.0
 PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
+# Unexplored-potential gain for region-access / route-progress candidates.
+# Radius and weight are frozen protocol constants; the sparse sampling count
+# is deterministic (fixed seed) so the gain is reproducible.  Re-enabled only
+# together with wait-period sensing (completed vehicles keep sampling during
+# the synchronous hold); without it the gain is scene-dependent.
+PUBLIC_POTENTIAL_GAIN_RADIUS_M = 8.0
+PUBLIC_POTENTIAL_GAIN_WEIGHT = 0.02
+PUBLIC_POTENTIAL_GAIN_SAMPLES = 128
 PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
 PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
 PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 512
