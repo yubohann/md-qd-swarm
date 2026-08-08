@@ -46,6 +46,7 @@ from aerocity_method.runtime.hm3d_trajectory import (
     maximum_rest_to_rest_distance_m,
     minimum_rest_to_rest_duration_s,
 )
+from aerocity_method.runtime.hm3d_realised_qd import HM3D_CANDIDATE_INTENT_SPEC
 from aerocity_method.runtime.hm3d_team_collaboration import (
     audit_translation_invariant_team_trajectories,
 )
@@ -3008,6 +3009,56 @@ def build_public_candidate_pool(
         )
         if len(admitted) >= candidate_limit:
             break
+
+    # Intent-diversity enhancement.  The candidate-intent richness audit that
+    # QD strategies enforce rejects pools whose feasible candidates collapse
+    # onto a few planned-descriptor cells, which can happen at a constrained
+    # first decision even though more feasible assignments exist.  Evaluate the
+    # remaining feasible assignments and keep a coverage-prioritised subset:
+    # every distinct intent cell is retained with its best-quality row, and the
+    # remaining budget fills with the highest-quality rows.  This changes only
+    # which legal rows appear in the shared action authority; it cannot relax
+    # the guard, joint safety, timing or diversity contracts.
+    if joint_guard is not None:
+        cells = tuple(
+            HM3D_CANDIDATE_INTENT_SPEC.cell(tuple(candidate.planned_descriptor))
+            for candidate in admitted
+            if candidate.feasible
+        )
+        axis_bins = tuple(len({cell[axis] for cell in cells}) for axis in range(3))
+        joint_cells = len(set(cells))
+        if len(cells) >= minimum_feasible_candidates and (
+            min(axis_bins) < 2 or joint_cells < 6
+        ):
+            for assignment in primary_assignments:
+                if len(admitted) >= candidate_limit * 2:
+                    break
+                if assignment in admitted_by_assignment:
+                    continue
+                evaluate(
+                    assignment,
+                    candidate_index=assignment_indices.get(assignment, len(admitted)),
+                )
+            diverse_rows = [row for row in admitted if row.feasible]
+            if len(diverse_rows) > candidate_limit:
+                cell_of_row = {
+                    id(row): HM3D_CANDIDATE_INTENT_SPEC.cell(tuple(row.planned_descriptor))
+                    for row in diverse_rows
+                }
+                by_cell: dict[tuple[int, ...], list[CandidateFragmentManifest]] = {}
+                for row in diverse_rows:
+                    by_cell.setdefault(cell_of_row[id(row)], []).append(row)
+                keep: list[CandidateFragmentManifest] = []
+                for group in by_cell.values():
+                    group.sort(key=lambda row: (-row.quality_hint, row.manifest_hash))
+                    keep.append(group[0])
+                remaining_budget = candidate_limit - len(keep)
+                extras = sorted(
+                    (row for group in by_cell.values() for row in group[1:]),
+                    key=lambda row: (-row.quality_hint, row.manifest_hash),
+                )
+                keep.extend(extras[: max(0, remaining_budget)])
+                admitted[:] = [row for row in admitted if row in keep]
 
     if (
         joint_guard is not None

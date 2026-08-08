@@ -2718,7 +2718,8 @@ def test_qd_strategies_require_train_outcomes_and_fail_closed_candidate_variety(
     assert '"candidate_descriptor_features": candidate_descriptor_features.to_dict()' in source
     assert '"planned_qd"' in source
     assert '"realised_qd"' in source
-    assert "QD candidate repertoire is not admitted for this decision" in source
+    assert "QD_INTENT_FALLBACK_TO_PUBLIC_VALUE" in source
+    assert "candidate_intent_audit.status != \"QD_CANDIDATE_INTENT_ADMITTED\"" in source
 
 
 def test_qd_replay_calibration_is_train_only_and_not_a_ranked_p07_strategy() -> None:

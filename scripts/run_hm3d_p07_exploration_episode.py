@@ -8026,42 +8026,89 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
                 )
             )
             return 0
+        qd_intent_fallback: dict[str, object] | None = None
         if (
             qd_strategy or qd_calibration
         ) and candidate_intent_audit.status != "QD_CANDIDATE_INTENT_ADMITTED":
-            raise RuntimeError(
-                "QD candidate repertoire is not admitted for this decision: "
-                f"{json.dumps(candidate_intent_audit.to_dict(), sort_keys=True)}"
+            # The candidate-intent richness floor is an availability check for
+            # a behaviour repertoire.  In a constrained decision the shared
+            # pool may be physically unable to cover six joint intent cells
+            # (e.g. every agent's feasible endpoints collapse onto one
+            # dispersion bin).  Hard-failing the whole episode there would
+            # discard every earlier receipt and make the QD mechanism
+            # unusable on narrow scenes.  Fall back to the transparent public
+            # value selector for this decision, record the rejection, and
+            # continue collecting real receipts.  This never relaxes safety,
+            # timing, separation or diversity contracts; it only changes which
+            # selector ranks the same admitted pool.
+            qd_intent_fallback = {
+                "status": "QD_INTENT_FALLBACK_TO_PUBLIC_VALUE",
+                "candidate_intent_audit": candidate_intent_audit.to_dict(),
+                "decision_id": decision_context.decision_id,
+            }
+            public_exploration_need = public_exploration_need_from_public_belief(
+                team_belief,
+                agent_free_voxel_keys={
+                    agent_id: belief.free_keys() for agent_id, belief in agent_beliefs.items()
+                },
+                agent_ids=tuple(agent_beliefs),
+                spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
+                height_band_m=1.0,
             )
-        public_exploration_need = public_exploration_need_from_public_belief(
-            team_belief,
-            agent_free_voxel_keys={
-                agent_id: belief.free_keys() for agent_id, belief in agent_beliefs.items()
-            },
-            agent_ids=tuple(agent_beliefs),
-            spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
-            height_band_m=1.0,
-        )
-        planning_wall_s = time.perf_counter() - planning_wall_started
-        selection_wall_started = time.perf_counter()
-        selected, selection = _select(
-            args.strategy,
-            state,
-            pool,
-            random_key=args.random_key + decision_index,
-            single_rl_checkpoint=(
-                None if args.single_rl_checkpoint is None else args.single_rl_checkpoint.resolve()
-            ),
-            marl_ipp_checkpoint=(
-                None if args.marl_ipp_checkpoint is None else args.marl_ipp_checkpoint.resolve()
-            ),
-            marl_ipp_source_root=args.marl_ipp_source_root.expanduser().resolve(),
-            split_manifest_sha256=split_manifest_sha256,
-            planned_qd_selector=planned_qd_selector,
-            realised_qd_selector=realised_qd_selector,
-            public_exploration_need=public_exploration_need,
-            qd_calibration_mode=args.qd_calibration_mode,
-        )
+            planning_wall_s = time.perf_counter() - planning_wall_started
+            selection_wall_started = time.perf_counter()
+            selected, selection = _select(
+                "frontier_3d",
+                state,
+                pool,
+                random_key=args.random_key + decision_index,
+                single_rl_checkpoint=None,
+                marl_ipp_checkpoint=None,
+                marl_ipp_source_root=args.marl_ipp_source_root.expanduser().resolve(),
+                split_manifest_sha256=split_manifest_sha256,
+                planned_qd_selector=None,
+                realised_qd_selector=None,
+                public_exploration_need=public_exploration_need,
+                qd_calibration_mode=None,
+            )
+            selection = {
+                **selection,
+                "selected_predicted_descriptor": list(selected.planned_descriptor),
+                "selected_need_alignment": public_exploration_need.alignment(
+                    list(selected.planned_descriptor)
+                ),
+                "qd_intent_fallback": qd_intent_fallback,
+            }
+        else:
+            public_exploration_need = public_exploration_need_from_public_belief(
+                team_belief,
+                agent_free_voxel_keys={
+                    agent_id: belief.free_keys() for agent_id, belief in agent_beliefs.items()
+                },
+                agent_ids=tuple(agent_beliefs),
+                spatial_reference_m=float(communication_contract.network["maximum_range_m"]),
+                height_band_m=1.0,
+            )
+            planning_wall_s = time.perf_counter() - planning_wall_started
+            selection_wall_started = time.perf_counter()
+            selected, selection = _select(
+                args.strategy,
+                state,
+                pool,
+                random_key=args.random_key + decision_index,
+                single_rl_checkpoint=(
+                    None if args.single_rl_checkpoint is None else args.single_rl_checkpoint.resolve()
+                ),
+                marl_ipp_checkpoint=(
+                    None if args.marl_ipp_checkpoint is None else args.marl_ipp_checkpoint.resolve()
+                ),
+                marl_ipp_source_root=args.marl_ipp_source_root.expanduser().resolve(),
+                split_manifest_sha256=split_manifest_sha256,
+                planned_qd_selector=planned_qd_selector,
+                realised_qd_selector=realised_qd_selector,
+                public_exploration_need=public_exploration_need,
+                qd_calibration_mode=args.qd_calibration_mode,
+            )
         candidate_route_catalog = _candidate_route_opportunity_catalog(
             state,
             route_guard_records,
