@@ -1,4 +1,4 @@
-"""Async-completion (per-agent rolling) unit tests for the P07 executor."""
+﻿"""Async-completion (per-agent rolling) unit tests for the P07 executor."""
 
 from __future__ import annotations
 
@@ -50,8 +50,6 @@ def test_finalize_fragment_pair_records_transit_and_observation_provenance() -> 
         minimum_clearance_m=0.9,
         connected_at_every_tick=True,
         last_sensor_source_id="range-abc-uav0-0001",
-        transit_waypoint_index=1,
-        waypoint_transitions=[],
         rolling=True,
     )
     assert len(ledger) == 2
@@ -101,8 +99,6 @@ def test_finalize_fragment_pair_timeout_marks_transit_and_skips_observation() ->
         minimum_clearance_m=0.9,
         connected_at_every_tick=True,
         last_sensor_source_id=None,
-        transit_waypoint_index=1,
-        waypoint_transitions=[],
         rolling=True,
     )
     assert len(ledger) == 2

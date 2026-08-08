@@ -802,8 +802,6 @@ def _finalize_fragment_pair_into(
     minimum_clearance_m: float,
     connected_at_every_tick: bool,
     last_sensor_source_id: str | None,
-    transit_waypoint_index: int,
-    waypoint_transitions: list[dict[str, object]],
     rolling: bool,
 ) -> None:
     """Append the realised transit + observation samples of one fragment pair.
@@ -2615,6 +2613,20 @@ class IsaacCF2XExecutionBackend:
                                 # is finalised into the outcome ledger first,
                                 # then the per-agent execution state resets so
                                 # the next pair starts from the measured pose.
+                                # Static clearance is queried now (the batch
+                                # clearance pass runs only after the loop), and
+                                # the next segment starts from the measured
+                                # speed, not from rest.
+                                roll_trace = tuple(transit_traces[index])
+                                roll_distances = (
+                                    self.static_clearance_oracle.exact_static_distances_m(
+                                        roll_trace
+                                    )
+                                )
+                                roll_min_clearance = min(roll_distances)
+                                roll_clearance_violation = (
+                                    roll_min_clearance + 1.0e-12 < FLIGHT_CLEARANCE_M
+                                )
                                 _finalize_fragment_pair_into(
                                     sample_ledger,
                                     index=index,
@@ -2622,7 +2634,7 @@ class IsaacCF2XExecutionBackend:
                                     observe=routes[index][1],
                                     transit_completed=transit_end[index] is not None,
                                     observation_completed=True,
-                                    transit_trace=tuple(transit_traces[index]),
+                                    transit_trace=roll_trace,
                                     observation_trace=tuple(observation_traces[index]),
                                     transit_release_s=transit_release_s[index],
                                     transit_end_s=transit_end[index],
@@ -2633,18 +2645,12 @@ class IsaacCF2XExecutionBackend:
                                     collision=transit_contact[index],
                                     out_of_bounds=transit_oob[index],
                                     separation_violation=inter_agent_separation_violation[index],
-                                    static_clearance_contract_violation=bool(
-                                        static_trace_clearance_by_agent[transit.agent_id][
-                                            "static_clearance_contract_violation"
-                                        ]
-                                    ),
-                                    minimum_clearance_m=actual_trace_clearance_m[index],
+                                    static_clearance_contract_violation=roll_clearance_violation,
+                                    minimum_clearance_m=roll_min_clearance,
                                     connected_at_every_tick=(
                                         fragment_connected_at_every_telemetry_tick[index]
                                     ),
                                     last_sensor_source_id=last_sensor_source_id[index],
-                                    transit_waypoint_index=transit_waypoint_index[index],
-                                    waypoint_transitions=waypoint_transitions[index],
                                     rolling=False,
                                 )
                                 new_transit, new_observe = next_pair
@@ -2666,7 +2672,9 @@ class IsaacCF2XExecutionBackend:
                                 transit_waypoint_index[index] = 1
                                 segment_start_s[index] = timestamp
                                 segment_start_m[index] = tuple(transit_traces[index][-1])
-                                segment_initial_speed_mps[index] = 0.0
+                                segment_initial_speed_mps[index] = float(
+                                    linear_speeds[index].item()
+                                )
                                 transit_release_s[index] = timestamp
                                 waypoint_transitions[index] = []
                                 rolling_agent_decision_count[index] += 1
@@ -2839,8 +2847,6 @@ class IsaacCF2XExecutionBackend:
                 minimum_clearance_m=actual_trace_clearance_m[index],
                 connected_at_every_tick=fragment_connected_at_every_telemetry_tick[index],
                 last_sensor_source_id=last_sensor_source_id[index],
-                transit_waypoint_index=transit_waypoint_index[index],
-                waypoint_transitions=waypoint_transitions[index],
                 rolling=True,
             )
         samples.extend(sample_ledger)
