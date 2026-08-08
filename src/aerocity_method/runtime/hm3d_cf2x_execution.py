@@ -779,6 +779,133 @@ def _sparse_range_sampling_phase(
     return "transit"
 
 
+def _finalize_fragment_pair_into(
+    ledger: list[FragmentExecutionSample],
+    *,
+    index: int,
+    transit: FragmentInstance,
+    observe: FragmentInstance,
+    transit_completed: bool,
+    observation_completed: bool,
+    transit_trace: tuple[tuple[float, float, float], ...],
+    observation_trace: tuple[tuple[float, float, float], ...],
+    transit_release_s: float | None,
+    transit_end_s: float | None,
+    observation_start_s: float | None,
+    observation_end_s: float | None,
+    execution_horizon_s: float,
+    energy_j: float,
+    collision: bool,
+    out_of_bounds: bool,
+    separation_violation: bool,
+    static_clearance_contract_violation: bool,
+    minimum_clearance_m: float,
+    connected_at_every_tick: bool,
+    last_sensor_source_id: str | None,
+    transit_waypoint_index: int,
+    waypoint_transitions: list[dict[str, object]],
+    rolling: bool,
+) -> None:
+    """Append the realised transit + observation samples of one fragment pair.
+
+    Shared by the synchronous finalisation at window end and by the async
+    per-agent roll (on_agent_complete), so rolled pairs produce the exact
+    same provenance fields as synchronous pairs.  ``rolling`` only affects
+    the observation source binding: a rolled pair always has a sensor source
+    (its dwell completed inside the window).
+    """
+
+    if transit_completed or collision or out_of_bounds:
+        ledger.append(
+            FragmentExecutionSample(
+                planned_fragment_hash=transit.digest,
+                executed=True,
+                actual_start_s=transit_release_s or transit.planned_start,
+                actual_end_s=transit_end_s or execution_horizon_s,
+                command_path_m=transit.path,
+                actual_path_m=transit_trace,
+                execution_trace_hash=canonical_sha256(transit_trace),
+                collision=collision,
+                out_of_bounds=out_of_bounds,
+                inter_agent_separation_violation=separation_violation,
+                static_clearance_contract_violation=static_clearance_contract_violation,
+                minimum_clearance_m=minimum_clearance_m,
+                energy_used_j=energy_j,
+                communication_connected_at_every_telemetry_tick=connected_at_every_tick,
+            )
+        )
+    else:
+        ledger.append(
+            FragmentExecutionSample(
+                planned_fragment_hash=transit.digest,
+                executed=True,
+                actual_start_s=transit_release_s or transit.planned_start,
+                actual_end_s=execution_horizon_s,
+                command_path_m=transit.path,
+                actual_path_m=transit_trace,
+                execution_trace_hash=canonical_sha256(transit_trace),
+                static_clearance_contract_violation=static_clearance_contract_violation,
+                minimum_clearance_m=minimum_clearance_m,
+                inter_agent_separation_violation=separation_violation,
+                energy_used_j=energy_j,
+                communication_connected_at_every_telemetry_tick=connected_at_every_tick,
+                failure_reason="transit_timeout",
+            )
+        )
+    observation_trace_tuple = tuple(observation_trace)
+    if observation_completed or collision or out_of_bounds:
+        source_id = last_sensor_source_id
+        source_id, source_episode_id, source_agent_id = _observation_source_identity(
+            source_id,
+            episode_id=observe.episode_id,
+            agent_id=observe.agent_id,
+        )
+        observation_verified = observation_completed and source_id is not None
+        ledger.append(
+            FragmentExecutionSample(
+                planned_fragment_hash=observe.digest,
+                executed=True,
+                actual_start_s=observation_start_s or observe.planned_start,
+                actual_end_s=observation_end_s or execution_horizon_s,
+                command_path_m=observe.path,
+                actual_path_m=observation_trace_tuple or (observe.path[0],),
+                execution_trace_hash=canonical_sha256(observation_trace_tuple),
+                collision=collision,
+                out_of_bounds=out_of_bounds,
+                inter_agent_separation_violation=separation_violation,
+                static_clearance_contract_violation=static_clearance_contract_violation,
+                minimum_clearance_m=minimum_clearance_m,
+                energy_used_j=0.0,
+                communication_connected_at_every_telemetry_tick=connected_at_every_tick,
+                source_observation_id=source_id,
+                source_observation_episode_id=source_episode_id,
+                source_observation_agent_id=source_agent_id,
+                range_ok=observation_verified,
+                fov_ok=observation_verified,
+                los_ok=observation_verified,
+                orientation_ok=observation_verified,
+                dwell_ok=observation_verified,
+                failure_reason=_observation_failure_reason(
+                    completed=observation_completed,
+                    collided=collision,
+                    out_of_bounds=out_of_bounds,
+                    source_id=source_id,
+                ),
+            )
+        )
+    else:
+        ledger.append(
+            FragmentExecutionSample(
+                planned_fragment_hash=observe.digest,
+                executed=False,
+                actual_start_s=execution_horizon_s,
+                actual_end_s=execution_horizon_s,
+                execution_trace_hash=canonical_sha256(observation_trace_tuple),
+                failure_reason="observation_not_reached",
+            )
+        )
+
+
 class CandidateHeadroomError(ValueError):
     """Fail closed with evaluator-only counts for candidate-pool diagnosis.
 
@@ -1811,6 +1938,16 @@ class IsaacCF2XExecutionBackend:
     minimum_observation_dwell_s: float = 1.0
     event_driven_action_completion: bool = True
     controller_id: str = CF2X_DEFAULT_CONTROLLER_ID
+    # Optional per-agent rolling continuation: when a vehicle finishes its
+    # transit+observe pair inside the physical execution window, this
+    # callback is invoked with (agent_id, timestamp_s).  It returns the next
+    # (transit, observe) fragment pair or None to wait.  The vehicle then
+    # keeps flying the next pair in the same simulation window, so fast
+    # vehicles never idle behind a slow one (async completion).  When None,
+    # the executor behaves exactly as before (synchronous team completion).
+    on_agent_complete: (
+        Callable[[str, float], tuple[FragmentInstance, FragmentInstance] | None] | None
+    ) = None
     # This observer is deliberately opt-in and audit-only.  It records already
     # realised root states after PhysX steps; it never supplies data to the
     # controller, planner, public belief, safety guard, or reward path.
@@ -1983,6 +2120,8 @@ class IsaacCF2XExecutionBackend:
         maximum_contact_force_n = [0.0 for _ in routes]
         maximum_linear_speed_mps = [0.0 for _ in routes]
         maximum_linear_acceleration_mps2 = [0.0 for _ in routes]
+        rolling_agent_decision_count = [0 for _ in routes]
+        sample_ledger: list[FragmentExecutionSample] = []
         controller_tracking_samples: list[list[dict[str, object]]] = [[] for _ in routes]
         controller_tracking_sample_interval_s = 1.0 / CONTROLLER_TRACKING_TELEMETRY_HZ
         next_controller_tracking_sample_s = 0.0
@@ -2455,6 +2594,79 @@ class IsaacCF2XExecutionBackend:
                     )
                     if observation_complete:
                         observation_end[index] = timestamp
+                        if (
+                            self.on_agent_complete is not None
+                            and not failed[index]
+                            and not transit_contact[index]
+                            and not transit_oob[index]
+                            and not observation_contact[index]
+                            and not observation_oob[index]
+                            and not inter_agent_separation_violation[index]
+                        ):
+                            next_pair = self.on_agent_complete(
+                                routes[index][1].agent_id, timestamp
+                            )
+                            if next_pair is not None:
+                                # Roll this vehicle onto its next pair inside
+                                # the same physical window.  The finished pair
+                                # is finalised into the outcome ledger first,
+                                # then the per-agent execution state resets so
+                                # the next pair starts from the measured pose.
+                                _finalize_fragment_pair_into(
+                                    sample_ledger,
+                                    index=index,
+                                    transit=routes[index][0],
+                                    observe=routes[index][1],
+                                    transit_completed=transit_end[index] is not None,
+                                    observation_completed=True,
+                                    transit_trace=tuple(transit_traces[index]),
+                                    observation_trace=tuple(observation_traces[index]),
+                                    transit_release_s=transit_release_s[index],
+                                    transit_end_s=transit_end[index],
+                                    observation_start_s=observation_start[index],
+                                    observation_end_s=observation_end[index],
+                                    execution_horizon_s=execution_horizon_s,
+                                    energy_j=energy[index],
+                                    collision=transit_contact[index],
+                                    out_of_bounds=transit_oob[index],
+                                    separation_violation=inter_agent_separation_violation[index],
+                                    static_clearance_contract_violation=bool(
+                                        static_trace_clearance_by_agent[transit.agent_id][
+                                            "static_clearance_contract_violation"
+                                        ]
+                                    ),
+                                    minimum_clearance_m=actual_trace_clearance_m[index],
+                                    connected_at_every_tick=(
+                                        fragment_connected_at_every_telemetry_tick[index]
+                                    ),
+                                    last_sensor_source_id=last_sensor_source_id[index],
+                                    transit_waypoint_index=transit_waypoint_index[index],
+                                    waypoint_transitions=waypoint_transitions[index],
+                                    rolling=False,
+                                )
+                                new_transit, new_observe = next_pair
+                                routes[index] = (new_transit, new_observe)
+                                route_corner_speed_mps[index] = _route_corner_speed_mps(
+                                    new_transit.path
+                                )
+                                transit_traces[index] = [tuple(transit_traces[index][-1])]
+                                observation_traces[index] = []
+                                energy[index] = 0.0
+                                fragment_connected_at_every_telemetry_tick[index] = True
+                                transit_end[index] = None
+                                observation_start[index] = None
+                                observation_end[index] = None
+                                transit_contact[index] = False
+                                transit_oob[index] = False
+                                observation_contact[index] = False
+                                observation_oob[index] = False
+                                transit_waypoint_index[index] = 1
+                                segment_start_s[index] = timestamp
+                                segment_start_m[index] = tuple(transit_traces[index][-1])
+                                segment_initial_speed_mps[index] = 0.0
+                                transit_release_s[index] = timestamp
+                                waypoint_transitions[index] = []
+                                rolling_agent_decision_count[index] += 1
             # Sparse range is a real (non-rendering) public sensor profile.
             # The evaluator retains source-bound pose outcomes; the shared-map
             # payload is a public digest so this network layer never reads task
@@ -2598,125 +2810,37 @@ class IsaacCF2XExecutionBackend:
         }
         samples: list[FragmentExecutionSample] = []
         for index, (transit, observe) in enumerate(routes):
-            transit_completed = transit_end[index] is not None
-            transit_trace = tuple(transit_traces[index])
-            if transit_completed or transit_contact[index] or transit_oob[index]:
-                samples.append(
-                    FragmentExecutionSample(
-                        planned_fragment_hash=transit.digest,
-                        executed=True,
-                        actual_start_s=transit_release_s[index] or transit.planned_start,
-                        actual_end_s=transit_end[index] or execution_horizon_s,
-                        command_path_m=transit.path,
-                        actual_path_m=transit_trace,
-                        execution_trace_hash=canonical_sha256(transit_trace),
-                        collision=transit_contact[index],
-                        out_of_bounds=transit_oob[index],
-                        inter_agent_separation_violation=inter_agent_separation_violation[index],
-                        static_clearance_contract_violation=bool(
-                            static_trace_clearance_by_agent[transit.agent_id][
-                                "static_clearance_contract_violation"
-                            ]
-                        ),
-                        minimum_clearance_m=actual_trace_clearance_m[index],
-                        energy_used_j=energy[index],
-                        communication_connected_at_every_telemetry_tick=(
-                            fragment_connected_at_every_telemetry_tick[index]
-                        ),
-                    )
-                )
-            else:
-                # The vehicle has flown this partial trace.  It is a real
-                # attempted action with safety/energy evidence, not an absent
-                # command.  The explicit timeout outcome makes provenance
-                # fail closed, so it cannot become OGFR/replay supervision.
-                samples.append(
-                    FragmentExecutionSample(
-                        planned_fragment_hash=transit.digest,
-                        executed=True,
-                        actual_start_s=transit_release_s[index] or transit.planned_start,
-                        actual_end_s=execution_horizon_s,
-                        command_path_m=transit.path,
-                        actual_path_m=transit_trace,
-                        execution_trace_hash=canonical_sha256(transit_trace),
-                        static_clearance_contract_violation=bool(
-                            static_trace_clearance_by_agent[transit.agent_id][
-                                "static_clearance_contract_violation"
-                            ]
-                        ),
-                        minimum_clearance_m=actual_trace_clearance_m[index],
-                        inter_agent_separation_violation=inter_agent_separation_violation[index],
-                        energy_used_j=energy[index],
-                        communication_connected_at_every_telemetry_tick=(
-                            fragment_connected_at_every_telemetry_tick[index]
-                        ),
-                        failure_reason="transit_timeout",
-                    )
-                )
-            observation_completed = observation_end[index] is not None
-            observation_trace = tuple(observation_traces[index])
-            if observation_completed or observation_contact[index] or observation_oob[index]:
-                source_id = last_sensor_source_id[index]
-                source_id, source_episode_id, source_agent_id = _observation_source_identity(
-                    source_id,
-                    episode_id=observe.episode_id,
-                    agent_id=observe.agent_id,
-                )
-                observation_verified = (
-                    observation_completed
-                    and source_id is not None
-                    and not observation_contact[index]
-                    and not observation_oob[index]
-                )
-                samples.append(
-                    FragmentExecutionSample(
-                        planned_fragment_hash=observe.digest,
-                        executed=True,
-                        actual_start_s=observation_start[index] or observe.planned_start,
-                        actual_end_s=observation_end[index] or execution_horizon_s,
-                        command_path_m=observe.path,
-                        actual_path_m=observation_trace or (observe.path[0],),
-                        execution_trace_hash=canonical_sha256(observation_trace),
-                        collision=observation_contact[index],
-                        out_of_bounds=observation_oob[index],
-                        inter_agent_separation_violation=inter_agent_separation_violation[index],
-                        static_clearance_contract_violation=bool(
-                            static_trace_clearance_by_agent[transit.agent_id][
-                                "static_clearance_contract_violation"
-                            ]
-                        ),
-                        minimum_clearance_m=actual_trace_clearance_m[index],
-                        energy_used_j=0.0,
-                        communication_connected_at_every_telemetry_tick=(
-                            fragment_connected_at_every_telemetry_tick[index]
-                        ),
-                        source_observation_id=source_id,
-                        source_observation_episode_id=source_episode_id,
-                        source_observation_agent_id=source_agent_id,
-                        range_ok=observation_verified,
-                        fov_ok=observation_verified,
-                        los_ok=observation_verified,
-                        orientation_ok=observation_verified,
-                        dwell_ok=observation_verified,
-                        failure_reason=_observation_failure_reason(
-                            completed=observation_completed,
-                            collided=observation_contact[index],
-                            out_of_bounds=observation_oob[index],
-                            source_id=source_id,
-                        ),
-                    )
-                )
-            else:
-                samples.append(
-                    FragmentExecutionSample(
-                        planned_fragment_hash=observe.digest,
-                        executed=False,
-                        actual_start_s=execution_horizon_s,
-                        actual_end_s=execution_horizon_s,
-                        execution_trace_hash=canonical_sha256(observation_trace),
-                        failure_reason="observation_not_reached",
-                    )
-                )
+            _finalize_fragment_pair_into(
+                samples,
+                index=index,
+                transit=transit,
+                observe=observe,
+                transit_completed=transit_end[index] is not None,
+                observation_completed=observation_end[index] is not None,
+                transit_trace=tuple(transit_traces[index]),
+                observation_trace=tuple(observation_traces[index]),
+                transit_release_s=transit_release_s[index],
+                transit_end_s=transit_end[index],
+                observation_start_s=observation_start[index],
+                observation_end_s=observation_end[index],
+                execution_horizon_s=execution_horizon_s,
+                energy_j=energy[index],
+                collision=transit_contact[index] or observation_contact[index],
+                out_of_bounds=transit_oob[index] or observation_oob[index],
+                separation_violation=inter_agent_separation_violation[index],
+                static_clearance_contract_violation=bool(
+                    static_trace_clearance_by_agent[transit.agent_id][
+                        "static_clearance_contract_violation"
+                    ]
+                ),
+                minimum_clearance_m=actual_trace_clearance_m[index],
+                connected_at_every_tick=fragment_connected_at_every_telemetry_tick[index],
+                last_sensor_source_id=last_sensor_source_id[index],
+                transit_waypoint_index=transit_waypoint_index[index],
+                waypoint_transitions=waypoint_transitions[index],
+                rolling=True,
+            )
+        samples.extend(sample_ledger)
         # The task has synchronous team decisions.  Sensor frames still arrive
         # at 10 Hz, but each UAV transmits one source-bound map delta only after
         # completing its decision fragment.  This avoids treating every ray as
