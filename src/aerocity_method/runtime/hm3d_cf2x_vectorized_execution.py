@@ -43,7 +43,6 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _euler_xyz_from_quaternion_wxyz,
     _first_static_scene_hit,
     _minimum_observation_dwell_completed,
-    _minimum_time_line_reference,
     _minimum_time_line_reference_with_boundary_speeds,
     _observation_failure_reason,
     _observation_source_identity,
@@ -55,10 +54,7 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _waypoint_reached,
     _yaw_from_delta,
 )
-from aerocity_method.runtime.range_sensing import (
-    DENSE_26_RAY_PATTERN,
-    LEGACY_SIX_AXIS_PATTERN,
-)
+from aerocity_method.runtime.range_sensing import DENSE_26_RAY_PATTERN
 from aerocity_method.runtime.range_sensing import (
     resolve_public_range_directions,
 )

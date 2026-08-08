@@ -1198,7 +1198,6 @@ def _task_reservation_features(
             ),
         ),
     )
-    compatible = matched and heading_alignment >= 0.0
     switch_cost = PUBLIC_TASK_RESERVATION_SWITCH_MARGIN_GAIN * (
         (1.0 - heading_alignment) / 2.0
         + (0.0 if matched else 1.0)
@@ -2551,7 +2550,6 @@ def _feasibility_first_assignments(
         raise ValueError("public feasible-edge graph has no non-trivial team matching")
 
     route_extreme_assignments: list[tuple[int, ...]] = []
-    longest_route_assignment: tuple[int, ...] | None = None
     partial_route_extreme_assignments: list[tuple[int, ...]] = []
     if include_route_extreme:
         # Search the same individually guarded edge graph with a bounded
@@ -2615,14 +2613,6 @@ def _feasibility_first_assignments(
                 active_count = sum(
                     frontier_index != _HOLD_ASSIGNMENT
                     for frontier_index in assignment
-                )
-                endpoints = tuple(
-                    (
-                        guarded_edges[(agent_index, _HOLD_ASSIGNMENT)].path_m[-1]
-                        if frontier_index == _HOLD_ASSIGNMENT
-                        else guarded_edges[(agent_index, frontier_index)].path_m[-1]
-                    )
-                    for agent_index, frontier_index in enumerate(assignment)
                 )
                 prefilter_reason, minimum_route_tube_separation, minimum_endpoint_separation = (
                     _assignment_joint_prefilter(
@@ -2770,8 +2760,6 @@ def _feasibility_first_assignments(
                 for assignment in route_extreme_assignments
                 if assignment in assignments
             ]
-            if route_extreme_assignments:
-                longest_route_assignment = route_extreme_assignments[0]
 
     def assignment_metrics(assignment: tuple[int, ...]) -> tuple[float, ...]:
         paths = tuple(

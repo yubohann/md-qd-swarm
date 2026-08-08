@@ -52,10 +52,7 @@ from aerocity_method.runtime.hm3d_belief import (
     PublicRangeObservationFrameOutcome,
     PublicRangeRayOutcome,
 )
-from aerocity_method.runtime.range_sensing import (
-    DENSE_26_RAY_PATTERN,
-    LEGACY_SIX_AXIS_PATTERN,
-)
+from aerocity_method.runtime.range_sensing import DENSE_26_RAY_PATTERN
 from aerocity_method.runtime.range_sensing import (
     resolve_public_range_directions,
 )
@@ -1085,7 +1082,6 @@ class _EvaluatorStaticClearance:
         self, points: tuple[tuple[float, float, float], ...]
     ) -> tuple[float, ...]:
         import numpy as np
-        import trimesh
 
         # Do not narrow this critical section to only `closest_point`: concurrent
         # cache misses can otherwise build/read the shared native rtree and race
@@ -1172,6 +1168,7 @@ class _EvaluatorStaticClearance:
         margin = float(_EvaluatorStaticClearance._LOCAL_MESH_MARGIN_M)
         face_counts: list[int] = []
         face_ids: list[int] = []
+        expanded_points: list[Any] = []
         for point in points:
             bounds = (
                 *(float(value - margin) for value in point),
@@ -1243,7 +1240,6 @@ class _EvaluatorStaticClearance:
         )
         face_counts: list[int] = []
         face_ids: list[int] = []
-        expanded_points: list[tuple[float, float, float]] = []
         for point in points:
             point_cell = tuple(
                 int(math.floor(float(value) / cell_m)) for value in point
