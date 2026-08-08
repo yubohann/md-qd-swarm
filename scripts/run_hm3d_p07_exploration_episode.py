@@ -201,12 +201,6 @@ PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
 # the shared static guard and producing real outcomes.
 PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M = 2.0
 PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
-# Unexplored-potential gain for region-access / route-progress candidates.
-# Radius and weight are frozen protocol constants; the sparse sampling count
-# is deterministic (fixed seed) so the gain is reproducible.
-PUBLIC_POTENTIAL_GAIN_RADIUS_M = 8.0
-PUBLIC_POTENTIAL_GAIN_WEIGHT = 0.05
-PUBLIC_POTENTIAL_GAIN_SAMPLES = 128
 PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
 PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
 PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 512
@@ -4779,11 +4773,6 @@ def _public_frontiers_from_belief(
                     cluster_gain=gain,
                     progress_length_m=region_length,
                     route_length_m=region_length,
-                )
-                + _unexplored_potential_gain(
-                    belief,
-                    region_path[-1],
-                    radius_m=PUBLIC_POTENTIAL_GAIN_RADIUS_M,
                 ),
                 traversal_risk=risk,
                 route_lengths_m=tuple(
