@@ -1086,6 +1086,7 @@ def test_public_frontier_selection_uses_interior_viewpoints_and_public_free_path
     source = RUNNER.read_text(encoding="utf-8")
 
     assert "FRONTIER_OBSERVATION_STANDOFF_M = 1.5" in source
+    assert "FRONTIER_OBSERVATION_STANDOFF_VARIANTS_M = (1.5, 2.0, 2.5)" in source
     assert "def _known_free_observation_points(" in source
     assert "def _public_free_space_path(" in source
     assert 'reason="no_public_free_path"' in source

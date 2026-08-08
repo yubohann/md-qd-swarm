@@ -1,0 +1,28 @@
+{
+  "schema_version": "hm3d-p07-persistent-collection-plan-v1",
+  "claim_limit": "Controller-qualification smoke only. This immutable development run uses the same scene, reset, strategy, physical budget and candidate contract as the Mellinger qualification; it supplies a current v6 execution reference and is neither a method result nor training data.",
+  "runs": [
+    {
+      "run_id": "controller-qualification-00626-train-v6-current-seed20260805",
+      "runner_arguments": [
+        "--scene-id", "00626-XiJhRLvpKpX",
+        "--split", "train",
+        "--collision-usd", "E:\\asset\\hm3d_collision_00626\\hm3d_collision_scene_twosided_20260802.usd",
+        "--start-reset-json", "E:\\asset\\hm3d_baseline_candidate_audit_20260804\\p07_start_resets_00626_seed20260803.json",
+        "--flight-space-audit", "E:\\asset\\hm3d_collision_00626\\flight_space_esdf_audit_twosided_20260802.json",
+        "--p03-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P03_flight_space_3d.json",
+        "--p04-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P04_public_observation_contract.json",
+        "--p05-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P05_scene_split_freeze.json",
+        "--p06-artifact", "E:\\asset\\hm3d_h15_formal_camera_free_20260802\\P06_sensor_contract.json",
+        "--transit-time-model-json", "E:\\asset\\hm3d_cf2x_turn_timing_20260805\\transit_timing_v6_turn_aware_v4_20260805.json",
+        "--output", "E:\\asset\\hm3d_cf2x_controller_qualification_20260805\\00626_frontier3d_event_driven_v6_current_p07_v1_seed20260805.json",
+        "--strategy", "frontier_3d",
+        "--candidate-limit", "8",
+        "--max-decision-count", "128",
+        "--action-budget-s", "40",
+        "--controller-id", "isaac-so3-feedback-v6",
+        "--random-key", "20260805"
+      ]
+    }
+  ]
+}

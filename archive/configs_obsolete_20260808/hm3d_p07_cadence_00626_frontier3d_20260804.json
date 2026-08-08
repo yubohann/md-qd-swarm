@@ -1,0 +1,26 @@
+{
+  "schema_version": "hm3d-p07-persistent-collection-plan-v1",
+  "runs": [
+    {
+      "run_id": "00626-frontier3d-kinematic-v2-d5-seed20260831",
+      "runner_arguments": [
+        "--scene-id", "00626-XiJhRLvpKpX",
+        "--split", "train",
+        "--collision-usd", "E:\\asset\\hm3d_collision_00626\\hm3d_collision_scene_twosided_20260802.usd",
+        "--start-reset-json", "E:\\asset\\hm3d_baseline_candidate_audit_20260804\\p07_start_resets_00626_seed20260803.json",
+        "--flight-space-audit", "E:\\asset\\hm3d_collision_00626\\flight_space_esdf_audit_twosided_20260802.json",
+        "--p03-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P03_flight_space_3d.json",
+        "--p04-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P04_public_observation_contract.json",
+        "--p05-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P05_scene_split_freeze.json",
+        "--p06-artifact", "E:\\asset\\hm3d_h15_formal_camera_free_20260802\\P06_sensor_contract.json",
+        "--transit-time-model-json", "E:\\asset\\hm3d_decision_density_20260804\\transit_timing_four_cf2x_so3_guarded_v5_kinematic_v2.json",
+        "--output", "E:\\asset\\hm3d_decision_density_20260804\\00626_frontier3d_kinematic_v2_d5_seed20260831.json",
+        "--strategy", "frontier_3d",
+        "--candidate-limit", "8",
+        "--decision-count", "5",
+        "--action-budget-s", "40",
+        "--random-key", "20260831"
+      ]
+    }
+  ]
+}

@@ -52,7 +52,10 @@ from aerocity_method.runtime.hm3d_belief import (
     PublicRangeObservationFrameOutcome,
     PublicRangeRayOutcome,
 )
-from aerocity_method.runtime.range_sensing import LEGACY_SIX_AXIS_PATTERN
+from aerocity_method.runtime.range_sensing import (
+    DENSE_26_RAY_PATTERN,
+    LEGACY_SIX_AXIS_PATTERN,
+)
 from aerocity_method.runtime.range_sensing import (
     resolve_public_range_directions,
 )
@@ -1795,7 +1798,7 @@ class IsaacCF2XExecutionBackend:
     communication_update_hz: float = 10.0
     sparse_range_update_hz: float = 10.0
     sparse_range_directions: tuple[tuple[float, float, float], ...] = field(
-        default_factory=lambda: resolve_public_range_directions(LEGACY_SIX_AXIS_PATTERN)
+        default_factory=lambda: resolve_public_range_directions(DENSE_26_RAY_PATTERN)
     )
     sparse_range_max_m: float = 20.0
     communication_message_ttl_s: float = 0.5

@@ -1,0 +1,28 @@
+{
+  "schema_version": "hm3d-p07-persistent-collection-plan-v1",
+  "claim_limit": "P0 timing-contract regression only. This immutable development run uses the v4 terminal-plus-turn outcome calibration on the frozen 00626 reset and shared v6 CF2X executor. It is neither training data nor a formal method result.",
+  "runs": [
+    {
+      "run_id": "p0-00626-train-frontier3d-v6-turn-aware-seed20260805",
+      "runner_arguments": [
+        "--scene-id", "00626-XiJhRLvpKpX",
+        "--split", "train",
+        "--collision-usd", "E:\\asset\\hm3d_collision_00626\\hm3d_collision_scene_twosided_20260802.usd",
+        "--start-reset-json", "E:\\asset\\hm3d_baseline_candidate_audit_20260804\\p07_start_resets_00626_seed20260803.json",
+        "--flight-space-audit", "E:\\asset\\hm3d_collision_00626\\flight_space_esdf_audit_twosided_20260802.json",
+        "--p03-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P03_flight_space_3d.json",
+        "--p04-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P04_public_observation_contract.json",
+        "--p05-artifact", "E:\\asset\\hm3d_formal_preflight_v4_20260803\\P05_scene_split_freeze.json",
+        "--p06-artifact", "E:\\asset\\hm3d_h15_formal_camera_free_20260802\\P06_sensor_contract.json",
+        "--transit-time-model-json", "E:\\asset\\hm3d_cf2x_turn_timing_20260805\\transit_timing_v6_turn_aware_v4_20260805.json",
+        "--output", "E:\\asset\\hm3d_p0_turn_aware_20260805\\00626_frontier3d_v6_turn_aware_seed20260805.json",
+        "--strategy", "frontier_3d",
+        "--candidate-limit", "8",
+        "--max-decision-count", "128",
+        "--action-budget-s", "40",
+        "--controller-id", "isaac-so3-feedback-v6",
+        "--random-key", "20260805"
+      ]
+    }
+  ]
+}

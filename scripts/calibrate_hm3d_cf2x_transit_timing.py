@@ -176,6 +176,8 @@ def _controller_tracking_profile(
             "time-parameterized-trapezoid-so3-guarded-v8",
         }:
             numeric_fields = (*numeric_fields, "waypoint_settle_position_tolerance_m")
+        if speed_profile == "time-parameterized-trapezoid-so3-guarded-v8":
+            numeric_fields = (*numeric_fields, "waypoint_pass_through_speed_mps")
         if speed_profile in {
             "time-parameterized-trapezoid-so3-v2",
             "time-parameterized-trapezoid-so3-overdamped-v3",
@@ -320,7 +322,6 @@ def _controller_tracking_profile(
             in {
                 "time-parameterized-trapezoid-so3-guarded-v6",
                 "time-parameterized-trapezoid-so3-guarded-v7",
-                "time-parameterized-trapezoid-so3-guarded-v8",
             },
         ),
         ("terminal_waypoint_requires_settle", True),
@@ -786,6 +787,9 @@ def main() -> int:
     )
     if not isinstance(intermediate_waypoint_requires_settle, bool):
         raise ValueError("controller timing profile omits intermediate waypoint settling semantics")
+    continuous_waypoint_speed_mps = float(
+        controller_tracking.get("waypoint_pass_through_speed_mps", 0.35)
+    )
     required_route_classes = set(args.require_route_class or ())
     if intermediate_waypoint_requires_settle:
         # A terminal-plus-intermediate model cannot be admitted for the current
@@ -806,6 +810,8 @@ def main() -> int:
         max_accel_mps2=max_accel_mps2,
         terminal_tracking_margin_s=0.0,
         intermediate_waypoint_settle_margin_s=0.0,
+        intermediate_waypoint_requires_settle=intermediate_waypoint_requires_settle,
+        continuous_waypoint_speed_mps=continuous_waypoint_speed_mps,
     )
     direct_margin_rows = []
     for row in rows:
@@ -886,6 +892,8 @@ def main() -> int:
         intermediate_waypoint_settle_margin_s=intermediate_waypoint_settle_margin_s,
         calibrated_max_segment_count=max(int(row["waypoint_segments"]) for row in rows),
         uncovered_segment_reserve_s=args.uncovered_segment_reserve_s,
+        intermediate_waypoint_requires_settle=intermediate_waypoint_requires_settle,
+        continuous_waypoint_speed_mps=continuous_waypoint_speed_mps,
     )
     completed_checks = [
         {
@@ -976,6 +984,10 @@ def main() -> int:
         ),
         "calibrated_max_segment_count": model.calibrated_max_segment_count,
         "uncovered_segment_reserve_s": model.uncovered_segment_reserve_s,
+        "intermediate_waypoint_requires_settle": (
+            intermediate_waypoint_requires_settle
+        ),
+        "continuous_waypoint_speed_mps": continuous_waypoint_speed_mps,
         "outcome_fitted_intermediate_waypoint_settle_margin_s": (
             outcome_fitted_intermediate_waypoint_settle_margin_s
         ),

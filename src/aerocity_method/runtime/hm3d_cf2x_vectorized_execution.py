@@ -44,16 +44,21 @@ from aerocity_method.runtime.hm3d_cf2x_execution import (
     _first_static_scene_hit,
     _minimum_observation_dwell_completed,
     _minimum_time_line_reference,
+    _minimum_time_line_reference_with_boundary_speeds,
     _observation_failure_reason,
     _observation_source_identity,
     _path_length_m,
     _rate_limited_yaw_reference_deg,
+    _route_corner_speed_mps,
     _scheduled_observation_completed,
     _sparse_range_sampling_phase,
     _waypoint_reached,
     _yaw_from_delta,
 )
-from aerocity_method.runtime.range_sensing import LEGACY_SIX_AXIS_PATTERN
+from aerocity_method.runtime.range_sensing import (
+    DENSE_26_RAY_PATTERN,
+    LEGACY_SIX_AXIS_PATTERN,
+)
 from aerocity_method.runtime.range_sensing import (
     resolve_public_range_directions,
 )
@@ -140,6 +145,8 @@ class _ClusterRuntime:
     waypoint_index: list[int]
     segment_start_s: list[float]
     segment_start_m: list[Point3]
+    segment_initial_speed_mps: list[float]
+    route_corner_speed_mps: list[float]
     first_collision_step: list[int | None]
     first_collision_position: list[Point3 | None]
     first_collision_waypoint: list[Point3 | None]
@@ -207,7 +214,7 @@ class IsaacCF2XVectorizedExecutionBackend:
     communication_update_hz: float = 10.0
     sparse_range_update_hz: float = 10.0
     sparse_range_directions: tuple[tuple[float, float, float], ...] = field(
-        default_factory=lambda: resolve_public_range_directions(LEGACY_SIX_AXIS_PATTERN)
+        default_factory=lambda: resolve_public_range_directions(DENSE_26_RAY_PATTERN)
     )
     sparse_range_max_m: float = 20.0
     communication_message_ttl_s: float = 0.5
@@ -267,6 +274,10 @@ class IsaacCF2XVectorizedExecutionBackend:
             waypoint_index=[1 for _ in routes],
             segment_start_s=[0.0 for _ in routes],
             segment_start_m=[tuple(transit.path[0]) for transit, _ in routes],
+            segment_initial_speed_mps=[0.0 for _ in routes],
+            route_corner_speed_mps=[
+                _route_corner_speed_mps(transit.path) for transit, _ in routes
+            ],
             first_collision_step=[None for _ in routes],
             first_collision_position=[None for _ in routes],
             first_collision_waypoint=[None for _ in routes],
@@ -428,13 +439,23 @@ class IsaacCF2XVectorizedExecutionBackend:
                         else observe.path[0]
                     )
                     if runtime.transit_end_s[index] is None:
-                        reference = _minimum_time_line_reference(
+                        terminal_segment = (
+                            runtime.waypoint_index[index] + 1 >= len(transit.path)
+                        )
+                        terminal_speed_mps = (
+                            0.0
+                            if terminal_segment
+                            else runtime.route_corner_speed_mps[index]
+                        )
+                        reference = _minimum_time_line_reference_with_boundary_speeds(
                             runtime.segment_start_m[index],
                             tuple(destination_local),
                             max(
                                 0.0,
                                 control_timestamp_s - runtime.segment_start_s[index],
                             ),
+                            initial_speed_mps=runtime.segment_initial_speed_mps[index],
+                            terminal_speed_mps=terminal_speed_mps,
                         )
                         reference_position_world.append(
                             self.layout.to_world(cluster_id, reference.position_m)
@@ -567,10 +588,11 @@ class IsaacCF2XVectorizedExecutionBackend:
                         waypoint = transit.path[runtime.waypoint_index[agent_index]]
                         error_m = math.dist(position_local, waypoint)
                         speed_mps = float(linear_speeds[flat_index].item())
-                        # Keep vectorized execution identical to the single-PhysX
-                        # executor: every rest-to-rest segment settles before the
-                        # next waypoint receives a new reference.
-                        waypoint_requires_settle = True
+                        terminal_segment = (
+                            runtime.waypoint_index[agent_index] + 1
+                            >= len(transit.path)
+                        )
+                        waypoint_requires_settle = terminal_segment
                         if _waypoint_reached(
                             error_m=error_m,
                             speed_mps=speed_mps,
@@ -592,10 +614,14 @@ class IsaacCF2XVectorizedExecutionBackend:
                                 ),
                                 }
                             )
-                            if runtime.waypoint_index[agent_index] + 1 < len(transit.path):
+                            if not terminal_segment:
                                 runtime.waypoint_index[agent_index] += 1
                                 runtime.segment_start_s[agent_index] = timestamp_s
                                 runtime.segment_start_m[agent_index] = position_local
+                                runtime.segment_initial_speed_mps[agent_index] = min(
+                                    max(speed_mps, 0.0),
+                                    runtime.route_corner_speed_mps[agent_index],
+                                )
                             else:
                                 runtime.transit_end_s[agent_index] = timestamp_s
                                 runtime.observation_start_s[agent_index] = timestamp_s

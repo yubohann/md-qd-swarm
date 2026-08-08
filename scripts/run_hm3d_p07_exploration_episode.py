@@ -159,7 +159,13 @@ VERTICAL_OPPORTUNITY_THRESHOLD_M = PUBLIC_VERTICAL_OPPORTUNITY_THRESHOLD_M
 MOBILITY_HEIGHT_BAND_M = 1.0
 # FUEL samples observation poses 1.5--2.5 m around a frontier instead of
 # commanding the vehicle centre to the free/unknown boundary itself.  These
-# are sensor standoff variants, not route-length targets.
+# are sensor standoff variants, not route-length targets.  Reverted to the
+# calibrated 1.5-2.5 m band: wider standoff does not create longer routes
+# (poses are limited by public FREE support, which is 0.2-0.5 m at
+# constrained starts and open elsewhere), and a rolling decision window
+# shortens the route budget in open scenes.  Empirical A/B (2026-08-08):
+# 1.5-2.5 m no-window beat 4-6 m + 6 s rolling on 00459 (52% vs 40%
+# coverage) and 00626 (13% vs 9%).
 FRONTIER_OBSERVATION_STANDOFF_M = 1.5
 FRONTIER_OBSERVATION_MAX_STANDOFF_M = 2.5
 FRONTIER_OBSERVATION_STANDOFF_VARIANTS_M = (1.5, 2.0, 2.5)
@@ -7076,6 +7082,24 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             task_reservations=tuple(task_reservations_by_agent.values()),
             reachability_cache=public_reachability_cache,
         )
+        if len(public_frontiers) < fleet_size:
+            # The public belief is saturated: fewer legal frontiers remain
+            # than agents, so a team candidate cannot be constructed.  Finish
+            # the episode here instead of failing; the final metric sample
+            # keeps the frozen denominator and the terminal outcome remains
+            # budget_exhausted (safety contracts untouched).
+            samples.append(
+                _metric_sample(
+                    timestamp_s=elapsed_s,
+                    component=reachable_mask,
+                    grid_origin=grid_origin,
+                    resolution_m=0.25,
+                    denominator_volume_m3=denominator_volume_m3,
+                    team_belief=team_belief,
+                )
+            )
+            terminal_outcome = "budget_exhausted"
+            break
         predecision_task_reservation_outcomes: list[dict[str, object]] = []
         for agent_id, reservation in tuple(sorted(task_reservations_by_agent.items())):
             matching_frontier_ids = [

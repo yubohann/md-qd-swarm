@@ -73,6 +73,22 @@ def test_transit_timing_charges_terminal_and_intermediate_settling_separately() 
     assert turning > direct
 
 
+def test_pass_through_timing_accepts_explicit_hold_with_terminal_settle() -> None:
+    model = ConservativeTransitTimingModel(
+        "pass-through-hold",
+        1.0,
+        1.0,
+        0.4,
+        intermediate_waypoint_requires_settle=False,
+        continuous_waypoint_speed_mps=0.35,
+    )
+    position = (1.0, 2.0, 1.2)
+
+    assert model.estimate_seconds((position, position)) == pytest.approx(0.4)
+    with pytest.raises(ValueError, match="zero-length"):
+        model.continuous_polyline_seconds((position, position))
+
+
 def test_uncovered_route_segments_reserve_observation_dwell() -> None:
     path = (
         (0.0, 0.0, 1.0),
@@ -645,7 +661,8 @@ def _decision_calibration(
             "waypoint_settle_position_tolerance_m": 0.03,
             "maximum_tilt_rad": 0.25,
             "maximum_yaw_rate_deg_s": 10.0,
-            "intermediate_waypoint_requires_settle": True,
+            "waypoint_pass_through_speed_mps": 0.35,
+            "intermediate_waypoint_requires_settle": False,
             "terminal_waypoint_requires_settle": True,
             "tracking_clearance_margin_m": 0.15,
             "rotor_allocation_id": "cf2x-usd-m1-m4-0p031m-reaction-yaw-v2",

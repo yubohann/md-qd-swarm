@@ -1,9 +1,9 @@
 {
   "schema_version": "hm3d-p07-persistent-collection-plan-v1",
-  "claim_limit": "Audit-only 240-second fresh PhysX smoke with 10-second supervision. The periodic snapshots are engineering evidence and never enter selection, control, belief, safety, rewards, QD, or replay.",
+  "claim_limit": "P0 engineering eligibility audit for the 240-second supervision smoke. It validates the same four starts, latest passed timing profile, and 240-second eligibility contract before the long full episode.",
   "runs": [
     {
-      "run_id": "p0-00626-train-frontier3d-region-access-v8-240s-seed20260808",
+      "run_id": "p0-00626-start-eligibility-v4-00-01-02-03-240s-seed20260808",
       "runner_arguments": [
         "--scene-id",
         "00626-XiJhRLvpKpX",
@@ -32,10 +32,9 @@
         "p07-start-candidate-01",
         "p07-start-candidate-02",
         "p07-start-candidate-03",
-        "--p0-start-eligibility-evidence",
-        "E:/asset/hm3d_p0_region_access_smoke_20260807/00626_start_eligibility_00_01_02_03_r1_seed20260808_timing20260807_r2.json",
+        "--p0-start-eligibility-audit",
         "--output",
-        "E:/asset/hm3d_p0_long_budget_supervision_20260807/00626_region_access_v8_240s_seed20260808.json",
+        "E:/asset/hm3d_p0_region_access_smoke_20260807/00626_start_eligibility_00_01_02_03_r1_seed20260808_timing20260807_240s_r1.json",
         "--strategy",
         "frontier_3d",
         "--candidate-limit",
@@ -46,10 +45,6 @@
         "240",
         "--controller-id",
         "isaac-so3-feedback-v6",
-        "--visualization-trace-hz",
-        "2",
-        "--supervision-interval-s",
-        "10",
         "--random-key",
         "20260808"
       ]

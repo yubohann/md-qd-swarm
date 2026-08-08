@@ -16,6 +16,7 @@ from aerocity_method.adapters.hm3d_baselines import (
     PublicTaskReservation,
     PublicSearchState,
     _collision_avoidance_geometric_recovery_candidates,
+    _assignment_route_tube_separation_m,
     _has_meaningful_multi_agent_routes,
     _manifest_for_assignment,
     _nonconverging_recovery_path,
@@ -1689,13 +1690,19 @@ def test_delivered_frontier_provenance_does_not_lock_task_assignment():
 
 
 def test_feasibility_first_matching_recovers_legal_edges_outside_old_prefix() -> None:
-    state = _state(
-        frontiers=(
-            PublicFrontier("frontier0", (1.0, 0.0, 1.0), 1.0, 0.1),
-            PublicFrontier("frontier1", (2.0, 0.0, 1.0), 1.0, 0.1),
-            PublicFrontier("frontier2", (3.0, 0.0, 1.0), 1.0, 0.1),
-            PublicFrontier("frontier3", (4.0, 0.0, 1.0), 1.0, 0.1),
-        )
+    state = replace(
+        _state(
+            frontiers=(
+                PublicFrontier("frontier0", (1.0, 0.0, 1.0), 1.0, 0.1),
+                PublicFrontier("frontier1", (2.0, 0.0, 1.0), 1.0, 0.1),
+                PublicFrontier("frontier2", (3.0, 4.0, 1.0), 1.0, 0.1),
+                PublicFrontier("frontier3", (4.0, 4.0, 1.0), 1.0, 0.1),
+            )
+        ),
+        agents=(
+            PublicAgentPose("uav0", (0.0, 0.0, 1.0), 0.9, 1),
+            PublicAgentPose("uav1", (3.0, 4.0, 2.0), 0.7, 1),
+        ),
     )
 
     def sparse_guard(agent_id, path_m):
@@ -1723,6 +1730,27 @@ def test_feasibility_first_matching_recovers_legal_edges_outside_old_prefix() ->
         == 2
         for row in pool
     )
+
+
+def test_route_tube_prefilter_rejects_crossing_team_routes() -> None:
+    agents = (
+        PublicAgentPose("uav0", (0.0, 0.0, 1.0), 1.0, 1),
+        PublicAgentPose("uav1", (3.0, 0.0, 2.0), 1.0, 1),
+    )
+    crossing_edges = {
+        (0, 0): GuardedPath(True, ((0.0, 0.0, 1.0), (4.0, 0.0, 1.0))),
+        (1, 0): GuardedPath(True, ((3.0, 0.0, 2.0), (3.0, 0.0, 1.0))),
+    }
+    separated_edges = {
+        (0, 0): GuardedPath(True, ((0.0, 0.0, 1.0), (4.0, 0.0, 1.0))),
+        (1, 0): GuardedPath(True, ((3.0, 2.0, 2.0), (3.0, 2.0, 1.0))),
+    }
+
+    crossing = _assignment_route_tube_separation_m(crossing_edges, (0, 0), agents)
+    separated = _assignment_route_tube_separation_m(separated_edges, (0, 0), agents)
+
+    assert crossing < 0.5
+    assert separated >= 0.5
 
 
 def test_owned_frontier_emitter_offers_six_distinct_public_qd_intent_modes() -> None:
@@ -2175,17 +2203,17 @@ def test_partial_active_route_extreme_recovers_when_all_agent_routes_jointly_ill
     state = PublicSearchState(
         context=context,
         agents=tuple(
-            PublicAgentPose(f"uav{index}", (2.0 * index, 0.0, 1.0), 1.0, 1)
+            PublicAgentPose(f"uav{index}", (2.0 * index, 4.0 * index, 1.0), 1.0, 1)
             for index in range(agent_count)
         ),
         frontiers=tuple(
-            PublicFrontier(f"close-{index}", (30.0, 0.0, 1.0), 0.001, 0.0)
+            PublicFrontier(f"close-{index}", (30.0, 4.0 * index, 1.0), 0.001, 0.0)
             for index in range(agent_count)
         )
         + tuple(
             PublicFrontier(
                 f"separated-{index}",
-                (20.0 + 4.0 * index, 0.0, 1.0),
+                (20.0 + 4.0 * index, 4.0 * index + 2.0, 1.0),
                 0.001,
                 0.0,
             )
