@@ -1946,7 +1946,8 @@ class IsaacCF2XExecutionBackend:
     # vehicles never idle behind a slow one (async completion).  When None,
     # the executor behaves exactly as before (synchronous team completion).
     on_agent_complete: (
-        Callable[[str, float], tuple[FragmentInstance, FragmentInstance] | None] | None
+        Callable[[str, float, tuple[float, float, float]], tuple[FragmentInstance, FragmentInstance] | None]
+        | None
     ) = None
     # This observer is deliberately opt-in and audit-only.  It records already
     # realised root states after PhysX steps; it never supplies data to the
@@ -2604,7 +2605,9 @@ class IsaacCF2XExecutionBackend:
                             and not inter_agent_separation_violation[index]
                         ):
                             next_pair = self.on_agent_complete(
-                                routes[index][1].agent_id, timestamp
+                                routes[index][1].agent_id,
+                                timestamp,
+                                position,
                             )
                             if next_pair is not None:
                                 # Roll this vehicle onto its next pair inside

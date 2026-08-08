@@ -6514,6 +6514,9 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
         *,
         execution_deadline_s: float | None = None,
         event_driven_action_completion: bool = True,
+        on_agent_complete: (
+            Callable[[str, float, tuple[float, float, float]], tuple[Any, Any] | None] | None
+        ) = None,
     ) -> Any:
         observation_contract = load_exploration_observation_contract()
         sensor_profile = observation_contract.payload["sensor_profile"]
@@ -6551,6 +6554,7 @@ def main(args: argparse.Namespace, simulation_app: Any) -> int:
             event_driven_action_completion=event_driven_action_completion,
             controller_id=args.controller_id,
             visualization_trace_sample_hz=args.visualization_trace_hz,
+            on_agent_complete=on_agent_complete,
         )
 
     def _final_boundary_linear_speeds(backend: Any, *, stage_id: str) -> tuple[float, ...]:
