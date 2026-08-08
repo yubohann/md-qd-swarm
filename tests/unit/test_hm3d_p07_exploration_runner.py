@@ -83,7 +83,6 @@ def test_p0_eligibility_contract_normalizes_receipt_tolerance() -> None:
         "physics_dt_s": 1.0 / 120.0,
         "arrival_tolerance_m": 0.1,
         "outcome_time_tolerance_s": 0.25,
-        "random_key": 20260806,
     }
 
 

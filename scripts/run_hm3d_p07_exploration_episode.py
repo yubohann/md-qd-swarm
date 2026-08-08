@@ -2777,6 +2777,11 @@ def _normalized_p0_eligibility_contract(
     # part of the execution contract, so the evidence recorded under the
     # transparent frontier_3d qualification may be reused by QD strategies.
     normalized.pop("strategy", None)
+    # ``random_key`` perturbs observation sampling and selector randomness,
+    # not the certified reset poses, collision clearance or relay graph.
+    # Multi-seed repetitions of the same frozen start therefore reuse one
+    # eligibility certificate instead of re-auditing every seed.
+    normalized.pop("random_key", None)
     return normalized
 
 
