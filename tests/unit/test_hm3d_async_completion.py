@@ -107,3 +107,30 @@ def test_finalize_fragment_pair_timeout_marks_transit_and_skips_observation() ->
     assert transit_sample.failure_reason == "transit_timeout"
     assert observe_sample.executed is False
     assert observe_sample.failure_reason == "observation_not_reached"
+
+
+def test_finalize_fragment_pair_collision_marks_both_samples_failed() -> None:
+    from aerocity_method.runtime.hm3d_cf2x_execution import _finalize_fragment_pair_into
+    ledger: list[object] = []
+    transit = _fragment("t3", "transit", ((0.0, 0.0, 1.0), (2.0, 0.0, 1.0)))
+    observe = _fragment("o3", "observation", ((2.0, 0.0, 1.0),))
+    _finalize_fragment_pair_into(
+        ledger,
+        index=0, transit=transit, observe=observe,
+        transit_completed=False, observation_completed=False,
+        transit_trace=((0.0, 0.0, 1.0), (0.5, 0.0, 1.0)),
+        observation_trace=(),
+        transit_release_s=0.0, transit_end_s=None,
+        observation_start_s=None, observation_end_s=None,
+        execution_horizon_s=10.0, energy_j=1.0,
+        collision=True, out_of_bounds=False, separation_violation=False,
+        static_clearance_contract_violation=False, minimum_clearance_m=0.9,
+        connected_at_every_tick=True, last_sensor_source_id=None,
+        rolling=True,
+    )
+    assert len(ledger) == 2
+    assert ledger[0].collision is True
+    assert ledger[0].out_of_bounds is False
+    assert ledger[1].collision is True
+    assert ledger[1].failure_reason is not None
+    assert "collision" in ledger[1].failure_reason
