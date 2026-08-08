@@ -99,6 +99,7 @@ from aerocity_method.evaluation.hm3d_safety import (
 from aerocity_method.runtime import hm3d_cf2x_execution as cf2x
 from aerocity_method.runtime.hm3d_belief import (
     FREE,
+    OCCUPIED,
     PublicRangeRayOutcome,
     SparseVoxelBelief,
     public_free_voxel_transition,
@@ -200,6 +201,12 @@ PUBLIC_ROUTE_PROGRESS_RETAINED_PER_SOURCE = 3
 # the shared static guard and producing real outcomes.
 PUBLIC_ROUTE_PROGRESS_FULL_GAIN_MIN_M = 2.0
 PUBLIC_FRONTIER_CLUSTER_SEARCH_BUDGET = 16
+# Unexplored-potential gain for region-access / route-progress candidates.
+# Radius and weight are frozen protocol constants; the sparse sampling count
+# is deterministic (fixed seed) so the gain is reproducible.
+PUBLIC_POTENTIAL_GAIN_RADIUS_M = 8.0
+PUBLIC_POTENTIAL_GAIN_WEIGHT = 0.05
+PUBLIC_POTENTIAL_GAIN_SAMPLES = 128
 PUBLIC_FRONTIER_VIEWPOINTS_PER_CLUSTER = 2
 PUBLIC_FRONTIER_OBSERVATION_POINTS_PER_VIEWPOINT = 2
 PUBLIC_FRONTIER_PATH_SEARCH_BUDGET_PER_DECISION = 512
@@ -4543,6 +4550,50 @@ def _public_route_progress_gain(
     return cluster_gain * max(0.25, progress_length_m / route_length_m)
 
 
+def _unexplored_potential_gain(
+    belief: SparseVoxelBelief,
+    point_m: tuple[float, float, float],
+    *,
+    radius_m: float,
+) -> float:
+    """Estimate the unexplored volume around a target pose from public data.
+
+    Sparse range sensing only sees the frontiers it has already hit, so every
+    ranked gain is concentrated near the current pose: the agent sees nearby
+    clusters, ranks them high, and never advances to distant unexplored space
+    (the visibility loop that keeps every route short).  This term estimates
+    the *unobserved* potential around a target by sparsely sampling the public
+    belief: UNKNOWN voxels (absent from the belief dictionary) carry the
+    exploration value of not-yet-seen space.  It is a public-map quantity, the
+    same for every method, and is added to region-access / route-progress
+    candidates only (short observation viewpoints keep the observed-cluster
+    gain so a sensor hold is never rewarded as exploration).
+    """
+
+    radius_m = max(radius_m, belief.resolution_m)
+    samples = PUBLIC_POTENTIAL_GAIN_SAMPLES
+    center = belief.world_to_voxel(point_m)
+    radius_cells = max(1, math.ceil(radius_m / belief.resolution_m))
+    unknown = 0
+    examined = 0
+    random_source = random.Random(0)
+    for _ in range(samples):
+        cell = tuple(
+            center[axis]
+            + random_source.randint(-radius_cells, radius_cells)
+            for axis in range(3)
+        )
+        if belief.state(cell) == FREE or belief.state(cell) == OCCUPIED:
+            examined += 1
+        else:
+            unknown += 1
+            examined += 1
+    if examined == 0:
+        return 0.0
+    volume_m3 = 4.0 / 3.0 * math.pi * radius_m**3
+    return PUBLIC_POTENTIAL_GAIN_WEIGHT * volume_m3 * (unknown / examined)
+
+
 def _public_frontiers_from_belief(
     positions: tuple[tuple[float, float, float], ...],
     belief: SparseVoxelBelief,
@@ -4728,6 +4779,11 @@ def _public_frontiers_from_belief(
                     cluster_gain=gain,
                     progress_length_m=region_length,
                     route_length_m=region_length,
+                )
+                + _unexplored_potential_gain(
+                    belief,
+                    region_path[-1],
+                    radius_m=PUBLIC_POTENTIAL_GAIN_RADIUS_M,
                 ),
                 traversal_risk=risk,
                 route_lengths_m=tuple(

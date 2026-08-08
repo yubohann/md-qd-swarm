@@ -66,6 +66,11 @@ PUBLIC_ROUTE_CONTINUITY_BONUS_MAX = 0.10
 # slightly higher-gain micro-observation that stops immediately.
 PUBLIC_REGION_ACCESS_CREDIT_REFERENCE_M = 3.0
 PUBLIC_REGION_ACCESS_CREDIT_MAX = 0.50
+# Execution-mileage preference weight for the transparent gain selector.
+# 0.02 / metre gives a 16 m team route ~0.32 credit, the same order as one
+# cluster-gain unit, so a completeable long access route can beat a myopic
+# short viewpoint when observed gains are close.  Frozen protocol constant.
+PUBLIC_EXECUTION_MILEAGE_PREFERENCE_WEIGHT = 0.02
 
 
 def _point3(values: Sequence[float], name: str) -> Point3:
@@ -83,6 +88,15 @@ def _path_length_m(path_m: Sequence[Point3]) -> float:
     if len(path) < 2:
         raise ValueError("transit path requires at least two points")
     return sum(_distance(start, end) for start, end in zip(path[:-1], path[1:], strict=True))
+
+
+def _manifest_planned_route_length_m(manifest: CandidateFragmentManifest) -> float:
+    """Total planned team transit length, used by the mileage preference."""
+    return sum(
+        _path_length_m(fragment.path)
+        for fragment in manifest.fragments
+        if fragment.type_signature.fragment_type == "transit"
+    )
 
 
 def _segment_boundary_duration_s(
@@ -3369,7 +3383,11 @@ def _frontier_3d_score(manifest: CandidateFragmentManifest) -> float:
         float(features.get("task_reservation_switch_cost", 0.0))
         for features in transit_features
     )
-    return expected_gain_proxy - switch_cost + _frontier_3d_region_access_credit(manifest)
+    return (
+        expected_gain_proxy
+        - switch_cost
+        + _frontier_3d_region_access_credit(manifest)
+    )
 
 
 def _frontier_3d_region_access_credit(manifest: CandidateFragmentManifest) -> float:
