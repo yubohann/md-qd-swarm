@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "aerocity-method"
 version = "0.1.0"
-description = "Realised-QD plus outcome-grounded fragment-graph RL research core"
+description = "Outcome-grounded quality-diversity and reinforcement learning for target-free HM3D multi-UAV exploration"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"

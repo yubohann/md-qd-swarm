@@ -21,3 +21,25 @@
 真实运行和 HM3D 单元测试统一使用：
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`。
 禁止使用 Inkscape 自带 Python、裸 `python` 或裸 `pytest`。
+
+## Repository Map
+
+```text
+src/aerocity_method/  contracts, public adapters, realised-QD, RL, runtime, safety, and evaluation
+configs/              HM3D protocols, experiment manifests, and external-method contracts
+scripts/              public assembly, audit, training, replay, and Isaac launch wrappers
+tests/                unit, property, leakage, performance, and integration contracts
+manifests/            versioned protocol and evidence bindings
+docs/                 active research plans; historical material remains in archive/
+```
+
+`datasets/`, `private_eval/`, `reports/`, `results/`, `figures/`, IsaacLab
+scene trees, checkpoints, external checkouts, and generated caches are local
+research material. They are not package inputs and are excluded from the public
+source boundary by `.gitignore` and the release instructions.
+
+## GitHub Metadata
+
+- Recommended repository name: `hm3d-realised-qd`
+- Recommended description: `Outcome-grounded quality-diversity and reinforcement learning for target-free multi-UAV exploration in HM3D-derived 3D environments.`
+- Suggested topics: `hm3d`, `multi-uav`, `quality-diversity`, `reinforcement-learning`, `3d-exploration`, `multi-agent-systems`, `isaaclab`, `robotics`

@@ -2,6 +2,8 @@
 
 本目录只维护一条活动主线：在 HM3D 派生的室内三维可飞空间中，CF2X 机群依据公共稀疏三维测距、已投递的地图增量和真实执行结果进行同步团队探索。
 
+**GitHub identity:** `hm3d-realised-qd` — outcome-grounded quality-diversity and reinforcement learning for target-free multi-UAV exploration in HM3D-derived 3D environments.
+
 任务不设置隐藏目标、目标点或目标数量；正式方法不使用机载深度相机、RGB-D、完整网格或私有 ESDF。正式比较共享相同的初始状态、稀疏测距合同、通信约束、CF2X 动力学、守卫与物理时间预算。
 
 唯一活动文档入口是 [docs/README.md](docs/README.md)。未列入活动索引的材料均已归档，不能用于当前训练、评测或论文结论。
@@ -32,6 +34,13 @@ $env:PYTHONPATH = "$PWD\src"
 `C:\Users\Administrator\anaconda3\envs\env_isaaclab\python.exe`；不要让
 Inkscape 自带 Python 或裸 `pytest` 进入实验记录。若某个不依赖 Isaac 的工具使用
 `.venv`，必须在该工具自己的输出中显式记录解释器路径，不能把结果混入 HM3D 合同测试。
+
+Isaac 运行时的 CF2X USD 资产通过 `AEROCITY_CF2X_USD` 指定；嵌套在
+IsaacLab 工程中的历史目录仍可自动发现。纯 Python 测试不需要该资产文件。
+
+The performance test is a host-level regression smoke for the M0 toy path. Its
+wall-clock limits are not HM3D or Isaac performance claims; run it separately
+when diagnosing a busy workstation.
 
 ## 研究边界
 
