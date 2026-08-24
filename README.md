@@ -1,5 +1,11 @@
 # HM3D 多无人机三维探索
 
+<p align="center">
+  <img src="assets/demos/hm3d-scene-1.gif" alt="HM3D 多无人机探索场景" width="78%" />
+</p>
+
+<p align="center"><em>HM3D 派生室内场景中的多无人机协作探索。</em></p>
+
 本目录只维护一条活动主线：在 HM3D 派生的室内三维可飞空间中，CF2X 机群依据公共稀疏三维测距、已投递的地图增量和真实执行结果进行同步团队探索。
 
 **GitHub identity:** `hm3d-realised-qd` — outcome-grounded quality-diversity and reinforcement learning for target-free multi-UAV exploration in HM3D-derived 3D environments.
